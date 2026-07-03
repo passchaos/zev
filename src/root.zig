@@ -1961,6 +1961,73 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return query_rows;
         }
 
+        /// Writes up to `per_query` nearest rows for each query row by squared
+        /// Euclidean distance.
+        ///
+        /// Results for query `q` are stored in
+        /// `output[q * per_query ..][0..counts[q]]`, ordered nearest first.
+        /// Returns the number of query rows processed.
+        pub inline fn topKNearestSquaredDistanceMatrixSliceAs(
+            queries: []const T,
+            candidates: []const T,
+            dimension: usize,
+            comptime U: type,
+            per_query: usize,
+            output: []NearestNeighbor(U),
+            counts: []usize,
+        ) usize {
+            comptime requireFloatLane(T, "topKNearestSquaredDistanceMatrixSliceAs");
+            comptime requireFloatLane(U, "topKNearestSquaredDistanceMatrixSliceAs");
+            if (per_query == 0 or dimension == 0 or queries.len < dimension or candidates.len < dimension or queries.len % dimension != 0 or candidates.len % dimension != 0) return 0;
+            const query_rows = queries.len / dimension;
+            std.debug.assert(counts.len >= query_rows);
+            std.debug.assert(output.len >= query_rows * per_query);
+            var query_row: usize = 0;
+            while (query_row < query_rows) : (query_row += 1) {
+                const query_start = query_row * dimension;
+                counts[query_row] = topKNearestSquaredDistanceSliceAs(
+                    queries[query_start .. query_start + dimension],
+                    candidates,
+                    dimension,
+                    U,
+                    output[query_row * per_query ..][0..per_query],
+                );
+            }
+            return query_rows;
+        }
+
+        /// Writes up to `per_query` nearest rows for each query row by cosine
+        /// similarity. Query rows with zero norm, or with no non-zero
+        /// candidates, receive `counts[q] == 0`.
+        pub inline fn topKNearestCosineSimilarityMatrixSliceAs(
+            queries: []const T,
+            candidates: []const T,
+            dimension: usize,
+            comptime U: type,
+            per_query: usize,
+            output: []NearestNeighbor(U),
+            counts: []usize,
+        ) usize {
+            comptime requireFloatLane(T, "topKNearestCosineSimilarityMatrixSliceAs");
+            comptime requireFloatLane(U, "topKNearestCosineSimilarityMatrixSliceAs");
+            if (per_query == 0 or dimension == 0 or queries.len < dimension or candidates.len < dimension or queries.len % dimension != 0 or candidates.len % dimension != 0) return 0;
+            const query_rows = queries.len / dimension;
+            std.debug.assert(counts.len >= query_rows);
+            std.debug.assert(output.len >= query_rows * per_query);
+            var query_row: usize = 0;
+            while (query_row < query_rows) : (query_row += 1) {
+                const query_start = query_row * dimension;
+                counts[query_row] = topKNearestCosineSimilaritySliceAs(
+                    queries[query_start .. query_start + dimension],
+                    candidates,
+                    dimension,
+                    U,
+                    output[query_row * per_query ..][0..per_query],
+                );
+            }
+            return query_rows;
+        }
+
         /// Finds the nearest row in a flat row-major candidate matrix by
         /// squared Euclidean distance.
         ///
@@ -5740,6 +5807,16 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), l2_batch_nearest[0].score, 0.00001);
     try std.testing.expectEqual(@as(usize, 3), l2_batch_nearest[1].index);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), l2_batch_nearest[1].score, 0.00001);
+    var l2_batch_topk = [_]FV.NearestNeighbor(f64){.{ .index = 0, .score = 0 }} ** 4;
+    var l2_batch_counts = [_]usize{0} ** 2;
+    try std.testing.expectEqual(@as(usize, 2), FV.topKNearestSquaredDistanceMatrixSliceAs(&l2_queries, &l2_candidates, 2, f64, 2, &l2_batch_topk, &l2_batch_counts));
+    try std.testing.expectEqual([_]usize{ 2, 2 }, l2_batch_counts);
+    try std.testing.expectEqual(@as(usize, 2), l2_batch_topk[0].index);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), l2_batch_topk[0].score, 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), l2_batch_topk[1].index);
+    try std.testing.expectEqual(@as(usize, 3), l2_batch_topk[2].index);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), l2_batch_topk[2].score, 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), l2_batch_topk[3].index);
     const nearest_l2 = FV.nearestSquaredDistanceSliceAs(&l2_query, &l2_candidates, 2, f64).?;
     try std.testing.expectEqual(@as(usize, 2), nearest_l2.index);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), nearest_l2.score, 0.00001);
@@ -5783,6 +5860,14 @@ test "slice pipeline helpers" {
     try std.testing.expect(cosine_batch_nearest[1] != null);
     try std.testing.expectEqual(@as(usize, 0), cosine_batch_nearest[1].?.index);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), cosine_batch_nearest[1].?.score, 0.00001);
+    var cosine_batch_topk = [_]FV.NearestNeighbor(f64){.{ .index = 0, .score = 0 }} ** 4;
+    var cosine_batch_counts = [_]usize{0} ** 2;
+    try std.testing.expectEqual(@as(usize, 2), FV.topKNearestCosineSimilarityMatrixSliceAs(&cosine_queries, &cosine_candidates, stats_input.len, f64, 2, &cosine_batch_topk, &cosine_batch_counts));
+    try std.testing.expectEqual([_]usize{ 2, 2 }, cosine_batch_counts);
+    try std.testing.expectEqual(@as(usize, 1), cosine_batch_topk[0].index);
+    try std.testing.expectEqual(@as(usize, 3), cosine_batch_topk[1].index);
+    try std.testing.expectEqual(@as(usize, 0), cosine_batch_topk[2].index);
+    try std.testing.expectEqual(@as(usize, 1), cosine_batch_topk[3].index);
     const nearest_cosine = FV.nearestCosineSimilaritySliceAs(&stats_input, &cosine_candidates, stats_input.len, f64).?;
     try std.testing.expectEqual(@as(usize, 1), nearest_cosine.index);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), nearest_cosine.score, 0.00001);
@@ -5810,7 +5895,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.NearestNeighbor(f64), null), cosine_batch_nearest[0]);
     try std.testing.expect(cosine_batch_nearest[1] != null);
     try std.testing.expectEqual(@as(usize, 1), cosine_batch_nearest[1].?.index);
+    try std.testing.expectEqual(@as(usize, 2), FV.topKNearestCosineSimilarityMatrixSliceAs(&mixed_cosine_queries, &l2_candidates, 2, f64, 2, &cosine_batch_topk, &cosine_batch_counts));
+    try std.testing.expectEqual([_]usize{ 0, 2 }, cosine_batch_counts);
+    try std.testing.expectEqual(@as(usize, 1), cosine_batch_topk[2].index);
+    try std.testing.expectEqual(@as(usize, 2), cosine_batch_topk[3].index);
     try std.testing.expectEqual(@as(usize, 0), FV.nearestSquaredDistanceMatrixSliceAs(&l2_queries, l2_candidates[0 .. l2_candidates.len - 1], 2, f64, &l2_batch_nearest));
+    try std.testing.expectEqual(@as(usize, 0), FV.topKNearestSquaredDistanceMatrixSliceAs(&l2_queries, &l2_candidates, 2, f64, 0, &l2_batch_topk, &l2_batch_counts));
     try std.testing.expectEqual(@as(?f64, null), FV.squaredDistanceSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.normL1SliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.euclideanDistanceSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
