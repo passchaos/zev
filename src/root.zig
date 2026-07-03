@@ -833,6 +833,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return Vec(U, lanes).fromArray(out);
         }
 
+        pub inline fn fold(self: Self, comptime Acc: type, initial: Acc, comptime f: fn (Acc, T) Acc) Acc {
+            const values = self.toArray();
+            var acc = initial;
+            inline for (0..lanes) |i| acc = f(acc, values[i]);
+            return acc;
+        }
+
+        pub inline fn foldWhere(self: Self, mask: MaskType, comptime Acc: type, initial: Acc, comptime f: fn (Acc, T) Acc) Acc {
+            const values = self.toArray();
+            const flags = mask.toArray();
+            var acc = initial;
+            inline for (0..lanes) |i| {
+                if (flags[i]) acc = f(acc, values[i]);
+            }
+            return acc;
+        }
+
         pub inline fn load(slice: []const T) Self {
             std.debug.assert(slice.len >= lanes);
             const raw_ptr: *align(1) const Raw = @ptrCast(slice.ptr);
@@ -1693,6 +1710,10 @@ fn lessThanI32(a: i32, b: i32) u32 {
     return @intFromBool(a < b);
 }
 
+fn addToI32(acc: i32, value: i32) i32 {
+    return acc + value;
+}
+
 test "runtime dispatch table selection" {
     const Fn = *const fn ([]const u32) u64;
     const Table = DispatchTable(Fn);
@@ -1829,6 +1850,8 @@ test "map helpers" {
     const filtered = values.filter(isPositiveBoolI32, -1);
     try std.testing.expectEqual(@as(usize, 1), filtered.count);
     try std.testing.expectEqual([4]i32{ 4, -1, -1, -1 }, filtered.vector.toArray());
+    try std.testing.expectEqual(@as(i32, -4), values.fold(i32, 0, addToI32));
+    try std.testing.expectEqual(@as(i32, 4), values.foldWhere(values.gt(V.zero()), i32, 0, addToI32));
 }
 
 test "masks select bits and compression" {
