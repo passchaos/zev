@@ -230,7 +230,7 @@ noinline fn zevF32SqrtStore(data: []const f32, out: []f32) void {
 }
 
 noinline fn zevF32AbsSum(data: []const f32) f32 {
-    const V = zev.Native(f32);
+    const V = zev.Fixed(f32, 1024);
     var acc = V.zero();
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
@@ -1839,7 +1839,7 @@ pub fn main(init: std.process.Init) !void {
     const u8_features = zev.dispatchFeaturesFromRuntime(u8, io, 1024);
     const u8_selected = zevU8SataddBlendStoreAlgorithm(u8_features).selected();
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/f64/i16/i32/u32/u64/u8)={}/{}/{}/{}/{}/{}/{} fixed_lanes(f64_muladd/complex/i16_absdiff/i32_clamp/u32_bitmix/u64_bitmix/u8_store)={}/{}/{}/{}/{}/{}/{} f64_dispatch={s} i16_dispatch={s} i32_dispatch={s} filter_dispatch={s} bitmix_dispatch={s} u64_bitmix_dispatch={s} gather_dispatch={s} scatter_dispatch={s} u8_dispatch={s}\n", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/f64/i16/i32/u32/u64/u8)={}/{}/{}/{}/{}/{}/{} fixed_lanes(f32_abs/f64_muladd/complex/i16_absdiff/i32_clamp/u32_bitmix/u64_bitmix/u8_store)={}/{}/{}/{}/{}/{}/{}/{} f64_dispatch={s} i16_dispatch={s} i32_dispatch={s} filter_dispatch={s} bitmix_dispatch={s} u64_bitmix_dispatch={s} gather_dispatch={s} scatter_dispatch={s} u8_dispatch={s}\n", .{
         bench_options.highway_backend,
         len,
         iterations,
@@ -1853,6 +1853,7 @@ pub fn main(init: std.process.Init) !void {
         zev.Native(u32).lane_count,
         zev.Native(u64).lane_count,
         zev.Native(u8).lane_count,
+        zev.Fixed(f32, 1024).lane_count,
         zev.Fixed(f64, 512).lane_count,
         zev.lanesForBits(f32, 1024),
         zev.Fixed(i16, 1024).lane_count,
