@@ -27,7 +27,7 @@
 | High-level Zig algorithms | 🟡 lane-wise map/zip/filter helpers plus predicate/count/reduce helpers | `map helpers` | richer composable algorithms and pipelines |
 | Performance benchmark | 🟡 real Highway harness + 8 kernels + 3 sizes + threshold gate + best/average statistics + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、更多历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
-| Runtime dispatch | 🟡 `DispatchTable` scaffold plus target feature snapshot | `runtime dispatch table selection`、`target feature snapshot` tests | OS/runtime CPU probing、actual multi-version specialized implementations、fallback registry |
+| Runtime dispatch | 🟡 `DispatchTable`, target feature snapshot, and feature-string parser | `runtime dispatch table selection`、`target feature snapshot` tests | OS/runtime CPU probing integration、actual multi-version specialized implementations、fallback registry |
 | Cross-architecture checks | 🟡 compile-only `check-cross` plus native CI tests on Linux/macOS/Windows | `.github/workflows/ci.yml`、`zig build check-cross` | non-host run-on-target tests for ARM/WASM/RISC-V hardware/emulators |
 | Stability / release process | 🟡 pre-1.0 policy, version consistency test, release-gate, tag check, and benchmark history | `docs/api-stability.md`、`docs/benchmark-history.md`、`public version matches package metadata`、`zig build check-release-tag`、`zig build release-gate` | signed tags / publish automation |
 

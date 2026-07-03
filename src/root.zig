@@ -361,6 +361,19 @@ pub const TargetFeatures = struct {
         return self.sse2 or self.avx or self.avx2 or self.avx512f or
             self.neon or self.sve or self.wasm_simd128 or self.riscv_v;
     }
+
+    pub inline fn preferWide(self: TargetFeatures) bool {
+        return self.avx2 or self.avx512f or self.sve or self.wasm_simd128 or self.riscv_v;
+    }
+
+    pub fn parse(text: []const u8) TargetFeatures {
+        var out: TargetFeatures = .{};
+        var it = std.mem.tokenizeAny(u8, text, ", +;\t\r\n");
+        while (it.next()) |feature| {
+            if (std.mem.eql(u8, feature, "sse2")) out.sse2 = true else if (std.mem.eql(u8, feature, "avx")) out.avx = true else if (std.mem.eql(u8, feature, "avx2")) out.avx2 = true else if (std.mem.eql(u8, feature, "avx512f")) out.avx512f = true else if (std.mem.eql(u8, feature, "neon")) out.neon = true else if (std.mem.eql(u8, feature, "sve")) out.sve = true else if (std.mem.eql(u8, feature, "wasm_simd128")) out.wasm_simd128 = true else if (std.mem.eql(u8, feature, "simd128")) out.wasm_simd128 = true else if (std.mem.eql(u8, feature, "riscv_v")) out.riscv_v = true else if (std.mem.eql(u8, feature, "rvv")) out.riscv_v = true;
+        }
+        return out;
+    }
 };
 
 /// SIMD feature snapshot for the current compilation target.
@@ -400,6 +413,17 @@ pub inline fn defaultDispatchFeatures(comptime T: type) DispatchFeatures {
         .native_lanes = lanes,
         .max_lanes = lanes,
         .prefer_wide = false,
+    };
+}
+
+pub inline fn dispatchFeaturesFromTarget(comptime T: type, target_features: TargetFeatures, comptime wide_bits: usize) DispatchFeatures {
+    const native_lanes = nativeLaneCount(T);
+    const wide_lanes = lanesForBits(T, wide_bits);
+    const prefer_wide = target_features.preferWide();
+    return .{
+        .native_lanes = native_lanes,
+        .max_lanes = if (prefer_wide) @max(native_lanes, wide_lanes) else native_lanes,
+        .prefer_wide = prefer_wide,
     };
 }
 
@@ -1621,6 +1645,18 @@ test "target feature snapshot" {
             features.neon or features.sve or features.wasm_simd128 or features.riscv_v,
         features.anySimd(),
     );
+
+    const parsed = TargetFeatures.parse("sse2,avx2 simd128;rvv");
+    try std.testing.expect(parsed.sse2);
+    try std.testing.expect(parsed.avx2);
+    try std.testing.expect(parsed.wasm_simd128);
+    try std.testing.expect(parsed.riscv_v);
+    try std.testing.expect(parsed.preferWide());
+
+    const dispatch = dispatchFeaturesFromTarget(u32, parsed, 256);
+    try std.testing.expect(dispatch.native_lanes >= 1);
+    try std.testing.expect(dispatch.max_lanes >= dispatch.native_lanes);
+    try std.testing.expect(dispatch.prefer_wide);
 }
 
 test "descriptor and lane selection" {
