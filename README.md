@@ -89,8 +89,8 @@ algorithm.call(.{ input, output });
 如果 probe 失败，`runtimeTargetFeatures` 会退回到编译目标 feature snapshot。实际的
 multi-version kernel 仍需要用户或后续 zev 平台特化实现提供；仓库 benchmark harness
 中已有 `f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`u32_filter_sum`、
-`u32_bitmix_sum`、`u32_gather_stride_sum`、`u32_scatter_stride_store` 与
-`u8_satadd_blend_store` 八个显式 multi-version 调度示例。
+`u32_bitmix_sum`、`u64_bitmix_sum`、`u32_gather_stride_sum`、
+`u32_scatter_stride_store` 与 `u8_satadd_blend_store` 九个显式 multi-version 调度示例。
 
 ## 构建与验证
 

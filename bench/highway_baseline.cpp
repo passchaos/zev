@@ -205,6 +205,21 @@ void hwy_u32_scatter_stride_store(const uint32_t* data, uint32_t* out, size_t ro
   for (; r < rows; ++r) out[r * stride] = data[r];
 }
 
+uint64_t hwy_u64_bitmix_sum(const uint64_t* a, const uint64_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto mask = hwy::HWY_NAMESPACE::Set(d, static_cast<uint64_t>(0x0000ffffffffffffull));
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto mixed = hwy::HWY_NAMESPACE::And(
+        hwy::HWY_NAMESPACE::Xor(hwy::HWY_NAMESPACE::LoadU(d, a + i), hwy::HWY_NAMESPACE::LoadU(d, b + i)), mask);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, mixed);
+  }
+  for (; i < len; ++i) total += (a[i] ^ b[i]) & 0x0000ffffffffffffull;
+  return total;
+}
+
 void hwy_u8_satadd_blend_store(const uint8_t* a, const uint8_t* b, uint8_t* out, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint8_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
