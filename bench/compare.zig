@@ -193,7 +193,7 @@ noinline fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, ou
     }
 }
 
-inline fn zevF32SqrtStore(data: []const f32, out: []f32) void {
+noinline fn zevF32SqrtStore(data: []const f32, out: []f32) void {
     const V = zev.Native(f32);
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {

@@ -4,6 +4,38 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f32 sqrt isolation smoke validation
+
+- Commit before recording: `5ac557b`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation keeps `f32_sqrt_store` as a separately optimized Zig function, matching the external Highway call shape. A prior fixed-width sqrt experiment was rejected because it regressed the 16384-size gate; this noinline isolation passed the full gate and moved the best-ratio sqrt floor to parity in the recorded run.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.349 | 16384 |
+| `f32_muladd_store` | 0.982 | 1024 |
+| `f32_sqrt_store` | 1.000 | 1024 |
+| `f32_complex_mul_abs2_sum` | 1.094 | 1024 |
+| `f64_muladd_sum` | 0.939 | 16384 |
+| `i16_absdiff_sum` | 2.167 | 16384 |
+| `u32_filter_sum` | 1.900 | 16384 |
+| `u32_bitmix_sum` | 1.171 | 16384 |
+| `u32_popcount_sum` | 1.092 | 1024 |
+| `u32_reverse_checksum` | 1.287 | 16384 |
+| `u32_gather_stride_sum` | 1.009 | 16384 |
+| `u32_scatter_stride_store` | 0.999 | 16384 |
+| `u8_satadd_blend_store` | 1.067 | 16384 |
+
 ## 2026-07-04 scatter stride16 specialization smoke validation
 
 - Commit before recording: `302a6ed`
