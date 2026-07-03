@@ -4,6 +4,41 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f32 abs corpus expansion smoke validation
+
+- Commit before recording: `3eab563`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `f32_abs_sum`, covering floating-point absolute value plus reduction in the real Highway harness. It expands coverage, but remains a low-margin kernel in this run.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.060 | 16384 |
+| `f32_muladd_store` | 0.938 | 1024 |
+| `f32_sqrt_store` | 0.998 | 4096 |
+| `f32_abs_sum` | 0.992 | 1024 |
+| `f32_complex_mul_abs2_sum` | 1.042 | 1024 |
+| `f64_muladd_sum` | 1.069 | 16384 |
+| `i16_absdiff_sum` | 2.127 | 16384 |
+| `i32_clamp_sum` | 2.219 | 16384 |
+| `u32_filter_sum` | 1.751 | 16384 |
+| `u32_bitmix_sum` | 1.484 | 16384 |
+| `u64_bitmix_sum` | 1.246 | 16384 |
+| `u32_popcount_sum` | 1.285 | 16384 |
+| `u32_reverse_checksum` | 1.270 | 1024 |
+| `u32_gather_stride_sum` | 1.009 | 16384 |
+| `u32_scatter_stride_store` | 1.003 | 16384 |
+| `u8_satadd_blend_store` | 1.030 | 16384 |
+
 ## 2026-07-04 popcount unroll smoke validation
 
 - Commit before recording: `cfcf66a`
