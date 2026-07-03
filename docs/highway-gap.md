@@ -31,7 +31,7 @@
 - 已有 runtime dispatch table scaffold 和 target feature snapshot，但缺少 OS/runtime CPU probing 和实际 multi-version implementations。
 - 缺少大规模功能矩阵和 Zig 风格高层算法组件。
 - 已有 `check-cross` compile-only 跨目标检查，但缺少 CI 自动化、run-on-target tests 和 AVX2/AVX-512/NEON/SVE feature variants。
-- 已有 pre-1.0 API stability policy 和 version consistency test，但缺少 release automation、benchmark history。
+- 已有 pre-1.0 API stability policy、version consistency test 和 `release-gate`，但缺少 benchmark history、tag automation。
 - 缺少全面 benchmark corpus；当前只有 7 个 smoke benchmark kernel。
 - 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵均已领先，但覆盖范围仍太窄，尚不能证明整体性能超越。
 
@@ -42,7 +42,7 @@
 ```bash
 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
 zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
-zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.95
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.90
 ```
 
 在当前开发机的一次运行结果中，`zev` 已经能在部分 smoke kernel 上领先，

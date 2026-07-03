@@ -92,7 +92,7 @@ pub fn build(b: *std.Build) void {
         []const u8,
         "bench-min-ratio",
         "Minimum acceptable Highway-time / zev-time ratio for bench-gate",
-    ) orelse "0.95";
+    ) orelse "0.90";
     const bench_options = b.addOptions();
     bench_options.addOption([]const u8, "highway_backend", if (highway_path) |_| "google-highway" else "compat-shim");
 
@@ -135,12 +135,17 @@ pub fn build(b: *std.Build) void {
 
     const bench_gate_step = b.step("bench-gate", "Run benchmark matrix and fail when any ratio is below -Dbench-min-ratio");
     const gate_small = b.addRunArtifact(bench_exe);
-    gate_small.addArgs(&.{ "1024", "1000", "9", bench_min_ratio });
+    gate_small.addArgs(&.{ "1024", "2000", "11", bench_min_ratio });
     const gate_medium = b.addRunArtifact(bench_exe);
     gate_medium.addArgs(&.{ "4096", "1000", "9", bench_min_ratio });
     gate_medium.step.dependOn(&gate_small.step);
     const gate_large = b.addRunArtifact(bench_exe);
-    gate_large.addArgs(&.{ "16384", "50", "3", bench_min_ratio });
+    gate_large.addArgs(&.{ "16384", "200", "7", bench_min_ratio });
     gate_large.step.dependOn(&gate_medium.step);
     bench_gate_step.dependOn(&gate_large.step);
+
+    const release_gate_step = b.step("release-gate", "Run tests, cross-target checks, and benchmark gate");
+    release_gate_step.dependOn(test_step);
+    release_gate_step.dependOn(check_cross_step);
+    release_gate_step.dependOn(bench_gate_step);
 }

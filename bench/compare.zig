@@ -131,7 +131,7 @@ inline fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
 }
 
 inline fn zevU32ReverseChecksum(data: []const u32) u64 {
-    const V = zev.Native(u32);
+    const V = zev.Fixed(u32, 1024);
     var total: u64 = 0;
     var acc = V.zero();
     var chunks_since_flush: usize = 0;
