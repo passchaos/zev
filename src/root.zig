@@ -407,6 +407,18 @@ pub inline fn currentTargetFeatures() TargetFeatures {
     };
 }
 
+/// Optional runtime feature override hook.
+///
+/// This reads a delimited feature list such as `"sse2,avx2"` or `"simd128"`
+/// from an environment variable and parses it into `TargetFeatures`.  It is not
+/// a full CPU probe; it is a deterministic integration point for applications
+/// or test harnesses that already know the runtime CPU features.
+pub fn targetFeaturesFromEnv(name: [*:0]const u8) ?TargetFeatures {
+    if (!builtin.link_libc) return null;
+    const value = std.c.getenv(name) orelse return null;
+    return TargetFeatures.parse(std.mem.span(value));
+}
+
 pub inline fn defaultDispatchFeatures(comptime T: type) DispatchFeatures {
     const lanes = nativeLaneCount(T);
     return .{
@@ -1766,6 +1778,8 @@ test "target feature snapshot" {
     try std.testing.expect(dispatch.native_lanes >= 1);
     try std.testing.expect(dispatch.max_lanes >= dispatch.native_lanes);
     try std.testing.expect(dispatch.prefer_wide);
+
+    _ = targetFeaturesFromEnv("ZEV_TEST_RUNTIME_FEATURES_DO_NOT_SET");
 }
 
 test "descriptor and lane selection" {
