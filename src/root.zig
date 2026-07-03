@@ -681,6 +681,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(out);
         }
 
+        pub inline fn tableLookup2(a: Self, b: Self, indexes: IndexVector, fill: T) Self {
+            const av = a.toArray();
+            const bv = b.toArray();
+            const idx = @as([lanes]usize, indexes);
+            var out: [lanes]T = undefined;
+            inline for (0..lanes) |i| {
+                out[i] = if (idx[i] < lanes)
+                    av[idx[i]]
+                else if (idx[i] < lanes * 2)
+                    bv[idx[i] - lanes]
+                else
+                    fill;
+            }
+            return fromArray(out);
+        }
+
         pub inline fn extract(self: Self, comptime first: usize, comptime count: usize) Vec(T, count) {
             return Vec(T, count).init(simd.extract(self.raw, first, count));
         }
@@ -946,6 +962,7 @@ test "shuffle families" {
     try std.testing.expectEqual([2]u32{ 10, 20 }, a.lowerHalf().toArray());
     try std.testing.expectEqual([4]u32{ 40, 10, 30, 20 }, a.swizzle(.{ 3, 0, 2, 1 }).toArray());
     try std.testing.expectEqual([4]u32{ 30, 10, 40, 20 }, a.tableLookup(@Vector(4, usize){ 2, 0, 3, 1 }, 0).toArray());
+    try std.testing.expectEqual([4]u32{ 20, 1, 3, 99 }, V.tableLookup2(a, b, @Vector(4, usize){ 1, 4, 6, 9 }, 99).toArray());
 }
 
 test "gather scatter cast and dot" {
