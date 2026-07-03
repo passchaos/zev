@@ -59,12 +59,39 @@ pub fn build(b: *std.Build) void {
             .query = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu },
         },
         .{
+            .name = "x86_64-linux-gnu-avx2",
+            .query = .{
+                .cpu_arch = .x86_64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.x86.featureSet(&.{.avx2}),
+            },
+        },
+        .{
             .name = "aarch64-linux-gnu",
             .query = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
         },
         .{
+            .name = "aarch64-linux-gnu-sve",
+            .query = .{
+                .cpu_arch = .aarch64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.aarch64.featureSet(&.{.sve}),
+            },
+        },
+        .{
             .name = "wasm32-wasi",
             .query = .{ .cpu_arch = .wasm32, .os_tag = .wasi, .abi = .musl },
+        },
+        .{
+            .name = "wasm32-wasi-simd128",
+            .query = .{
+                .cpu_arch = .wasm32,
+                .os_tag = .wasi,
+                .abi = .musl,
+                .cpu_features_add = std.Target.wasm.featureSet(&.{.simd128}),
+            },
         },
         .{
             .name = "riscv64-linux-gnu",
