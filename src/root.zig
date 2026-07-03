@@ -1430,6 +1430,63 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return runLengthEncodeSlice(sorted, values_output, counts_output);
         }
 
+        pub inline fn runLengthSumSliceAs(
+            comptime U: type,
+            sorted_keys: []const T,
+            values: []const T,
+            key_output: []T,
+            sum_output: []U,
+        ) usize {
+            requireLaneType(U);
+            std.debug.assert(values.len >= sorted_keys.len);
+            if (sorted_keys.len == 0) return 0;
+
+            var written: usize = 0;
+            var current = sorted_keys[0];
+            var sum: U = 0;
+            var i: usize = 0;
+            while (i < sorted_keys.len) {
+                if (i + lanes <= sorted_keys.len) {
+                    const keys_v = load(sorted_keys[i..]);
+                    const changes = keys_v.ne(splat(current));
+                    if (changes.firstTrue()) |lane_index| {
+                        var j = i;
+                        while (j < i + lane_index) : (j += 1) {
+                            sum += castScalar(U, values[j]);
+                        }
+                        std.debug.assert(written < key_output.len);
+                        std.debug.assert(written < sum_output.len);
+                        key_output[written] = current;
+                        sum_output[written] = sum;
+                        written += 1;
+                        i += lane_index;
+                        current = sorted_keys[i];
+                        sum = 0;
+                    } else {
+                        sum += load(values[i..]).reduceAddAs(U);
+                        i += lanes;
+                    }
+                } else if (sorted_keys[i] == current) {
+                    sum += castScalar(U, values[i]);
+                    i += 1;
+                } else {
+                    std.debug.assert(written < key_output.len);
+                    std.debug.assert(written < sum_output.len);
+                    key_output[written] = current;
+                    sum_output[written] = sum;
+                    written += 1;
+                    current = sorted_keys[i];
+                    sum = castScalar(U, values[i]);
+                    i += 1;
+                }
+            }
+            std.debug.assert(written < key_output.len);
+            std.debug.assert(written < sum_output.len);
+            key_output[written] = current;
+            sum_output[written] = sum;
+            return written + 1;
+        }
+
         pub inline fn sortAsc(self: Self) Self {
             var values = self.toArray();
             inline for (1..lanes) |i| {
@@ -2901,6 +2958,16 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), histogram_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, histogram_values[0..histogram_count]);
     try std.testing.expectEqualSlices(usize, &.{ 2, 2, 3, 3 }, histogram_counts[0..histogram_count]);
+
+    const grouped_keys = [_]i32{ -1, -1, 2, 2, 4, 4, 4, 7, 7, 7 };
+    const grouped_values = [_]i32{ 10, 20, 1, 2, 3, 4, 5, 6, 7, 8 };
+    var grouped_out_keys = [_]i32{0} ** grouped_keys.len;
+    var grouped_out_sums = [_]i64{0} ** grouped_keys.len;
+    const grouped_count = V.runLengthSumSliceAs(i64, &grouped_keys, &grouped_values, &grouped_out_keys, &grouped_out_sums);
+    try std.testing.expectEqual(@as(usize, 4), grouped_count);
+    try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, grouped_out_keys[0..grouped_count]);
+    try std.testing.expectEqualSlices(i64, &.{ 30, 3, 12, 21 }, grouped_out_sums[0..grouped_count]);
+    try std.testing.expectEqual(@as(usize, 0), V.runLengthSumSliceAs(i64, &[_]i32{}, &[_]i32{}, &grouped_out_keys, &grouped_out_sums));
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
