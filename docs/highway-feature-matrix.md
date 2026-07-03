@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | Descriptor / tag | ✅ `D` / `FixedD` / `NativeD` / `CappedD` / `FractionD` plus vector aliases | `src/root.zig` descriptor tests | 更多 comptime descriptor 组合与策略 |
 | Lane types | 🟡 int/f16/f32/f64-style float lanes plus explicit bf16 storage vectors | `isLaneType`、`f16 lane support`、`bf16 storage vector conversions`、现有 int/float tests | native bf16 arithmetic when Zig/target exposes it、平台相关 lane 限制策略 |
-| Typed masks | ✅ typed mask、bits、count、first/last true、boolean ops、masked arithmetic helpers | `masks select bits and compression`、`mask boolean utilities and masked load` | 更完整 high-level mask algorithms |
+| Typed masks | ✅ typed mask、bits、count、first/last true/false、leading/trailing runs、index export、boolean ops、masked arithmetic helpers | `masks select bits and compression`、`mask boolean utilities and masked load` | 更高层 mask pipelines 与 policy helpers |
 | Load/store | ✅ full/ptr/aligned/partial/first-N/masked load-store plus explicit prefetch and streaming-store facades | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | target-specific non-temporal store lowering |
 | Arithmetic | ✅ add/sub/mul/div/mulAdd、scalar variants | arithmetic tests、bench f32 kernels | 复数/更多 fused ops 命名层 |
 | Saturating/wrapping int | ✅ add/sub wrap/sat plus masked wrap/sat helpers | `integer variants reductions and clamp`、u8 benchmark | wider/narrowing saturating conversions |

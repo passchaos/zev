@@ -722,6 +722,47 @@ pub inline fn Mask(comptime T: type, comptime lanes: usize) type {
             return simd.lastTrue(self.raw);
         }
 
+        pub inline fn firstFalse(self: Self) ?Index {
+            return self.not().firstTrue();
+        }
+
+        pub inline fn lastFalse(self: Self) ?Index {
+            return self.not().lastTrue();
+        }
+
+        pub inline fn countFalse(self: Self) Count {
+            return self.not().count();
+        }
+
+        pub inline fn leadingTrue(self: Self) Count {
+            const values = self.toArray();
+            var n: Count = 0;
+            inline for (0..lanes) |i| {
+                if (!values[i]) return n;
+                n += 1;
+            }
+            return n;
+        }
+
+        pub inline fn trailingTrue(self: Self) Count {
+            const values = self.toArray();
+            var n: Count = 0;
+            inline for (0..lanes) |offset| {
+                const i = lanes - 1 - offset;
+                if (!values[i]) return n;
+                n += 1;
+            }
+            return n;
+        }
+
+        pub inline fn leadingFalse(self: Self) Count {
+            return self.not().leadingTrue();
+        }
+
+        pub inline fn trailingFalse(self: Self) Count {
+            return self.not().trailingTrue();
+        }
+
         /// Convert mask lanes to a compact little-endian bitset: lane 0 is bit 0.
         pub inline fn toBits(self: Self) Bits {
             const values = self.toArray();
@@ -752,6 +793,13 @@ pub inline fn Mask(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return .{ .indexes = indexes, .count = n };
+        }
+
+        pub inline fn storeIndexes(self: Self, dest: []Index) Count {
+            const list = self.toIndexes();
+            std.debug.assert(dest.len >= list.count);
+            @memcpy(dest[0..list.count], list.indexes[0..list.count]);
+            return list.count;
         }
 
         pub inline fn select(self: Self, comptime U: type, if_true: Vec(U, lanes), if_false: Vec(U, lanes)) Vec(U, lanes) {
@@ -2262,6 +2310,9 @@ test "masks select bits and compression" {
     try std.testing.expectEqual(@as(V.MaskType.Count, 2), positive_indexes.count);
     try std.testing.expectEqual(@as(V.MaskType.Index, 0), positive_indexes.indexes[0]);
     try std.testing.expectEqual(@as(V.MaskType.Index, 2), positive_indexes.indexes[1]);
+    var stored_indexes = [_]V.MaskType.Index{0} ** V.lane_count;
+    try std.testing.expectEqual(@as(V.MaskType.Count, 2), positive.storeIndexes(&stored_indexes));
+    try std.testing.expectEqual([2]V.MaskType.Index{ 0, 2 }, stored_indexes[0..2].*);
 
     const selected = V.blend(positive, values, V.splat(0));
     try std.testing.expectEqual([4]i32{ 4, 0, 7, 0 }, selected.toArray());
@@ -2290,6 +2341,13 @@ test "mask boolean utilities and masked load" {
     try std.testing.expectEqual([8]bool{ false, true, true, false, true, false, true, false }, a.bitXor(b).toArray());
     try std.testing.expectEqual(@as(?M.Index, 0), a.firstTrue());
     try std.testing.expectEqual(@as(?M.Index, 6), a.lastTrue());
+    try std.testing.expectEqual(@as(?M.Index, 1), a.firstFalse());
+    try std.testing.expectEqual(@as(?M.Index, 7), a.lastFalse());
+    try std.testing.expectEqual(@as(M.Count, 4), a.countFalse());
+    try std.testing.expectEqual(@as(M.Count, 1), a.leadingTrue());
+    try std.testing.expectEqual(@as(M.Count, 0), a.trailingTrue());
+    try std.testing.expectEqual(@as(M.Count, 0), a.leadingFalse());
+    try std.testing.expectEqual(@as(M.Count, 1), a.trailingFalse());
     try std.testing.expect(!a.none());
     try std.testing.expect(M.allTrue().all());
     try std.testing.expect(M.allFalse().none());
