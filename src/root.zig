@@ -1823,6 +1823,86 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return best;
         }
 
+        /// Writes up to `output.len` nearest rows by squared Euclidean
+        /// distance, ordered from nearest to farthest. Ties keep earlier rows.
+        pub inline fn topKNearestSquaredDistanceSliceAs(
+            query: []const T,
+            candidates: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []NearestNeighbor(U),
+        ) usize {
+            comptime requireFloatLane(T, "topKNearestSquaredDistanceSliceAs");
+            comptime requireFloatLane(U, "topKNearestSquaredDistanceSliceAs");
+            if (output.len == 0 or dimension == 0 or query.len < dimension or candidates.len < dimension or candidates.len % dimension != 0) return 0;
+            const rows = candidates.len / dimension;
+            const query_view = query[0..dimension];
+            var written: usize = 0;
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                const score = squaredDistanceSliceAs(query_view, candidates[start .. start + dimension], U).?;
+                if (written < output.len) {
+                    var insert = written;
+                    output[insert] = .{ .index = row, .score = score };
+                    written += 1;
+                    while (insert > 0 and output[insert - 1].score > output[insert].score) : (insert -= 1) {
+                        std.mem.swap(NearestNeighbor(U), &output[insert - 1], &output[insert]);
+                    }
+                } else if (score < output[written - 1].score) {
+                    var insert = written - 1;
+                    output[insert] = .{ .index = row, .score = score };
+                    while (insert > 0 and output[insert - 1].score > output[insert].score) : (insert -= 1) {
+                        std.mem.swap(NearestNeighbor(U), &output[insert - 1], &output[insert]);
+                    }
+                }
+            }
+            return written;
+        }
+
+        /// Writes up to `output.len` nearest rows by cosine similarity, ordered
+        /// from highest to lowest similarity. Zero-norm candidates are skipped.
+        pub inline fn topKNearestCosineSimilaritySliceAs(
+            query: []const T,
+            candidates: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []NearestNeighbor(U),
+        ) usize {
+            comptime requireFloatLane(T, "topKNearestCosineSimilaritySliceAs");
+            comptime requireFloatLane(U, "topKNearestCosineSimilaritySliceAs");
+            if (output.len == 0 or dimension == 0 or query.len < dimension or candidates.len < dimension or candidates.len % dimension != 0) return 0;
+            const query_view = query[0..dimension];
+            const query_norm = normL2SliceAs(query_view, U).?;
+            if (query_norm == 0) return 0;
+            const rows = candidates.len / dimension;
+            var written: usize = 0;
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                const candidate = candidates[start .. start + dimension];
+                const candidate_norm = normL2SliceAs(candidate, U).?;
+                if (candidate_norm == 0) continue;
+                const dot_product = dotSliceCompensatedAs(query_view, candidate, U);
+                const score = dot_product / (query_norm * candidate_norm);
+                if (written < output.len) {
+                    var insert = written;
+                    output[insert] = .{ .index = row, .score = score };
+                    written += 1;
+                    while (insert > 0 and output[insert - 1].score < output[insert].score) : (insert -= 1) {
+                        std.mem.swap(NearestNeighbor(U), &output[insert - 1], &output[insert]);
+                    }
+                } else if (score > output[written - 1].score) {
+                    var insert = written - 1;
+                    output[insert] = .{ .index = row, .score = score };
+                    while (insert > 0 and output[insert - 1].score < output[insert].score) : (insert -= 1) {
+                        std.mem.swap(NearestNeighbor(U), &output[insert - 1], &output[insert]);
+                    }
+                }
+            }
+            return written;
+        }
+
         pub inline fn meanSliceAs(input: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "meanSliceAs");
             comptime requireFloatLane(U, "meanSliceAs");
@@ -5451,6 +5531,15 @@ test "slice pipeline helpers" {
     const nearest_l2 = FV.nearestSquaredDistanceSliceAs(&l2_query, &l2_candidates, 2, f64).?;
     try std.testing.expectEqual(@as(usize, 2), nearest_l2.index);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), nearest_l2.score, 0.00001);
+    var top_l2 = [_]FV.NearestNeighbor(f64){.{ .index = 0, .score = 0 }} ** 3;
+    const top_l2_count = FV.topKNearestSquaredDistanceSliceAs(&l2_query, &l2_candidates, 2, f64, &top_l2);
+    try std.testing.expectEqual(@as(usize, 3), top_l2_count);
+    try std.testing.expectEqual(@as(usize, 2), top_l2[0].index);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), top_l2[0].score, 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), top_l2[1].index);
+    try std.testing.expectApproxEqAbs(@as(f64, 25.0), top_l2[1].score, 0.00001);
+    try std.testing.expectEqual(@as(usize, 1), top_l2[2].index);
+    try std.testing.expectApproxEqAbs(@as(f64, 25.0), top_l2[2].score, 0.00001);
     const cosine_candidates = [_]f32{
         8.0, 6.0, 4.0, 2.0,
         2.0, 4.0, 6.0, 8.0,
@@ -5460,9 +5549,17 @@ test "slice pipeline helpers" {
     const nearest_cosine = FV.nearestCosineSimilaritySliceAs(&stats_input, &cosine_candidates, stats_input.len, f64).?;
     try std.testing.expectEqual(@as(usize, 1), nearest_cosine.index);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), nearest_cosine.score, 0.00001);
+    var top_cosine = [_]FV.NearestNeighbor(f64){.{ .index = 0, .score = 0 }} ** 2;
+    const top_cosine_count = FV.topKNearestCosineSimilaritySliceAs(&stats_input, &cosine_candidates, stats_input.len, f64, &top_cosine);
+    try std.testing.expectEqual(@as(usize, 2), top_cosine_count);
+    try std.testing.expectEqual(@as(usize, 1), top_cosine[0].index);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), top_cosine[0].score, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), top_cosine[1].index);
     try std.testing.expectEqual(@as(?FV.NearestNeighbor(f64), null), FV.nearestSquaredDistanceSliceAs(&l2_query, l2_candidates[0 .. l2_candidates.len - 1], 2, f64));
     try std.testing.expectEqual(@as(?FV.NearestNeighbor(f64), null), FV.nearestCosineSimilaritySliceAs(&[_]f32{ 0.0, 0.0 }, &l2_candidates, 2, f64));
     try std.testing.expectEqual(@as(?FV.NearestNeighbor(f64), null), FV.nearestCosineSimilaritySliceAs(&l2_query, &[_]f32{ 0.0, 0.0, 0.0, 0.0 }, 2, f64));
+    try std.testing.expectEqual(@as(usize, 0), FV.topKNearestSquaredDistanceSliceAs(&l2_query, &l2_candidates, 2, f64, &[_]FV.NearestNeighbor(f64){}));
+    try std.testing.expectEqual(@as(usize, 0), FV.topKNearestCosineSimilaritySliceAs(&l2_query, &[_]f32{ 0.0, 0.0, 0.0, 0.0 }, 2, f64, &top_cosine));
     try std.testing.expectEqual(@as(?f64, null), FV.squaredDistanceSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.normL1SliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.euclideanDistanceSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
