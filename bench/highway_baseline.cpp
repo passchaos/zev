@@ -1,0 +1,54 @@
+#include <stdint.h>
+#include <stddef.h>
+
+#include "hwy/highway.h"
+
+extern "C" {
+
+float hwy_f32_muladd_sum(const float* a, const float* b, const float* c, size_t len) {
+  const hwy::HWY_NAMESPACE::FixedTag<float, 4> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  float total = 0.0f;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::Load(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::Load(d, b + i);
+    const auto cv = hwy::HWY_NAMESPACE::Load(d, c + i);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::MulAdd(av, bv, cv));
+  }
+  for (; i < len; ++i) total += a[i] * b[i] + c[i];
+  return total;
+}
+
+uint64_t hwy_u32_filter_sum(const uint32_t* data, size_t len, uint32_t threshold) {
+  const hwy::HWY_NAMESPACE::FixedTag<uint32_t, 4> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto threshold_v = hwy::HWY_NAMESPACE::Set(d, threshold);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::Load(d, data + i);
+    const auto selected = hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Lt(v, threshold_v), v, zero);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, selected);
+  }
+  for (; i < len; ++i) {
+    if (data[i] < threshold) total += data[i];
+  }
+  return total;
+}
+
+uint64_t hwy_u32_reverse_checksum(const uint32_t* data, size_t len) {
+  const hwy::HWY_NAMESPACE::FixedTag<uint32_t, 4> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::Reverse(d, hwy::HWY_NAMESPACE::Load(d, data + i));
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, v);
+  }
+  for (; i < len; ++i) total += data[i];
+  return total;
+}
+
+}

@@ -1,0 +1,60 @@
+# Highway 超越目标差距清单
+
+目标定义：`zev` 只有在**功能完整性**和**性能**两方面都有可复现证据优于 Google Highway 时，才能声称“真正超越 Highway”。
+
+## 完成判定标准
+
+1. 功能矩阵覆盖 Highway 的核心 descriptor、lane type、mask、load/store、arith、compare、shuffle、table lookup、gather/scatter、compress/expand、reductions、prefix、bit ops、conversion、special functions、runtime dispatch/multi-target 等能力。
+2. 对每个功能项有 Zig 测试或 cross-check，可以证明语义与预期一致。
+3. 性能矩阵使用真实 Google Highway checkout，而不是本仓库的 `tools/highway_compat` shim。
+4. 性能矩阵覆盖多个数据类型、lane 宽度、kernel 类型和目标 CPU；每项都有可复现命令、输入规模、优化级别和结果。
+5. 只有当 zev 在目标矩阵中整体优于 Highway，且没有重大功能缺口时，才可判定目标完成。
+
+## 当前状态
+
+当前仓库已经有基础 SIMD 原型、测试和一个可运行的 Highway 对比 benchmark harness，但距离目标仍有明显缺口。
+
+### 已具备
+
+- Zig 0.16 `@Vector` 薄封装：`Vec(T, lanes)`。
+- Descriptor：`D` / `FixedD` / `NativeD`。
+- Typed mask：`select` / `toBits` / `count` / `firstTrue` / boolean ops。
+- 基础原语：load/store、partial load/store、arith、wrap/saturating int ops、compare、blend、reduce、prefix scan、shuffle/interleave、gather/scatter、compress store、cast/bitCast。
+- 可复现基准入口：`zig build bench`。
+- 真实 Highway 对比入口：`zig build bench -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway -- <len> <iterations> <repeats>`。
+
+### 明确缺口
+
+- 缺少 Highway 级别的平台特化 intrinsic 与 target-specific code path。
+- 缺少 runtime dispatch / multi-version dispatch。
+- 缺少大规模 Highway API 兼容层与功能矩阵。
+- 缺少跨架构 CI：x86 AVX2/AVX-512、ARM NEON/SVE、WASM、RISC-V 等。
+- 缺少长期稳定 ABI/API 策略。
+- 缺少全面 benchmark corpus；当前只有 3 个 smoke benchmark kernel。
+- 当前真实 Highway benchmark 结果并未显示 zev 性能超越 Highway。
+
+## 当前可复现性能证据
+
+示例命令：
+
+```bash
+zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
+```
+
+在当前开发机的一次运行结果中，真实 Google Highway 更快：
+
+```text
+f32_muladd_sum: highway_over_zev=0.896
+u32_filter_sum: highway_over_zev=0.456
+u32_reverse_checksum: highway_over_zev=0.926
+```
+
+`highway_over_zev = Highway 时间 / zev 时间`，小于 1 表示 Highway 更快。因此，当前状态**不能**声称已在性能上超越 Highway。
+
+## 下一步优先级
+
+1. 把 benchmark 扩展到更多 kernel，并保存机器/编译器/target 信息。
+2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
+3. 识别慢于 Highway 的 kernel 的 LLVM IR/汇编差异。
+4. 逐步加入平台特化或 Zig 内建可表达的优化路径。
+5. 建立 Highway API 功能矩阵并逐项补齐测试。

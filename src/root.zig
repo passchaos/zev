@@ -478,7 +478,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         /// `self * mul_by + addend`. LLVM is free to fuse this on targets with FMA.
         pub inline fn mulAdd(self: Self, mul_by: Self, addend: Self) Self {
-            return self.mul(mul_by).add(addend);
+            return switch (@typeInfo(T)) {
+                .float => .{ .raw = @mulAdd(Raw, self.raw, mul_by.raw, addend.raw) },
+                .int => self.mul(mul_by).add(addend),
+                else => unreachable,
+            };
         }
 
         pub inline fn addWrap(self: Self, rhs: Self) Self {

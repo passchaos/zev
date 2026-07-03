@@ -1,0 +1,177 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <type_traits>
+
+#define HWY_ATTR inline
+#define HWY_INLINE inline
+#define HWY_BEFORE_NAMESPACE()
+#define HWY_AFTER_NAMESPACE()
+#define HWY_NAMESPACE zev_compat
+#define HWY_FULL(T) hwy::HWY_NAMESPACE::ScalableTag<T>
+
+namespace hwy {
+namespace HWY_NAMESPACE {
+
+template <typename T, std::size_t N>
+struct Vec {
+  using Lane = T;
+  static constexpr std::size_t lanes = N;
+  std::array<T, N> raw{};
+};
+
+template <typename T, std::size_t N>
+struct Mask {
+  using Lane = T;
+  static constexpr std::size_t lanes = N;
+  std::array<bool, N> raw{};
+};
+
+template <typename T, std::size_t N>
+struct FixedTag {
+  using Lane = T;
+  static constexpr std::size_t lanes = N;
+};
+
+template <typename T>
+struct ScalableTag {
+  using Lane = T;
+  static constexpr std::size_t lanes = 16 / sizeof(T);
+};
+
+template <typename T, std::size_t N>
+HWY_ATTR constexpr std::size_t Lanes(FixedTag<T, N>) {
+  return N;
+}
+
+template <typename T>
+HWY_ATTR constexpr std::size_t Lanes(ScalableTag<T> d) {
+  return d.lanes;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Zero(FixedTag<T, N>) {
+  return {};
+}
+
+template <typename T>
+HWY_ATTR Vec<T, ScalableTag<T>::lanes> Zero(ScalableTag<T>) {
+  return {};
+}
+
+template <typename D, typename T = typename D::Lane>
+HWY_ATTR auto Set(D d, T value) {
+  Vec<T, D::lanes> out;
+  out.raw.fill(value);
+  return out;
+}
+
+template <typename D, typename T = typename D::Lane>
+HWY_ATTR auto Iota(D d, T first) {
+  Vec<T, D::lanes> out;
+  for (std::size_t i = 0; i < D::lanes; ++i) out.raw[i] = static_cast<T>(first + static_cast<T>(i));
+  return out;
+}
+
+template <typename D, typename T = typename D::Lane>
+HWY_ATTR auto Load(D d, const T* ptr) {
+  Vec<T, D::lanes> out;
+  std::memcpy(out.raw.data(), ptr, sizeof(T) * D::lanes);
+  return out;
+}
+
+template <typename D, typename T = typename D::Lane>
+HWY_ATTR void Store(const Vec<T, D::lanes>& v, D, T* ptr) {
+  std::memcpy(ptr, v.raw.data(), sizeof(T) * D::lanes);
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Add(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = a.raw[i] + b.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Sub(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = a.raw[i] - b.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Mul(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = a.raw[i] * b.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> MulAdd(const Vec<T, N>& mul, const Vec<T, N>& x, const Vec<T, N>& add) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = mul.raw[i] * x.raw[i] + add.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR T ReduceSum(FixedTag<T, N>, const Vec<T, N>& v) {
+  T out{};
+  for (std::size_t i = 0; i < N; ++i) out += v.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR T ReduceSum(ScalableTag<T>, const Vec<T, N>& v) {
+  T out{};
+  for (std::size_t i = 0; i < N; ++i) out += v.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Mask<T, N> Lt(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Mask<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = a.raw[i] < b.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> IfThenElse(const Mask<T, N>& mask, const Vec<T, N>& yes, const Vec<T, N>& no) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = mask.raw[i] ? yes.raw[i] : no.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Reverse(FixedTag<T, N>, const Vec<T, N>& v) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = v.raw[N - 1 - i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Reverse(ScalableTag<T>, const Vec<T, N>& v) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = v.raw[N - 1 - i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Min(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = std::min(a.raw[i], b.raw[i]);
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Max(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = std::max(a.raw[i], b.raw[i]);
+  return out;
+}
+
+}  // namespace HWY_NAMESPACE
+}  // namespace hwy

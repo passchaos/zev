@@ -36,4 +36,38 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run all tests");
     test_step.dependOn(&run_lib_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+
+    const highway_path = b.option(
+        []const u8,
+        "highway-path",
+        "Path to a Google Highway checkout whose root contains hwy/highway.h; omit to use the local compatibility shim",
+    );
+    const bench_options = b.addOptions();
+    bench_options.addOption([]const u8, "highway_backend", if (highway_path) |_| "google-highway" else "compat-shim");
+
+    const bench_mod = b.createModule(.{
+        .root_source_file = b.path("bench/compare.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zev", .module = zev_mod }},
+    });
+    bench_mod.addOptions("bench_options", bench_options);
+    bench_mod.addIncludePath(if (highway_path) |path| .{ .cwd_relative = path } else b.path("tools/highway_compat"));
+    bench_mod.addCSourceFile(.{
+        .file = b.path("bench/highway_baseline.cpp"),
+        .flags = &.{"-std=c++17"},
+        .language = .cpp,
+    });
+    bench_mod.linkSystemLibrary("c++", .{});
+
+    const bench_exe = b.addExecutable(.{
+        .name = "zev-bench",
+        .root_module = bench_mod,
+    });
+    b.installArtifact(bench_exe);
+
+    const bench_step = b.step("bench", "Run zev-vs-Highway comparison benchmarks");
+    const bench_cmd = b.addRunArtifact(bench_exe);
+    if (b.args) |args| bench_cmd.addArgs(args);
+    bench_step.dependOn(&bench_cmd.step);
 }

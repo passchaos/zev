@@ -1,0 +1,254 @@
+const std = @import("std");
+const zev = @import("zev");
+const bench_options = @import("bench_options");
+
+extern fn hwy_f32_muladd_sum(a: [*]const f32, b: [*]const f32, c: [*]const f32, len: usize) f32;
+extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
+extern fn hwy_u32_reverse_checksum(data: [*]const u32, len: usize) u64;
+
+const BenchmarkResult = struct {
+    zev_ns: i96,
+    highway_ns: i96,
+    zev_value: f64,
+    highway_value: f64,
+
+    fn zevNsPerIter(self: BenchmarkResult, iterations: usize) f64 {
+        return nsPerIter(self.zev_ns, iterations);
+    }
+
+    fn highwayNsPerIter(self: BenchmarkResult, iterations: usize) f64 {
+        return nsPerIter(self.highway_ns, iterations);
+    }
+
+    fn ratio(self: BenchmarkResult) f64 {
+        return @as(f64, @floatFromInt(self.highway_ns)) / @as(f64, @floatFromInt(self.zev_ns));
+    }
+};
+
+fn nsPerIter(ns: i96, iterations: usize) f64 {
+    return @as(f64, @floatFromInt(ns)) / @as(f64, @floatFromInt(iterations));
+}
+
+fn nowNs(io: std.Io) i96 {
+    return std.Io.Clock.now(.awake, io).nanoseconds;
+}
+
+fn nextRandom(state: *u64) u32 {
+    state.* = state.* *% 6364136223846793005 +% 1442695040888963407;
+    return @truncate(state.* >> 32);
+}
+
+fn fillInputs(a: []f32, b: []f32, c: []f32, data: []u32) void {
+    var state: u64 = 0x9e37_79b9_7f4a_7c15;
+    for (a, b, c, data) |*av, *bv, *cv, *dv| {
+        const x = nextRandom(&state);
+        const y = nextRandom(&state);
+        const z = nextRandom(&state);
+        av.* = @as(f32, @floatFromInt(x % 2048)) * 0.001 - 1.0;
+        bv.* = @as(f32, @floatFromInt(y % 2048)) * 0.002 - 2.0;
+        cv.* = @as(f32, @floatFromInt(z % 2048)) * 0.003 - 3.0;
+        dv.* = (x ^ (y << 1) ^ (z >> 1)) & 0x000f_ffff;
+    }
+}
+
+fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
+    const V = zev.Fixed(f32, 128);
+    var total: f32 = 0;
+    var i: usize = 0;
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const cv = V.load(c[i..]);
+        total += av.mulAdd(bv, cv).reduceAdd();
+    }
+    while (i < a.len) : (i += 1) {
+        total += @mulAdd(f32, a[i], b[i], c[i]);
+    }
+    return total;
+}
+
+fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
+    const V = zev.Fixed(u32, 128);
+    const threshold_v = V.splat(threshold);
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        total += V.blend(v.lt(threshold_v), v, V.zero()).reduceAdd();
+    }
+    while (i < data.len) : (i += 1) {
+        if (data[i] < threshold) total += data[i];
+    }
+    return total;
+}
+
+fn zevU32ReverseChecksum(data: []const u32) u64 {
+    const V = zev.Fixed(u32, 128);
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        total += V.load(data[i..]).reverse().reduceAdd();
+    }
+    while (i < data.len) : (i += 1) {
+        total += data[i];
+    }
+    return total;
+}
+
+fn approximatelyEqual(a: f32, b: f32) bool {
+    const diff = @abs(a - b);
+    const scale = @max(@abs(a), @abs(b));
+    return diff <= 0.01 + scale * 0.0002;
+}
+
+fn benchmarkF32MulAdd(io: std.Io, a: []const f32, b: []const f32, c: []const f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32MuladdSum(a, b, c);
+    const hwy_ref = hwy_f32_muladd_sum(a.ptr, b.ptr, c.ptr, a.len);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var zev_acc: f32 = 0;
+    var hwy_acc: f32 = 0;
+
+    for (0..repeats) |_| {
+        var start = nowNs(io);
+        for (0..iterations) |_| zev_acc += zevF32MuladdSum(a, b, c);
+        var elapsed = nowNs(io) - start;
+        best_zev = @min(best_zev, elapsed);
+
+        start = nowNs(io);
+        for (0..iterations) |_| hwy_acc += hwy_f32_muladd_sum(a.ptr, b.ptr, c.ptr, a.len);
+        elapsed = nowNs(io) - start;
+        best_hwy = @min(best_hwy, elapsed);
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkU32Filter(io: std.Io, data: []const u32, threshold: u32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU32FilterSum(data, threshold);
+    const hwy_ref = hwy_u32_filter_sum(data.ptr, data.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |_| {
+        var start = nowNs(io);
+        for (0..iterations) |_| zev_acc +%= zevU32FilterSum(data, threshold);
+        var elapsed = nowNs(io) - start;
+        best_zev = @min(best_zev, elapsed);
+
+        start = nowNs(io);
+        for (0..iterations) |_| hwy_acc +%= hwy_u32_filter_sum(data.ptr, data.len, threshold);
+        elapsed = nowNs(io) - start;
+        best_hwy = @min(best_hwy, elapsed);
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
+fn benchmarkU32Reverse(io: std.Io, data: []const u32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU32ReverseChecksum(data);
+    const hwy_ref = hwy_u32_reverse_checksum(data.ptr, data.len);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |_| {
+        var start = nowNs(io);
+        for (0..iterations) |_| zev_acc +%= zevU32ReverseChecksum(data);
+        var elapsed = nowNs(io) - start;
+        best_zev = @min(best_zev, elapsed);
+
+        start = nowNs(io);
+        for (0..iterations) |_| hwy_acc +%= hwy_u32_reverse_checksum(data.ptr, data.len);
+        elapsed = nowNs(io) - start;
+        best_hwy = @min(best_hwy, elapsed);
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
+fn printResult(out: *std.Io.Writer, name: []const u8, result: BenchmarkResult, iterations: usize) !void {
+    try out.print(
+        "{s}: zev_ns/iter={d:.2} highway_ns/iter={d:.2} highway_over_zev={d:.3} zev_value={d:.3} highway_value={d:.3}\n",
+        .{
+            name,
+            result.zevNsPerIter(iterations),
+            result.highwayNsPerIter(iterations),
+            result.ratio(),
+            result.zev_value,
+            result.highway_value,
+        },
+    );
+}
+
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+
+    var stdout_buffer: [4096]u8 = undefined;
+    var stdout_file_writer: std.Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
+    const out = &stdout_file_writer.interface;
+    defer out.flush() catch {};
+
+    var args = init.minimal.args.iterate();
+    defer args.deinit();
+    _ = args.skip();
+
+    const len = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 1 << 20;
+    const iterations = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 20;
+    const repeats = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 5;
+    if (len == 0 or iterations == 0 or repeats == 0) return error.InvalidBenchmarkArgument;
+
+    const gpa = init.gpa;
+    const a = try gpa.alloc(f32, len);
+    defer gpa.free(a);
+    const b = try gpa.alloc(f32, len);
+    defer gpa.free(b);
+    const c = try gpa.alloc(f32, len);
+    defer gpa.free(c);
+    const data = try gpa.alloc(u32, len);
+    defer gpa.free(data);
+
+    fillInputs(a, b, c, data);
+
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} target={s}\n", .{
+        bench_options.highway_backend,
+        len,
+        iterations,
+        repeats,
+        zev.targetSummary(),
+    });
+
+    try printResult(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations);
+    try printResult(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, iterations, repeats), iterations);
+    try printResult(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations);
+}

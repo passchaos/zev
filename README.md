@@ -49,4 +49,25 @@ zig build test
 zig build run
 ```
 
+## 与 Highway 对比基准
+
+仓库包含一个可复现的对比基准，用来把 `zev` 的 Zig API 与同一组 Highway 风格
+C++ kernel 放在同一进程内比较。默认使用 `tools/highway_compat` 中的轻量兼容
+shim，便于没有 Highway checkout 时仍能验证 benchmark harness：
+
+```bash
+zig build bench -Doptimize=ReleaseFast
+```
+
+若要对比真实 Google Highway checkout：
+
+```bash
+git clone --depth 1 https://github.com/google/highway.git /tmp/highway
+zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
+```
+
+输出中的 `highway_over_zev` 为 `Highway 时间 / zev 时间`：大于 1 表示该 kernel
+上 `zev` 更快，小于 1 表示 Highway 更快。该基准是功能/性能差距的证据入口，
+不是“全面超越 Highway”的证明。
+
 当前实现是可扩展基础版，后续可以继续加入平台特化 intrinsic、运行时 multi-version dispatch、更多 Highway 兼容命名层、benchmark 和更丰富的算法组件。
