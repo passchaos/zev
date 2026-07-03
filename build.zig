@@ -70,4 +70,15 @@ pub fn build(b: *std.Build) void {
     const bench_cmd = b.addRunArtifact(bench_exe);
     if (b.args) |args| bench_cmd.addArgs(args);
     bench_step.dependOn(&bench_cmd.step);
+
+    const bench_matrix_step = b.step("bench-matrix", "Run zev-vs-Highway benchmarks across several input sizes");
+    const bench_small = b.addRunArtifact(bench_exe);
+    bench_small.addArgs(&.{ "1024", "100", "3" });
+    const bench_medium = b.addRunArtifact(bench_exe);
+    bench_medium.addArgs(&.{ "4096", "100", "3" });
+    bench_medium.step.dependOn(&bench_small.step);
+    const bench_large = b.addRunArtifact(bench_exe);
+    bench_large.addArgs(&.{ "16384", "50", "3" });
+    bench_large.step.dependOn(&bench_medium.step);
+    bench_matrix_step.dependOn(&bench_large.step);
 }
