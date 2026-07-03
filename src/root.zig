@@ -1559,6 +1559,99 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return index < input.len and input[index] == needle;
         }
 
+        /// Intersects two ascending sorted unique slices.
+        ///
+        /// Returns the number of values written to `output`.
+        pub inline fn intersectSortedUniqueSlice(lhs: []const T, rhs: []const T, output: []T) usize {
+            var lhs_index: usize = 0;
+            var rhs_index: usize = 0;
+            var written: usize = 0;
+            while (lhs_index < lhs.len and rhs_index < rhs.len) {
+                const lhs_value = lhs[lhs_index];
+                const rhs_value = rhs[rhs_index];
+                if (lhs_value == rhs_value) {
+                    std.debug.assert(written < output.len);
+                    output[written] = lhs_value;
+                    written += 1;
+                    lhs_index += 1;
+                    rhs_index += 1;
+                } else if (lhs_value < rhs_value) {
+                    lhs_index += 1;
+                } else {
+                    rhs_index += 1;
+                }
+            }
+            return written;
+        }
+
+        /// Unions two ascending sorted unique slices.
+        ///
+        /// Returns the number of values written to `output`.
+        pub inline fn unionSortedUniqueSlice(lhs: []const T, rhs: []const T, output: []T) usize {
+            var lhs_index: usize = 0;
+            var rhs_index: usize = 0;
+            var written: usize = 0;
+            while (lhs_index < lhs.len and rhs_index < rhs.len) {
+                const lhs_value = lhs[lhs_index];
+                const rhs_value = rhs[rhs_index];
+                const value = if (lhs_value == rhs_value) value: {
+                    lhs_index += 1;
+                    rhs_index += 1;
+                    break :value lhs_value;
+                } else if (lhs_value < rhs_value) value: {
+                    lhs_index += 1;
+                    break :value lhs_value;
+                } else value: {
+                    rhs_index += 1;
+                    break :value rhs_value;
+                };
+                std.debug.assert(written < output.len);
+                output[written] = value;
+                written += 1;
+            }
+            while (lhs_index < lhs.len) : (lhs_index += 1) {
+                std.debug.assert(written < output.len);
+                output[written] = lhs[lhs_index];
+                written += 1;
+            }
+            while (rhs_index < rhs.len) : (rhs_index += 1) {
+                std.debug.assert(written < output.len);
+                output[written] = rhs[rhs_index];
+                written += 1;
+            }
+            return written;
+        }
+
+        /// Computes `lhs - rhs` for ascending sorted unique slices.
+        ///
+        /// Returns the number of values written to `output`.
+        pub inline fn differenceSortedUniqueSlice(lhs: []const T, rhs: []const T, output: []T) usize {
+            var lhs_index: usize = 0;
+            var rhs_index: usize = 0;
+            var written: usize = 0;
+            while (lhs_index < lhs.len and rhs_index < rhs.len) {
+                const lhs_value = lhs[lhs_index];
+                const rhs_value = rhs[rhs_index];
+                if (lhs_value == rhs_value) {
+                    lhs_index += 1;
+                    rhs_index += 1;
+                } else if (lhs_value < rhs_value) {
+                    std.debug.assert(written < output.len);
+                    output[written] = lhs_value;
+                    written += 1;
+                    lhs_index += 1;
+                } else {
+                    rhs_index += 1;
+                }
+            }
+            while (lhs_index < lhs.len) : (lhs_index += 1) {
+                std.debug.assert(written < output.len);
+                output[written] = lhs[lhs_index];
+                written += 1;
+            }
+            return written;
+        }
+
         /// Writes the unique values from an already-sorted slice.
         ///
         /// This is the value-only companion to `runLengthEncodeSlice`: it uses
@@ -3281,6 +3374,22 @@ test "slice pipeline helpers" {
     try std.testing.expect(missing.isEmpty());
     try std.testing.expect(V.containsSortedSlice(&sorted_dupes, 4));
     try std.testing.expect(!V.containsSortedSlice(&sorted_dupes, 5));
+    const set_lhs = [_]i32{ -5, -3, 0, 4, 9 };
+    const set_rhs = [_]i32{ -4, -3, 4, 7, 9, 10 };
+    var set_output = [_]i32{0} ** (set_lhs.len + set_rhs.len);
+    const intersection_count = V.intersectSortedUniqueSlice(&set_lhs, &set_rhs, &set_output);
+    try std.testing.expectEqual(@as(usize, 3), intersection_count);
+    try std.testing.expectEqualSlices(i32, &.{ -3, 4, 9 }, set_output[0..intersection_count]);
+    const union_count = V.unionSortedUniqueSlice(&set_lhs, &set_rhs, &set_output);
+    try std.testing.expectEqual(@as(usize, 8), union_count);
+    try std.testing.expectEqualSlices(i32, &.{ -5, -4, -3, 0, 4, 7, 9, 10 }, set_output[0..union_count]);
+    const difference_count = V.differenceSortedUniqueSlice(&set_lhs, &set_rhs, &set_output);
+    try std.testing.expectEqual(@as(usize, 2), difference_count);
+    try std.testing.expectEqualSlices(i32, &.{ -5, 0 }, set_output[0..difference_count]);
+    try std.testing.expectEqual(@as(usize, 0), V.intersectSortedUniqueSlice(&[_]i32{}, &set_rhs, &set_output));
+    const empty_union_count = V.unionSortedUniqueSlice(&[_]i32{}, &set_rhs, &set_output);
+    try std.testing.expectEqual(set_rhs.len, empty_union_count);
+    try std.testing.expectEqualSlices(i32, &set_rhs, set_output[0..empty_union_count]);
     var unique_sorted = [_]i32{0} ** sorted_dupes.len;
     const unique_sorted_count = V.uniqueSortedSlice(&sorted_dupes, &unique_sorted);
     try std.testing.expectEqual(@as(usize, 5), unique_sorted_count);
