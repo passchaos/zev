@@ -19,7 +19,7 @@
 ### 已具备
 
 - Zig 0.16 `@Vector` 薄封装：`Vec(T, lanes)`。
-- Descriptor：`D` / `FixedD` / `NativeD`。
+- Descriptor：`D` / `FixedD` / `NativeD` / `CappedD` / `FractionD` 以及对应 vector aliases。
 - Typed mask：`select` / `toBits` / `count` / `firstTrue` / boolean ops。
 - 基础原语：load/store、partial/masked/first-N load/store、arith、floating special math、wrap/saturating int ops、bit shifts、compare、blend、reduce、prefix scan、shuffle/interleave、dynamic single/two-vector table lookup、gather/scatter、compress/expand、compress store、cast/widen/narrow/bitCast。
 - 可复现基准入口：`zig build bench`、多输入规模 `zig build bench-matrix` 与阈值门禁 `zig build bench-gate`。

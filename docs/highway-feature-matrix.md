@@ -8,7 +8,7 @@
 
 | 功能领域 | zev 当前状态 | 证据 | 仍需补齐 |
 | --- | --- | --- | --- |
-| Descriptor / tag | ✅ `D` / `FixedD` / `NativeD` / `Fixed` / `Native` | `src/root.zig` descriptor tests | Zig 风格 capped/fractional descriptor、更多 comptime descriptor 组合 |
+| Descriptor / tag | ✅ `D` / `FixedD` / `NativeD` / `CappedD` / `FractionD` plus vector aliases | `src/root.zig` descriptor tests | 更多 comptime descriptor 组合与策略 |
 | Lane types | 🟡 int/f16/f32/f64-style float lanes plus explicit bf16 storage vectors | `isLaneType`、`f16 lane support`、`bf16 storage vector conversions`、现有 int/float tests | native bf16 arithmetic when Zig/target exposes it、平台相关 lane 限制策略 |
 | Typed masks | ✅ typed mask、bits、count、first/last true、boolean ops、masked arithmetic helpers | `masks select bits and compression`、`mask boolean utilities and masked load` | 更完整 high-level mask algorithms |
 | Load/store | ✅ full/ptr/aligned/partial/first-N/masked load-store plus explicit prefetch and streaming-store facades | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | target-specific non-temporal store lowering |

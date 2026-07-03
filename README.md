@@ -5,7 +5,7 @@
 ## 设计目标
 
 - **零成本抽象**：`Vec(T, lanes)` 只是 `@Vector(lanes, T)` 的薄封装，方法均内联。
-- **Highway 风格 descriptor**：`D(T, lanes)` / `FixedD(T, bits)` / `NativeD(T)` 提供 lane type、lane count、vector、mask 的统一标签。
+- **Highway 风格 descriptor**：`D(T, lanes)` / `FixedD(T, bits)` / `NativeD(T)` / `CappedD(T, max_bits)` / `FractionD(T, n, d)` 提供 lane type、lane count、vector、mask 的统一标签。
 - **无宏 target 选择**：`Native(T)` 使用 Zig/LLVM 对当前 CPU 的 `std.simd.suggestVectorLength`，不可用时自动退化到 1 lane。
 - **强类型 mask**：mask 与数据 descriptor 绑定，支持 `select`、`toBits`、`count`、`firstTrue` 等。
 - **常用 SIMD 原语**：load/store、partial load/store、算术、饱和/回绕整数运算、比较、blend、reduce、prefix scan、shuffle、interleave、gather/scatter、compress store、cast/bitCast。
@@ -42,6 +42,13 @@ const a = D.iota(0, 1);
 const b = D.splat(10);
 const gt = a.gt(b);       // M
 const out = gt.select(i16, a, b);
+```
+
+也可以用 Zig 风格的 descriptor 组合限制或表达相对宽度：
+
+```zig
+const Capped = zev.CappedD(u32, 128);      // target-native，但最多 128 bit
+const Half = zev.FractionD(f32, 1, 2);     // target-native 的一半，至少 1 lane
 ```
 
 ## Zig 风格 runtime dispatch

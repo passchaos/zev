@@ -203,6 +203,31 @@ pub inline fn lanesForBits(comptime T: type, comptime bits: usize) comptime_int 
     return bits / lane_bits;
 }
 
+/// Target-preferred lane count capped to a maximum bit width.
+///
+/// This is useful when an algorithm wants Zig's native target choice, but wants
+/// to avoid very wide vectors for code-size, register-pressure, or latency
+/// reasons.
+pub inline fn cappedLaneCount(comptime T: type, comptime max_bits: usize) comptime_int {
+    const native_lanes = nativeLaneCount(T);
+    const max_lanes = lanesForBits(T, max_bits);
+    return if (native_lanes < max_lanes) native_lanes else max_lanes;
+}
+
+/// Fraction of the target-preferred lane count, rounded down with a minimum of
+/// one lane.
+///
+/// `fractionLaneCount(T, 1, 2)` is the Zig-style equivalent of "half native".
+/// Numerators greater than denominators are allowed for algorithms that want a
+/// multiple of native lanes while still spelling the relationship explicitly.
+pub inline fn fractionLaneCount(comptime T: type, comptime numerator: usize, comptime denominator: usize) comptime_int {
+    requireLaneType(T);
+    if (numerator == 0) @compileError("fractionLaneCount numerator must be non-zero");
+    if (denominator == 0) @compileError("fractionLaneCount denominator must be non-zero");
+    const scaled = nativeLaneCount(T) * numerator / denominator;
+    return if (scaled == 0) 1 else scaled;
+}
+
 /// Highway-style descriptor: a comptime tag that names the lane type, lane
 /// count, concrete vector type, and mask type.
 pub inline fn Descriptor(comptime T: type, comptime lanes: usize) type {
@@ -250,6 +275,16 @@ pub inline fn FixedD(comptime T: type, comptime bits: usize) type {
     return Descriptor(T, lanesForBits(T, bits));
 }
 
+/// Target-preferred descriptor capped to a maximum bit width.
+pub inline fn CappedD(comptime T: type, comptime max_bits: usize) type {
+    return Descriptor(T, cappedLaneCount(T, max_bits));
+}
+
+/// Descriptor whose lane count is a fraction of the target-preferred width.
+pub inline fn FractionD(comptime T: type, comptime numerator: usize, comptime denominator: usize) type {
+    return Descriptor(T, fractionLaneCount(T, numerator, denominator));
+}
+
 /// Target-preferred vector for `T`.
 pub inline fn Native(comptime T: type) type {
     return Vec(T, nativeLaneCount(T));
@@ -258,6 +293,16 @@ pub inline fn Native(comptime T: type) type {
 /// Fixed-bit-width vector for `T`, e.g. `Fixed(f32, 128)` is 4 lanes.
 pub inline fn Fixed(comptime T: type, comptime bits: usize) type {
     return Vec(T, lanesForBits(T, bits));
+}
+
+/// Target-preferred vector capped to a maximum bit width.
+pub inline fn Capped(comptime T: type, comptime max_bits: usize) type {
+    return Vec(T, cappedLaneCount(T, max_bits));
+}
+
+/// Vector whose lane count is a fraction of the target-preferred width.
+pub inline fn Fraction(comptime T: type, comptime numerator: usize, comptime denominator: usize) type {
+    return Vec(T, fractionLaneCount(T, numerator, denominator));
 }
 
 /// Explicit cache prefetch hint. This does not dereference `ptr`; unsupported
@@ -2061,6 +2106,18 @@ test "descriptor and lane selection" {
 
     const N = NativeD(u8);
     try std.testing.expect(N.lane_count >= 1);
+
+    const Capped128 = CappedD(u32, 128);
+    try std.testing.expect(Capped128.lane_count <= lanesForBits(u32, 128));
+    try std.testing.expectEqual(Capped128.lane_count, Capped(u32, 128).lane_count);
+    try std.testing.expectEqual([_]u32{1} ** Capped128.lane_count, Capped128.one().toArray());
+
+    const half_lanes = fractionLaneCount(i16, 1, 2);
+    const Half = FractionD(i16, 1, 2);
+    try std.testing.expectEqual(@as(usize, half_lanes), Half.lane_count);
+    try std.testing.expectEqual(Half.lane_count, Fraction(i16, 1, 2).lane_count);
+    try std.testing.expect(Half.lane_count >= 1);
+    try std.testing.expectEqual(@as(usize, @max(@as(usize, 1), NativeD(i16).lane_count / 2)), Half.lane_count);
 }
 
 test "load arithmetic reduce and store" {
