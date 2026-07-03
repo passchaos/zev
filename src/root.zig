@@ -2399,6 +2399,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 specificity: ?U,
                 f1_score: ?U,
                 balanced_accuracy: ?U,
+                matthews_correlation: ?U,
             };
         }
 
@@ -2439,6 +2440,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     null
             else
                 null;
+            const matthews_den = (tp + fp) * (tp + fn_count) * (tn + fp) * (tn + fn_count);
+            const matthews_correlation: ?U = if (matthews_den == 0)
+                null
+            else
+                (tp * tn - fp * fn_count) / @sqrt(matthews_den);
 
             return .{
                 .counts = counts,
@@ -2448,6 +2454,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .specificity = specificity,
                 .f1_score = f1_score,
                 .balanced_accuracy = balanced_accuracy,
+                .matthews_correlation = matthews_correlation,
             };
         }
 
@@ -6166,6 +6173,7 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), label_metrics.specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.6), label_metrics.f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.55), label_metrics.balanced_accuracy.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.1), label_metrics.matthews_correlation.?, 0.00001);
     const threshold_scores = [_]f32{ 0.9, 0.7, 0.4, 0.2, 0.8, 0.1, 0.65, 0.3, 0.55 };
     const expected_positive_flags = [_]bool{ true, false, true, false, true, false, false, true, true };
     const threshold_counts = FV.binaryClassificationCountsFromScoreThresholdSlice(&threshold_scores, &expected_positive_flags, 0.5).?;
@@ -6174,6 +6182,7 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(label_metrics.counts, threshold_metrics.counts);
     try std.testing.expectApproxEqAbs(label_metrics.accuracy, threshold_metrics.accuracy, 0.00001);
     try std.testing.expectApproxEqAbs(label_metrics.f1_score.?, threshold_metrics.f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(label_metrics.matthews_correlation.?, threshold_metrics.matthews_correlation.?, 0.00001);
     const threshold_candidates = [_]f32{ 0.3, 0.5, 0.75 };
     const best_threshold = FV.bestF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64).?;
     try std.testing.expectApproxEqAbs(@as(f32, 0.3), best_threshold.threshold, 0.00001);
@@ -6201,6 +6210,7 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), no_positive_metrics.specificity.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.f1_score);
     try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.balanced_accuracy);
+    try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.matthews_correlation);
 
     var zscores = [_]f32{0} ** stats_input.len;
     try std.testing.expectEqual(stats_input.len, FV.standardizeZScoreSliceAs(&stats_input, &zscores, f64, 0.0));
