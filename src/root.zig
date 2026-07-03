@@ -797,6 +797,18 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub inline fn addWhere(self: Self, mask: MaskType, rhs: Self, otherwise: Self) Self {
+            return blend(mask, self.add(rhs), otherwise);
+        }
+
+        pub inline fn subWhere(self: Self, mask: MaskType, rhs: Self, otherwise: Self) Self {
+            return blend(mask, self.sub(rhs), otherwise);
+        }
+
+        pub inline fn mulWhere(self: Self, mask: MaskType, rhs: Self, otherwise: Self) Self {
+            return blend(mask, self.mul(rhs), otherwise);
+        }
+
         pub inline fn addWrap(self: Self, rhs: Self) Self {
             comptime requireIntLane(T, "addWrap");
             return .{ .raw = self.raw +% rhs.raw };
@@ -807,6 +819,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .raw = self.raw -% rhs.raw };
         }
 
+        pub inline fn addWrapWhere(self: Self, mask: MaskType, rhs: Self, otherwise: Self) Self {
+            comptime requireIntLane(T, "addWrapWhere");
+            return blend(mask, self.addWrap(rhs), otherwise);
+        }
+
+        pub inline fn subWrapWhere(self: Self, mask: MaskType, rhs: Self, otherwise: Self) Self {
+            comptime requireIntLane(T, "subWrapWhere");
+            return blend(mask, self.subWrap(rhs), otherwise);
+        }
+
         pub inline fn addSat(self: Self, rhs: Self) Self {
             comptime requireIntLane(T, "addSat");
             return .{ .raw = self.raw +| rhs.raw };
@@ -815,6 +837,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         pub inline fn subSat(self: Self, rhs: Self) Self {
             comptime requireIntLane(T, "subSat");
             return .{ .raw = self.raw -| rhs.raw };
+        }
+
+        pub inline fn addSatWhere(self: Self, mask: MaskType, rhs: Self, otherwise: Self) Self {
+            comptime requireIntLane(T, "addSatWhere");
+            return blend(mask, self.addSat(rhs), otherwise);
+        }
+
+        pub inline fn subSatWhere(self: Self, mask: MaskType, rhs: Self, otherwise: Self) Self {
+            comptime requireIntLane(T, "subSatWhere");
+            return blend(mask, self.subSat(rhs), otherwise);
         }
 
         pub inline fn bitAnd(self: Self, rhs: Self) Self {
@@ -1214,6 +1246,8 @@ test "masks select bits and compression" {
 
     const selected = V.blend(positive, values, V.splat(0));
     try std.testing.expectEqual([4]i32{ 4, 0, 7, 0 }, selected.toArray());
+    try std.testing.expectEqual([4]i32{ 14, -1, 17, -1 }, values.addWhere(positive, V.splat(10), V.splat(-1)).toArray());
+    try std.testing.expectEqual([4]i32{ 8, -1, 14, -1 }, values.mulWhere(positive, V.splat(2), V.splat(-1)).toArray());
 
     const compressed = values.compress(positive, -1);
     try std.testing.expectEqual(@as(usize, 2), compressed.count);
@@ -1253,6 +1287,9 @@ test "integer variants reductions and clamp" {
     try std.testing.expectEqual([_]u8{255} ** 16, hi.addSat(ten).toArray());
     try std.testing.expectEqual([_]u8{251} ** 16, U8.splat(5).subWrap(ten).toArray());
     try std.testing.expectEqual([_]u8{0} ** 16, U8.splat(5).subSat(ten).toArray());
+    const alt_mask = U8.MaskType.fromArray(.{ true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false });
+    try std.testing.expectEqual([16]u8{ 255, 1, 255, 1, 255, 1, 255, 1, 255, 1, 255, 1, 255, 1, 255, 1 }, hi.addSatWhere(alt_mask, ten, U8.splat(1)).toArray());
+    try std.testing.expectEqual([16]u8{ 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1 }, hi.addWrapWhere(alt_mask, ten, U8.splat(1)).toArray());
 
     const I = Fixed(i32, 128);
     const nums = I.fromArray(.{ 7, -7, 9, -9 });
