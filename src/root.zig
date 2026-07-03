@@ -1332,6 +1332,28 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub inline fn sortSliceAsc(values: []T) void {
+            var i: usize = 0;
+            while (i + lanes <= values.len) : (i += lanes) {
+                load(values[i..]).sortAsc().store(values[i..]);
+            }
+            if (i < values.len) {
+                std.sort.insertion(T, values[i..], {}, std.sort.asc(T));
+            }
+            std.sort.insertion(T, values, {}, std.sort.asc(T));
+        }
+
+        pub inline fn sortSliceDesc(values: []T) void {
+            var i: usize = 0;
+            while (i + lanes <= values.len) : (i += lanes) {
+                load(values[i..]).sortDesc().store(values[i..]);
+            }
+            if (i < values.len) {
+                std.sort.insertion(T, values[i..], {}, std.sort.desc(T));
+            }
+            std.sort.insertion(T, values, {}, std.sort.desc(T));
+        }
+
         pub inline fn sortAsc(self: Self) Self {
             var values = self.toArray();
             inline for (1..lanes) |i| {
@@ -2770,6 +2792,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), partition_counts.false_count);
     try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, partition_true[0..partition_counts.true_count]);
     try std.testing.expectEqualSlices(i32, &.{ -3, 0, -5, -8 }, partition_false[0..partition_counts.false_count]);
+
+    var sorted_asc = input;
+    V.sortSliceAsc(&sorted_asc);
+    try std.testing.expectEqual([_]i32{ -8, -5, -3, 0, 4, 6, 7, 9, 10 }, sorted_asc);
+    var sorted_desc = input;
+    V.sortSliceDesc(&sorted_desc);
+    try std.testing.expectEqual([_]i32{ 10, 9, 7, 6, 4, 0, -3, -5, -8 }, sorted_desc);
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
