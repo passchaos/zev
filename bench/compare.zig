@@ -207,6 +207,15 @@ fn checksumF32(values: []const f32) f32 {
 noinline fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, out: []f32) void {
     const V = zev.Native(f32);
     var i: usize = 0;
+    while (i + V.lane_count * 4 <= a.len) : (i += V.lane_count * 4) {
+        inline for (0..4) |chunk| {
+            const j = i + chunk * V.lane_count;
+            const av = V.load(a[j..]);
+            const bv = V.load(b[j..]);
+            const cv = V.load(c[j..]);
+            av.mulAdd(bv, cv).store(out[j..]);
+        }
+    }
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]);
         const bv = V.load(b[i..]);

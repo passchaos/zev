@@ -4,6 +4,41 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f32 muladd store unroll smoke validation
+
+- Commit before recording: `368c6b9`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation unrolled the zev side of `f32_muladd_store` four native-width chunks at a time. The kernel's minimum recorded ratio moved from the previous 0.938 low point to 1.025 in this run, reducing one of the benchmark corpus's most obvious store-path gaps while preserving the Zig-style explicit vector-width policy.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.345 | 16384 |
+| `f32_muladd_store` | 1.025 | 16384 |
+| `f32_sqrt_store` | 0.997 | 4096 |
+| `f32_abs_sum` | 1.192 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.101 | 4096 |
+| `f64_muladd_sum` | 1.043 | 16384 |
+| `i16_absdiff_sum` | 2.177 | 16384 |
+| `i32_clamp_sum` | 2.136 | 1024 |
+| `u32_filter_sum` | 1.896 | 16384 |
+| `u32_bitmix_sum` | 1.185 | 16384 |
+| `u64_bitmix_sum` | 1.010 | 16384 |
+| `u32_popcount_sum` | 1.360 | 1024 |
+| `u32_reverse_checksum` | 1.296 | 4096 |
+| `u32_gather_stride_sum` | 1.018 | 16384 |
+| `u32_scatter_stride_store` | 1.006 | 16384 |
+| `u8_satadd_blend_store` | 1.027 | 4096 |
+
 ## 2026-07-04 f32 abs fixed-width tuning smoke validation
 
 - Commit before recording: `cb30f00`
