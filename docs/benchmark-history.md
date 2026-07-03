@@ -4,6 +4,43 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 i32 abs corpus expansion smoke validation
+
+- Commit before recording: `06cd87c`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `i32_abs_sum`, covering signed 32-bit absolute value plus reduction in the real Highway harness. The zev side uses explicit fixed1024 vectors and is comfortably ahead in this run, expanding integer arithmetic/reduction coverage without proving overall Highway superiority.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.347 | 16384 |
+| `f32_muladd_store` | 1.029 | 16384 |
+| `f32_sqrt_store` | 1.000 | 4096 |
+| `f32_abs_sum` | 1.189 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.108 | 1024 |
+| `f64_muladd_sum` | 1.066 | 16384 |
+| `i16_absdiff_sum` | 2.121 | 16384 |
+| `i32_clamp_sum` | 2.130 | 1024 |
+| `i32_abs_sum` | 2.419 | 16384 |
+| `i32_minmax_sum` | 1.035 | 16384 |
+| `u32_filter_sum` | 1.770 | 16384 |
+| `u32_bitmix_sum` | 1.411 | 16384 |
+| `u64_bitmix_sum` | 1.067 | 4096 |
+| `u32_popcount_sum` | 1.338 | 16384 |
+| `u32_reverse_checksum` | 1.309 | 16384 |
+| `u32_gather_stride_sum` | 1.008 | 16384 |
+| `u32_scatter_stride_store` | 1.002 | 16384 |
+| `u8_satadd_blend_store` | 1.129 | 1024 |
+
 ## 2026-07-04 i32 minmax corpus expansion smoke validation
 
 - Commit before recording: `79af3ca`
