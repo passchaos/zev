@@ -675,6 +675,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return blend(mask, self.map(f), otherwise);
         }
 
+        pub inline fn maskFrom(self: Self, comptime predicate: fn (T) bool) MaskType {
+            const values = self.toArray();
+            var out: [lanes]bool = undefined;
+            inline for (0..lanes) |i| out[i] = predicate(values[i]);
+            return MaskType.fromArray(out);
+        }
+
+        pub inline fn countWhere(self: Self, comptime predicate: fn (T) bool) MaskType.Count {
+            return self.maskFrom(predicate).count();
+        }
+
+        pub inline fn anyWhere(self: Self, comptime predicate: fn (T) bool) bool {
+            return self.maskFrom(predicate).any();
+        }
+
+        pub inline fn allWhere(self: Self, comptime predicate: fn (T) bool) bool {
+            return self.maskFrom(predicate).all();
+        }
+
         pub inline fn mapReduce(self: Self, comptime U: type, comptime f: fn (T) U, comptime op: std.builtin.ReduceOp) U {
             return @reduce(op, self.mapTo(U, f).raw);
         }
@@ -1553,6 +1572,10 @@ fn isPositiveI32(value: i32) u32 {
     return @intFromBool(value > 0);
 }
 
+fn isPositiveBoolI32(value: i32) bool {
+    return value > 0;
+}
+
 fn maxI32(a: i32, b: i32) i32 {
     return @max(a, b);
 }
@@ -1632,6 +1655,10 @@ test "map helpers" {
     try std.testing.expectEqual([4]i32{ 9, 0, 16, 25 }, values.map(squareI32).toArray());
     try std.testing.expectEqual([4]u32{ 0, 0, 1, 0 }, values.mapTo(u32, isPositiveI32).toArray());
     try std.testing.expectEqual([4]i32{ -1, -1, 16, -1 }, values.mapWhere(values.gt(V.zero()), squareI32, V.splat(-1)).toArray());
+    try std.testing.expectEqual([4]bool{ false, false, true, false }, values.maskFrom(isPositiveBoolI32).toArray());
+    try std.testing.expectEqual(@as(V.MaskType.Count, 1), values.countWhere(isPositiveBoolI32));
+    try std.testing.expect(values.anyWhere(isPositiveBoolI32));
+    try std.testing.expect(!values.allWhere(isPositiveBoolI32));
     try std.testing.expectEqual(@as(i32, 50), values.mapReduce(i32, squareI32, .Add));
     try std.testing.expectEqual(@as(i32, 16), values.mapWhereReduce(values.gt(V.zero()), i32, squareI32, 0, .Add));
     try std.testing.expectEqual([4]i32{ -3, 1, 4, -5 }, values.zipWith(rhs, maxI32).toArray());
