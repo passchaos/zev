@@ -1087,6 +1087,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(out);
         }
 
+        pub inline fn tableLookupBytes(comptime table_len: usize, table: *const [table_len]u8, indexes: IndexVector, fill: u8) Self {
+            if (T != u8) @compileError("tableLookupBytes is only available on u8 vectors");
+            const idx = @as([lanes]usize, indexes);
+            var out: [lanes]T = undefined;
+            inline for (0..lanes) |i| {
+                out[i] = if (idx[i] < table_len) table[idx[i]] else fill;
+            }
+            return fromArray(out);
+        }
+
         pub inline fn extract(self: Self, comptime first: usize, comptime count: usize) Vec(T, count) {
             return Vec(T, count).init(simd.extract(self.raw, first, count));
         }
@@ -1454,6 +1464,13 @@ test "shuffle families" {
     const c = V.fromArray(.{ 100, 200, 300, 400 });
     const d = V.fromArray(.{ 11, 22, 33, 44 });
     try std.testing.expectEqual([4]u32{ 10, 3, 300, 44 }, V.tableLookup4(a, b, c, d, @Vector(4, usize){ 0, 6, 10, 15 }, 99).toArray());
+}
+
+test "byte table lookup" {
+    const V = Fixed(u8, 128);
+    const table = [_]u8{ 9, 8, 7, 6, 5, 4, 3, 2 };
+    const indexes = @Vector(16, usize){ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 3, 5, 7, 0, 6 };
+    try std.testing.expectEqual([16]u8{ 9, 8, 7, 6, 5, 4, 3, 2, 255, 255, 8, 6, 4, 2, 9, 3 }, V.tableLookupBytes(table.len, &table, indexes, 255).toArray());
 }
 
 test "gather scatter cast and dot" {

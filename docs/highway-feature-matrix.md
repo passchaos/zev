@@ -19,7 +19,7 @@
 | Reductions | ✅ add/mul/min/max/and/or/xor/dot | reduction tests | 更宽 accumulator reductions、精确浮点 reduction 策略 |
 | Prefix scan | ✅ add/min/max | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | 更多 op 的 prefix scan |
 | Shuffle / rearrange | ✅ reverse/shift/rotate/swizzle/extract/join/halves/interleave | `shuffle families` | zip/unzip 等更多 Zig 风格重排 API |
-| Table lookup | ✅ single/two/four-vector dynamic lookup | `shuffle families` | byte-table lookup、arbitrary-size lookup helpers |
+| Table lookup | ✅ single/two/four-vector dynamic lookup plus byte table lookup | `shuffle families`、`byte table lookup` | arbitrary-size typed lookup helpers |
 | Gather/scatter | ✅ scalar fallback gather/scatter | `gather scatter cast and dot` | masked gather/scatter、scale/index type variants、平台特化 |
 | Compress/expand | ✅ compress、expand、compressStore | `masks select bits and compression`、`expand inverse of compress` | load-expand、mask-to-index APIs |
 | Cast/conversion | ✅ cast/widen/narrow/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
