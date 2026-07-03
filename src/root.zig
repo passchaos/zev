@@ -2636,6 +2636,38 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total;
         }
 
+        /// Counts values in the half-open range `[lo, hi)`.
+        pub inline fn countSliceInRange(input: []const T, lo: T, hi: T) usize {
+            const lo_v = splat(lo);
+            const hi_v = splat(hi);
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                total += v.ge(lo_v).bitAnd(v.lt(hi_v)).count();
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(input[i] >= lo and input[i] < hi);
+            }
+            return total;
+        }
+
+        /// Counts values in the closed range `[lo, hi]`.
+        pub inline fn countSliceInClosedRange(input: []const T, lo: T, hi: T) usize {
+            const lo_v = splat(lo);
+            const hi_v = splat(hi);
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                total += v.ge(lo_v).bitAnd(v.le(hi_v)).count();
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(input[i] >= lo and input[i] <= hi);
+            }
+            return total;
+        }
+
         pub inline fn anySliceWhere(input: []const T, comptime predicate: fn (T) bool) bool {
             var i: usize = 0;
             while (i + lanes <= input.len) : (i += lanes) {
@@ -5964,6 +5996,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 9), B.countSliceLe(&expected_labels, 1));
     try std.testing.expectEqual(@as(usize, 5), B.countSliceGt(&expected_labels, 0));
     try std.testing.expectEqual(@as(usize, 9), B.countSliceGe(&expected_labels, 0));
+    try std.testing.expectEqual(@as(usize, 5), B.countSliceInRange(&expected_labels, 1, 2));
+    try std.testing.expectEqual(@as(usize, 4), B.countSliceInClosedRange(&expected_labels, 0, 0));
+    try std.testing.expectEqual(@as(usize, 0), B.countSliceInRange(&expected_labels, 2, 1));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceEq(&[_]u8{}, 1));
     try std.testing.expectEqual(@as(usize, 3), label_metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_positive);

@@ -133,6 +133,13 @@ HWY_ATTR Vec<T, N> And(const Vec<T, N>& a, const Vec<T, N>& b) {
 }
 
 template <typename T, std::size_t N>
+HWY_ATTR Mask<T, N> And(const Mask<T, N>& a, const Mask<T, N>& b) {
+  Mask<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = a.raw[i] && b.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> Xor(const Vec<T, N>& a, const Vec<T, N>& b) {
   static_assert(std::is_integral_v<T>, "compat Xor only supports integer lanes");
   Vec<T, N> out;

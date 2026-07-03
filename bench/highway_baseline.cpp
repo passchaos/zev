@@ -345,6 +345,24 @@ uint64_t hwy_u8_count_gt(const uint8_t* data, size_t len, uint8_t threshold) {
   return total;
 }
 
+uint64_t hwy_u8_count_range(const uint8_t* data, size_t len, uint8_t lo, uint8_t hi) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint8_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto lo_minus_one_v = hwy::HWY_NAMESPACE::Set(d, static_cast<uint8_t>(lo - 1));
+  const auto hi_v = hwy::HWY_NAMESPACE::Set(d, hi);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    total += hwy::HWY_NAMESPACE::CountTrue(
+        d, hwy::HWY_NAMESPACE::And(hwy::HWY_NAMESPACE::Gt(v, lo_minus_one_v), hwy::HWY_NAMESPACE::Lt(v, hi_v)));
+  }
+  for (; i < len; ++i) {
+    if (data[i] >= lo && data[i] < hi) ++total;
+  }
+  return total;
+}
+
 uint64_t hwy_u32_reverse_checksum(const uint32_t* data, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
