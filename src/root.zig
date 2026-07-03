@@ -1740,6 +1740,32 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Numerically stable sigmoid over a floating-point slice.
+        ///
+        /// Uses separate positive/negative scalar branches for the tail to
+        /// avoid overflow for large negative values.
+        pub inline fn sigmoidSlice(input: []const T, output: []T) usize {
+            comptime requireFloatLane(T, "sigmoidSlice");
+            std.debug.assert(output.len >= input.len);
+            const one_v = splat(1);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const x = load(input[i..]);
+                one_v.div(one_v.add(x.neg().exp())).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                const x = input[i];
+                output[i] = if (x >= 0) blk: {
+                    const z = @exp(-x);
+                    break :blk 1 / (1 + z);
+                } else blk: {
+                    const z = @exp(x);
+                    break :blk z / (1 + z);
+                };
+            }
+            return input.len;
+        }
+
         pub inline fn filterSlice(input: []const T, output: []T, comptime predicate: fn (T) bool) usize {
             var written: usize = 0;
             var i: usize = 0;
@@ -4149,6 +4175,14 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(log_softmax_output[1], shifted_log_softmax[1], 0.00001);
     try std.testing.expectApproxEqAbs(log_softmax_output[2], shifted_log_softmax[2], 0.00001);
     try std.testing.expectEqual(@as(usize, 0), FV.logSoftmaxSlice(&[_]f32{}, &log_softmax_output));
+    const sigmoid_input = [_]f32{ -2.0, 0.0, 2.0, 100.0 };
+    var sigmoid_output = [_]f32{0} ** sigmoid_input.len;
+    try std.testing.expectEqual(sigmoid_input.len, FV.sigmoidSlice(&sigmoid_input, &sigmoid_output));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.11920292), sigmoid_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), sigmoid_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.88079708), sigmoid_output[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), sigmoid_output[3], 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), FV.sigmoidSlice(&[_]f32{}, &sigmoid_output));
 }
 
 test "masks select bits and compression" {
