@@ -1070,6 +1070,33 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return acc;
         }
 
+        pub inline fn sumSliceAs(input: []const T, comptime U: type) U {
+            requireLaneType(U);
+            var total: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).reduceAddAs(U);
+            }
+            while (i < input.len) : (i += 1) {
+                total += castScalar(U, input[i]);
+            }
+            return total;
+        }
+
+        pub inline fn dotSliceAs(lhs: []const T, rhs: []const T, comptime U: type) U {
+            requireLaneType(U);
+            std.debug.assert(rhs.len >= lhs.len);
+            var total: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= lhs.len) : (i += lanes) {
+                total += load(lhs[i..]).dotAs(load(rhs[i..]), U);
+            }
+            while (i < lhs.len) : (i += 1) {
+                total += castScalar(U, lhs[i]) * castScalar(U, rhs[i]);
+            }
+            return total;
+        }
+
         pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
             var total: usize = 0;
             var i: usize = 0;
@@ -2532,6 +2559,12 @@ test "slice pipeline helpers" {
     const count = V.filterSlice(&input, &filtered, isPositiveBoolI32);
     try std.testing.expectEqual(@as(usize, 5), count);
     try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, filtered[0..count]);
+
+    const B = Fixed(u8, 128);
+    const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
+    const byte_weights = [_]u8{ 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+    try std.testing.expectEqual(@as(u64, 610), B.sumSliceAs(&bytes, u64));
+    try std.testing.expectEqual(@as(u64, 2650), B.dotSliceAs(&bytes, &byte_weights, u64));
 }
 
 test "masks select bits and compression" {
