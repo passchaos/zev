@@ -499,7 +499,7 @@ fn zevU64BitmixNative(a: []const u64, b: []const u64) u64 {
 }
 
 fn zevU64BitmixWide(a: []const u64, b: []const u64) u64 {
-    return zevU64BitmixVectorSum(zev.Fixed(u64, 512), a, b);
+    return zevU64BitmixVectorSum(zev.Fixed(u64, 1024), a, b);
 }
 
 fn zevU64BitmixAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm(U64BitmixFn) {
@@ -508,7 +508,7 @@ fn zevU64BitmixAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm
         .registry = Registry{
             .scalar = .{ .name = "scalar", .function = zevU64BitmixScalar },
             .native = .{ .name = "native", .function = zevU64BitmixNative },
-            .wide = .{ .name = "fixed512", .function = zevU64BitmixWide },
+            .wide = .{ .name = "fixed1024", .function = zevU64BitmixWide },
         },
         .features = features,
     };
@@ -1751,7 +1751,7 @@ pub fn main(init: std.process.Init) !void {
     const bitmix_selected = zevU32BitmixAlgorithm(bitmix_features).selected();
     const u64_bitmix_features: zev.DispatchFeatures = .{
         .native_lanes = zev.Native(u64).lane_count,
-        .max_lanes = zev.Fixed(u64, 512).lane_count,
+        .max_lanes = zev.Fixed(u64, 1024).lane_count,
         .prefer_wide = true,
     };
     const u64_bitmix_selected = zevU64BitmixAlgorithm(u64_bitmix_features).selected();
@@ -1784,7 +1784,7 @@ pub fn main(init: std.process.Init) !void {
         zev.Fixed(i16, 1024).lane_count,
         zev.Fixed(i32, 1024).lane_count,
         zev.Fixed(u32, 1024).lane_count,
-        zev.Fixed(u64, 512).lane_count,
+        zev.Fixed(u64, 1024).lane_count,
         zev.Fixed(u8, 1024).lane_count,
         f64_selected.name,
         i16_selected.name,
