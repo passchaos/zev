@@ -2588,6 +2588,65 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return best;
         }
 
+        /// Tie-aware ROC AUC for continuous scores and boolean ground-truth
+        /// labels.
+        ///
+        /// Uses average ranks for tied scores. `scratch_scores` and
+        /// `scratch_positive` must each have room for `scores.len` entries.
+        pub inline fn rocAucScoreSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            scratch_scores: []T,
+            scratch_positive: []bool,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "rocAucScoreSliceAs");
+            comptime requireFloatLane(U, "rocAucScoreSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len) return null;
+            std.debug.assert(scratch_scores.len >= scores.len);
+            std.debug.assert(scratch_positive.len >= scores.len);
+
+            @memcpy(scratch_scores[0..scores.len], scores);
+            @memcpy(scratch_positive[0..scores.len], expected_positive[0..scores.len]);
+
+            var i: usize = 1;
+            while (i < scores.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch_scores[j] < scratch_scores[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch_scores[j], &scratch_scores[j - 1]);
+                    std.mem.swap(bool, &scratch_positive[j], &scratch_positive[j - 1]);
+                }
+            }
+
+            var positive_count: usize = 0;
+            for (scratch_positive[0..scores.len]) |is_positive| {
+                positive_count += @intFromBool(is_positive);
+            }
+            const negative_count = scores.len - positive_count;
+            if (positive_count == 0 or negative_count == 0) return null;
+
+            var positive_rank_sum: U = 0;
+            i = 0;
+            while (i < scores.len) {
+                var end = i + 1;
+                while (end < scores.len and scratch_scores[end] == scratch_scores[i]) : (end += 1) {}
+
+                var tied_positives: usize = 0;
+                var j = i;
+                while (j < end) : (j += 1) {
+                    tied_positives += @intFromBool(scratch_positive[j]);
+                }
+
+                const average_rank = (@as(U, @floatFromInt(i + 1)) + @as(U, @floatFromInt(end))) / 2;
+                positive_rank_sum += @as(U, @floatFromInt(tied_positives)) * average_rank;
+                i = end;
+            }
+
+            const positives: U = @floatFromInt(positive_count);
+            const negatives: U = @floatFromInt(negative_count);
+            return (positive_rank_sum - positives * (positives + 1) / 2) / (positives * negatives);
+        }
+
         /// Coefficient of determination (R²) for expected/actual values.
         ///
         /// Returns null for empty input, insufficient `actual` length, or zero
@@ -6122,6 +6181,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 5), best_threshold.metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), best_threshold.metrics.counts.false_positive);
     try std.testing.expectEqual(@as(?FV.BinaryThresholdSelection(f64), null), FV.bestF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{}, f64));
+    var auc_scratch_scores = [_]f32{0} ** threshold_scores.len;
+    var auc_scratch_labels = [_]bool{false} ** threshold_scores.len;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7), FV.rocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64).?, 0.00001);
+    var tie_auc_scores = [_]f32{0} ** 2;
+    var tie_auc_labels = [_]bool{false} ** 2;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.rocAucScoreSliceAs(&[_]f32{ 0.5, 0.5 }, &[_]bool{ true, false }, &tie_auc_scores, &tie_auc_labels, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ true, true }, &tie_auc_scores, &tie_auc_labels, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ false, false }, &tie_auc_scores, &tie_auc_labels, f64));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&[_]f32{}, &expected_positive_flags, 0.5));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&threshold_scores, &[_]bool{ true, false }, 0.5));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationMetrics(f64), null), FV.binaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &[_]bool{ true, false }, 0.5, f64));
