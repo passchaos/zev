@@ -22,7 +22,7 @@
 | Table lookup | ✅ single/two/four-vector dynamic lookup plus byte and arbitrary-size typed table lookup | `shuffle families`、`byte table lookup`、`typed table lookup from arbitrary-size table` | more specialized table policies |
 | Gather/scatter | ✅ scalar fallback gather/scatter plus masked and scaled-index variants | `gather scatter cast and dot` | platform-specialized lowering |
 | Compress/expand | ✅ compress、expand、expandLoad、compressStore、mask-to-index | `masks select bits and compression`、`expand inverse of compress` | more specialized compress/expand policies |
-| Cast/conversion | ✅ cast/widen/narrow/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
+| Cast/conversion | ✅ cast/widen/narrow/narrowWrap/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
 | Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |
 | High-level Zig algorithms | 🟡 lane-wise `map`/`mapTo`/`mapWhere`, `mapReduce`/`mapWhereReduce`, and `zipWith`/`zipWithTo` | `map helpers` | richer composable algorithms and pipelines |
 | Performance benchmark | 🟡 real Highway harness + 7 kernels + 3 sizes + threshold gate + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、统计输出、更多历史趋势 |

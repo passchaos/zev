@@ -170,6 +170,21 @@ inline fn saturatingIntCastScalar(comptime U: type, value: anytype) U {
     };
 }
 
+inline fn wrappingIntCastScalar(comptime U: type, value: anytype) U {
+    requireIntLane(U, "narrowWrap");
+    const S = @TypeOf(value);
+    requireIntLane(S, "narrowWrap");
+
+    const SrcUnsigned = @Int(.unsigned, @bitSizeOf(S));
+    const DstUnsigned = @Int(.unsigned, @bitSizeOf(U));
+    const raw: SrcUnsigned = @bitCast(value);
+    const narrowed: DstUnsigned = @truncate(raw);
+    return switch (@typeInfo(U).int.signedness) {
+        .unsigned => narrowed,
+        .signed => @bitCast(narrowed),
+    };
+}
+
 /// Target-preferred lane count for `T`, falling back to 1 when Zig recommends
 /// scalar code for the selected CPU.
 pub inline fn nativeLaneCount(comptime T: type) comptime_int {
@@ -1298,6 +1313,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return Vec(U, lanes).fromArray(out);
         }
 
+        pub inline fn narrowWrap(self: Self, comptime U: type) Vec(U, lanes) {
+            comptime requireIntLane(T, "narrowWrap");
+            comptime requireIntLane(U, "narrowWrap");
+            if (@bitSizeOf(U) >= @bitSizeOf(T)) {
+                @compileError("narrowWrap requires a destination lane type smaller than " ++ @typeName(T) ++ ", got " ++ @typeName(U));
+            }
+            const values = self.toArray();
+            var out: [lanes]U = undefined;
+            inline for (0..lanes) |i| {
+                out[i] = wrappingIntCastScalar(U, values[i]);
+            }
+            return Vec(U, lanes).fromArray(out);
+        }
+
         pub inline fn narrowPair(comptime U: type, lo: Vec(U, lanes / 2), hi: Vec(U, lanes / 2)) Self {
             if (lanes % 2 != 0) @compileError("narrowPair requires an even lane count");
             requireLaneType(U);
@@ -1305,6 +1334,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 @compileError("narrowPair requires source lane type larger than " ++ @typeName(T) ++ ", got " ++ @typeName(U));
             }
             return lo.narrow(T).join(hi.narrow(T));
+        }
+
+        pub inline fn narrowPairWrap(comptime U: type, lo: Vec(U, lanes / 2), hi: Vec(U, lanes / 2)) Self {
+            if (lanes % 2 != 0) @compileError("narrowPairWrap requires an even lane count");
+            comptime requireIntLane(T, "narrowPairWrap");
+            comptime requireIntLane(U, "narrowPairWrap");
+            if (@bitSizeOf(U) <= @bitSizeOf(T)) {
+                @compileError("narrowPairWrap requires source lane type larger than " ++ @typeName(T) ++ ", got " ++ @typeName(U));
+            }
+            return lo.narrowWrap(T).join(hi.narrowWrap(T));
         }
 
         pub inline fn narrowPairSat(comptime U: type, lo: Vec(U, lanes / 2), hi: Vec(U, lanes / 2)) Self {
@@ -1768,9 +1807,12 @@ test "gather scatter cast and dot" {
     try std.testing.expectEqual([4]u32{ 5, 6, 7, 8 }, small.promoteUpper(u32).toArray());
 
     const wide_unsigned = Fixed(u16, 128).fromArray(.{ 0, 1, 255, 256, 500, 1000, 65535, 42 });
+    try std.testing.expectEqual([8]u8{ 0, 1, 255, 0, 244, 232, 255, 42 }, wide_unsigned.narrowWrap(u8).toArray());
     try std.testing.expectEqual([8]u8{ 0, 1, 255, 255, 255, 255, 255, 42 }, wide_unsigned.narrowSat(u8).toArray());
 
     const wide_signed = Fixed(i16, 128).fromArray(.{ -200, -129, -128, -1, 0, 127, 128, 300 });
+    try std.testing.expectEqual([8]u8{ 56, 127, 128, 255, 0, 127, 128, 44 }, wide_signed.narrowWrap(u8).toArray());
+    try std.testing.expectEqual([8]i8{ 56, 127, -128, -1, 0, 127, -128, 44 }, wide_signed.narrowWrap(i8).toArray());
     try std.testing.expectEqual([8]i8{ -128, -128, -128, -1, 0, 127, 127, 127 }, wide_signed.narrowSat(i8).toArray());
     try std.testing.expectEqual([8]u8{ 0, 0, 0, 0, 0, 127, 128, 255 }, wide_signed.narrowSat(u8).toArray());
 
@@ -1782,6 +1824,7 @@ test "gather scatter cast and dot" {
 
     const lo = Half.fromArray(.{ 0, 1, 255, 256 });
     const hi = Half.fromArray(.{ 500, 1000, 65535, 42 });
+    try std.testing.expectEqual([8]u8{ 0, 1, 255, 0, 244, 232, 255, 42 }, Dst.narrowPairWrap(u16, lo, hi).toArray());
     try std.testing.expectEqual([8]u8{ 0, 1, 255, 255, 255, 255, 255, 42 }, Dst.narrowPairSat(u16, lo, hi).toArray());
 }
 
