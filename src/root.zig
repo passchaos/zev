@@ -685,6 +685,18 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             raw_ptr.* = self.raw;
         }
 
+        /// Store with a low-locality write prefetch hint.
+        ///
+        /// This is a portable streaming-store facade. Today it lowers to
+        /// `@prefetch(..., .{ .rw = .write, .locality = 0 })` plus a normal
+        /// vector store; target-specific non-temporal stores can later use the
+        /// same API.
+        pub inline fn storeStreaming(self: Self, dest: []T) void {
+            std.debug.assert(dest.len >= lanes);
+            @prefetch(dest.ptr, .{ .rw = .write, .locality = 0 });
+            self.store(dest);
+        }
+
         pub inline fn storePtr(self: Self, ptr: [*]T) void {
             self.store(ptr[0..lanes]);
         }
@@ -693,6 +705,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             std.debug.assert(dest.len >= lanes);
             const raw_ptr: *align(@alignOf(Raw)) Raw = @ptrCast(dest.ptr);
             raw_ptr.* = self.raw;
+        }
+
+        pub inline fn storeAlignedStreaming(self: Self, dest: []align(@alignOf(Raw)) T) void {
+            std.debug.assert(dest.len >= lanes);
+            @prefetch(dest.ptr, .{ .rw = .write, .locality = 0 });
+            self.storeAligned(dest);
         }
 
         pub inline fn storePartial(self: Self, dest: []T) void {
@@ -1553,6 +1571,12 @@ test "lane helpers pointer io and prefix extrema" {
     var aligned_out: [4]i32 align(@alignOf(V.Raw)) = .{ 0, 0, 0, 0 };
     aligned.addScalar(1).storeAligned(&aligned_out);
     try std.testing.expectEqual([4]i32{ 6, 7, 8, 9 }, aligned_out);
+
+    var streaming_out = [_]i32{0} ** 4;
+    aligned.addScalar(2).storeStreaming(&streaming_out);
+    try std.testing.expectEqual([4]i32{ 7, 8, 9, 10 }, streaming_out);
+    aligned.addScalar(3).storeAlignedStreaming(&aligned_out);
+    try std.testing.expectEqual([4]i32{ 8, 9, 10, 11 }, aligned_out);
 
     prefetch(&aligned_input, .{});
     V.prefetch(&aligned_input, .{ .rw = .read, .locality = 3 });
