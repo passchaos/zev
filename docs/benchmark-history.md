@@ -4,6 +4,40 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 popcount unroll smoke validation
+
+- Commit before recording: `cfcf66a`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation unrolled the existing u64-paired `u32_popcount_sum` implementation four pairs at a time after local microbenchmarks showed better throughput than the previous pair loop and vector-popcount variants.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.310 | 4096 |
+| `f32_muladd_store` | 0.951 | 4096 |
+| `f32_sqrt_store` | 0.998 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.094 | 1024 |
+| `f64_muladd_sum` | 1.051 | 16384 |
+| `i16_absdiff_sum` | 2.167 | 16384 |
+| `i32_clamp_sum` | 2.258 | 1024 |
+| `u32_filter_sum` | 1.922 | 16384 |
+| `u32_bitmix_sum` | 1.193 | 16384 |
+| `u64_bitmix_sum` | 1.004 | 16384 |
+| `u32_popcount_sum` | 1.370 | 16384 |
+| `u32_reverse_checksum` | 1.291 | 1024 |
+| `u32_gather_stride_sum` | 1.017 | 16384 |
+| `u32_scatter_stride_store` | 1.006 | 16384 |
+| `u8_satadd_blend_store` | 1.128 | 1024 |
+
 ## 2026-07-04 u64 bitmix width tuning smoke validation
 
 - Commit before recording: `96d6dea`
