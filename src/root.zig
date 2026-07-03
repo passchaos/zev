@@ -183,6 +183,67 @@ pub inline fn Fixed(comptime T: type, comptime bits: usize) type {
     return Vec(T, lanesForBits(T, bits));
 }
 
+/// Runtime-dispatch feature snapshot consumed by `DispatchTable`.
+///
+/// This deliberately separates feature collection from dispatch selection:
+/// embedders can fill it from OS/CPU probing when available, while the default
+/// value remains portable and deterministic for tests and cross-compilation.
+pub const DispatchFeatures = struct {
+    native_lanes: usize,
+    max_lanes: usize,
+    prefer_wide: bool = false,
+};
+
+pub inline fn defaultDispatchFeatures(comptime T: type) DispatchFeatures {
+    const lanes = nativeLaneCount(T);
+    return .{
+        .native_lanes = lanes,
+        .max_lanes = lanes,
+        .prefer_wide = false,
+    };
+}
+
+pub const DispatchPreference = enum {
+    scalar,
+    native,
+    wide,
+    auto,
+};
+
+/// Runtime-selectable table of function implementations.
+///
+/// `Fn` is expected to be a function-pointer type, e.g.
+/// `*const fn ([]const f32, []f32) void`.  `native` should use `Native(T)`;
+/// `wide` can use a wider fixed descriptor when that is beneficial and safe.
+pub inline fn DispatchTable(comptime Fn: type) type {
+    switch (@typeInfo(Fn)) {
+        .pointer => |ptr| if (@typeInfo(ptr.child) != .@"fn") {
+            @compileError("DispatchTable expects a function pointer type, got " ++ @typeName(Fn));
+        },
+        else => @compileError("DispatchTable expects a function pointer type, got " ++ @typeName(Fn)),
+    }
+
+    return struct {
+        const Self = @This();
+
+        scalar: Fn,
+        native: ?Fn = null,
+        wide: ?Fn = null,
+
+        pub inline fn select(self: Self, preference: DispatchPreference, features: DispatchFeatures) Fn {
+            return switch (preference) {
+                .scalar => self.scalar,
+                .native => self.native orelse self.scalar,
+                .wide => self.wide orelse (self.native orelse self.scalar),
+                .auto => if (features.prefer_wide and features.max_lanes > features.native_lanes)
+                    self.wide orelse (self.native orelse self.scalar)
+                else
+                    self.native orelse self.scalar,
+            };
+        }
+    };
+}
+
 inline fn interleaveMask(comptime lanes: usize, comptime offset: usize) [lanes]i32 {
     var indexes: [lanes]i32 = undefined;
     for (&indexes, 0..) |*index, i| {
@@ -880,6 +941,44 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 /// CPU string useful for diagnostics and examples.
 pub fn targetSummary() []const u8 {
     return @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag);
+}
+
+fn dispatchScalar(_: []const u32) u64 {
+    return 1;
+}
+
+fn dispatchNative(_: []const u32) u64 {
+    return 2;
+}
+
+fn dispatchWide(_: []const u32) u64 {
+    return 3;
+}
+
+test "runtime dispatch table selection" {
+    const Fn = *const fn ([]const u32) u64;
+    const Table = DispatchTable(Fn);
+    const table: Table = .{
+        .scalar = dispatchScalar,
+        .native = dispatchNative,
+        .wide = dispatchWide,
+    };
+
+    const scalar_features: DispatchFeatures = .{ .native_lanes = 1, .max_lanes = 1 };
+    try std.testing.expectEqual(@as(u64, 1), table.select(.scalar, scalar_features)(&.{}));
+    try std.testing.expectEqual(@as(u64, 2), table.select(.native, scalar_features)(&.{}));
+    try std.testing.expectEqual(@as(u64, 3), table.select(.wide, scalar_features)(&.{}));
+    try std.testing.expectEqual(@as(u64, 2), table.select(.auto, scalar_features)(&.{}));
+
+    const wide_features: DispatchFeatures = .{ .native_lanes = 4, .max_lanes = 8, .prefer_wide = true };
+    try std.testing.expectEqual(@as(u64, 3), table.select(.auto, wide_features)(&.{}));
+
+    const fallback: Table = .{ .scalar = dispatchScalar };
+    try std.testing.expectEqual(@as(u64, 1), fallback.select(.wide, wide_features)(&.{}));
+
+    const defaults = defaultDispatchFeatures(u32);
+    try std.testing.expect(defaults.native_lanes >= 1);
+    try std.testing.expect(defaults.max_lanes >= defaults.native_lanes);
 }
 
 test "descriptor and lane selection" {

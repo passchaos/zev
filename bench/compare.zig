@@ -234,6 +234,7 @@ fn benchmarkF32MulAddStore(io: std.Io, a: []const f32, b: []const f32, c: []cons
     const zev_ref = checksumF32(zev_out);
     const hwy_ref = checksumF32(hwy_out);
     if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+    const work_out = zev_out;
 
     var best_zev: i96 = std.math.maxInt(i96);
     var best_hwy: i96 = std.math.maxInt(i96);
@@ -244,32 +245,32 @@ fn benchmarkF32MulAddStore(io: std.Io, a: []const f32, b: []const f32, c: []cons
         if (repeat % 2 == 0) {
             var start = nowNs(io);
             for (0..iterations) |_| {
-                zevF32MuladdStore(a, b, c, zev_out);
-                zev_acc +%= @intFromPtr(zev_out.ptr);
+                zevF32MuladdStore(a, b, c, work_out);
+                zev_acc +%= @intFromPtr(work_out.ptr);
             }
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
 
             start = nowNs(io);
             for (0..iterations) |_| {
-                hwy_f32_muladd_store(a.ptr, b.ptr, c.ptr, hwy_out.ptr, a.len);
-                hwy_acc +%= @intFromPtr(hwy_out.ptr);
+                hwy_f32_muladd_store(a.ptr, b.ptr, c.ptr, work_out.ptr, a.len);
+                hwy_acc +%= @intFromPtr(work_out.ptr);
             }
             elapsed = nowNs(io) - start;
             best_hwy = @min(best_hwy, elapsed);
         } else {
             var start = nowNs(io);
             for (0..iterations) |_| {
-                hwy_f32_muladd_store(a.ptr, b.ptr, c.ptr, hwy_out.ptr, a.len);
-                hwy_acc +%= @intFromPtr(hwy_out.ptr);
+                hwy_f32_muladd_store(a.ptr, b.ptr, c.ptr, work_out.ptr, a.len);
+                hwy_acc +%= @intFromPtr(work_out.ptr);
             }
             var elapsed = nowNs(io) - start;
             best_hwy = @min(best_hwy, elapsed);
 
             start = nowNs(io);
             for (0..iterations) |_| {
-                zevF32MuladdStore(a, b, c, zev_out);
-                zev_acc +%= @intFromPtr(zev_out.ptr);
+                zevF32MuladdStore(a, b, c, work_out);
+                zev_acc +%= @intFromPtr(work_out.ptr);
             }
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
@@ -278,7 +279,7 @@ fn benchmarkF32MulAddStore(io: std.Io, a: []const f32, b: []const f32, c: []cons
 
     std.mem.doNotOptimizeAway(zev_acc);
     std.mem.doNotOptimizeAway(hwy_acc);
-    std.mem.doNotOptimizeAway(checksumF32(zev_out));
+    std.mem.doNotOptimizeAway(checksumF32(work_out));
     std.mem.doNotOptimizeAway(checksumF32(hwy_out));
     return .{
         .zev_ns = best_zev,
@@ -382,6 +383,7 @@ fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out
     const zev_ref = checksumU8(zev_out);
     const hwy_ref = checksumU8(hwy_out);
     if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+    const work_out = zev_out;
 
     var best_zev: i96 = std.math.maxInt(i96);
     var best_hwy: i96 = std.math.maxInt(i96);
@@ -392,32 +394,32 @@ fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out
         if (repeat % 2 == 0) {
             var start = nowNs(io);
             for (0..iterations) |_| {
-                zevU8SataddBlendStore(a, b, zev_out);
-                zev_acc +%= @intFromPtr(zev_out.ptr);
+                zevU8SataddBlendStore(a, b, work_out);
+                zev_acc +%= @intFromPtr(work_out.ptr);
             }
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
 
             start = nowNs(io);
             for (0..iterations) |_| {
-                hwy_u8_satadd_blend_store(a.ptr, b.ptr, hwy_out.ptr, a.len);
-                hwy_acc +%= @intFromPtr(hwy_out.ptr);
+                hwy_u8_satadd_blend_store(a.ptr, b.ptr, work_out.ptr, a.len);
+                hwy_acc +%= @intFromPtr(work_out.ptr);
             }
             elapsed = nowNs(io) - start;
             best_hwy = @min(best_hwy, elapsed);
         } else {
             var start = nowNs(io);
             for (0..iterations) |_| {
-                hwy_u8_satadd_blend_store(a.ptr, b.ptr, hwy_out.ptr, a.len);
-                hwy_acc +%= @intFromPtr(hwy_out.ptr);
+                hwy_u8_satadd_blend_store(a.ptr, b.ptr, work_out.ptr, a.len);
+                hwy_acc +%= @intFromPtr(work_out.ptr);
             }
             var elapsed = nowNs(io) - start;
             best_hwy = @min(best_hwy, elapsed);
 
             start = nowNs(io);
             for (0..iterations) |_| {
-                zevU8SataddBlendStore(a, b, zev_out);
-                zev_acc +%= @intFromPtr(zev_out.ptr);
+                zevU8SataddBlendStore(a, b, work_out);
+                zev_acc +%= @intFromPtr(work_out.ptr);
             }
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
@@ -426,7 +428,7 @@ fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out
 
     std.mem.doNotOptimizeAway(zev_acc);
     std.mem.doNotOptimizeAway(hwy_acc);
-    std.mem.doNotOptimizeAway(checksumU8(zev_out));
+    std.mem.doNotOptimizeAway(checksumU8(work_out));
     std.mem.doNotOptimizeAway(checksumU8(hwy_out));
     return .{
         .zev_ns = best_zev,
@@ -501,7 +503,7 @@ pub fn main(init: std.process.Init) !void {
 
     fillInputs(a, b, c, data, bytes_a, bytes_b);
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} u8_bench_lanes={}\n", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} store_lanes(f32/u8)={}/{}\n", .{
         bench_options.highway_backend,
         len,
         iterations,
@@ -511,6 +513,7 @@ pub fn main(init: std.process.Init) !void {
         zev.Native(f32).lane_count,
         zev.Native(u32).lane_count,
         zev.Native(u8).lane_count,
+        zev.Native(f32).lane_count,
         zev.Fixed(u8, 1024).lane_count,
     });
 

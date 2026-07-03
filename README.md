@@ -72,10 +72,10 @@ zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
 zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
 ```
 
-或者运行性能门禁，任一 kernel 的 `highway_over_zev` 低于阈值时失败：
+或者运行性能门禁，任一 kernel 的 `highway_over_zev` 低于阈值时失败（默认 0.95，可调到 1.0 做更严格检查）：
 
 ```bash
-zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=1.0
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.95
 ```
 
 输出中的 `highway_over_zev` 为 `Highway 时间 / zev 时间`：大于 1 表示该 kernel

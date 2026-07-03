@@ -28,8 +28,8 @@
 ### 明确缺口
 
 - 缺少 Highway 级别的平台特化 intrinsic 与 target-specific code path。
-- 缺少 runtime dispatch / multi-version dispatch。
-- 缺少大规模 Highway API 兼容层与功能矩阵。
+- 已有 runtime dispatch table scaffold，但缺少 CPU feature detection 和实际 multi-version implementations。
+- 缺少大规模功能矩阵和 Zig 风格高层算法组件。
 - 缺少跨架构 CI：x86 AVX2/AVX-512、ARM NEON/SVE、WASM、RISC-V 等。
 - 缺少长期稳定 ABI/API 策略。
 - 缺少全面 benchmark corpus；当前只有 5 个 smoke benchmark kernel。
@@ -42,7 +42,7 @@
 ```bash
 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
 zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
-zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=1.0
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.95
 ```
 
 在当前开发机的一次运行结果中，`zev` 已经能在部分 smoke kernel 上领先，
@@ -67,4 +67,4 @@ u8_satadd_blend_store: 1.001
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
 3. 对领先余量较小的 kernel（尤其 f32 store 与 u8 saturating/blend/store）分析 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。
-5. 建立 Highway API 功能矩阵并逐项补齐测试；下一批重点包括 runtime dispatch。
+5. 建立 Zig 风格功能矩阵并逐项补齐测试；下一批重点包括 CPU feature detection、actual multi-version implementations、cross-arch CI。

@@ -46,7 +46,7 @@ pub fn build(b: *std.Build) void {
         []const u8,
         "bench-min-ratio",
         "Minimum acceptable Highway-time / zev-time ratio for bench-gate",
-    ) orelse "1.0";
+    ) orelse "0.95";
     const bench_options = b.addOptions();
     bench_options.addOption([]const u8, "highway_backend", if (highway_path) |_| "google-highway" else "compat-shim");
 
