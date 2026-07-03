@@ -4,6 +4,51 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 u8 predicate-count corpus expansion smoke validation
+
+- Commit before recording: `d139c7f`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `u8_count_lt`, covering byte predicate masks plus `CountTrue`/mask population counting in the real Highway harness and the local compatibility shim. The zev side uses explicit fixed1024 byte vectors and passes all three smoke-gate sizes.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.346 | 16384 |
+| `f32_muladd_store` | 0.999 | 4096 |
+| `f32_sqrt_store` | 0.999 | 16384 |
+| `f32_abs_sum` | 1.200 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.100 | 1024 |
+| `f64_muladd_sum` | 1.069 | 16384 |
+| `f64_abs_sum` | 1.151 | 16384 |
+| `i16_absdiff_sum` | 2.125 | 16384 |
+| `u16_absdiff_sum` | 1.754 | 16384 |
+| `u16_minmax_sum` | 1.234 | 4096 |
+| `u16_bitmix_sum` | 1.720 | 16384 |
+| `u16_filter_sum` | 2.411 | 1024 |
+| `i32_clamp_sum` | 2.225 | 16384 |
+| `i32_abs_sum` | 2.447 | 16384 |
+| `i32_minmax_sum` | 1.011 | 16384 |
+| `u32_filter_sum` | 1.753 | 16384 |
+| `u32_bitmix_sum` | 1.483 | 16384 |
+| `u64_bitmix_sum` | 1.064 | 4096 |
+| `u32_popcount_sum` | 1.384 | 16384 |
+| `u64_popcount_sum` | 1.848 | 16384 |
+| `u8_count_lt` | 1.429 | 16384 |
+| `u32_reverse_checksum` | 1.343 | 16384 |
+| `u32_gather_stride_sum` | 1.019 | 16384 |
+| `u32_scatter_stride_store` | 1.002 | 16384 |
+| `u8_minmax_sum` | 1.143 | 1024 |
+| `u8_satadd_blend_store` | 1.045 | 16384 |
+
 ## 2026-07-04 u16 filter corpus expansion smoke validation
 
 - Commit before recording: `de23402`

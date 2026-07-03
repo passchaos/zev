@@ -270,6 +270,13 @@ HWY_ATTR Vec<T, N> IfThenElse(const Mask<T, N>& mask, const Vec<T, N>& yes, cons
   return out;
 }
 
+template <typename T, std::size_t N, typename D>
+HWY_ATTR std::size_t CountTrue(D, const Mask<T, N>& mask) {
+  std::size_t count = 0;
+  for (std::size_t i = 0; i < N; ++i) count += mask.raw[i] ? 1 : 0;
+  return count;
+}
+
 template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> Reverse(FixedTag<T, N>, const Vec<T, N>& v) {
   Vec<T, N> out;
