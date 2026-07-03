@@ -1462,6 +1462,28 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @sqrt(mse);
         }
 
+        /// Coefficient of determination (R²) for expected/actual values.
+        ///
+        /// Returns null for empty input, insufficient `actual` length, or zero
+        /// variance in `expected`.
+        pub inline fn r2ScoreSliceAs(expected: []const T, actual: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "r2ScoreSliceAs");
+            comptime requireFloatLane(U, "r2ScoreSliceAs");
+            if (expected.len == 0 or actual.len < expected.len) return null;
+            const mean = meanSliceAs(expected, U).?;
+            var sse: U = 0;
+            var sst: U = 0;
+            for (expected, actual[0..expected.len]) |e, a| {
+                const e_wide: U = @floatCast(e);
+                const residual = @as(U, @floatCast(a)) - e_wide;
+                const centered = e_wide - mean;
+                sse += residual * residual;
+                sst += centered * centered;
+            }
+            if (sst == 0) return null;
+            return 1 - sse / sst;
+        }
+
         /// Z-score standardizes a floating-point slice into `output`.
         ///
         /// Values are mapped to `(value - mean) / stddev`. Empty input writes
@@ -4269,6 +4291,10 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 0.75)), FV.rootMeanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanAbsoluteErrorSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.meanSquaredErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), FV.r2ScoreSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.r2ScoreSliceAs(&stats_input, &stats_input, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.r2ScoreSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.r2ScoreSliceAs(&[_]f32{ 2.0, 2.0, 2.0 }, &[_]f32{ 2.0, 2.0, 2.0 }, f64));
     var zscores = [_]f32{0} ** stats_input.len;
     try std.testing.expectEqual(stats_input.len, FV.standardizeZScoreSliceAs(&stats_input, &zscores, f64, 0.0));
     try std.testing.expectApproxEqAbs(@as(f32, -1.3416408), zscores[0], 0.00001);
