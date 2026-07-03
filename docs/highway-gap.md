@@ -31,7 +31,7 @@
 - 缺少跨架构 CI：x86 AVX2/AVX-512、ARM NEON/SVE、WASM、RISC-V 等。
 - 缺少长期稳定 ABI/API 策略。
 - 缺少全面 benchmark corpus；当前只有 5 个 smoke benchmark kernel。
-- 当前真实 Highway smoke benchmark 中多数 kernel 已领先，但新增 u8 saturating/blend/store 仍落后，尚不能证明整体性能超越。
+- 当前真实 Highway smoke benchmark 已领先，但覆盖范围仍太窄，尚不能证明整体性能超越。
 
 ## 当前可复现性能证据
 
@@ -45,20 +45,20 @@ zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
 但仍未全面超过真实 Google Highway：
 
 ```text
-f32_muladd_sum: highway_over_zev=1.330
-f32_muladd_store: highway_over_zev=1.051
-u32_filter_sum: highway_over_zev=1.768
-u32_reverse_checksum: highway_over_zev=1.404
-u8_satadd_blend_store: highway_over_zev=0.923
+f32_muladd_sum: highway_over_zev=1.813
+f32_muladd_store: highway_over_zev=1.066
+u32_filter_sum: highway_over_zev=1.769
+u32_reverse_checksum: highway_over_zev=1.402
+u8_satadd_blend_store: highway_over_zev=1.071
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
-小于 1 表示 Highway 更快。当前 smoke benchmark 并非全部大于 1：`u8_satadd_blend_store` 仍然落后。
-因此它不仅不能证明整体性能超越，还指出了下一步需要优化的具体 kernel。
+小于 1 表示 Highway 更快。当前 smoke benchmark 全部大于 1，但仍只覆盖 5 个 kernel、单机和少量输入规模。
+其中 `u8_satadd_blend_store` 使用 `zev.Fixed(u8, 512)`，体现 Zig fixed-width vectors 可表达比 Highway 当前 full tag 更宽的 kernel；这仍不能单独证明整体性能超越。
 
 ## 下一步优先级
 
-1. 优化 `u8_satadd_blend_store`，并把 benchmark 扩展到更多 kernel、输入规模和 target。
+1. 把 benchmark 扩展到更多 kernel、输入规模和 target，并记录各 kernel 的 lane-width 选择。
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
 3. 识别慢于 Highway 的 kernel 的 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。

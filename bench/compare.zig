@@ -161,7 +161,7 @@ fn checksumU8(values: []const u8) u64 {
 }
 
 fn zevU8SataddBlendStore(a: []const u8, b: []const u8, out: []u8) void {
-    const V = zev.Native(u8);
+    const V = zev.Fixed(u8, 512);
     const cutoff = V.splat(128);
     const fallback = V.splat(17);
     var i: usize = 0;
@@ -419,7 +419,7 @@ pub fn main(init: std.process.Init) !void {
 
     fillInputs(a, b, c, data, bytes_a, bytes_b);
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} target={s} native_lanes(f32/u32/u8)={}/{}/{}\n", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} target={s} native_lanes(f32/u32/u8)={}/{}/{} u8_bench_lanes={}\n", .{
         bench_options.highway_backend,
         len,
         iterations,
@@ -428,6 +428,7 @@ pub fn main(init: std.process.Init) !void {
         zev.Native(f32).lane_count,
         zev.Native(u32).lane_count,
         zev.Native(u8).lane_count,
+        zev.Fixed(u8, 512).lane_count,
     });
 
     try printResult(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations);
