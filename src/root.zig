@@ -1170,6 +1170,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total;
         }
 
+        pub inline fn slidingSumSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
+            requireLaneType(U);
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            std.debug.assert(output.len >= out_len);
+            var sum = sumSliceAs(input[0..window], U);
+            output[0] = sum;
+            var i: usize = 1;
+            while (i < out_len) : (i += 1) {
+                sum = sum + castScalar(U, input[i + window - 1]) - castScalar(U, input[i - 1]);
+                output[i] = sum;
+            }
+            return out_len;
+        }
+
         pub inline fn sumSliceCompensatedAs(input: []const T, comptime U: type) U {
             comptime requireFloatLane(T, "sumSliceCompensatedAs");
             comptime requireFloatLane(U, "sumSliceCompensatedAs");
@@ -3175,6 +3190,11 @@ test "slice pipeline helpers" {
     const byte_weights = [_]u8{ 1, 2, 3, 4, 5, 6, 7, 8, 9 };
     try std.testing.expectEqual(@as(u64, 610), B.sumSliceAs(&bytes, u64));
     try std.testing.expectEqual(@as(u64, 2650), B.dotSliceAs(&bytes, &byte_weights, u64));
+    var sliding_bytes = [_]u64{0} ** 7;
+    try std.testing.expectEqual(@as(usize, 7), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, 3));
+    try std.testing.expectEqual([7]u64{ 280, 60, 90, 120, 150, 180, 210 }, sliding_bytes);
+    try std.testing.expectEqual(@as(usize, 0), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, 0));
+    try std.testing.expectEqual(@as(usize, 0), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, bytes.len + 1));
     var scanned_and = [_]u8{0} ** bytes.len;
     try std.testing.expectEqual(@as(u8, 0), B.scanSlice(&bytes, &scanned_and, .And, 0xff));
     try std.testing.expectEqual([_]u8{ 250, 10, 0, 0, 0, 0, 0, 0, 0 }, scanned_and);
