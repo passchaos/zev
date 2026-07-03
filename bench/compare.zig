@@ -4,6 +4,7 @@ const bench_options = @import("bench_options");
 
 extern fn hwy_f32_muladd_sum(a: [*]const f32, b: [*]const f32, c: [*]const f32, len: usize) f32;
 extern fn hwy_f32_muladd_store(a: [*]const f32, b: [*]const f32, c: [*]const f32, out: [*]f32, len: usize) void;
+extern fn hwy_f32_sqrt_store(data: [*]const f32, out: [*]f32, len: usize) void;
 extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_reverse_checksum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u32_gather_stride_sum(data: [*]const u32, rows: usize, stride: usize) u64;
@@ -56,15 +57,16 @@ fn nextRandom(state: *u64) u32 {
     return @truncate(state.* >> 32);
 }
 
-fn fillInputs(a: []f32, b: []f32, c: []f32, data: []u32, bytes_a: []u8, bytes_b: []u8) void {
+fn fillInputs(a: []f32, b: []f32, c: []f32, sqrt_data: []f32, data: []u32, bytes_a: []u8, bytes_b: []u8) void {
     var state: u64 = 0x9e37_79b9_7f4a_7c15;
-    for (a, b, c, data, bytes_a, bytes_b) |*av, *bv, *cv, *dv, *ba, *bb| {
+    for (a, b, c, sqrt_data, data, bytes_a, bytes_b) |*av, *bv, *cv, *sv, *dv, *ba, *bb| {
         const x = nextRandom(&state);
         const y = nextRandom(&state);
         const z = nextRandom(&state);
         av.* = @as(f32, @floatFromInt(x % 2048)) * 0.001 - 1.0;
         bv.* = @as(f32, @floatFromInt(y % 2048)) * 0.002 - 2.0;
         cv.* = @as(f32, @floatFromInt(z % 2048)) * 0.003 - 3.0;
+        sv.* = @as(f32, @floatFromInt((x ^ y ^ z) % 4096)) * 0.001 + 0.001;
         dv.* = (x ^ (y << 1) ^ (z >> 1)) & 0x000f_ffff;
         ba.* = @truncate(x);
         bb.* = @truncate(y >> 8);
@@ -105,6 +107,17 @@ inline fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, out:
     }
     while (i < a.len) : (i += 1) {
         out[i] = @mulAdd(f32, a[i], b[i], c[i]);
+    }
+}
+
+inline fn zevF32SqrtStore(data: []const f32, out: []f32) void {
+    const V = zev.Native(f32);
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        V.load(data[i..]).sqrt().store(out[i..]);
+    }
+    while (i < data.len) : (i += 1) {
+        out[i] = @sqrt(data[i]);
     }
 }
 
@@ -337,6 +350,75 @@ fn benchmarkF32MulAddStore(io: std.Io, a: []const f32, b: []const f32, c: []cons
             start = nowNs(io);
             for (0..iterations) |_| {
                 zevF32MuladdStore(a, b, c, work_out);
+                zev_acc +%= @intFromPtr(work_out.ptr);
+            }
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    std.mem.doNotOptimizeAway(checksumF32(work_out));
+    std.mem.doNotOptimizeAway(checksumF32(hwy_out));
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF32SqrtStore(io: std.Io, data: []const f32, zev_out: []f32, hwy_out: []f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    zevF32SqrtStore(data, zev_out);
+    hwy_f32_sqrt_store(data.ptr, hwy_out.ptr, data.len);
+    const zev_ref = checksumF32(zev_out);
+    const hwy_ref = checksumF32(hwy_out);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+    const work_out = zev_out;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: usize = 0;
+    var hwy_acc: usize = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| {
+                zevF32SqrtStore(data, work_out);
+                zev_acc +%= @intFromPtr(work_out.ptr);
+            }
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| {
+                hwy_f32_sqrt_store(data.ptr, work_out.ptr, data.len);
+                hwy_acc +%= @intFromPtr(work_out.ptr);
+            }
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| {
+                hwy_f32_sqrt_store(data.ptr, work_out.ptr, data.len);
+                hwy_acc +%= @intFromPtr(work_out.ptr);
+            }
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| {
+                zevF32SqrtStore(data, work_out);
                 zev_acc +%= @intFromPtr(work_out.ptr);
             }
             elapsed = nowNs(io) - start;
@@ -707,6 +789,8 @@ pub fn main(init: std.process.Init) !void {
     defer gpa.free(b);
     const c = try gpa.alloc(f32, len);
     defer gpa.free(c);
+    const sqrt_data = try gpa.alloc(f32, len);
+    defer gpa.free(sqrt_data);
     const zev_out = try gpa.alloc(f32, len);
     defer gpa.free(zev_out);
     const hwy_out = try gpa.alloc(f32, len);
@@ -726,7 +810,7 @@ pub fn main(init: std.process.Init) !void {
     const hwy_bytes_out = try gpa.alloc(u8, len);
     defer gpa.free(hwy_bytes_out);
 
-    fillInputs(a, b, c, data, bytes_a, bytes_b);
+    fillInputs(a, b, c, sqrt_data, data, bytes_a, bytes_b);
 
     try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} store_lanes(f32/u8)={}/{}\n", .{
         bench_options.highway_backend,
@@ -744,6 +828,7 @@ pub fn main(init: std.process.Init) !void {
 
     try printResultChecked(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_sqrt_store", try benchmarkF32SqrtStore(io, sqrt_data, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);

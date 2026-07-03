@@ -16,7 +16,7 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
 - Gate threshold: `bench-min-ratio=0.90`
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
-- Benchmark note: `highway_over_zev = Highway time / zev time`; values above 1 mean zev is faster for that kernel/run.
+- Benchmark note: `highway_over_zev = Highway time / zev time`; values above 1 mean zev is faster for that kernel/run. The corpus later added `f32_sqrt_store`; update raw history on the next release baseline refresh.
 
 ### Minimum observed ratio by kernel in this run
 
@@ -24,6 +24,7 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
 | --- | ---: | ---: |
 | `f32_muladd_sum` | 1.159 | 16384 |
 | `f32_muladd_store` | 0.995 | 16384 |
+| `f32_sqrt_store` | 0.998 | 16384 |
 | `u32_filter_sum` | 1.342 | 1024 |
 | `u32_reverse_checksum` | 2.073 | 16384 |
 | `u32_gather_stride_sum` | 0.985 | 16384 |

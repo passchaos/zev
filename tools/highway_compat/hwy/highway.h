@@ -132,6 +132,13 @@ HWY_ATTR Vec<T, N> MulAdd(const Vec<T, N>& mul, const Vec<T, N>& x, const Vec<T,
 }
 
 template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Sqrt(const Vec<T, N>& v) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = __builtin_sqrt(v.raw[i]);
+  return out;
+}
+
+template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> SaturatedAdd(const Vec<T, N>& a, const Vec<T, N>& b) {
   Vec<T, N> out;
   for (std::size_t i = 0; i < N; ++i) {

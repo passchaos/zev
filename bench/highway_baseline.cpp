@@ -33,6 +33,16 @@ void hwy_f32_muladd_store(const float* a, const float* b, const float* c, float*
   for (; i < len; ++i) out[i] = a[i] * b[i] + c[i];
 }
 
+void hwy_f32_sqrt_store(const float* data, float* out, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<float> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    hwy::HWY_NAMESPACE::StoreU(hwy::HWY_NAMESPACE::Sqrt(hwy::HWY_NAMESPACE::LoadU(d, data + i)), d, out + i);
+  }
+  for (; i < len; ++i) out[i] = __builtin_sqrtf(data[i]);
+}
+
 uint64_t hwy_u32_filter_sum(const uint32_t* data, size_t len, uint32_t threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);

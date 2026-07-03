@@ -25,7 +25,7 @@
 | Cast/conversion | ✅ cast/widen/narrow/narrowWrap/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
 | Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |
 | High-level Zig algorithms | 🟡 lane-wise map/zip/filter helpers plus predicate/count/reduce helpers | `map helpers` | richer composable algorithms and pipelines |
-| Performance benchmark | 🟡 real Highway harness + 7 kernels + 3 sizes + threshold gate + best/average statistics + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、更多历史趋势 |
+| Performance benchmark | 🟡 real Highway harness + 8 kernels + 3 sizes + threshold gate + best/average statistics + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、更多历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
 | Runtime dispatch | 🟡 `DispatchTable` scaffold plus target feature snapshot | `runtime dispatch table selection`、`target feature snapshot` tests | OS/runtime CPU probing、actual multi-version specialized implementations、fallback registry |
 | Cross-architecture checks | 🟡 compile-only `check-cross` plus native CI tests on Linux/macOS/Windows | `.github/workflows/ci.yml`、`zig build check-cross` | non-host run-on-target tests for ARM/WASM/RISC-V hardware/emulators |
