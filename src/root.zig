@@ -1394,6 +1394,30 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return covariance / (lhs_stddev * rhs_stddev);
         }
 
+        pub fn LinearRegression(comptime U: type) type {
+            comptime requireFloatLane(U, "LinearRegression");
+            return struct {
+                slope: U,
+                intercept: U,
+            };
+        }
+
+        /// Fits `y = slope * x + intercept` for two floating-point slices.
+        ///
+        /// Returns null for empty input, insufficient `rhs` length, or zero
+        /// variance in `x`.
+        pub inline fn linearRegressionSliceAs(x: []const T, y: []const T, comptime U: type) ?LinearRegression(U) {
+            comptime requireFloatLane(T, "linearRegressionSliceAs");
+            comptime requireFloatLane(U, "linearRegressionSliceAs");
+            if (x.len == 0 or y.len < x.len) return null;
+            const x_variance = varianceSliceAs(x, U).?;
+            if (x_variance == 0) return null;
+            const covariance = covarianceSliceAs(x, y[0..x.len], U).?;
+            const slope = covariance / x_variance;
+            const intercept = meanSliceAs(y[0..x.len], U).? - slope * meanSliceAs(x, U).?;
+            return .{ .slope = slope, .intercept = intercept };
+        }
+
         /// Z-score standardizes a floating-point slice into `output`.
         ///
         /// Values are mapped to `(value - mean) / stddev`. Empty input writes
@@ -3989,6 +4013,11 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, -1.0), FV.correlationSliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.covarianceSliceAs(&[_]f32{}, &stats_double, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.correlationSliceAs(&[_]f32{ 7.0, 7.0, 7.0, 7.0 }, &stats_double, f64));
+    const regression = FV.linearRegressionSliceAs(&stats_input, &stats_double, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), regression.slope, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), regression.intercept, 0.00001);
+    try std.testing.expectEqual(@as(?FV.LinearRegression(f64), null), FV.linearRegressionSliceAs(&[_]f32{}, &stats_double, f64));
+    try std.testing.expectEqual(@as(?FV.LinearRegression(f64), null), FV.linearRegressionSliceAs(&[_]f32{ 7.0, 7.0, 7.0, 7.0 }, &stats_double, f64));
     var zscores = [_]f32{0} ** stats_input.len;
     try std.testing.expectEqual(stats_input.len, FV.standardizeZScoreSliceAs(&stats_input, &zscores, f64, 0.0));
     try std.testing.expectApproxEqAbs(@as(f32, -1.3416408), zscores[0], 0.00001);
