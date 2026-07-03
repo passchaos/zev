@@ -512,6 +512,31 @@ pub inline fn DispatchRegistry(comptime Fn: type) type {
     };
 }
 
+/// Executable dispatch wrapper: stores a registry, features, and preference,
+/// then calls the selected implementation.  This is still explicit Zig-style
+/// dispatch; applications choose when and where to construct it.
+pub inline fn DispatchedAlgorithm(comptime Fn: type) type {
+    const Registry = DispatchRegistry(Fn);
+    const FnInfo = @typeInfo(@typeInfo(Fn).pointer.child).@"fn";
+    const Return = FnInfo.return_type orelse void;
+
+    return struct {
+        const Self = @This();
+
+        registry: Registry,
+        preference: DispatchPreference = .auto,
+        features: DispatchFeatures,
+
+        pub inline fn selected(self: Self) Registry.Entry {
+            return self.registry.selectEntry(self.preference, self.features);
+        }
+
+        pub inline fn call(self: Self, args: anytype) Return {
+            return @call(.auto, self.selected().function, args);
+        }
+    };
+}
+
 inline fn interleaveMask(comptime lanes: usize, comptime offset: usize) [lanes]i32 {
     var indexes: [lanes]i32 = undefined;
     for (&indexes, 0..) |*index, i| {
@@ -1702,6 +1727,24 @@ test "runtime dispatch registry selection" {
     const fallback: Registry = .{ .scalar = .{ .name = "scalar", .function = dispatchScalar } };
     try std.testing.expectEqualStrings("scalar", fallback.selectEntry(.wide, wide_features).name);
     try std.testing.expectEqual(@as(u64, 1), fallback.table().select(.wide, wide_features)(&.{}));
+}
+
+test "dispatched algorithm call" {
+    const Fn = *const fn ([]const u32) u64;
+    const Registry = DispatchRegistry(Fn);
+    const Algorithm = DispatchedAlgorithm(Fn);
+    const registry: Registry = .{
+        .scalar = .{ .name = "scalar", .function = dispatchScalar },
+        .native = .{ .name = "native", .function = dispatchNative },
+        .wide = .{ .name = "wide", .function = dispatchWide },
+    };
+
+    const algorithm: Algorithm = .{
+        .registry = registry,
+        .features = .{ .native_lanes = 4, .max_lanes = 8, .prefer_wide = true },
+    };
+    try std.testing.expectEqualStrings("wide", algorithm.selected().name);
+    try std.testing.expectEqual(@as(u64, 3), algorithm.call(.{&.{ 1, 2, 3 }}));
 }
 
 test "target feature snapshot" {
