@@ -1332,6 +1332,38 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return sum + correction;
         }
 
+        pub inline fn meanSliceAs(input: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "meanSliceAs");
+            comptime requireFloatLane(U, "meanSliceAs");
+            if (input.len == 0) return null;
+            return sumSliceCompensatedAs(input, U) / @as(U, @floatFromInt(input.len));
+        }
+
+        pub inline fn varianceSliceAs(input: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "varianceSliceAs");
+            comptime requireFloatLane(U, "varianceSliceAs");
+            const mean = meanSliceAs(input, U) orelse return null;
+            var sum_sq: U = 0;
+            var correction: U = 0;
+            for (input) |item| {
+                const centered = @as(U, @floatCast(item)) - mean;
+                const value = centered * centered;
+                const next = sum_sq + value;
+                if (@abs(sum_sq) >= @abs(value)) {
+                    correction += (sum_sq - next) + value;
+                } else {
+                    correction += (value - next) + sum_sq;
+                }
+                sum_sq = next;
+            }
+            return (sum_sq + correction) / @as(U, @floatFromInt(input.len));
+        }
+
+        pub inline fn stddevSliceAs(input: []const T, comptime U: type) ?U {
+            const variance = varianceSliceAs(input, U) orelse return null;
+            return @sqrt(variance);
+        }
+
         pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
             var total: usize = 0;
             var i: usize = 0;
@@ -3882,6 +3914,12 @@ test "slice pipeline helpers" {
     const FV = Fixed(f32, 128);
     try std.testing.expectApproxEqAbs(@as(f64, 8.0), FV.sumSliceCompensatedAs(&floats, f64), 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 8.0), FV.dotSliceCompensatedAs(&floats, &ones, f64), 0.00001);
+    const stats_input = [_]f32{ 1.0, 2.0, 3.0, 4.0 };
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), FV.meanSliceAs(&stats_input, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.25), FV.varianceSliceAs(&stats_input, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 1.25)), FV.stddevSliceAs(&stats_input, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.meanSliceAs(&[_]f32{}, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.varianceSliceAs(&[_]f32{}, f64));
     const norm_input = [_]f32{ 2.0, 4.0, 6.0, 10.0, 14.0 };
     var normalized = [_]f32{0} ** norm_input.len;
     try std.testing.expectEqual(norm_input.len, FV.normalizeMinMaxSlice(&norm_input, &normalized, 0.5));
