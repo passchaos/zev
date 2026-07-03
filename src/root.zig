@@ -1206,6 +1206,27 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn mapFilterSlice(input: []const T, output: []T, comptime f: fn (T) T, comptime predicate: fn (T) bool) usize {
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const mapped = load(input[i..]).map(f);
+                const compressed = mapped.filter(predicate, zeroScalar(T));
+                std.debug.assert(output.len >= written + compressed.count);
+                compressed.vector.storeN(output[written..], compressed.count);
+                written += compressed.count;
+            }
+            while (i < input.len) : (i += 1) {
+                const mapped = f(input[i]);
+                if (predicate(mapped)) {
+                    std.debug.assert(written < output.len);
+                    output[written] = mapped;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
         pub inline fn sortAsc(self: Self) Self {
             var values = self.toArray();
             inline for (1..lanes) |i| {
@@ -2313,6 +2334,10 @@ fn isPositiveBoolI32(value: i32) bool {
     return value > 0;
 }
 
+fn greaterThan20I32(value: i32) bool {
+    return value > 20;
+}
+
 fn maxI32(a: i32, b: i32) i32 {
     return @max(a, b);
 }
@@ -2617,6 +2642,12 @@ test "slice pipeline helpers" {
     const count = V.filterSlice(&input, &filtered, isPositiveBoolI32);
     try std.testing.expectEqual(@as(usize, 5), count);
     try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, filtered[0..count]);
+
+    var map_filtered = [_]i32{0} ** input.len;
+    const map_filter_count = V.mapFilterSlice(&input, &map_filtered, squareI32, greaterThan20I32);
+    try std.testing.expectEqual(@as(usize, 6), map_filter_count);
+    const expected_map_filtered = [_]i32{ 25, 36, 49, 64, 81, 100 };
+    try std.testing.expectEqualSlices(i32, expected_map_filtered[0..map_filter_count], map_filtered[0..map_filter_count]);
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
