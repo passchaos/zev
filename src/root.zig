@@ -1766,6 +1766,42 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return sum + correction;
         }
 
+        /// Cross entropy between target probabilities and logits.
+        ///
+        /// Computes `-sum(target * log_softmax(logits))` via log-sum-exp
+        /// without materializing softmax probabilities.
+        pub inline fn softmaxCrossEntropyWithLogitsSliceAs(target: []const T, logits: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "softmaxCrossEntropyWithLogitsSliceAs");
+            comptime requireFloatLane(U, "softmaxCrossEntropyWithLogitsSliceAs");
+            if (target.len == 0 or logits.len < target.len) return null;
+
+            var max_value: U = @floatCast(logits[0]);
+            for (logits[0..target.len]) |logit| {
+                max_value = @max(max_value, @as(U, @floatCast(logit)));
+            }
+
+            var exp_sum: U = 0;
+            for (logits[0..target.len]) |logit| {
+                exp_sum += @exp(@as(U, @floatCast(logit)) - max_value);
+            }
+            const log_sum_exp = max_value + @log(exp_sum);
+
+            var sum: U = 0;
+            var correction: U = 0;
+            for (target, logits[0..target.len]) |target_value, logit| {
+                if (target_value < 0) return null;
+                const value = -@as(U, @floatCast(target_value)) * (@as(U, @floatCast(logit)) - log_sum_exp);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
+        }
+
         /// Kullback-Leibler divergence `sum(p * log(p / q))`.
         ///
         /// Zero `p` values contribute zero. Returns null for empty input,
@@ -4233,8 +4269,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 0), FV.logSoftmaxSlice(&[_]f32{}, &log_softmax_output));
     const target_probs = [_]f32{ 0.0, 0.0, 1.0 };
     try std.testing.expectApproxEqAbs(-@log(softmax_output[2]), FV.crossEntropySliceAs(&target_probs, &softmax_output, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(-@as(f64, @floatCast(log_softmax_output[2])), FV.softmaxCrossEntropyWithLogitsSliceAs(&target_probs, &softmax_input, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.crossEntropySliceAs(&[_]f32{}, &softmax_output, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.crossEntropySliceAs(&target_probs, &[_]f32{ 0.2, 0.0, 0.8 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.softmaxCrossEntropyWithLogitsSliceAs(&[_]f32{}, &softmax_input, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.softmaxCrossEntropyWithLogitsSliceAs(&[_]f32{ -1.0, 2.0 }, &softmax_input, f64));
     const p_dist = [_]f32{ 0.5, 0.5, 0.0 };
     const q_dist = [_]f32{ 0.25, 0.25, 0.5 };
     try std.testing.expectApproxEqAbs(@log(@as(f64, 2.0)), FV.klDivergenceSliceAs(&p_dist, &q_dist, f64).?, 0.00001);
