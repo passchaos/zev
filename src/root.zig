@@ -1505,6 +1505,60 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written + 1;
         }
 
+        pub const SortedRange = struct {
+            start: usize,
+            end: usize,
+
+            pub inline fn len(self: SortedRange) usize {
+                return self.end - self.start;
+            }
+
+            pub inline fn isEmpty(self: SortedRange) bool {
+                return self.start == self.end;
+            }
+        };
+
+        /// Returns the first index whose sorted value is greater than or equal
+        /// to `needle`, or `input.len` when no such value exists.
+        pub inline fn lowerBoundSortedSlice(input: []const T, needle: T) usize {
+            const needle_v = splat(needle);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const candidates = load(input[i..]).ge(needle_v);
+                if (candidates.firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] >= needle) return i;
+            }
+            return input.len;
+        }
+
+        /// Returns the first index whose sorted value is greater than `needle`,
+        /// or `input.len` when no such value exists.
+        pub inline fn upperBoundSortedSlice(input: []const T, needle: T) usize {
+            const needle_v = splat(needle);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const candidates = load(input[i..]).gt(needle_v);
+                if (candidates.firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] > needle) return i;
+            }
+            return input.len;
+        }
+
+        pub inline fn equalRangeSortedSlice(input: []const T, needle: T) SortedRange {
+            const start = lowerBoundSortedSlice(input, needle);
+            const end = start + upperBoundSortedSlice(input[start..], needle);
+            return .{ .start = start, .end = end };
+        }
+
+        pub inline fn containsSortedSlice(input: []const T, needle: T) bool {
+            const index = lowerBoundSortedSlice(input, needle);
+            return index < input.len and input[index] == needle;
+        }
+
         /// Writes the unique values from an already-sorted slice.
         ///
         /// This is the value-only companion to `runLengthEncodeSlice`: it uses
@@ -3211,6 +3265,22 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 0), V.runLengthEncodeSlice(&[_]i32{}, &run_values, &run_counts));
 
     const sorted_dupes = [_]i32{ -3, -3, 0, 4, 4, 7, 7, 7, 9 };
+    try std.testing.expectEqual(@as(usize, 3), V.lowerBoundSortedSlice(&sorted_dupes, 4));
+    try std.testing.expectEqual(@as(usize, 5), V.upperBoundSortedSlice(&sorted_dupes, 4));
+    try std.testing.expectEqual(@as(usize, 5), V.lowerBoundSortedSlice(&sorted_dupes, 5));
+    try std.testing.expectEqual(@as(usize, 0), V.lowerBoundSortedSlice(&sorted_dupes, -4));
+    try std.testing.expectEqual(sorted_dupes.len, V.upperBoundSortedSlice(&sorted_dupes, 100));
+    const sevens = V.equalRangeSortedSlice(&sorted_dupes, 7);
+    try std.testing.expectEqual(@as(usize, 5), sevens.start);
+    try std.testing.expectEqual(@as(usize, 8), sevens.end);
+    try std.testing.expectEqual(@as(usize, 3), sevens.len());
+    try std.testing.expect(!sevens.isEmpty());
+    const missing = V.equalRangeSortedSlice(&sorted_dupes, 5);
+    try std.testing.expectEqual(@as(usize, 5), missing.start);
+    try std.testing.expectEqual(@as(usize, 5), missing.end);
+    try std.testing.expect(missing.isEmpty());
+    try std.testing.expect(V.containsSortedSlice(&sorted_dupes, 4));
+    try std.testing.expect(!V.containsSortedSlice(&sorted_dupes, 5));
     var unique_sorted = [_]i32{0} ** sorted_dupes.len;
     const unique_sorted_count = V.uniqueSortedSlice(&sorted_dupes, &unique_sorted);
     try std.testing.expectEqual(@as(usize, 5), unique_sorted_count);
