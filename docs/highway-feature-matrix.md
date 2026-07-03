@@ -24,11 +24,11 @@
 | Compress/expand | ✅ compress、expand、compressStore | `masks select bits and compression`、`expand inverse of compress` | load-expand、mask-to-index APIs |
 | Cast/conversion | ✅ cast/widen/narrow/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
 | Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |
-| Performance benchmark | 🟡 real Highway harness + 7 kernels + 3 sizes + threshold gate | `zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway` | 更多 kernels、targets、统计输出、历史趋势 |
+| Performance benchmark | 🟡 real Highway harness + 7 kernels + 3 sizes + threshold gate + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、统计输出、更多历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
 | Runtime dispatch | 🟡 `DispatchTable` scaffold plus target feature snapshot | `runtime dispatch table selection`、`target feature snapshot` tests | OS/runtime CPU probing、actual multi-version specialized implementations、fallback registry |
 | Cross-architecture checks | 🟡 compile-only `check-cross` for x86_64/aarch64/wasm32/riscv64 | `zig build check-cross` | CI automation、run-on-target tests、AVX2/AVX-512/NEON/SVE feature variants |
-| Stability / release process | 🟡 pre-1.0 policy, version consistency test, and `release-gate` | `docs/api-stability.md`、`public version matches package metadata`、`zig build release-gate` | benchmark history、tag automation |
+| Stability / release process | 🟡 pre-1.0 policy, version consistency test, release-gate, and benchmark history | `docs/api-stability.md`、`docs/benchmark-history.md`、`public version matches package metadata`、`zig build release-gate` | tag automation |
 
 ## 当前结论
 

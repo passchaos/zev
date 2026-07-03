@@ -1,0 +1,60 @@
+# zev benchmark history
+
+This file records reproducible benchmark-gate snapshots. The goal is to make
+performance claims auditable over time instead of relying on one-off terminal
+output.
+
+## 2026-07-03 baseline
+
+- Commit before recording: `cb1c02110211e1e954b50dbb8b14ca9cf630ef04`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: `highway_over_zev = Highway time / zev time`; values above 1 mean zev is faster for that kernel/run.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.159 | 16384 |
+| `f32_muladd_store` | 0.995 | 16384 |
+| `u32_filter_sum` | 1.342 | 1024 |
+| `u32_reverse_checksum` | 2.073 | 16384 |
+| `u32_gather_stride_sum` | 0.985 | 16384 |
+| `u32_scatter_stride_store` | 1.011 | 16384 |
+| `u8_satadd_blend_store` | 1.006 | 1024 |
+
+### Raw output
+
+```text
+zev benchmark backend=google-highway len=1024 iterations=2000 repeats=11 min_ratio=0.900 target=x86_64-linux native_lanes(f32/u32/u8)=8/8/32 store_lanes(f32/u8)=8/128
+f32_muladd_sum: zev_ns/iter=72.48 highway_ns/iter=122.34 highway_over_zev=1.688 zev_value=41.292 highway_value=41.292
+f32_muladd_store: zev_ns/iter=72.40 highway_ns/iter=75.15 highway_over_zev=1.038 zev_value=41.292 highway_value=41.292
+u32_filter_sum: zev_ns/iter=88.27 highway_ns/iter=118.43 highway_over_zev=1.342 zev_value=137507270.000 highway_value=137507270.000
+u32_reverse_checksum: zev_ns/iter=42.79 highway_ns/iter=91.25 highway_over_zev=2.133 zev_value=527227252.000 highway_value=527227252.000
+u32_gather_stride_sum: zev_ns/iter=9.68 highway_ns/iter=14.38 highway_over_zev=1.485 zev_value=34884704.000 highway_value=34884704.000
+u32_scatter_stride_store: zev_ns/iter=16.05 highway_ns/iter=17.30 highway_over_zev=1.078 zev_value=33345788.000 highway_value=33345788.000
+u8_satadd_blend_store: zev_ns/iter=18.22 highway_ns/iter=18.33 highway_over_zev=1.006 zev_value=27138.000 highway_value=27138.000
+zev benchmark backend=google-highway len=4096 iterations=1000 repeats=9 min_ratio=0.900 target=x86_64-linux native_lanes(f32/u32/u8)=8/8/32 store_lanes(f32/u8)=8/128
+f32_muladd_sum: zev_ns/iter=275.22 highway_ns/iter=505.00 highway_over_zev=1.835 zev_value=256.508 highway_value=256.508
+f32_muladd_store: zev_ns/iter=532.47 highway_ns/iter=531.06 highway_over_zev=0.997 zev_value=256.508 highway_value=256.508
+u32_filter_sum: zev_ns/iter=330.32 highway_ns/iter=473.10 highway_over_zev=1.432 zev_value=533594646.000 highway_value=533594646.000
+u32_reverse_checksum: zev_ns/iter=167.59 highway_ns/iter=369.19 highway_over_zev=2.203 zev_value=2152661775.000 highway_value=2152661775.000
+u32_gather_stride_sum: zev_ns/iter=38.26 highway_ns/iter=48.32 highway_over_zev=1.263 zev_value=142371233.000 highway_value=142371233.000
+u32_scatter_stride_store: zev_ns/iter=64.18 highway_ns/iter=65.43 highway_over_zev=1.020 zev_value=131842893.000 highway_value=131842893.000
+u8_satadd_blend_store: zev_ns/iter=79.25 highway_ns/iter=85.01 highway_over_zev=1.073 zev_value=107240.000 highway_value=107240.000
+zev benchmark backend=google-highway len=16384 iterations=200 repeats=7 min_ratio=0.900 target=x86_64-linux native_lanes(f32/u32/u8)=8/8/32 store_lanes(f32/u8)=8/128
+f32_muladd_sum: zev_ns/iter=1788.00 highway_ns/iter=2072.59 highway_over_zev=1.159 zev_value=1143.826 highway_value=1143.826
+f32_muladd_store: zev_ns/iter=2197.40 highway_ns/iter=2186.53 highway_over_zev=0.995 zev_value=1143.826 highway_value=1143.826
+u32_filter_sum: zev_ns/iter=1338.55 highway_ns/iter=1948.42 highway_over_zev=1.456 zev_value=2146733240.000 highway_value=2146733240.000
+u32_reverse_checksum: zev_ns/iter=725.24 highway_ns/iter=1503.60 highway_over_zev=2.073 zev_value=8579601839.000 highway_value=8579601839.000
+u32_gather_stride_sum: zev_ns/iter=334.95 highway_ns/iter=329.87 highway_over_zev=0.985 zev_value=551378991.000 highway_value=551378991.000
+u32_scatter_stride_store: zev_ns/iter=1055.59 highway_ns/iter=1066.91 highway_over_zev=1.011 zev_value=527227252.000 highway_value=527227252.000
+u8_satadd_blend_store: zev_ns/iter=353.33 highway_ns/iter=367.31 highway_over_zev=1.040 zev_value=422689.000 highway_value=422689.000
+```
