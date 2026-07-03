@@ -22,6 +22,14 @@ jobs:
       - name: Cross-target compile checks
         if: runner.os == 'Linux'
         run: zig build check-cross --summary all
+      - name: Install Wasmtime
+        if: runner.os == 'Linux'
+        run: |
+          curl -sSf https://wasmtime.dev/install.sh | bash
+          echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
+      - name: WASM/WASI run-on-target tests
+        if: runner.os == 'Linux'
+        run: zig build test-wasm -Dwasm-runner=wasmtime --summary all
       - name: Release tag consistency smoke check
         run: zig build check-release-tag -Drelease-tag=v0.1.0
       - name: Signed tag diagnostic smoke check

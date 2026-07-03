@@ -59,6 +59,34 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_package_tests.step);
     test_step.dependOn(&run_signed_tag_tool_tests.step);
 
+    const wasm_test_query: std.Target.Query = .{
+        .cpu_arch = .wasm32,
+        .os_tag = .wasi,
+        .abi = .musl,
+        .cpu_features_add = std.Target.wasm.featureSet(&.{.simd128}),
+    };
+    const wasm_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = b.resolveTargetQuery(wasm_test_query),
+        .optimize = optimize,
+    });
+    const wasm_tests = b.addTest(.{
+        .name = "zev-wasm32-wasi-simd128-tests",
+        .root_module = wasm_test_mod,
+    });
+    const wasm_compile_step = b.step("test-wasm-compile", "Compile zev tests for wasm32-wasi+simd128");
+    wasm_compile_step.dependOn(&wasm_tests.step);
+
+    const wasm_runner = b.option(
+        []const u8,
+        "wasm-runner",
+        "Command used by test-wasm to execute the wasm32-wasi test artifact, e.g. wasmtime",
+    ) orelse "wasmtime";
+    const run_wasm_tests = b.addSystemCommand(&.{wasm_runner});
+    run_wasm_tests.addArtifactArg(wasm_tests);
+    const wasm_run_step = b.step("test-wasm", "Run zev tests on wasm32-wasi+simd128 via -Dwasm-runner");
+    wasm_run_step.dependOn(&run_wasm_tests.step);
+
     const check_cross_step = b.step("check-cross", "Compile zev for representative non-native SIMD targets");
     const cross_targets = [_]struct {
         name: []const u8,
@@ -252,9 +280,10 @@ pub fn build(b: *std.Build) void {
     signed_tag_check_cmd.addArg(b.fmt("--mode={s}", .{signed_tag_mode}));
     signed_tag_check_step.dependOn(&signed_tag_check_cmd.step);
 
-    const release_gate_step = b.step("release-gate", "Run tests, cross-target checks, and benchmark gate");
+    const release_gate_step = b.step("release-gate", "Run tests, cross-target checks, wasm test compile, and benchmark gate");
     release_gate_step.dependOn(test_step);
     release_gate_step.dependOn(check_cross_step);
+    release_gate_step.dependOn(wasm_compile_step);
     release_gate_step.dependOn(tag_check_step);
     release_gate_step.dependOn(bench_gate_step);
 
