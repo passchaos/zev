@@ -1740,6 +1740,32 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Cross entropy between target probabilities and predicted
+        /// probabilities: `-sum(target * log(predicted))`.
+        ///
+        /// Returns null for empty input, insufficient `predicted` length, or
+        /// non-positive predicted probabilities.
+        pub inline fn crossEntropySliceAs(target: []const T, predicted: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "crossEntropySliceAs");
+            comptime requireFloatLane(U, "crossEntropySliceAs");
+            if (target.len == 0 or predicted.len < target.len) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            for (target, predicted[0..target.len]) |t, p| {
+                if (p <= 0) return null;
+                const value = -@as(U, @floatCast(t)) * @log(@as(U, @floatCast(p)));
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
+        }
+
         /// Numerically stable sigmoid over a floating-point slice.
         ///
         /// Uses separate positive/negative scalar branches for the tail to
@@ -4175,6 +4201,10 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(log_softmax_output[1], shifted_log_softmax[1], 0.00001);
     try std.testing.expectApproxEqAbs(log_softmax_output[2], shifted_log_softmax[2], 0.00001);
     try std.testing.expectEqual(@as(usize, 0), FV.logSoftmaxSlice(&[_]f32{}, &log_softmax_output));
+    const target_probs = [_]f32{ 0.0, 0.0, 1.0 };
+    try std.testing.expectApproxEqAbs(-@log(softmax_output[2]), FV.crossEntropySliceAs(&target_probs, &softmax_output, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.crossEntropySliceAs(&[_]f32{}, &softmax_output, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.crossEntropySliceAs(&target_probs, &[_]f32{ 0.2, 0.0, 0.8 }, f64));
     const sigmoid_input = [_]f32{ -2.0, 0.0, 2.0, 100.0 };
     var sigmoid_output = [_]f32{0} ** sigmoid_input.len;
     try std.testing.expectEqual(sigmoid_input.len, FV.sigmoidSlice(&sigmoid_input, &sigmoid_output));
