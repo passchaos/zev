@@ -2402,6 +2402,47 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub inline fn binaryClassificationMetricsFromCountsAs(counts: BinaryClassificationCounts, comptime U: type) ?BinaryClassificationMetrics(U) {
+            comptime requireFloatLane(U, "binaryClassificationMetricsFromCountsAs");
+            if (counts.total() == 0) return null;
+            const total: U = @floatFromInt(counts.total());
+            const tp: U = @floatFromInt(counts.true_positive);
+            const fp: U = @floatFromInt(counts.false_positive);
+            const tn: U = @floatFromInt(counts.true_negative);
+            const fn_count: U = @floatFromInt(counts.false_negative);
+
+            const precision_den = tp + fp;
+            const recall_den = tp + fn_count;
+            const specificity_den = tn + fp;
+            const precision: ?U = if (precision_den == 0) null else tp / precision_den;
+            const recall: ?U = if (recall_den == 0) null else tp / recall_den;
+            const specificity: ?U = if (specificity_den == 0) null else tn / specificity_den;
+            const f1_score: ?U = if (precision) |p|
+                if (recall) |r|
+                    if (p + r == 0) null else (2 * p * r) / (p + r)
+                else
+                    null
+            else
+                null;
+            const balanced_accuracy: ?U = if (recall) |sensitivity|
+                if (specificity) |specificity_value|
+                    (sensitivity + specificity_value) / 2
+                else
+                    null
+            else
+                null;
+
+            return .{
+                .counts = counts,
+                .accuracy = (tp + tn) / total,
+                .precision = precision,
+                .recall = recall,
+                .specificity = specificity,
+                .f1_score = f1_score,
+                .balanced_accuracy = balanced_accuracy,
+            };
+        }
+
         /// Fused binary classification confusion-count pass.
         ///
         /// `positive` names the positive label; every other label is treated as
@@ -2454,42 +2495,67 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         pub inline fn binaryClassificationMetricsSliceAs(expected: []const T, predicted: []const T, positive: T, comptime U: type) ?BinaryClassificationMetrics(U) {
             comptime requireFloatLane(U, "binaryClassificationMetricsSliceAs");
             const counts = binaryClassificationCountsSlice(expected, predicted, positive) orelse return null;
-            const total: U = @floatFromInt(counts.total());
-            const tp: U = @floatFromInt(counts.true_positive);
-            const fp: U = @floatFromInt(counts.false_positive);
-            const tn: U = @floatFromInt(counts.true_negative);
-            const fn_count: U = @floatFromInt(counts.false_negative);
+            return binaryClassificationMetricsFromCountsAs(counts, U);
+        }
 
-            const precision_den = tp + fp;
-            const recall_den = tp + fn_count;
-            const specificity_den = tn + fp;
-            const precision: ?U = if (precision_den == 0) null else tp / precision_den;
-            const recall: ?U = if (recall_den == 0) null else tp / recall_den;
-            const specificity: ?U = if (specificity_den == 0) null else tn / specificity_den;
-            const f1_score: ?U = if (precision) |p|
-                if (recall) |r|
-                    if (p + r == 0) null else (2 * p * r) / (p + r)
-                else
-                    null
-            else
-                null;
-            const balanced_accuracy: ?U = if (recall) |sensitivity|
-                if (specificity) |specificity_value|
-                    (sensitivity + specificity_value) / 2
-                else
-                    null
-            else
-                null;
-
-            return .{
-                .counts = counts,
-                .accuracy = (tp + tn) / total,
-                .precision = precision,
-                .recall = recall,
-                .specificity = specificity,
-                .f1_score = f1_score,
-                .balanced_accuracy = balanced_accuracy,
+        /// Fused binary classification confusion-count pass from continuous
+        /// prediction scores and boolean ground-truth labels.
+        ///
+        /// Scores greater than or equal to `threshold` are predicted positive.
+        pub inline fn binaryClassificationCountsFromScoreThresholdSlice(scores: []const T, expected_positive: []const bool, threshold: T) ?BinaryClassificationCounts {
+            comptime requireFloatLane(T, "binaryClassificationCountsFromScoreThresholdSlice");
+            if (scores.len == 0 or expected_positive.len < scores.len) return null;
+            var counts: BinaryClassificationCounts = .{
+                .true_positive = 0,
+                .false_positive = 0,
+                .true_negative = 0,
+                .false_negative = 0,
             };
+
+            const threshold_v = splat(threshold);
+            var i: usize = 0;
+            while (i + lanes <= scores.len) : (i += lanes) {
+                var expected_flags: [lanes]bool = undefined;
+                inline for (0..lanes) |lane_index| expected_flags[lane_index] = expected_positive[i + lane_index];
+                const expected_mask = MaskType.fromArray(expected_flags);
+                const predicted_mask = load(scores[i..]).ge(threshold_v);
+                const expected_negative = expected_mask.not();
+                const predicted_negative = predicted_mask.not();
+                counts.true_positive += @as(usize, @intCast(expected_mask.bitAnd(predicted_mask).count()));
+                counts.false_positive += @as(usize, @intCast(expected_negative.bitAnd(predicted_mask).count()));
+                counts.true_negative += @as(usize, @intCast(expected_negative.bitAnd(predicted_negative).count()));
+                counts.false_negative += @as(usize, @intCast(expected_mask.bitAnd(predicted_negative).count()));
+            }
+            while (i < scores.len) : (i += 1) {
+                const expected = expected_positive[i];
+                const predicted = scores[i] >= threshold;
+                if (expected) {
+                    if (predicted) {
+                        counts.true_positive += 1;
+                    } else {
+                        counts.false_negative += 1;
+                    }
+                } else if (predicted) {
+                    counts.false_positive += 1;
+                } else {
+                    counts.true_negative += 1;
+                }
+            }
+            return counts;
+        }
+
+        /// Binary classification metrics from continuous scores and a decision
+        /// threshold. Scores greater than or equal to `threshold` are predicted
+        /// positive.
+        pub inline fn binaryClassificationMetricsFromScoreThresholdSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            threshold: T,
+            comptime U: type,
+        ) ?BinaryClassificationMetrics(U) {
+            comptime requireFloatLane(U, "binaryClassificationMetricsFromScoreThresholdSliceAs");
+            const counts = binaryClassificationCountsFromScoreThresholdSlice(scores, expected_positive, threshold) orelse return null;
+            return binaryClassificationMetricsFromCountsAs(counts, U);
         }
 
         /// Coefficient of determination (R²) for expected/actual values.
@@ -6011,6 +6077,17 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), label_metrics.specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.6), label_metrics.f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.55), label_metrics.balanced_accuracy.?, 0.00001);
+    const threshold_scores = [_]f32{ 0.9, 0.7, 0.4, 0.2, 0.8, 0.1, 0.65, 0.3, 0.55 };
+    const expected_positive_flags = [_]bool{ true, false, true, false, true, false, false, true, true };
+    const threshold_counts = FV.binaryClassificationCountsFromScoreThresholdSlice(&threshold_scores, &expected_positive_flags, 0.5).?;
+    try std.testing.expectEqual(label_metrics.counts, threshold_counts);
+    const threshold_metrics = FV.binaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &expected_positive_flags, 0.5, f64).?;
+    try std.testing.expectEqual(label_metrics.counts, threshold_metrics.counts);
+    try std.testing.expectApproxEqAbs(label_metrics.accuracy, threshold_metrics.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(label_metrics.f1_score.?, threshold_metrics.f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&[_]f32{}, &expected_positive_flags, 0.5));
+    try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&threshold_scores, &[_]bool{ true, false }, 0.5));
+    try std.testing.expectEqual(@as(?FV.BinaryClassificationMetrics(f64), null), FV.binaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &[_]bool{ true, false }, 0.5, f64));
     try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.binaryClassificationCountsSlice(&[_]u8{}, &predicted_labels, 1));
     try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.binaryClassificationMetricsSliceAs(&expected_labels, &[_]u8{ 1, 1 }, 1, f64));
     const no_positive_metrics = B.binaryClassificationMetricsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 1, f64).?;
