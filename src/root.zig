@@ -1254,6 +1254,32 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return true;
         }
 
+        pub inline fn firstSliceIndexWhere(input: []const T, comptime predicate: fn (T) bool) ?usize {
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const mask = load(input[i..]).maskFrom(predicate);
+                if (mask.firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) return i;
+            }
+            return null;
+        }
+
+        pub inline fn lastSliceIndexWhere(input: []const T, comptime predicate: fn (T) bool) ?usize {
+            var i = input.len;
+            while (i >= lanes) {
+                i -= lanes;
+                const mask = load(input[i..]).maskFrom(predicate);
+                if (mask.lastTrue()) |lane_index| return i + lane_index;
+            }
+            while (i > 0) {
+                i -= 1;
+                if (predicate(input[i])) return i;
+            }
+            return null;
+        }
+
         pub inline fn filterSlice(input: []const T, output: []T, comptime predicate: fn (T) bool) usize {
             var written: usize = 0;
             var i: usize = 0;
@@ -2465,6 +2491,10 @@ fn greaterThan20I32(value: i32) bool {
     return value > 20;
 }
 
+fn greaterThan100I32(value: i32) bool {
+    return value > 100;
+}
+
 fn maxI32(a: i32, b: i32) i32 {
     return @max(a, b);
 }
@@ -2773,6 +2803,10 @@ test "slice pipeline helpers" {
     try std.testing.expect(V.anySliceWhere(&input, isPositiveBoolI32));
     try std.testing.expect(!V.allSliceWhere(&input, isPositiveBoolI32));
     try std.testing.expect(V.allSliceWhere(&[_]i32{ 1, 2, 3, 4, 5 }, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, 2), V.firstSliceIndexWhere(&input, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexWhere(&input, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, null), V.firstSliceIndexWhere(&input, greaterThan100I32));
+    try std.testing.expectEqual(@as(?usize, null), V.lastSliceIndexWhere(&input, greaterThan100I32));
 
     var filtered = [_]i32{0} ** input.len;
     const count = V.filterSlice(&input, &filtered, isPositiveBoolI32);
