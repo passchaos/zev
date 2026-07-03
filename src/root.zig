@@ -1163,6 +1163,32 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .raw = @shuffle(T, a.raw, b.raw, interleaveMask(lanes, lanes / 2)) };
         }
 
+        pub inline fn unzipEven(self: Self) Vec(T, lanes / 2) {
+            if (lanes % 2 != 0) @compileError("unzipEven requires an even lane count");
+            const values = self.toArray();
+            var out: [lanes / 2]T = undefined;
+            inline for (0..lanes / 2) |i| out[i] = values[i * 2];
+            return Vec(T, lanes / 2).fromArray(out);
+        }
+
+        pub inline fn unzipOdd(self: Self) Vec(T, lanes / 2) {
+            if (lanes % 2 != 0) @compileError("unzipOdd requires an even lane count");
+            const values = self.toArray();
+            var out: [lanes / 2]T = undefined;
+            inline for (0..lanes / 2) |i| out[i] = values[i * 2 + 1];
+            return Vec(T, lanes / 2).fromArray(out);
+        }
+
+        pub inline fn unzip(self: Self) struct {
+            even: Vec(T, lanes / 2),
+            odd: Vec(T, lanes / 2),
+        } {
+            return .{
+                .even = self.unzipEven(),
+                .odd = self.unzipOdd(),
+            };
+        }
+
         pub inline fn cast(self: Self, comptime U: type) Vec(U, lanes) {
             requireLaneType(U);
             const values = self.toArray();
@@ -1502,6 +1528,11 @@ test "shuffle families" {
     try std.testing.expectEqual([4]u32{ 20, 30, 40, 10 }, a.rotateLeft(1).toArray());
     try std.testing.expectEqual([4]u32{ 10, 1, 20, 2 }, V.interleaveLower(a, b).toArray());
     try std.testing.expectEqual([4]u32{ 30, 3, 40, 4 }, V.interleaveUpper(a, b).toArray());
+    try std.testing.expectEqual([2]u32{ 10, 20 }, V.interleaveLower(a, b).unzipEven().toArray());
+    try std.testing.expectEqual([2]u32{ 1, 2 }, V.interleaveLower(a, b).unzipOdd().toArray());
+    const unzipped = V.interleaveUpper(a, b).unzip();
+    try std.testing.expectEqual([2]u32{ 30, 40 }, unzipped.even.toArray());
+    try std.testing.expectEqual([2]u32{ 3, 4 }, unzipped.odd.toArray());
     try std.testing.expectEqual([8]u32{ 10, 20, 30, 40, 1, 2, 3, 4 }, a.join(b).toArray());
     try std.testing.expectEqual([2]u32{ 30, 40 }, a.upperHalf().toArray());
     try std.testing.expectEqual([2]u32{ 10, 20 }, a.lowerHalf().toArray());

@@ -18,7 +18,7 @@
 | Comparisons / blend | ✅ eq/ne/lt/le/gt/ge/blend | mask tests、bench filter kernels | 更完整 Zig 风格高层谓词/选择 API |
 | Reductions | ✅ add/mul/min/max/and/or/xor/dot | reduction tests | 更宽 accumulator reductions、精确浮点 reduction 策略 |
 | Prefix scan | ✅ add/min/max | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | 更多 op 的 prefix scan |
-| Shuffle / rearrange | ✅ reverse/shift/rotate/swizzle/extract/join/halves/interleave | `shuffle families` | zip/unzip 等更多 Zig 风格重排 API |
+| Shuffle / rearrange | ✅ reverse/shift/rotate/swizzle/extract/join/halves/interleave/unzip | `shuffle families` | additional high-level rearrange helpers |
 | Table lookup | ✅ single/two/four-vector dynamic lookup plus byte and arbitrary-size typed table lookup | `shuffle families`、`byte table lookup`、`typed table lookup from arbitrary-size table` | more specialized table policies |
 | Gather/scatter | ✅ scalar fallback gather/scatter | `gather scatter cast and dot` | masked gather/scatter、scale/index type variants、平台特化 |
 | Compress/expand | ✅ compress、expand、expandLoad、compressStore、mask-to-index | `masks select bits and compression`、`expand inverse of compress` | more specialized compress/expand policies |
