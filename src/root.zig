@@ -388,8 +388,28 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(values);
         }
 
+        pub inline fn loadN(slice: []const T, count: usize, fill: T) Self {
+            std.debug.assert(count <= lanes);
+            std.debug.assert(slice.len >= count);
+            var values: [lanes]T = @splat(fill);
+            @memcpy(values[0..count], slice[0..count]);
+            return fromArray(values);
+        }
+
         pub inline fn maskedLoad(slice: []const T, mask: MaskType, fill: T) Self {
             return mask.select(T, load(slice), splat(fill));
+        }
+
+        pub inline fn maskedLoadSafe(slice: []const T, mask: MaskType, fill: T) Self {
+            const flags = mask.toArray();
+            var out: [lanes]T = @splat(fill);
+            for (flags, 0..) |flag, lane_index| {
+                if (flag) {
+                    std.debug.assert(lane_index < slice.len);
+                    out[lane_index] = slice[lane_index];
+                }
+            }
+            return fromArray(out);
         }
 
         pub inline fn store(self: Self, dest: []T) void {
@@ -406,6 +426,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             std.debug.assert(dest.len <= lanes);
             const values = self.toArray();
             @memcpy(dest, values[0..dest.len]);
+        }
+
+        pub inline fn storeN(self: Self, dest: []T, count: usize) void {
+            std.debug.assert(count <= lanes);
+            std.debug.assert(dest.len >= count);
+            const values = self.toArray();
+            @memcpy(dest[0..count], values[0..count]);
+        }
+
+        pub inline fn maskedStore(self: Self, dest: []T, mask: MaskType) void {
+            const values = self.toArray();
+            const flags = mask.toArray();
+            for (values, flags, 0..) |value, flag, lane_index| {
+                if (flag) {
+                    std.debug.assert(lane_index < dest.len);
+                    dest[lane_index] = value;
+                }
+            }
         }
 
         pub inline fn add(self: Self, rhs: Self) Self {
@@ -932,6 +970,18 @@ test "partial load store and prefix" {
     var out = [_]u16{0} ** 3;
     partial.storePartial(&out);
     try std.testing.expectEqual([3]u16{ 3, 4, 5 }, out);
+
+    try std.testing.expectEqual([8]u16{ 3, 4, 5, 99, 99, 99, 99, 99 }, V.loadN(&.{ 3, 4, 5 }, 3, 99).toArray());
+    var out_n = [_]u16{0} ** 4;
+    partial.storeN(&out_n, 2);
+    try std.testing.expectEqual([4]u16{ 3, 4, 0, 0 }, out_n);
+
+    const mask = V.MaskType.fromArray(.{ true, true, false, false, false, false, false, false });
+    try std.testing.expectEqual([8]u16{ 11, 12, 99, 99, 99, 99, 99, 99 }, V.maskedLoadSafe(&.{ 11, 12 }, mask, 99).toArray());
+
+    var masked_out = [_]u16{ 100, 100, 100, 100, 100, 100, 100, 100 };
+    partial.maskedStore(&masked_out, V.MaskType.fromArray(.{ true, false, true, false, false, false, false, true }));
+    try std.testing.expectEqual([8]u16{ 3, 100, 5, 100, 100, 100, 100, 99 }, masked_out);
 
     const ones = V.splat(1);
     try std.testing.expectEqual([8]u16{ 1, 2, 3, 4, 5, 6, 7, 8 }, ones.prefixAdd().toArray());
