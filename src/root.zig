@@ -1700,6 +1700,46 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Stable log-softmax over a floating-point slice.
+        ///
+        /// Computes `x - max(x) - log(sum(exp(x - max(x))))` into `output` and
+        /// returns the number of log probabilities written.
+        pub inline fn logSoftmaxSlice(input: []const T, output: []T) usize {
+            comptime requireFloatLane(T, "logSoftmaxSlice");
+            if (input.len == 0) return 0;
+            std.debug.assert(output.len >= input.len);
+
+            var max_value = input[0];
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                max_value = @max(max_value, load(input[i..]).reduceMax());
+            }
+            while (i < input.len) : (i += 1) {
+                max_value = @max(max_value, input[i]);
+            }
+
+            const max_v = splat(max_value);
+            var sum: T = 0;
+            i = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                sum += load(input[i..]).sub(max_v).exp().reduceAdd();
+            }
+            while (i < input.len) : (i += 1) {
+                sum += @exp(input[i] - max_value);
+            }
+
+            const log_sum = @log(sum);
+            const log_sum_v = splat(log_sum);
+            i = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                load(input[i..]).sub(max_v).sub(log_sum_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = input[i] - max_value - log_sum;
+            }
+            return input.len;
+        }
+
         pub inline fn filterSlice(input: []const T, output: []T, comptime predicate: fn (T) bool) usize {
             var written: usize = 0;
             var i: usize = 0;
@@ -4098,6 +4138,17 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(softmax_output[1], shifted_output[1], 0.00001);
     try std.testing.expectApproxEqAbs(softmax_output[2], shifted_output[2], 0.00001);
     try std.testing.expectEqual(@as(usize, 0), FV.softmaxSlice(&[_]f32{}, &softmax_output));
+    var log_softmax_output = [_]f32{0} ** softmax_input.len;
+    try std.testing.expectEqual(softmax_input.len, FV.logSoftmaxSlice(&softmax_input, &log_softmax_output));
+    try std.testing.expectApproxEqAbs(@log(softmax_output[0]), log_softmax_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@log(softmax_output[1]), log_softmax_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@log(softmax_output[2]), log_softmax_output[2], 0.00001);
+    var shifted_log_softmax = [_]f32{0} ** shifted_softmax.len;
+    try std.testing.expectEqual(shifted_softmax.len, FV.logSoftmaxSlice(&shifted_softmax, &shifted_log_softmax));
+    try std.testing.expectApproxEqAbs(log_softmax_output[0], shifted_log_softmax[0], 0.00001);
+    try std.testing.expectApproxEqAbs(log_softmax_output[1], shifted_log_softmax[1], 0.00001);
+    try std.testing.expectApproxEqAbs(log_softmax_output[2], shifted_log_softmax[2], 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), FV.logSoftmaxSlice(&[_]f32{}, &log_softmax_output));
 }
 
 test "masks select bits and compression" {
