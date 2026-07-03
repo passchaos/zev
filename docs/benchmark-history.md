@@ -4,6 +4,35 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 popcount corpus expansion smoke validation
+
+- Commit before recording: `3238e38`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `u32_popcount_sum`, covering population count plus reduction. On this machine zev remains above the default gate but is slower than Highway on this kernel, so it is tracked as a performance gap rather than a win.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.059 | 16384 |
+| `f32_muladd_store` | 0.994 | 4096 |
+| `f32_sqrt_store` | 0.975 | 4096 |
+| `u32_filter_sum` | 1.156 | 16384 |
+| `u32_bitmix_sum` | 1.153 | 16384 |
+| `u32_popcount_sum` | 0.916 | 4096 |
+| `u32_reverse_checksum` | 1.308 | 16384 |
+| `u32_gather_stride_sum` | 1.023 | 16384 |
+| `u32_scatter_stride_store` | 1.010 | 16384 |
+| `u8_satadd_blend_store` | 0.980 | 1024 |
+
 ## 2026-07-03 bitmix corpus expansion smoke validation
 
 - Commit before recording: `e6f8adc`
@@ -44,7 +73,7 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
 - Gate threshold: `bench-min-ratio=0.90`
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
-- Benchmark note: `highway_over_zev = Highway time / zev time`; values above 1 mean zev is faster for that kernel/run. The corpus later added `f32_sqrt_store` and `u32_bitmix_sum`; update raw history on the next release baseline refresh.
+- Benchmark note: `highway_over_zev = Highway time / zev time`; values above 1 mean zev is faster for that kernel/run. The corpus later added `f32_sqrt_store`, `u32_bitmix_sum`, and `u32_popcount_sum`; update raw history on the next release baseline refresh.
 
 ### Minimum observed ratio by kernel in this run
 

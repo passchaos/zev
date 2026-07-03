@@ -32,7 +32,7 @@
 - 已有 lane-level 与 slice-level `map`/`zip`/`fold`/`filter`/predicate Zig 风格高层算法 helper，支持非整倍 lane 的 tail；但仍缺少更大规模算法组件和 multi-stage pipeline。
 - 已有 `check-cross` compile-only 跨目标检查，覆盖 x86_64/aarch64/wasm32/riscv64 以及 AVX2/AVX-512F/NEON/SVE/WASM SIMD/RISC-V V variants，并已接入 GitHub Actions；CI 会在 Linux/macOS/Windows 原生 runner 上运行测试，并新增 Wasmtime 驱动的 wasm32-wasi+simd128 run-on-target 测试以及 QEMU user-mode 驱动的 aarch64-linux-musl/riscv64-linux-musl run-on-target 测试；仍缺少真实 ARM/RISC-V 硬件性能运行和更多 target variants。
 - 已有 pre-1.0 API stability policy、version consistency test、`check-release-tag`、`check-signed-tag`、`release-gate`/`publish-gate` 和 benchmark history baseline，但完整发布自动化仍需接入真实包发布流水线。
-- 缺少全面 benchmark corpus；当前已有 9 个 smoke benchmark kernel（新增 `u32_bitmix_sum` 覆盖整数 bitwise + reduction），但仍远未覆盖 Highway 的完整性能面。
+- 缺少全面 benchmark corpus；当前已有 10 个 smoke benchmark kernel（含 `u32_bitmix_sum` 和 `u32_popcount_sum`，覆盖整数 bitwise/popcount + reduction），但仍远未覆盖 Highway 的完整性能面。
 - 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵按默认门禁阈值通过，并包含 f32/floating special、u32 filter/bitmix/shuffle/gather/scatter、u8 saturating/blend 等 kernel；`u32_bitmix_sum` 通过 runtime dispatch 在本机选择 `wide` 版本。但覆盖范围仍太窄，尚不能证明整体性能超越。
 
 ## 当前可复现性能证据
@@ -50,15 +50,16 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 
 ```text
 bench-gate minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.172
-f32_muladd_store: 1.000
-f32_sqrt_store: 0.928
-u32_filter_sum: 1.161
-u32_bitmix_sum: 1.160
-u32_reverse_checksum: 1.315
-u32_gather_stride_sum: 0.984
-u32_scatter_stride_store: 1.009
-u8_satadd_blend_store: 0.956
+f32_muladd_sum: 1.059
+f32_muladd_store: 0.994
+f32_sqrt_store: 0.975
+u32_filter_sum: 1.156
+u32_bitmix_sum: 1.153
+u32_popcount_sum: 0.916
+u32_reverse_checksum: 1.308
+u32_gather_stride_sum: 1.023
+u32_scatter_stride_store: 1.010
+u8_satadd_blend_store: 0.980
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
@@ -69,6 +70,6 @@ u8_satadd_blend_store: 0.956
 
 1. 把 benchmark 扩展到更多 kernel 和 target，并记录各 kernel 的 lane-width 选择；当前 `bench-matrix`/`bench-gate` 覆盖 1024/4096/16384 三种输入规模。
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
-3. 对领先余量较小的 kernel（尤其 f32 store、f32 sqrt 与 u8 saturating/blend/store）分析 LLVM IR/汇编差异。
+3. 对领先余量较小的 kernel（尤其 f32 store、f32 sqrt、u32 popcount 与 u8 saturating/blend/store）分析 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。
 5. 建立 Zig 风格功能矩阵并逐项补齐测试；下一批重点包括更多生产级 multi-version implementations、真实 ARM/RISC-V 硬件性能运行、更多 cross-arch target variants 和真实发布流水线。

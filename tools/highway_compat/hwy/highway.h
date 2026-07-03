@@ -141,6 +141,22 @@ HWY_ATTR Vec<T, N> Xor(const Vec<T, N>& a, const Vec<T, N>& b) {
 }
 
 template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> PopulationCount(const Vec<T, N>& v) {
+  static_assert(std::is_integral_v<T>, "compat PopulationCount only supports integer lanes");
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) {
+    if constexpr (sizeof(T) <= sizeof(unsigned int)) {
+      out.raw[i] = static_cast<T>(__builtin_popcount(static_cast<unsigned int>(v.raw[i])));
+    } else if constexpr (sizeof(T) <= sizeof(unsigned long)) {
+      out.raw[i] = static_cast<T>(__builtin_popcountl(static_cast<unsigned long>(v.raw[i])));
+    } else {
+      out.raw[i] = static_cast<T>(__builtin_popcountll(static_cast<unsigned long long>(v.raw[i])));
+    }
+  }
+  return out;
+}
+
+template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> MulAdd(const Vec<T, N>& mul, const Vec<T, N>& x, const Vec<T, N>& add) {
   Vec<T, N> out;
   for (std::size_t i = 0; i < N; ++i) out.raw[i] = mul.raw[i] * x.raw[i] + add.raw[i];
