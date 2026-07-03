@@ -753,17 +753,7 @@ inline fn zevU64PopcountSum(data: []const u64) u64 {
 }
 
 inline fn zevU8CountLt(data: []const u8, threshold: u8) u64 {
-    const V = zev.Fixed(u8, 1024);
-    const threshold_v = V.splat(threshold);
-    var total: u64 = 0;
-    var i: usize = 0;
-    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        total += V.load(data[i..]).lt(threshold_v).count();
-    }
-    while (i < data.len) : (i += 1) {
-        total += @intFromBool(data[i] < threshold);
-    }
-    return total;
+    return zev.Fixed(u8, 1024).countSliceLt(data, threshold);
 }
 
 inline fn zevU32ReverseChecksum(data: []const u32) u64 {

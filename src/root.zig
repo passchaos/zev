@@ -1727,6 +1727,84 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total;
         }
 
+        pub inline fn countSliceEq(input: []const T, value: T) usize {
+            const value_v = splat(value);
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).eq(value_v).count();
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(input[i] == value);
+            }
+            return total;
+        }
+
+        pub inline fn countSliceNe(input: []const T, value: T) usize {
+            const value_v = splat(value);
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).ne(value_v).count();
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(input[i] != value);
+            }
+            return total;
+        }
+
+        pub inline fn countSliceLt(input: []const T, value: T) usize {
+            const value_v = splat(value);
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).lt(value_v).count();
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(input[i] < value);
+            }
+            return total;
+        }
+
+        pub inline fn countSliceLe(input: []const T, value: T) usize {
+            const value_v = splat(value);
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).le(value_v).count();
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(input[i] <= value);
+            }
+            return total;
+        }
+
+        pub inline fn countSliceGt(input: []const T, value: T) usize {
+            const value_v = splat(value);
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).gt(value_v).count();
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(input[i] > value);
+            }
+            return total;
+        }
+
+        pub inline fn countSliceGe(input: []const T, value: T) usize {
+            const value_v = splat(value);
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).ge(value_v).count();
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(input[i] >= value);
+            }
+            return total;
+        }
+
         pub inline fn anySliceWhere(input: []const T, comptime predicate: fn (T) bool) bool {
             var i: usize = 0;
             while (i + lanes <= input.len) : (i += lanes) {
@@ -4511,6 +4589,13 @@ test "slice pipeline helpers" {
     const expected_labels = [_]u8{ 1, 0, 1, 0, 1, 0, 0, 1, 1 };
     const predicted_labels = [_]u8{ 1, 1, 0, 0, 1, 0, 1, 1, 0 };
     const label_metrics = B.binaryClassificationMetricsSliceAs(&expected_labels, &predicted_labels, 1, f64).?;
+    try std.testing.expectEqual(@as(usize, 5), B.countSliceEq(&expected_labels, 1));
+    try std.testing.expectEqual(@as(usize, 4), B.countSliceNe(&expected_labels, 1));
+    try std.testing.expectEqual(@as(usize, 4), B.countSliceLt(&expected_labels, 1));
+    try std.testing.expectEqual(@as(usize, 9), B.countSliceLe(&expected_labels, 1));
+    try std.testing.expectEqual(@as(usize, 5), B.countSliceGt(&expected_labels, 0));
+    try std.testing.expectEqual(@as(usize, 9), B.countSliceGe(&expected_labels, 0));
+    try std.testing.expectEqual(@as(usize, 0), B.countSliceEq(&[_]u8{}, 1));
     try std.testing.expectEqual(@as(usize, 3), label_metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.true_negative);
