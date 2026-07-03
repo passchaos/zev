@@ -19,7 +19,7 @@
 - Zig 0.16 `@Vector` 薄封装：`Vec(T, lanes)`。
 - Descriptor：`D` / `FixedD` / `NativeD`。
 - Typed mask：`select` / `toBits` / `count` / `firstTrue` / boolean ops。
-- 基础原语：load/store、partial/masked/first-N load/store、arith、wrap/saturating int ops、bit shifts、compare、blend、reduce、prefix scan、shuffle/interleave、dynamic table lookup、gather/scatter、compress/expand、compress store、cast/bitCast。
+- 基础原语：load/store、partial/masked/first-N load/store、arith、wrap/saturating int ops、bit shifts、compare、blend、reduce、prefix scan、shuffle/interleave、dynamic table lookup、gather/scatter、compress/expand、compress store、cast/widen/narrow/bitCast。
 - 可复现基准入口：`zig build bench`。
 - 真实 Highway 对比入口：`zig build bench -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway -- <len> <iterations> <repeats>`。
 
@@ -62,4 +62,4 @@ u32_reverse_checksum: highway_over_zev=1.401
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
 3. 识别慢于 Highway 的 kernel 的 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。
-5. 建立 Highway API 功能矩阵并逐项补齐测试；下一批重点包括 widening/narrowing、table lookup across multiple vectors、special math、runtime dispatch。
+5. 建立 Highway API 功能矩阵并逐项补齐测试；下一批重点包括 table lookup across multiple vectors、special math、runtime dispatch。

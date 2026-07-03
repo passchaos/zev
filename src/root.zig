@@ -721,6 +721,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return Vec(U, lanes).fromArray(out);
         }
 
+        pub inline fn widen(self: Self, comptime U: type) Vec(U, lanes) {
+            requireLaneType(U);
+            if (@bitSizeOf(U) <= @bitSizeOf(T)) {
+                @compileError("widen requires a destination lane type larger than " ++ @typeName(T) ++ ", got " ++ @typeName(U));
+            }
+            return self.cast(U);
+        }
+
+        pub inline fn narrow(self: Self, comptime U: type) Vec(U, lanes) {
+            requireLaneType(U);
+            if (@bitSizeOf(U) >= @bitSizeOf(T)) {
+                @compileError("narrow requires a destination lane type smaller than " ++ @typeName(T) ++ ", got " ++ @typeName(U));
+            }
+            return self.cast(U);
+        }
+
         pub inline fn bitCast(self: Self, comptime U: type) Vec(U, lanes) {
             requireLaneType(U);
             if (@bitSizeOf(U) != @bitSizeOf(T)) {
@@ -950,6 +966,10 @@ test "gather scatter cast and dot" {
 
     const bits = x.bitCast(u32);
     try std.testing.expectEqual(@as(usize, 4), bits.toArray().len);
+
+    const small = Fixed(u16, 128).fromArray(.{ 1, 2, 3, 4, 5, 6, 7, 8 });
+    try std.testing.expectEqual([8]u32{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.widen(u32).toArray());
+    try std.testing.expectEqual([8]u8{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.narrow(u8).toArray());
 }
 
 test "expand inverse of compress" {
