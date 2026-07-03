@@ -23,6 +23,35 @@ const simd = std.simd;
 
 pub const version = "0.1.0";
 
+/// Brain floating-point 16-bit storage value.
+///
+/// Zig 0.16 does not expose a native `bf16` arithmetic lane type, so zev keeps
+/// bfloat16 support explicit: `Bf16` is a compact storage/conversion type, and
+/// `Bf16x(lanes)` is a vectorized storage wrapper that converts to/from f32
+/// vectors for arithmetic.
+pub const Bf16 = struct {
+    bits: u16,
+
+    pub inline fn fromBits(bits: u16) Bf16 {
+        return .{ .bits = bits };
+    }
+
+    pub inline fn toBits(self: Bf16) u16 {
+        return self.bits;
+    }
+
+    pub inline fn fromF32(value: f32) Bf16 {
+        var bits: u32 = @bitCast(value);
+        const lsb = (bits >> 16) & 1;
+        bits +%= 0x7fff + lsb;
+        return .{ .bits = @truncate(bits >> 16) };
+    }
+
+    pub inline fn toF32(self: Bf16) f32 {
+        return @bitCast(@as(u32, self.bits) << 16);
+    }
+};
+
 /// Returns whether `T` is supported as a SIMD lane by zev.
 ///
 /// The initial design deliberately accepts integer and floating-point lanes.
@@ -181,6 +210,76 @@ pub inline fn Native(comptime T: type) type {
 /// Fixed-bit-width vector for `T`, e.g. `Fixed(f32, 128)` is 4 lanes.
 pub inline fn Fixed(comptime T: type, comptime bits: usize) type {
     return Vec(T, lanesForBits(T, bits));
+}
+
+/// Vectorized bfloat16 storage. Arithmetic is intentionally explicit via f32.
+pub inline fn Bf16x(comptime lanes: usize) type {
+    requireLanes(lanes);
+
+    return struct {
+        const Self = @This();
+
+        pub const lane_count = lanes;
+        pub const Raw = @Vector(lanes, u16);
+        pub const F32 = Vec(f32, lanes);
+
+        raw: Raw,
+
+        pub inline fn init(raw: Raw) Self {
+            return .{ .raw = raw };
+        }
+
+        pub inline fn splat(value: Bf16) Self {
+            return .{ .raw = @splat(value.bits) };
+        }
+
+        pub inline fn fromArray(values: [lanes]Bf16) Self {
+            var bits: [lanes]u16 = undefined;
+            inline for (0..lanes) |i| bits[i] = values[i].bits;
+            return .{ .raw = bits };
+        }
+
+        pub inline fn toArray(self: Self) [lanes]Bf16 {
+            const bits: [lanes]u16 = self.raw;
+            var out: [lanes]Bf16 = undefined;
+            inline for (0..lanes) |i| out[i] = .{ .bits = bits[i] };
+            return out;
+        }
+
+        pub inline fn fromF32Array(values: [lanes]f32) Self {
+            var out: [lanes]Bf16 = undefined;
+            inline for (0..lanes) |i| out[i] = Bf16.fromF32(values[i]);
+            return fromArray(out);
+        }
+
+        pub inline fn toF32Array(self: Self) [lanes]f32 {
+            const values = self.toArray();
+            var out: [lanes]f32 = undefined;
+            inline for (0..lanes) |i| out[i] = values[i].toF32();
+            return out;
+        }
+
+        pub inline fn fromF32Vec(values: F32) Self {
+            return fromF32Array(values.toArray());
+        }
+
+        pub inline fn toF32Vec(self: Self) F32 {
+            return F32.fromArray(self.toF32Array());
+        }
+
+        pub inline fn load(slice: []const Bf16) Self {
+            std.debug.assert(slice.len >= lanes);
+            var values: [lanes]Bf16 = undefined;
+            @memcpy(values[0..], slice[0..lanes]);
+            return fromArray(values);
+        }
+
+        pub inline fn store(self: Self, dest: []Bf16) void {
+            std.debug.assert(dest.len >= lanes);
+            const values = self.toArray();
+            @memcpy(dest[0..lanes], values[0..]);
+        }
+    };
 }
 
 /// Runtime-dispatch feature snapshot consumed by `DispatchTable`.
@@ -1164,6 +1263,25 @@ test "f16 lane support" {
     try std.testing.expectEqual([8]f16{ 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0 }, c.toArray());
     try std.testing.expectEqual([8]f32{ 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0 }, c.cast(f32).toArray());
     try std.testing.expectEqual([8]bool{ false, false, false, false, true, true, true, true }, c.gt(H.splat(3.0)).toArray());
+}
+
+test "bf16 storage vector conversions" {
+    const one = Bf16.fromF32(1.0);
+    try std.testing.expectEqual(@as(u16, 0x3f80), one.toBits());
+    try std.testing.expectEqual(@as(f32, 1.0), one.toF32());
+
+    const B = Bf16x(4);
+    const values = B.fromF32Array(.{ 1.0, 1.5, -2.0, 3.25 });
+    try std.testing.expectEqual([4]u16{ 0x3f80, 0x3fc0, 0xc000, 0x4050 }, values.raw);
+    try std.testing.expectEqual([4]f32{ 1.0, 1.5, -2.0, 3.25 }, values.toF32Array());
+
+    const doubled = B.fromF32Vec(values.toF32Vec().mul(B.F32.splat(2.0)));
+    try std.testing.expectEqual([4]f32{ 2.0, 3.0, -4.0, 6.5 }, doubled.toF32Array());
+
+    var stored = [_]Bf16{Bf16.fromF32(0)} ** 4;
+    doubled.store(&stored);
+    try std.testing.expectEqual(@as(u16, 0x40d0), stored[3].toBits());
+    try std.testing.expectEqual([4]f32{ 2.0, 3.0, -4.0, 6.5 }, B.load(&stored).toF32Array());
 }
 
 test "expand inverse of compress" {
