@@ -675,6 +675,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .raw = self.raw >> @as(@Vector(lanes, std.math.Log2Int(T)), @splat(amount)) };
         }
 
+        pub inline fn bitShiftLeftEach(self: Self, amounts: @Vector(lanes, std.math.Log2Int(T))) Self {
+            comptime requireIntLane(T, "bitShiftLeftEach");
+            return .{ .raw = self.raw << amounts };
+        }
+
+        pub inline fn bitShiftRightEach(self: Self, amounts: @Vector(lanes, std.math.Log2Int(T))) Self {
+            comptime requireIntLane(T, "bitShiftRightEach");
+            return .{ .raw = self.raw >> amounts };
+        }
+
         pub inline fn eq(self: Self, rhs: Self) MaskType {
             return MaskType.init(self.raw == rhs.raw);
         }
@@ -1082,6 +1092,8 @@ test "integer variants reductions and clamp" {
     try std.testing.expectEqual([4]u32{ ~@as(u32, 0b1100), ~@as(u32, 0b1010), ~@as(u32, 0b1111), ~@as(u32, 0) }, lhs.bitNot().toArray());
     try std.testing.expectEqual([4]u32{ 0b110000, 0b101000, 0b111100, 0 }, lhs.bitShiftLeft(2).toArray());
     try std.testing.expectEqual([4]u32{ 0b0011, 0b0010, 0b0011, 0 }, lhs.bitShiftRight(2).toArray());
+    try std.testing.expectEqual([4]u32{ 0b1100, 0b10100, 0b111100, 0 }, lhs.bitShiftLeftEach(@Vector(4, std.math.Log2Int(u32)){ 0, 1, 2, 3 }).toArray());
+    try std.testing.expectEqual([4]u32{ 0b1100, 0b0101, 0b0011, 0 }, lhs.bitShiftRightEach(@Vector(4, std.math.Log2Int(u32)){ 0, 1, 2, 3 }).toArray());
     try std.testing.expectEqual(@as(u32, 0), lhs.reduceAnd());
     try std.testing.expectEqual(@as(u32, 0b1111), lhs.reduceOr());
     try std.testing.expectEqual(@as(u32, 0b1001), lhs.reduceXor());

@@ -14,7 +14,7 @@
 | Load/store | ✅ full/ptr/partial/first-N/masked load-store | `partial load store and prefix` | 对齐 load/store API、streaming/prefetch |
 | Arithmetic | ✅ add/sub/mul/div/mulAdd、scalar variants | arithmetic tests、bench f32 kernels | 复数/更多 fused ops 命名层 |
 | Saturating/wrapping int | ✅ add/sub wrap/sat | `integer variants reductions and clamp`、u8 benchmark | masked saturating variants 命名层 |
-| Bit ops / shifts | ✅ bitwise ops、shift left/right | `integer variants reductions and clamp` | variable per-lane shift |
+| Bit ops / shifts | ✅ bitwise ops、uniform/per-lane shift left/right | `integer variants reductions and clamp` | rotate/shift helpers for more integer widths |
 | Comparisons / blend | ✅ eq/ne/lt/le/gt/ge/blend | mask tests、bench filter kernels | 更完整 Zig 风格高层谓词/选择 API |
 | Reductions | ✅ add/mul/min/max/and/or/xor/dot | reduction tests | 更宽 accumulator reductions、精确浮点 reduction 策略 |
 | Prefix scan | ✅ add/min/max | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | 更多 op 的 prefix scan |
