@@ -49,6 +49,12 @@ zig build test
 zig build run
 ```
 
+也可以做跨目标 compile-only 检查：
+
+```bash
+zig build check-cross
+```
+
 ## 与 Highway 对比基准
 
 仓库包含一个可复现的对比基准，用来把 `zev` 的 Zig API 与同一组 Highway 风格

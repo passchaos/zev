@@ -30,7 +30,7 @@
 - 缺少 Highway 级别的平台特化 intrinsic 与 target-specific code path。
 - 已有 runtime dispatch table scaffold 和 target feature snapshot，但缺少 OS/runtime CPU probing 和实际 multi-version implementations。
 - 缺少大规模功能矩阵和 Zig 风格高层算法组件。
-- 缺少跨架构 CI：x86 AVX2/AVX-512、ARM NEON/SVE、WASM、RISC-V 等。
+- 已有 `check-cross` compile-only 跨目标检查，但缺少 CI 自动化、run-on-target tests 和 AVX2/AVX-512/NEON/SVE feature variants。
 - 缺少长期稳定 ABI/API 策略。
 - 缺少全面 benchmark corpus；当前只有 5 个 smoke benchmark kernel。
 - 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵均已领先，但覆盖范围仍太窄，尚不能证明整体性能超越。
@@ -67,4 +67,4 @@ u8_satadd_blend_store: 1.001
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
 3. 对领先余量较小的 kernel（尤其 f32 store 与 u8 saturating/blend/store）分析 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。
-5. 建立 Zig 风格功能矩阵并逐项补齐测试；下一批重点包括 OS/runtime CPU probing、actual multi-version implementations、cross-arch CI。
+5. 建立 Zig 风格功能矩阵并逐项补齐测试；下一批重点包括 OS/runtime CPU probing、actual multi-version implementations、cross-arch run-on-target CI。

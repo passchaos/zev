@@ -37,6 +37,41 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_lib_tests.step);
     test_step.dependOn(&run_exe_tests.step);
 
+    const check_cross_step = b.step("check-cross", "Compile zev for representative non-native SIMD targets");
+    const cross_targets = [_]struct {
+        name: []const u8,
+        query: std.Target.Query,
+    }{
+        .{
+            .name = "x86_64-linux-gnu",
+            .query = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu },
+        },
+        .{
+            .name = "aarch64-linux-gnu",
+            .query = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
+        },
+        .{
+            .name = "wasm32-wasi",
+            .query = .{ .cpu_arch = .wasm32, .os_tag = .wasi, .abi = .musl },
+        },
+        .{
+            .name = "riscv64-linux-gnu",
+            .query = .{ .cpu_arch = .riscv64, .os_tag = .linux, .abi = .gnu },
+        },
+    };
+    for (cross_targets) |cross_target| {
+        const cross_mod = b.createModule(.{
+            .root_source_file = b.path("src/root.zig"),
+            .target = b.resolveTargetQuery(cross_target.query),
+            .optimize = optimize,
+        });
+        const cross_obj = b.addObject(.{
+            .name = b.fmt("zev-{s}", .{cross_target.name}),
+            .root_module = cross_mod,
+        });
+        check_cross_step.dependOn(&cross_obj.step);
+    }
+
     const highway_path = b.option(
         []const u8,
         "highway-path",

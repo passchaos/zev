@@ -27,7 +27,7 @@
 | Performance benchmark | 🟡 real Highway harness + 5 kernels + 3 sizes + threshold gate | `zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway` | 更多 kernels、targets、统计输出、历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
 | Runtime dispatch | 🟡 `DispatchTable` scaffold plus target feature snapshot | `runtime dispatch table selection`、`target feature snapshot` tests | OS/runtime CPU probing、actual multi-version specialized implementations、fallback registry |
-| Cross-architecture CI | ❌ not implemented | N/A | x86 AVX2/AVX-512、ARM NEON/SVE、WASM、RISC-V matrix |
+| Cross-architecture checks | 🟡 compile-only `check-cross` for x86_64/aarch64/wasm32/riscv64 | `zig build check-cross` | CI automation、run-on-target tests、AVX2/AVX-512/NEON/SVE feature variants |
 | Stability / release process | ❌ prototype only | README says prototype | API stability policy、semver gates、bench history |
 
 ## 当前结论
