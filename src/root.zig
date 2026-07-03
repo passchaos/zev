@@ -1380,6 +1380,48 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             std.sort.insertion(T, values, {}, std.sort.desc(T));
         }
 
+        pub inline fn runLengthEncodeSlice(input: []const T, values_output: []T, counts_output: []usize) usize {
+            if (input.len == 0) return 0;
+            var written: usize = 0;
+            var current = input[0];
+            var count: usize = 0;
+            var i: usize = 0;
+            while (i < input.len) {
+                if (i + lanes <= input.len) {
+                    const changes = load(input[i..]).ne(splat(current));
+                    if (changes.firstTrue()) |lane_index| {
+                        std.debug.assert(written < values_output.len);
+                        std.debug.assert(written < counts_output.len);
+                        values_output[written] = current;
+                        counts_output[written] = count + lane_index;
+                        written += 1;
+                        i += lane_index;
+                        current = input[i];
+                        count = 0;
+                    } else {
+                        count += lanes;
+                        i += lanes;
+                    }
+                } else if (input[i] == current) {
+                    count += 1;
+                    i += 1;
+                } else {
+                    std.debug.assert(written < values_output.len);
+                    std.debug.assert(written < counts_output.len);
+                    values_output[written] = current;
+                    counts_output[written] = count;
+                    written += 1;
+                    current = input[i];
+                    count = 0;
+                }
+            }
+            std.debug.assert(written < values_output.len);
+            std.debug.assert(written < counts_output.len);
+            values_output[written] = current;
+            counts_output[written] = count;
+            return written + 1;
+        }
+
         pub inline fn sortAsc(self: Self) Self {
             var values = self.toArray();
             inline for (1..lanes) |i| {
@@ -2833,6 +2875,15 @@ test "slice pipeline helpers" {
     var sorted_desc = input;
     V.sortSliceDesc(&sorted_desc);
     try std.testing.expectEqual([_]i32{ 10, 9, 7, 6, 4, 0, -3, -5, -8 }, sorted_desc);
+
+    const runs = [_]i32{ 1, 1, 1, 2, 2, 3, 3, 3, 3, -1, -1, 4 };
+    var run_values = [_]i32{0} ** runs.len;
+    var run_counts = [_]usize{0} ** runs.len;
+    const run_count = V.runLengthEncodeSlice(&runs, &run_values, &run_counts);
+    try std.testing.expectEqual(@as(usize, 5), run_count);
+    try std.testing.expectEqualSlices(i32, &.{ 1, 2, 3, -1, 4 }, run_values[0..run_count]);
+    try std.testing.expectEqualSlices(usize, &.{ 3, 2, 4, 2, 1 }, run_counts[0..run_count]);
+    try std.testing.expectEqual(@as(usize, 0), V.runLengthEncodeSlice(&[_]i32{}, &run_values, &run_counts));
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
