@@ -1413,6 +1413,52 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .raw = self.raw >> amounts };
         }
 
+        pub inline fn bitRotateLeft(self: Self, amount: anytype) Self {
+            comptime requireIntLane(T, "bitRotateLeft");
+            if (comptime @typeInfo(T).int.signedness == .signed) {
+                @compileError("bitRotateLeft requires an unsigned integer lane type, got " ++ @typeName(T));
+            }
+            if (comptime @typeInfo(@TypeOf(amount)) == .vector) {
+                return self.bitRotateLeftEach(amount);
+            }
+            return .{ .raw = std.math.rotl(Raw, self.raw, amount) };
+        }
+
+        pub inline fn bitRotateRight(self: Self, amount: anytype) Self {
+            comptime requireIntLane(T, "bitRotateRight");
+            if (comptime @typeInfo(T).int.signedness == .signed) {
+                @compileError("bitRotateRight requires an unsigned integer lane type, got " ++ @typeName(T));
+            }
+            if (comptime @typeInfo(@TypeOf(amount)) == .vector) {
+                return self.bitRotateRightEach(amount);
+            }
+            return .{ .raw = std.math.rotr(Raw, self.raw, amount) };
+        }
+
+        pub inline fn bitRotateLeftEach(self: Self, amounts: @Vector(lanes, std.math.Log2Int(T))) Self {
+            comptime requireIntLane(T, "bitRotateLeftEach");
+            if (comptime @typeInfo(T).int.signedness == .signed) {
+                @compileError("bitRotateLeftEach requires an unsigned integer lane type, got " ++ @typeName(T));
+            }
+            const values = self.toArray();
+            const shifts: [lanes]std.math.Log2Int(T) = amounts;
+            var out: [lanes]T = undefined;
+            inline for (0..lanes) |i| out[i] = std.math.rotl(T, values[i], shifts[i]);
+            return fromArray(out);
+        }
+
+        pub inline fn bitRotateRightEach(self: Self, amounts: @Vector(lanes, std.math.Log2Int(T))) Self {
+            comptime requireIntLane(T, "bitRotateRightEach");
+            if (comptime @typeInfo(T).int.signedness == .signed) {
+                @compileError("bitRotateRightEach requires an unsigned integer lane type, got " ++ @typeName(T));
+            }
+            const values = self.toArray();
+            const shifts: [lanes]std.math.Log2Int(T) = amounts;
+            var out: [lanes]T = undefined;
+            inline for (0..lanes) |i| out[i] = std.math.rotr(T, values[i], shifts[i]);
+            return fromArray(out);
+        }
+
         pub inline fn eq(self: Self, rhs: Self) MaskType {
             return MaskType.init(self.raw == rhs.raw);
         }
@@ -2285,6 +2331,10 @@ test "integer variants reductions and clamp" {
     try std.testing.expectEqual([4]u32{ 0b0011, 0b0010, 0b0011, 0 }, lhs.bitShiftRight(2).toArray());
     try std.testing.expectEqual([4]u32{ 0b1100, 0b10100, 0b111100, 0 }, lhs.bitShiftLeftEach(@Vector(4, std.math.Log2Int(u32)){ 0, 1, 2, 3 }).toArray());
     try std.testing.expectEqual([4]u32{ 0b1100, 0b0101, 0b0011, 0 }, lhs.bitShiftRightEach(@Vector(4, std.math.Log2Int(u32)){ 0, 1, 2, 3 }).toArray());
+    const bytes = Fixed(u8, 32).fromArray(.{ 0b0000_0001, 0b1000_0000, 0b1010_0101, 0b0000_1111 });
+    try std.testing.expectEqual([4]u8{ 0b0000_0010, 0b0000_0001, 0b0100_1011, 0b0001_1110 }, bytes.bitRotateLeft(1).toArray());
+    try std.testing.expectEqual([4]u8{ 0b1000_0000, 0b0100_0000, 0b1101_0010, 0b1000_0111 }, bytes.bitRotateRight(1).toArray());
+    try std.testing.expectEqual([4]u8{ 0b0000_0010, 0b0000_0001, 0b1010_0101, 0b1111_0000 }, bytes.bitRotateLeft(@Vector(4, u3){ 1, 1, 0, 4 }).toArray());
     try std.testing.expectEqual(@as(u32, 0), lhs.reduceAnd());
     try std.testing.expectEqual(@as(u32, 0b1111), lhs.reduceOr());
     try std.testing.expectEqual(@as(u32, 0b1001), lhs.reduceXor());
