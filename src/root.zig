@@ -1,0 +1,828 @@
+//! zev: zero-cost ergonomic vectors for Zig.
+//!
+//! This package is intentionally shaped like a modern Zig answer to C++ Highway:
+//! instead of macro-selected targets and wrapper-heavy overload sets, `zev` uses
+//! comptime descriptors, Zig vector types, and explicit masks.  The result is a
+//! small API surface that remains portable while still compiling down to the
+//! target's native SIMD instructions when they are available.
+//!
+//! Quick start:
+//!
+//! ```zig
+//! const zev = @import("zev");
+//!
+//! const V = zev.Native(f32);        // target-preferred lane count, scalar fallback
+//! const x = V.load(input[0..]);
+//! const y = x.mulAdd(V.splat(2), V.splat(1));
+//! y.store(output[0..]);
+//! ```
+
+const std = @import("std");
+const builtin = @import("builtin");
+const simd = std.simd;
+
+pub const version = "0.1.0";
+
+/// Returns whether `T` is supported as a SIMD lane by zev.
+///
+/// The initial design deliberately accepts integer and floating-point lanes.
+/// Bool lanes are represented as masks, mirroring Highway's distinction between
+/// data vectors and mask vectors.
+pub inline fn isLaneType(comptime T: type) bool {
+    return switch (@typeInfo(T)) {
+        .int, .float => @bitSizeOf(T) > 0,
+        else => false,
+    };
+}
+
+inline fn requireLaneType(comptime T: type) void {
+    if (!isLaneType(T)) {
+        @compileError("zev SIMD lanes must be integer or floating-point types, got " ++ @typeName(T));
+    }
+}
+
+inline fn requireLanes(comptime lanes: usize) void {
+    if (lanes == 0) @compileError("zev vectors must have at least one lane");
+}
+
+inline fn requireIntLane(comptime T: type, comptime op_name: []const u8) void {
+    requireLaneType(T);
+    if (@typeInfo(T) != .int) {
+        @compileError(op_name ++ " requires an integer lane type, got " ++ @typeName(T));
+    }
+}
+
+inline fn requireSignedOrFloat(comptime T: type, comptime op_name: []const u8) void {
+    requireLaneType(T);
+    switch (@typeInfo(T)) {
+        .float => {},
+        .int => |info| if (info.signedness != .signed) {
+            @compileError(op_name ++ " requires a signed integer or floating-point lane, got " ++ @typeName(T));
+        },
+        else => unreachable,
+    }
+}
+
+inline fn zeroScalar(comptime T: type) T {
+    requireLaneType(T);
+    return @as(T, 0);
+}
+
+inline fn oneScalar(comptime T: type) T {
+    requireLaneType(T);
+    return @as(T, 1);
+}
+
+inline fn scalarFromIndex(comptime T: type, comptime value: usize) T {
+    return switch (@typeInfo(T)) {
+        .int => @as(T, @intCast(value)),
+        .float => @as(T, @floatFromInt(value)),
+        else => unreachable,
+    };
+}
+
+inline fn castScalar(comptime U: type, value: anytype) U {
+    requireLaneType(U);
+    const S = @TypeOf(value);
+    requireLaneType(S);
+
+    return switch (@typeInfo(S)) {
+        .int => switch (@typeInfo(U)) {
+            .int => @as(U, @intCast(value)),
+            .float => @as(U, @floatFromInt(value)),
+            else => unreachable,
+        },
+        .float => switch (@typeInfo(U)) {
+            .int => @as(U, @intFromFloat(value)),
+            .float => @as(U, @floatCast(value)),
+            else => unreachable,
+        },
+        else => unreachable,
+    };
+}
+
+/// Target-preferred lane count for `T`, falling back to 1 when Zig recommends
+/// scalar code for the selected CPU.
+pub inline fn nativeLaneCount(comptime T: type) comptime_int {
+    requireLaneType(T);
+    return simd.suggestVectorLength(T) orelse 1;
+}
+
+/// Number of lanes of `T` that fit in `bits` bits. At least one lane is
+/// required; use `Fixed(T, bits)` when you want a Highway-like fixed-width tag.
+pub inline fn lanesForBits(comptime T: type, comptime bits: usize) comptime_int {
+    requireLaneType(T);
+    const lane_bits = @max(@bitSizeOf(T), 8);
+    if (bits < lane_bits) {
+        @compileError("requested vector width is smaller than one lane of " ++ @typeName(T));
+    }
+    return bits / lane_bits;
+}
+
+/// Highway-style descriptor: a comptime tag that names the lane type, lane
+/// count, concrete vector type, and mask type.
+pub inline fn Descriptor(comptime T: type, comptime lanes: usize) type {
+    requireLaneType(T);
+    requireLanes(lanes);
+
+    return struct {
+        pub const Lane = T;
+        pub const lane_count = lanes;
+        pub const bit_count = lanes * @bitSizeOf(T);
+        pub const byte_count = (bit_count + 7) / 8;
+        pub const V = Vec(T, lanes);
+        pub const M = Mask(T, lanes);
+
+        pub inline fn zero() V {
+            return V.zero();
+        }
+
+        pub inline fn one() V {
+            return V.one();
+        }
+
+        pub inline fn splat(value: T) V {
+            return V.splat(value);
+        }
+
+        pub inline fn iota(start: T, step: T) V {
+            return V.iota(start, step);
+        }
+    };
+}
+
+/// Convenience alias for `Descriptor`.
+pub inline fn D(comptime T: type, comptime lanes: usize) type {
+    return Descriptor(T, lanes);
+}
+
+/// Target-preferred descriptor for `T`.
+pub inline fn NativeD(comptime T: type) type {
+    return Descriptor(T, nativeLaneCount(T));
+}
+
+/// Fixed-bit-width descriptor for `T`.
+pub inline fn FixedD(comptime T: type, comptime bits: usize) type {
+    return Descriptor(T, lanesForBits(T, bits));
+}
+
+/// Target-preferred vector for `T`.
+pub inline fn Native(comptime T: type) type {
+    return Vec(T, nativeLaneCount(T));
+}
+
+/// Fixed-bit-width vector for `T`, e.g. `Fixed(f32, 128)` is 4 lanes.
+pub inline fn Fixed(comptime T: type, comptime bits: usize) type {
+    return Vec(T, lanesForBits(T, bits));
+}
+
+inline fn interleaveMask(comptime lanes: usize, comptime offset: usize) [lanes]i32 {
+    var indexes: [lanes]i32 = undefined;
+    for (&indexes, 0..) |*index, i| {
+        const source_lane: i32 = @intCast(offset + i / 2);
+        index.* = if (i % 2 == 0) source_lane else ~source_lane;
+    }
+    return indexes;
+}
+
+/// Mask associated with a data vector of `T` and `lanes` lanes.
+///
+/// Masks are typed by their data lane type so that APIs can retain descriptor
+/// information, even though the raw representation is `@Vector(lanes, bool)`.
+pub inline fn Mask(comptime T: type, comptime lanes: usize) type {
+    requireLaneType(T);
+    requireLanes(lanes);
+
+    return struct {
+        const Self = @This();
+
+        pub const Lane = T;
+        pub const lane_count = lanes;
+        pub const Raw = @Vector(lanes, bool);
+        pub const Index = std.math.IntFittingRange(0, lanes - 1);
+        pub const Count = std.math.IntFittingRange(0, lanes);
+        pub const Bits = @Int(.unsigned, lanes);
+
+        raw: Raw,
+
+        pub inline fn init(raw: Raw) Self {
+            return .{ .raw = raw };
+        }
+
+        pub inline fn splat(value: bool) Self {
+            return .{ .raw = @splat(value) };
+        }
+
+        pub inline fn allTrue() Self {
+            return splat(true);
+        }
+
+        pub inline fn allFalse() Self {
+            return splat(false);
+        }
+
+        pub inline fn fromArray(values: [lanes]bool) Self {
+            return .{ .raw = values };
+        }
+
+        pub inline fn toArray(self: Self) [lanes]bool {
+            return self.raw;
+        }
+
+        pub inline fn not(self: Self) Self {
+            return .{ .raw = self.raw == @as(Raw, @splat(false)) };
+        }
+
+        pub inline fn bitAnd(self: Self, rhs: Self) Self {
+            return .{ .raw = @select(bool, self.raw, rhs.raw, @as(Raw, @splat(false))) };
+        }
+
+        pub inline fn bitOr(self: Self, rhs: Self) Self {
+            return .{ .raw = @select(bool, self.raw, @as(Raw, @splat(true)), rhs.raw) };
+        }
+
+        pub inline fn bitXor(self: Self, rhs: Self) Self {
+            return .{ .raw = self.raw != rhs.raw };
+        }
+
+        pub inline fn any(self: Self) bool {
+            return @reduce(.Or, self.raw);
+        }
+
+        pub inline fn all(self: Self) bool {
+            return @reduce(.And, self.raw);
+        }
+
+        pub inline fn none(self: Self) bool {
+            return !self.any();
+        }
+
+        pub inline fn count(self: Self) Count {
+            const ones: @Vector(lanes, Count) = @splat(1);
+            const zeros: @Vector(lanes, Count) = @splat(0);
+            return @reduce(.Add, @select(Count, self.raw, ones, zeros));
+        }
+
+        pub inline fn firstTrue(self: Self) ?Index {
+            return simd.firstTrue(self.raw);
+        }
+
+        pub inline fn lastTrue(self: Self) ?Index {
+            return simd.lastTrue(self.raw);
+        }
+
+        /// Convert mask lanes to a compact little-endian bitset: lane 0 is bit 0.
+        pub inline fn toBits(self: Self) Bits {
+            const values = self.toArray();
+            var out: Bits = 0;
+            inline for (0..lanes) |i| {
+                if (values[i]) out |= @as(Bits, 1) << i;
+            }
+            return out;
+        }
+
+        /// Inverse of `toBits`.
+        pub inline fn fromBits(bits: Bits) Self {
+            var values: [lanes]bool = undefined;
+            inline for (0..lanes) |i| {
+                values[i] = ((bits >> i) & 1) != 0;
+            }
+            return fromArray(values);
+        }
+
+        pub inline fn select(self: Self, comptime U: type, if_true: Vec(U, lanes), if_false: Vec(U, lanes)) Vec(U, lanes) {
+            requireLaneType(U);
+            return Vec(U, lanes).init(@select(U, self.raw, if_true.raw, if_false.raw));
+        }
+    };
+}
+
+/// Concrete data vector with `lanes` lanes of `T`.
+///
+/// `Vec` is a thin wrapper around Zig's `@Vector`; all methods are inline and
+/// keep data in vector form unless a scalar fallback is explicitly required
+/// (for example gather/scatter and compression).
+pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
+    requireLaneType(T);
+    requireLanes(lanes);
+
+    return struct {
+        const Self = @This();
+
+        pub const Lane = T;
+        pub const lane_count = lanes;
+        pub const bit_count = lanes * @bitSizeOf(T);
+        pub const byte_count = (bit_count + 7) / 8;
+        pub const Raw = @Vector(lanes, T);
+        pub const MaskType = Mask(T, lanes);
+        pub const Index = std.math.IntFittingRange(0, lanes - 1);
+        pub const Count = std.math.IntFittingRange(0, lanes);
+        pub const IndexVector = @Vector(lanes, usize);
+
+        raw: Raw,
+
+        pub inline fn init(raw: Raw) Self {
+            return .{ .raw = raw };
+        }
+
+        pub inline fn splat(value: T) Self {
+            return .{ .raw = @splat(value) };
+        }
+
+        pub inline fn zero() Self {
+            return splat(zeroScalar(T));
+        }
+
+        pub inline fn one() Self {
+            return splat(oneScalar(T));
+        }
+
+        pub inline fn iota(start: T, step: T) Self {
+            var values: [lanes]T = undefined;
+            inline for (0..lanes) |i| {
+                values[i] = start + step * scalarFromIndex(T, i);
+            }
+            return fromArray(values);
+        }
+
+        pub inline fn fromArray(values: [lanes]T) Self {
+            return .{ .raw = values };
+        }
+
+        pub inline fn toArray(self: Self) [lanes]T {
+            return self.raw;
+        }
+
+        /// Compile-time lane extraction; use `extractRuntime` when the index is
+        /// not comptime-known.
+        pub inline fn lane(self: Self, comptime index: Index) T {
+            return self.raw[index];
+        }
+
+        pub inline fn extractRuntime(self: Self, index: usize) T {
+            std.debug.assert(index < lanes);
+            const values = self.toArray();
+            return values[index];
+        }
+
+        pub inline fn replaceLane(self: Self, comptime index: Index, value: T) Self {
+            var values = self.toArray();
+            values[index] = value;
+            return fromArray(values);
+        }
+
+        pub inline fn load(slice: []const T) Self {
+            std.debug.assert(slice.len >= lanes);
+            var values: [lanes]T = undefined;
+            @memcpy(values[0..], slice[0..lanes]);
+            return fromArray(values);
+        }
+
+        pub inline fn loadPtr(ptr: [*]const T) Self {
+            return load(ptr[0..lanes]);
+        }
+
+        pub inline fn loadPartial(slice: []const T, fill: T) Self {
+            std.debug.assert(slice.len <= lanes);
+            var values: [lanes]T = @splat(fill);
+            @memcpy(values[0..slice.len], slice);
+            return fromArray(values);
+        }
+
+        pub inline fn maskedLoad(slice: []const T, mask: MaskType, fill: T) Self {
+            return mask.select(T, load(slice), splat(fill));
+        }
+
+        pub inline fn store(self: Self, dest: []T) void {
+            std.debug.assert(dest.len >= lanes);
+            const values = self.toArray();
+            @memcpy(dest[0..lanes], values[0..]);
+        }
+
+        pub inline fn storePtr(self: Self, ptr: [*]T) void {
+            self.store(ptr[0..lanes]);
+        }
+
+        pub inline fn storePartial(self: Self, dest: []T) void {
+            std.debug.assert(dest.len <= lanes);
+            const values = self.toArray();
+            @memcpy(dest, values[0..dest.len]);
+        }
+
+        pub inline fn add(self: Self, rhs: Self) Self {
+            return .{ .raw = self.raw + rhs.raw };
+        }
+
+        pub inline fn sub(self: Self, rhs: Self) Self {
+            return .{ .raw = self.raw - rhs.raw };
+        }
+
+        pub inline fn mul(self: Self, rhs: Self) Self {
+            return .{ .raw = self.raw * rhs.raw };
+        }
+
+        /// Floating-point division or truncating integer division.
+        pub inline fn div(self: Self, rhs: Self) Self {
+            return switch (@typeInfo(T)) {
+                .float => .{ .raw = self.raw / rhs.raw },
+                .int => .{ .raw = @divTrunc(self.raw, rhs.raw) },
+                else => unreachable,
+            };
+        }
+
+        pub inline fn addScalar(self: Self, rhs: T) Self {
+            return self.add(splat(rhs));
+        }
+
+        pub inline fn subScalar(self: Self, rhs: T) Self {
+            return self.sub(splat(rhs));
+        }
+
+        pub inline fn mulScalar(self: Self, rhs: T) Self {
+            return self.mul(splat(rhs));
+        }
+
+        pub inline fn divScalar(self: Self, rhs: T) Self {
+            return self.div(splat(rhs));
+        }
+
+        pub inline fn neg(self: Self) Self {
+            comptime requireSignedOrFloat(T, "neg");
+            return .{ .raw = -self.raw };
+        }
+
+        /// Absolute value. Signed integer minimum values wrap to themselves,
+        /// matching common SIMD instruction behavior.
+        pub inline fn abs(self: Self) Self {
+            return switch (@typeInfo(T)) {
+                .float => .{ .raw = @abs(self.raw) },
+                .int => |info| if (info.signedness == .unsigned) self else blk: {
+                    const z = zero();
+                    break :blk MaskType.init(self.raw < z.raw).select(T, z.raw -% self.raw, self);
+                },
+                else => unreachable,
+            };
+        }
+
+        pub inline fn min(self: Self, rhs: Self) Self {
+            return .{ .raw = @min(self.raw, rhs.raw) };
+        }
+
+        pub inline fn max(self: Self, rhs: Self) Self {
+            return .{ .raw = @max(self.raw, rhs.raw) };
+        }
+
+        pub inline fn clamp(self: Self, lo: Self, hi: Self) Self {
+            return self.max(lo).min(hi);
+        }
+
+        /// `self * mul_by + addend`. LLVM is free to fuse this on targets with FMA.
+        pub inline fn mulAdd(self: Self, mul_by: Self, addend: Self) Self {
+            return self.mul(mul_by).add(addend);
+        }
+
+        pub inline fn addWrap(self: Self, rhs: Self) Self {
+            comptime requireIntLane(T, "addWrap");
+            return .{ .raw = self.raw +% rhs.raw };
+        }
+
+        pub inline fn subWrap(self: Self, rhs: Self) Self {
+            comptime requireIntLane(T, "subWrap");
+            return .{ .raw = self.raw -% rhs.raw };
+        }
+
+        pub inline fn addSat(self: Self, rhs: Self) Self {
+            comptime requireIntLane(T, "addSat");
+            return .{ .raw = self.raw +| rhs.raw };
+        }
+
+        pub inline fn subSat(self: Self, rhs: Self) Self {
+            comptime requireIntLane(T, "subSat");
+            return .{ .raw = self.raw -| rhs.raw };
+        }
+
+        pub inline fn bitAnd(self: Self, rhs: Self) Self {
+            comptime requireIntLane(T, "bitAnd");
+            return .{ .raw = self.raw & rhs.raw };
+        }
+
+        pub inline fn bitOr(self: Self, rhs: Self) Self {
+            comptime requireIntLane(T, "bitOr");
+            return .{ .raw = self.raw | rhs.raw };
+        }
+
+        pub inline fn bitXor(self: Self, rhs: Self) Self {
+            comptime requireIntLane(T, "bitXor");
+            return .{ .raw = self.raw ^ rhs.raw };
+        }
+
+        pub inline fn bitNot(self: Self) Self {
+            comptime requireIntLane(T, "bitNot");
+            return .{ .raw = ~self.raw };
+        }
+
+        pub inline fn eq(self: Self, rhs: Self) MaskType {
+            return MaskType.init(self.raw == rhs.raw);
+        }
+
+        pub inline fn ne(self: Self, rhs: Self) MaskType {
+            return MaskType.init(self.raw != rhs.raw);
+        }
+
+        pub inline fn lt(self: Self, rhs: Self) MaskType {
+            return MaskType.init(self.raw < rhs.raw);
+        }
+
+        pub inline fn le(self: Self, rhs: Self) MaskType {
+            return MaskType.init(self.raw <= rhs.raw);
+        }
+
+        pub inline fn gt(self: Self, rhs: Self) MaskType {
+            return MaskType.init(self.raw > rhs.raw);
+        }
+
+        pub inline fn ge(self: Self, rhs: Self) MaskType {
+            return MaskType.init(self.raw >= rhs.raw);
+        }
+
+        pub inline fn blend(mask: MaskType, if_true: Self, if_false: Self) Self {
+            return mask.select(T, if_true, if_false);
+        }
+
+        pub inline fn reduceAdd(self: Self) T {
+            return @reduce(.Add, self.raw);
+        }
+
+        pub inline fn reduceMul(self: Self) T {
+            return @reduce(.Mul, self.raw);
+        }
+
+        pub inline fn reduceMin(self: Self) T {
+            return @reduce(.Min, self.raw);
+        }
+
+        pub inline fn reduceMax(self: Self) T {
+            return @reduce(.Max, self.raw);
+        }
+
+        pub inline fn reduceAnd(self: Self) T {
+            comptime requireIntLane(T, "reduceAnd");
+            return @reduce(.And, self.raw);
+        }
+
+        pub inline fn reduceOr(self: Self) T {
+            comptime requireIntLane(T, "reduceOr");
+            return @reduce(.Or, self.raw);
+        }
+
+        pub inline fn reduceXor(self: Self) T {
+            comptime requireIntLane(T, "reduceXor");
+            return @reduce(.Xor, self.raw);
+        }
+
+        pub inline fn dot(self: Self, rhs: Self) T {
+            return self.mul(rhs).reduceAdd();
+        }
+
+        pub inline fn prefixAdd(self: Self) Self {
+            return .{ .raw = simd.prefixScan(.Add, 1, self.raw) };
+        }
+
+        pub inline fn prefixMin(self: Self) Self {
+            return .{ .raw = simd.prefixScan(.Min, 1, self.raw) };
+        }
+
+        pub inline fn prefixMax(self: Self) Self {
+            return .{ .raw = simd.prefixScan(.Max, 1, self.raw) };
+        }
+
+        pub inline fn reverse(self: Self) Self {
+            return .{ .raw = simd.reverseOrder(self.raw) };
+        }
+
+        pub inline fn shiftLeft(self: Self, comptime amount: Count, fill: T) Self {
+            return .{ .raw = simd.shiftElementsLeft(self.raw, amount, fill) };
+        }
+
+        pub inline fn shiftRight(self: Self, comptime amount: Count, fill: T) Self {
+            return .{ .raw = simd.shiftElementsRight(self.raw, amount, fill) };
+        }
+
+        pub inline fn rotateLeft(self: Self, comptime amount: Count) Self {
+            return .{ .raw = simd.rotateElementsLeft(self.raw, amount) };
+        }
+
+        pub inline fn rotateRight(self: Self, comptime amount: Count) Self {
+            return .{ .raw = simd.rotateElementsRight(self.raw, amount) };
+        }
+
+        pub inline fn swizzle(self: Self, comptime indexes: [lanes]i32) Self {
+            return .{ .raw = @shuffle(T, self.raw, undefined, indexes) };
+        }
+
+        pub inline fn extract(self: Self, comptime first: usize, comptime count: usize) Vec(T, count) {
+            return Vec(T, count).init(simd.extract(self.raw, first, count));
+        }
+
+        pub inline fn lowerHalf(self: Self) Vec(T, lanes / 2) {
+            if (lanes % 2 != 0) @compileError("lowerHalf requires an even lane count");
+            return self.extract(0, lanes / 2);
+        }
+
+        pub inline fn upperHalf(self: Self) Vec(T, lanes / 2) {
+            if (lanes % 2 != 0) @compileError("upperHalf requires an even lane count");
+            return self.extract(lanes / 2, lanes / 2);
+        }
+
+        pub inline fn join(self: Self, rhs: Self) Vec(T, lanes * 2) {
+            return Vec(T, lanes * 2).init(simd.join(self.raw, rhs.raw));
+        }
+
+        /// a0,b0,a1,b1,... from the lower half of `a` and `b`.
+        pub inline fn interleaveLower(a: Self, b: Self) Self {
+            if (lanes % 2 != 0) @compileError("interleaveLower requires an even lane count");
+            return .{ .raw = @shuffle(T, a.raw, b.raw, interleaveMask(lanes, 0)) };
+        }
+
+        /// aN,bN,aN+1,bN+1,... from the upper half of `a` and `b`.
+        pub inline fn interleaveUpper(a: Self, b: Self) Self {
+            if (lanes % 2 != 0) @compileError("interleaveUpper requires an even lane count");
+            return .{ .raw = @shuffle(T, a.raw, b.raw, interleaveMask(lanes, lanes / 2)) };
+        }
+
+        pub inline fn cast(self: Self, comptime U: type) Vec(U, lanes) {
+            requireLaneType(U);
+            const values = self.toArray();
+            var out: [lanes]U = undefined;
+            inline for (0..lanes) |i| {
+                out[i] = castScalar(U, values[i]);
+            }
+            return Vec(U, lanes).fromArray(out);
+        }
+
+        pub inline fn bitCast(self: Self, comptime U: type) Vec(U, lanes) {
+            requireLaneType(U);
+            if (@bitSizeOf(U) != @bitSizeOf(T)) {
+                @compileError("bitCast requires equal lane bit sizes, got " ++ @typeName(T) ++ " and " ++ @typeName(U));
+            }
+            return Vec(U, lanes).init(@bitCast(self.raw));
+        }
+
+        pub fn gather(base: []const T, indexes: IndexVector) Self {
+            const idx = @as([lanes]usize, indexes);
+            var out: [lanes]T = undefined;
+            for (idx, 0..) |source_index, lane_index| {
+                std.debug.assert(source_index < base.len);
+                out[lane_index] = base[source_index];
+            }
+            return fromArray(out);
+        }
+
+        pub fn scatter(self: Self, dest: []T, indexes: IndexVector) void {
+            const idx = @as([lanes]usize, indexes);
+            const values = self.toArray();
+            for (idx, values) |dest_index, value| {
+                std.debug.assert(dest_index < dest.len);
+                dest[dest_index] = value;
+            }
+        }
+
+        pub const CompressResult = struct {
+            vector: Self,
+            count: usize,
+        };
+
+        /// Stable lane compaction. Selected lanes are packed at the beginning;
+        /// remaining lanes are filled with `fill`.
+        pub fn compress(self: Self, mask: MaskType, fill: T) CompressResult {
+            const values = self.toArray();
+            const flags = mask.toArray();
+            var out: [lanes]T = @splat(fill);
+            var n: usize = 0;
+            for (values, flags) |value, flag| {
+                if (flag) {
+                    out[n] = value;
+                    n += 1;
+                }
+            }
+            return .{ .vector = fromArray(out), .count = n };
+        }
+
+        /// Stable compressed store. Returns the number of written lanes.
+        pub fn compressStore(self: Self, mask: MaskType, dest: []T) usize {
+            const values = self.toArray();
+            const flags = mask.toArray();
+            var n: usize = 0;
+            for (values, flags) |value, flag| {
+                if (flag) {
+                    std.debug.assert(n < dest.len);
+                    dest[n] = value;
+                    n += 1;
+                }
+            }
+            return n;
+        }
+    };
+}
+
+/// CPU string useful for diagnostics and examples.
+pub fn targetSummary() []const u8 {
+    return @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag);
+}
+
+test "descriptor and lane selection" {
+    const D128 = FixedD(f32, 128);
+    try std.testing.expectEqual(@as(usize, 4), D128.lane_count);
+    try std.testing.expectEqual(@as(usize, 16), D128.byte_count);
+
+    const N = NativeD(u8);
+    try std.testing.expect(N.lane_count >= 1);
+}
+
+test "load arithmetic reduce and store" {
+    const V = Fixed(i32, 128);
+    const a = V.load(&.{ 1, 2, 3, 4 });
+    const b = V.iota(10, 10);
+    const c = a.mul(b).addScalar(1);
+
+    try std.testing.expectEqual([4]i32{ 11, 41, 91, 161 }, c.toArray());
+    try std.testing.expectEqual(@as(i32, 304), c.reduceAdd());
+    try std.testing.expectEqual(@as(i32, 11), c.reduceMin());
+    try std.testing.expectEqual(@as(i32, 161), c.reduceMax());
+
+    var out = [_]i32{ 0, 0, 0, 0 };
+    c.store(&out);
+    try std.testing.expectEqual([4]i32{ 11, 41, 91, 161 }, out);
+}
+
+test "masks select bits and compression" {
+    const V = Fixed(i32, 128);
+    const values = V.fromArray(.{ 4, -2, 7, -9 });
+    const positive = values.gt(V.zero());
+
+    try std.testing.expect(positive.any());
+    try std.testing.expect(!positive.all());
+    try std.testing.expectEqual(@as(V.MaskType.Count, 2), positive.count());
+    try std.testing.expectEqual(@as(V.MaskType.Bits, 0b0101), positive.toBits());
+    try std.testing.expectEqual([4]bool{ true, false, true, false }, V.MaskType.fromBits(0b0101).toArray());
+
+    const selected = V.blend(positive, values, V.splat(0));
+    try std.testing.expectEqual([4]i32{ 4, 0, 7, 0 }, selected.toArray());
+
+    const compressed = values.compress(positive, -1);
+    try std.testing.expectEqual(@as(usize, 2), compressed.count);
+    try std.testing.expectEqual([4]i32{ 4, 7, -1, -1 }, compressed.vector.toArray());
+
+    var dense = [_]i32{ 0, 0, 0, 0 };
+    const written = values.compressStore(positive, &dense);
+    try std.testing.expectEqual(@as(usize, 2), written);
+    try std.testing.expectEqual([4]i32{ 4, 7, 0, 0 }, dense);
+}
+
+test "shuffle families" {
+    const V = Fixed(u32, 128);
+    const a = V.fromArray(.{ 10, 20, 30, 40 });
+    const b = V.fromArray(.{ 1, 2, 3, 4 });
+
+    try std.testing.expectEqual([4]u32{ 40, 30, 20, 10 }, a.reverse().toArray());
+    try std.testing.expectEqual([4]u32{ 30, 40, 0, 0 }, a.shiftLeft(2, 0).toArray());
+    try std.testing.expectEqual([4]u32{ 0, 0, 10, 20 }, a.shiftRight(2, 0).toArray());
+    try std.testing.expectEqual([4]u32{ 20, 30, 40, 10 }, a.rotateLeft(1).toArray());
+    try std.testing.expectEqual([4]u32{ 10, 1, 20, 2 }, V.interleaveLower(a, b).toArray());
+    try std.testing.expectEqual([4]u32{ 30, 3, 40, 4 }, V.interleaveUpper(a, b).toArray());
+    try std.testing.expectEqual([8]u32{ 10, 20, 30, 40, 1, 2, 3, 4 }, a.join(b).toArray());
+    try std.testing.expectEqual([2]u32{ 30, 40 }, a.upperHalf().toArray());
+}
+
+test "gather scatter cast and dot" {
+    const I = Fixed(i32, 128);
+    const source = [_]i32{ 9, 8, 7, 6, 5, 4 };
+    const gathered = I.gather(&source, @Vector(4, usize){ 5, 3, 1, 0 });
+    try std.testing.expectEqual([4]i32{ 4, 6, 8, 9 }, gathered.toArray());
+
+    var scattered = [_]i32{ 0, 0, 0, 0, 0, 0 };
+    gathered.scatter(&scattered, @Vector(4, usize){ 0, 2, 4, 5 });
+    try std.testing.expectEqual([6]i32{ 4, 0, 6, 0, 8, 9 }, scattered);
+
+    const F = Fixed(f32, 128);
+    const x = F.fromArray(.{ 1.0, 2.0, 3.0, 4.0 });
+    const y = F.fromArray(.{ 10.0, 20.0, 30.0, 40.0 });
+    try std.testing.expectEqual(@as(f32, 300.0), x.dot(y));
+    try std.testing.expectEqual([4]i32{ 1, 2, 3, 4 }, x.cast(i32).toArray());
+
+    const bits = x.bitCast(u32);
+    try std.testing.expectEqual(@as(usize, 4), bits.toArray().len);
+}
+
+test "partial load store and prefix" {
+    const V = Fixed(u16, 128);
+    const partial = V.loadPartial(&.{ 3, 4, 5 }, 99);
+    try std.testing.expectEqual([8]u16{ 3, 4, 5, 99, 99, 99, 99, 99 }, partial.toArray());
+
+    var out = [_]u16{0} ** 3;
+    partial.storePartial(&out);
+    try std.testing.expectEqual([3]u16{ 3, 4, 5 }, out);
+
+    const ones = V.splat(1);
+    try std.testing.expectEqual([8]u16{ 1, 2, 3, 4, 5, 6, 7, 8 }, ones.prefixAdd().toArray());
+}
