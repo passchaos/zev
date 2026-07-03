@@ -1076,6 +1076,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             comptime op: std.builtin.ReduceOp,
             initial: T,
         ) T {
+            @setEvalBranchQuota(10_000);
             std.debug.assert(output.len >= input.len);
             var carry = initial;
             var i: usize = 0;
@@ -1279,6 +1280,50 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 if (predicate(input[i])) return i;
             }
             return null;
+        }
+
+        pub inline fn minSliceIndex(input: []const T) ?usize {
+            if (input.len == 0) return null;
+            var best = input[0];
+            var best_index: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const chunk_min = v.reduceMin();
+                if (chunk_min < best) {
+                    best = chunk_min;
+                    best_index = i + v.eq(splat(chunk_min)).firstTrue().?;
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] < best) {
+                    best = input[i];
+                    best_index = i;
+                }
+            }
+            return best_index;
+        }
+
+        pub inline fn maxSliceIndex(input: []const T) ?usize {
+            if (input.len == 0) return null;
+            var best = input[0];
+            var best_index: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const chunk_max = v.reduceMax();
+                if (chunk_max > best) {
+                    best = chunk_max;
+                    best_index = i + v.eq(splat(chunk_max)).firstTrue().?;
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] > best) {
+                    best = input[i];
+                    best_index = i;
+                }
+            }
+            return best_index;
         }
 
         pub inline fn filterSlice(input: []const T, output: []T, comptime predicate: fn (T) bool) usize {
@@ -2027,6 +2072,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         pub inline fn reduceMax(self: Self) T {
             return @reduce(.Max, self.raw);
+        }
+
+        pub inline fn indexOfMin(self: Self) Index {
+            return self.eq(splat(self.reduceMin())).firstTrue().?;
+        }
+
+        pub inline fn indexOfMax(self: Self) Index {
+            return self.eq(splat(self.reduceMax())).firstTrue().?;
         }
 
         pub inline fn reduceAnd(self: Self) T {
@@ -2813,6 +2866,8 @@ test "load arithmetic reduce and store" {
     try std.testing.expectEqual(@as(i32, 304), c.reduceAdd());
     try std.testing.expectEqual(@as(i32, 11), c.reduceMin());
     try std.testing.expectEqual(@as(i32, 161), c.reduceMax());
+    try std.testing.expectEqual(@as(V.Index, 0), c.indexOfMin());
+    try std.testing.expectEqual(@as(V.Index, 3), c.indexOfMax());
 
     var out = [_]i32{ 0, 0, 0, 0 };
     c.store(&out);
@@ -2941,6 +2996,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexWhere(&input, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?usize, null), V.firstSliceIndexWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(?usize, null), V.lastSliceIndexWhere(&input, greaterThan100I32));
+    try std.testing.expectEqual(@as(?usize, 6), V.minSliceIndex(&input));
+    try std.testing.expectEqual(@as(?usize, 8), V.maxSliceIndex(&input));
+    try std.testing.expectEqual(@as(?usize, null), V.minSliceIndex(&[_]i32{}));
+    try std.testing.expectEqual(@as(?usize, null), V.maxSliceIndex(&[_]i32{}));
 
     var filtered = [_]i32{0} ** input.len;
     const count = V.filterSlice(&input, &filtered, isPositiveBoolI32);
