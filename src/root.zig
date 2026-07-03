@@ -1061,6 +1061,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return self.extract(lanes / 2, lanes / 2);
         }
 
+        pub inline fn promoteLower(self: Self, comptime U: type) Vec(U, lanes / 2) {
+            if (lanes % 2 != 0) @compileError("promoteLower requires an even lane count");
+            return self.lowerHalf().widen(U);
+        }
+
+        pub inline fn promoteUpper(self: Self, comptime U: type) Vec(U, lanes / 2) {
+            if (lanes % 2 != 0) @compileError("promoteUpper requires an even lane count");
+            return self.upperHalf().widen(U);
+        }
+
         pub inline fn join(self: Self, rhs: Self) Vec(T, lanes * 2) {
             return Vec(T, lanes * 2).init(simd.join(self.raw, rhs.raw));
         }
@@ -1104,6 +1114,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         }
 
         pub inline fn narrowSat(self: Self, comptime U: type) Vec(U, lanes) {
+            @setEvalBranchQuota(10_000);
             comptime requireIntLane(T, "narrowSat");
             comptime requireIntLane(U, "narrowSat");
             if (@bitSizeOf(U) >= @bitSizeOf(T)) {
@@ -1115,6 +1126,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 out[i] = saturatingIntCastScalar(U, values[i]);
             }
             return Vec(U, lanes).fromArray(out);
+        }
+
+        pub inline fn narrowPair(comptime U: type, lo: Vec(U, lanes / 2), hi: Vec(U, lanes / 2)) Self {
+            if (lanes % 2 != 0) @compileError("narrowPair requires an even lane count");
+            requireLaneType(U);
+            if (@bitSizeOf(U) <= @bitSizeOf(T)) {
+                @compileError("narrowPair requires source lane type larger than " ++ @typeName(T) ++ ", got " ++ @typeName(U));
+            }
+            return lo.narrow(T).join(hi.narrow(T));
+        }
+
+        pub inline fn narrowPairSat(comptime U: type, lo: Vec(U, lanes / 2), hi: Vec(U, lanes / 2)) Self {
+            if (lanes % 2 != 0) @compileError("narrowPairSat requires an even lane count");
+            comptime requireIntLane(T, "narrowPairSat");
+            comptime requireIntLane(U, "narrowPairSat");
+            if (@bitSizeOf(U) <= @bitSizeOf(T)) {
+                @compileError("narrowPairSat requires source lane type larger than " ++ @typeName(T) ++ ", got " ++ @typeName(U));
+            }
+            return lo.narrowSat(T).join(hi.narrowSat(T));
         }
 
         pub inline fn bitCast(self: Self, comptime U: type) Vec(U, lanes) {
@@ -1406,6 +1436,8 @@ test "gather scatter cast and dot" {
     try std.testing.expectEqual([8]u32{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.widen(u32).toArray());
     try std.testing.expectEqual([8]u8{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.narrow(u8).toArray());
     try std.testing.expectEqual([8]u8{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.narrowSat(u8).toArray());
+    try std.testing.expectEqual([4]u32{ 1, 2, 3, 4 }, small.promoteLower(u32).toArray());
+    try std.testing.expectEqual([4]u32{ 5, 6, 7, 8 }, small.promoteUpper(u32).toArray());
 
     const wide_unsigned = Fixed(u16, 128).fromArray(.{ 0, 1, 255, 256, 500, 1000, 65535, 42 });
     try std.testing.expectEqual([8]u8{ 0, 1, 255, 255, 255, 255, 255, 42 }, wide_unsigned.narrowSat(u8).toArray());
@@ -1413,6 +1445,16 @@ test "gather scatter cast and dot" {
     const wide_signed = Fixed(i16, 128).fromArray(.{ -200, -129, -128, -1, 0, 127, 128, 300 });
     try std.testing.expectEqual([8]i8{ -128, -128, -128, -1, 0, 127, 127, 127 }, wide_signed.narrowSat(i8).toArray());
     try std.testing.expectEqual([8]u8{ 0, 0, 0, 0, 0, 127, 128, 255 }, wide_signed.narrowSat(u8).toArray());
+
+    const Dst = Fixed(u8, 64);
+    const Half = Fixed(u16, 64);
+    const lo_safe = Half.fromArray(.{ 0, 1, 2, 3 });
+    const hi_safe = Half.fromArray(.{ 4, 5, 6, 7 });
+    try std.testing.expectEqual([8]u8{ 0, 1, 2, 3, 4, 5, 6, 7 }, Dst.narrowPair(u16, lo_safe, hi_safe).toArray());
+
+    const lo = Half.fromArray(.{ 0, 1, 255, 256 });
+    const hi = Half.fromArray(.{ 500, 1000, 65535, 42 });
+    try std.testing.expectEqual([8]u8{ 0, 1, 255, 255, 255, 255, 255, 42 }, Dst.narrowPairSat(u16, lo, hi).toArray());
 }
 
 test "floating special math" {
