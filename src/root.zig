@@ -677,6 +677,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @reduce(op, selected.raw);
         }
 
+        pub inline fn zipWith(self: Self, rhs: Self, comptime f: fn (T, T) T) Self {
+            const a = self.toArray();
+            const b = rhs.toArray();
+            var out: [lanes]T = undefined;
+            inline for (0..lanes) |i| out[i] = f(a[i], b[i]);
+            return fromArray(out);
+        }
+
+        pub inline fn zipWithTo(self: Self, comptime U: type, rhs: Self, comptime f: fn (T, T) U) Vec(U, lanes) {
+            requireLaneType(U);
+            const a = self.toArray();
+            const b = rhs.toArray();
+            var out: [lanes]U = undefined;
+            inline for (0..lanes) |i| out[i] = f(a[i], b[i]);
+            return Vec(U, lanes).fromArray(out);
+        }
+
         pub inline fn load(slice: []const T) Self {
             std.debug.assert(slice.len >= lanes);
             const raw_ptr: *align(1) const Raw = @ptrCast(slice.ptr);
@@ -1497,6 +1514,14 @@ fn isPositiveI32(value: i32) u32 {
     return @intFromBool(value > 0);
 }
 
+fn maxI32(a: i32, b: i32) i32 {
+    return @max(a, b);
+}
+
+fn lessThanI32(a: i32, b: i32) u32 {
+    return @intFromBool(a < b);
+}
+
 test "runtime dispatch table selection" {
     const Fn = *const fn ([]const u32) u64;
     const Table = DispatchTable(Fn);
@@ -1564,11 +1589,14 @@ test "load arithmetic reduce and store" {
 test "map helpers" {
     const V = Fixed(i32, 128);
     const values = V.fromArray(.{ -3, 0, 4, -5 });
+    const rhs = V.fromArray(.{ -4, 1, 2, -6 });
     try std.testing.expectEqual([4]i32{ 9, 0, 16, 25 }, values.map(squareI32).toArray());
     try std.testing.expectEqual([4]u32{ 0, 0, 1, 0 }, values.mapTo(u32, isPositiveI32).toArray());
     try std.testing.expectEqual([4]i32{ -1, -1, 16, -1 }, values.mapWhere(values.gt(V.zero()), squareI32, V.splat(-1)).toArray());
     try std.testing.expectEqual(@as(i32, 50), values.mapReduce(i32, squareI32, .Add));
     try std.testing.expectEqual(@as(i32, 16), values.mapWhereReduce(values.gt(V.zero()), i32, squareI32, 0, .Add));
+    try std.testing.expectEqual([4]i32{ -3, 1, 4, -5 }, values.zipWith(rhs, maxI32).toArray());
+    try std.testing.expectEqual([4]u32{ 0, 1, 0, 0 }, values.zipWithTo(u32, rhs, lessThanI32).toArray());
 }
 
 test "masks select bits and compression" {
