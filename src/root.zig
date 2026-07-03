@@ -1839,6 +1839,78 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return null;
         }
 
+        pub inline fn firstSliceIndexEq(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (load(input[i..]).eq(value_v).firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] == value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn firstSliceIndexNe(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (load(input[i..]).ne(value_v).firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] != value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn firstSliceIndexLt(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (load(input[i..]).lt(value_v).firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] < value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn firstSliceIndexLe(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (load(input[i..]).le(value_v).firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] <= value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn firstSliceIndexGt(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (load(input[i..]).gt(value_v).firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] > value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn firstSliceIndexGe(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (load(input[i..]).ge(value_v).firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] >= value) return i;
+            }
+            return null;
+        }
+
         pub inline fn lastSliceIndexWhere(input: []const T, comptime predicate: fn (T) bool) ?usize {
             var i = input.len;
             while (i >= lanes) {
@@ -1853,20 +1925,210 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return null;
         }
 
+        pub inline fn lastSliceIndexEq(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i = input.len;
+            while (i >= lanes) {
+                i -= lanes;
+                if (load(input[i..]).eq(value_v).lastTrue()) |lane_index| return i + lane_index;
+            }
+            while (i > 0) {
+                i -= 1;
+                if (input[i] == value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn lastSliceIndexNe(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i = input.len;
+            while (i >= lanes) {
+                i -= lanes;
+                if (load(input[i..]).ne(value_v).lastTrue()) |lane_index| return i + lane_index;
+            }
+            while (i > 0) {
+                i -= 1;
+                if (input[i] != value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn lastSliceIndexLt(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i = input.len;
+            while (i >= lanes) {
+                i -= lanes;
+                if (load(input[i..]).lt(value_v).lastTrue()) |lane_index| return i + lane_index;
+            }
+            while (i > 0) {
+                i -= 1;
+                if (input[i] < value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn lastSliceIndexLe(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i = input.len;
+            while (i >= lanes) {
+                i -= lanes;
+                if (load(input[i..]).le(value_v).lastTrue()) |lane_index| return i + lane_index;
+            }
+            while (i > 0) {
+                i -= 1;
+                if (input[i] <= value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn lastSliceIndexGt(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i = input.len;
+            while (i >= lanes) {
+                i -= lanes;
+                if (load(input[i..]).gt(value_v).lastTrue()) |lane_index| return i + lane_index;
+            }
+            while (i > 0) {
+                i -= 1;
+                if (input[i] > value) return i;
+            }
+            return null;
+        }
+
+        pub inline fn lastSliceIndexGe(input: []const T, value: T) ?usize {
+            const value_v = splat(value);
+            var i = input.len;
+            while (i >= lanes) {
+                i -= lanes;
+                if (load(input[i..]).ge(value_v).lastTrue()) |lane_index| return i + lane_index;
+            }
+            while (i > 0) {
+                i -= 1;
+                if (input[i] >= value) return i;
+            }
+            return null;
+        }
+
+        inline fn appendMaskIndexes(output: []usize, written: *usize, base_index: usize, mask: MaskType) void {
+            const indexes = mask.toIndexes();
+            std.debug.assert(output.len >= written.* + indexes.count);
+            var j: usize = 0;
+            while (j < indexes.count) : (j += 1) {
+                output[written.* + j] = base_index + indexes.indexes[j];
+            }
+            written.* += indexes.count;
+        }
+
         pub inline fn findSliceIndexesWhere(input: []const T, output: []usize, comptime predicate: fn (T) bool) usize {
             var written: usize = 0;
             var i: usize = 0;
             while (i + lanes <= input.len) : (i += lanes) {
-                const indexes = load(input[i..]).maskFrom(predicate).toIndexes();
-                std.debug.assert(output.len >= written + indexes.count);
-                var j: usize = 0;
-                while (j < indexes.count) : (j += 1) {
-                    output[written + j] = i + indexes.indexes[j];
-                }
-                written += indexes.count;
+                appendMaskIndexes(output, &written, i, load(input[i..]).maskFrom(predicate));
             }
             while (i < input.len) : (i += 1) {
                 if (predicate(input[i])) {
+                    std.debug.assert(written < output.len);
+                    output[written] = i;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        pub inline fn findSliceIndexesEq(input: []const T, output: []usize, value: T) usize {
+            const value_v = splat(value);
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                appendMaskIndexes(output, &written, i, load(input[i..]).eq(value_v));
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] == value) {
+                    std.debug.assert(written < output.len);
+                    output[written] = i;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        pub inline fn findSliceIndexesNe(input: []const T, output: []usize, value: T) usize {
+            const value_v = splat(value);
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                appendMaskIndexes(output, &written, i, load(input[i..]).ne(value_v));
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] != value) {
+                    std.debug.assert(written < output.len);
+                    output[written] = i;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        pub inline fn findSliceIndexesLt(input: []const T, output: []usize, value: T) usize {
+            const value_v = splat(value);
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                appendMaskIndexes(output, &written, i, load(input[i..]).lt(value_v));
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] < value) {
+                    std.debug.assert(written < output.len);
+                    output[written] = i;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        pub inline fn findSliceIndexesLe(input: []const T, output: []usize, value: T) usize {
+            const value_v = splat(value);
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                appendMaskIndexes(output, &written, i, load(input[i..]).le(value_v));
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] <= value) {
+                    std.debug.assert(written < output.len);
+                    output[written] = i;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        pub inline fn findSliceIndexesGt(input: []const T, output: []usize, value: T) usize {
+            const value_v = splat(value);
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                appendMaskIndexes(output, &written, i, load(input[i..]).gt(value_v));
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] > value) {
+                    std.debug.assert(written < output.len);
+                    output[written] = i;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        pub inline fn findSliceIndexesGe(input: []const T, output: []usize, value: T) usize {
+            const value_v = splat(value);
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                appendMaskIndexes(output, &written, i, load(input[i..]).ge(value_v));
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] >= value) {
                     std.debug.assert(written < output.len);
                     output[written] = i;
                     written += 1;
@@ -4313,13 +4575,45 @@ test "slice pipeline helpers" {
     try std.testing.expect(V.allSliceWhere(&[_]i32{ 1, 2, 3, 4, 5 }, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?usize, 2), V.firstSliceIndexWhere(&input, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexWhere(&input, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, 4), V.firstSliceIndexEq(&input, 6));
+    try std.testing.expectEqual(@as(?usize, 4), V.lastSliceIndexEq(&input, 6));
+    try std.testing.expectEqual(@as(?usize, 0), V.firstSliceIndexNe(&input, 0));
+    try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexNe(&input, 0));
+    try std.testing.expectEqual(@as(?usize, 0), V.firstSliceIndexLt(&input, 0));
+    try std.testing.expectEqual(@as(?usize, 6), V.lastSliceIndexLt(&input, 0));
+    try std.testing.expectEqual(@as(?usize, 0), V.firstSliceIndexLe(&input, 0));
+    try std.testing.expectEqual(@as(?usize, 6), V.lastSliceIndexLe(&input, 0));
+    try std.testing.expectEqual(@as(?usize, 7), V.firstSliceIndexGt(&input, 8));
+    try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexGt(&input, 8));
+    try std.testing.expectEqual(@as(?usize, 7), V.firstSliceIndexGe(&input, 9));
+    try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexGe(&input, 9));
     try std.testing.expectEqual(@as(?usize, null), V.firstSliceIndexWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(?usize, null), V.lastSliceIndexWhere(&input, greaterThan100I32));
+    try std.testing.expectEqual(@as(?usize, null), V.firstSliceIndexEq(&input, 100));
+    try std.testing.expectEqual(@as(?usize, null), V.lastSliceIndexEq(&input, 100));
     var positive_indexes = [_]usize{0} ** input.len;
     const positive_index_count = V.findSliceIndexesWhere(&input, &positive_indexes, isPositiveBoolI32);
     try std.testing.expectEqual(@as(usize, 5), positive_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 2, 4, 5, 7, 8 }, positive_indexes[0..positive_index_count]);
     try std.testing.expectEqual(@as(usize, 0), V.findSliceIndexesWhere(&input, &positive_indexes, greaterThan100I32));
+    const eq_zero_index_count = V.findSliceIndexesEq(&input, &positive_indexes, 0);
+    try std.testing.expectEqual(@as(usize, 1), eq_zero_index_count);
+    try std.testing.expectEqualSlices(usize, &.{1}, positive_indexes[0..eq_zero_index_count]);
+    const ne_zero_index_count = V.findSliceIndexesNe(&input, &positive_indexes, 0);
+    try std.testing.expectEqual(@as(usize, 8), ne_zero_index_count);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 2, 3, 4, 5, 6, 7, 8 }, positive_indexes[0..ne_zero_index_count]);
+    const lt_zero_index_count = V.findSliceIndexesLt(&input, &positive_indexes, 0);
+    try std.testing.expectEqual(@as(usize, 3), lt_zero_index_count);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 3, 6 }, positive_indexes[0..lt_zero_index_count]);
+    const le_zero_index_count = V.findSliceIndexesLe(&input, &positive_indexes, 0);
+    try std.testing.expectEqual(@as(usize, 4), le_zero_index_count);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 1, 3, 6 }, positive_indexes[0..le_zero_index_count]);
+    const gt_zero_index_count = V.findSliceIndexesGt(&input, &positive_indexes, 0);
+    try std.testing.expectEqual(@as(usize, 5), gt_zero_index_count);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 4, 5, 7, 8 }, positive_indexes[0..gt_zero_index_count]);
+    const ge_nine_index_count = V.findSliceIndexesGe(&input, &positive_indexes, 9);
+    try std.testing.expectEqual(@as(usize, 2), ge_nine_index_count);
+    try std.testing.expectEqualSlices(usize, &.{ 7, 8 }, positive_indexes[0..ge_nine_index_count]);
     try std.testing.expectEqual(@as(?usize, 6), V.minSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, 8), V.maxSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, null), V.minSliceIndex(&[_]i32{}));
