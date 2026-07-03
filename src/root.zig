@@ -52,6 +52,13 @@ inline fn requireIntLane(comptime T: type, comptime op_name: []const u8) void {
     }
 }
 
+inline fn requireFloatLane(comptime T: type, comptime op_name: []const u8) void {
+    requireLaneType(T);
+    if (@typeInfo(T) != .float) {
+        @compileError(op_name ++ " requires a floating-point lane type, got " ++ @typeName(T));
+    }
+}
+
 inline fn requireSignedOrFloat(comptime T: type, comptime op_name: []const u8) void {
     requireLaneType(T);
     switch (@typeInfo(T)) {
@@ -499,6 +506,41 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 },
                 else => unreachable,
             };
+        }
+
+        pub inline fn sqrt(self: Self) Self {
+            comptime requireFloatLane(T, "sqrt");
+            return .{ .raw = @sqrt(self.raw) };
+        }
+
+        pub inline fn reciprocal(self: Self) Self {
+            comptime requireFloatLane(T, "reciprocal");
+            return one().div(self);
+        }
+
+        pub inline fn rsqrt(self: Self) Self {
+            comptime requireFloatLane(T, "rsqrt");
+            return self.sqrt().reciprocal();
+        }
+
+        pub inline fn floor(self: Self) Self {
+            comptime requireFloatLane(T, "floor");
+            return .{ .raw = @floor(self.raw) };
+        }
+
+        pub inline fn ceil(self: Self) Self {
+            comptime requireFloatLane(T, "ceil");
+            return .{ .raw = @ceil(self.raw) };
+        }
+
+        pub inline fn trunc(self: Self) Self {
+            comptime requireFloatLane(T, "trunc");
+            return .{ .raw = @trunc(self.raw) };
+        }
+
+        pub inline fn round(self: Self) Self {
+            comptime requireFloatLane(T, "round");
+            return .{ .raw = @round(self.raw) };
         }
 
         pub inline fn min(self: Self, rhs: Self) Self {
@@ -987,6 +1029,20 @@ test "gather scatter cast and dot" {
     const small = Fixed(u16, 128).fromArray(.{ 1, 2, 3, 4, 5, 6, 7, 8 });
     try std.testing.expectEqual([8]u32{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.widen(u32).toArray());
     try std.testing.expectEqual([8]u8{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.narrow(u8).toArray());
+}
+
+test "floating special math" {
+    const V = Fixed(f32, 128);
+    const values = V.fromArray(.{ 1.0, 2.25, 4.0, 9.0 });
+    try std.testing.expectEqual([4]f32{ 1.0, 1.5, 2.0, 3.0 }, values.sqrt().toArray());
+    try std.testing.expectApproxEqAbs(@as(f32, 0.25), values.reciprocal().lane(2), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0 / 3.0), values.rsqrt().lane(3), 0.00001);
+
+    const mixed = V.fromArray(.{ 1.25, -1.25, 1.75, -1.75 });
+    try std.testing.expectEqual([4]f32{ 1.0, -2.0, 1.0, -2.0 }, mixed.floor().toArray());
+    try std.testing.expectEqual([4]f32{ 2.0, -1.0, 2.0, -1.0 }, mixed.ceil().toArray());
+    try std.testing.expectEqual([4]f32{ 1.0, -1.0, 1.0, -1.0 }, mixed.trunc().toArray());
+    try std.testing.expectEqual([4]f32{ 1.0, -1.0, 2.0, -2.0 }, mixed.round().toArray());
 }
 
 test "expand inverse of compress" {
