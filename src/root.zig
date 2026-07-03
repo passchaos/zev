@@ -660,6 +660,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return blend(mask, self.map(f), otherwise);
         }
 
+        pub inline fn mapReduce(self: Self, comptime U: type, comptime f: fn (T) U, comptime op: std.builtin.ReduceOp) U {
+            return @reduce(op, self.mapTo(U, f).raw);
+        }
+
+        pub inline fn mapWhereReduce(
+            self: Self,
+            mask: MaskType,
+            comptime U: type,
+            comptime f: fn (T) U,
+            otherwise: U,
+            comptime op: std.builtin.ReduceOp,
+        ) U {
+            const mapped = self.mapTo(U, f);
+            const selected = mask.select(U, mapped, Vec(U, lanes).splat(otherwise));
+            return @reduce(op, selected.raw);
+        }
+
         pub inline fn load(slice: []const T) Self {
             std.debug.assert(slice.len >= lanes);
             const raw_ptr: *align(1) const Raw = @ptrCast(slice.ptr);
@@ -1550,6 +1567,8 @@ test "map helpers" {
     try std.testing.expectEqual([4]i32{ 9, 0, 16, 25 }, values.map(squareI32).toArray());
     try std.testing.expectEqual([4]u32{ 0, 0, 1, 0 }, values.mapTo(u32, isPositiveI32).toArray());
     try std.testing.expectEqual([4]i32{ -1, -1, 16, -1 }, values.mapWhere(values.gt(V.zero()), squareI32, V.splat(-1)).toArray());
+    try std.testing.expectEqual(@as(i32, 50), values.mapReduce(i32, squareI32, .Add));
+    try std.testing.expectEqual(@as(i32, 16), values.mapWhereReduce(values.gt(V.zero()), i32, squareI32, 0, .Add));
 }
 
 test "masks select bits and compression" {
