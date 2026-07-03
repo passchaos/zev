@@ -64,4 +64,23 @@ uint64_t hwy_u32_reverse_checksum(const uint32_t* data, size_t len) {
   return total;
 }
 
+void hwy_u8_satadd_blend_store(const uint8_t* a, const uint8_t* b, uint8_t* out, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint8_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto cutoff = hwy::HWY_NAMESPACE::Set(d, static_cast<uint8_t>(128));
+  const auto fallback = hwy::HWY_NAMESPACE::Set(d, static_cast<uint8_t>(17));
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto sum = hwy::HWY_NAMESPACE::SaturatedAdd(av, bv);
+    hwy::HWY_NAMESPACE::StoreU(hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Lt(sum, cutoff), sum, fallback), d, out + i);
+  }
+  for (; i < len; ++i) {
+    const uint16_t wide = static_cast<uint16_t>(a[i]) + static_cast<uint16_t>(b[i]);
+    const uint8_t sum = static_cast<uint8_t>(wide > 255 ? 255 : wide);
+    out[i] = sum < 128 ? sum : 17;
+  }
+}
+
 }

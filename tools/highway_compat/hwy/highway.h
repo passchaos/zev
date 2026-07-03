@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <type_traits>
 
 #define HWY_ATTR inline
@@ -124,6 +125,23 @@ template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> MulAdd(const Vec<T, N>& mul, const Vec<T, N>& x, const Vec<T, N>& add) {
   Vec<T, N> out;
   for (std::size_t i = 0; i < N; ++i) out.raw[i] = mul.raw[i] * x.raw[i] + add.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> SaturatedAdd(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) {
+    if constexpr (std::is_unsigned_v<T>) {
+      const T max = std::numeric_limits<T>::max();
+      out.raw[i] = a.raw[i] > static_cast<T>(max - b.raw[i]) ? max : static_cast<T>(a.raw[i] + b.raw[i]);
+    } else {
+      const long long sum = static_cast<long long>(a.raw[i]) + static_cast<long long>(b.raw[i]);
+      const long long lo = static_cast<long long>(std::numeric_limits<T>::min());
+      const long long hi = static_cast<long long>(std::numeric_limits<T>::max());
+      out.raw[i] = static_cast<T>(std::max(lo, std::min(hi, sum)));
+    }
+  }
   return out;
 }
 
