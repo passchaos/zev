@@ -4,6 +4,37 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f32 sum isolation smoke validation
+
+- Commit before recording: `909e230`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation keeps `f32_muladd_sum` as a separately optimized Zig function, matching the external Highway call shape and avoiding benchmark-corpus growth perturbing this tight reduction loop through caller register allocation. The run keeps the 12-kernel corpus and existing dispatch selections (`filter_dispatch=wide`, `bitmix_dispatch=wide`, `i16_dispatch=wide`, `u8_dispatch=wide`).
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.245 | 16384 |
+| `f32_muladd_store` | 0.984 | 1024 |
+| `f32_sqrt_store` | 0.998 | 4096 |
+| `f32_complex_mul_abs2_sum` | 1.092 | 1024 |
+| `i16_absdiff_sum` | 1.959 | 16384 |
+| `u32_filter_sum` | 1.771 | 16384 |
+| `u32_bitmix_sum` | 1.410 | 16384 |
+| `u32_popcount_sum` | 1.160 | 1024 |
+| `u32_reverse_checksum` | 1.306 | 16384 |
+| `u32_gather_stride_sum` | 0.961 | 4096 |
+| `u32_scatter_stride_store` | 1.001 | 16384 |
+| `u8_satadd_blend_store` | 1.121 | 16384 |
+
 ## 2026-07-04 filter dispatch smoke validation
 
 - Commit before recording: `26590e1`

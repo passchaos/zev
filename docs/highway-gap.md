@@ -50,22 +50,22 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 
 ```text
 bench-gate minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.014
-f32_muladd_store: 0.993
-f32_sqrt_store: 0.995
-f32_complex_mul_abs2_sum: 1.094
-i16_absdiff_sum: 1.825
-u32_filter_sum: 1.772
+f32_muladd_sum: 1.245
+f32_muladd_store: 0.984
+f32_sqrt_store: 0.998
+f32_complex_mul_abs2_sum: 1.092
+i16_absdiff_sum: 1.959
+u32_filter_sum: 1.771
 u32_bitmix_sum: 1.410
 u32_popcount_sum: 1.160
-u32_reverse_checksum: 1.312
-u32_gather_stride_sum: 0.963
-u32_scatter_stride_store: 1.004
-u8_satadd_blend_store: 1.071
+u32_reverse_checksum: 1.306
+u32_gather_stride_sum: 0.961
+u32_scatter_stride_store: 1.001
+u8_satadd_blend_store: 1.121
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
-小于 1 表示 Highway 更快。当前 `bench-gate` 默认阈值 0.90 在 1024/4096/16384 三种输入规模上通过，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差，但 `f32_muladd_sum`、`f32_muladd_store`、`f32_sqrt_store`、`u32_gather_stride_sum`、`u32_scatter_stride_store` 和 `u8_satadd_blend_store` 余量仍较小，仍需更多重复、target 和 kernel 覆盖。
+小于 1 表示 Highway 更快。当前 `bench-gate` 默认阈值 0.90 在 1024/4096/16384 三种输入规模上通过，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差，但 `f32_muladd_store`、`f32_sqrt_store`、`u32_gather_stride_sum` 和 `u32_scatter_stride_store` 余量仍较小，仍需更多重复、target 和 kernel 覆盖。
 其中 `i16_absdiff_sum`、`u32_filter_sum`、`u32_bitmix_sum` 和 `u8_satadd_blend_store` 通过 `DispatchRegistry`/`DispatchedAlgorithm` 在 scalar/native/wide 版本间显式选择，本机运行选择 `wide`；`u32_gather_stride_sum`/`u32_scatter_stride_store` 在本 benchmark 的固定 stride 下选择 stride-specialized unrolled 版本。这体现 Zig fixed-width vectors 与显式策略分派可以表达比 Highway 当前 full tag 更专门的 kernel；这仍不能单独证明整体性能超越。
 
 ## 下一步优先级

@@ -95,7 +95,7 @@ fn fillI16Inputs(a: []i16, b: []i16) void {
     }
 }
 
-inline fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
+noinline fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
     const V = zev.Native(f32);
     var acc = V.zero();
     var i: usize = 0;
