@@ -1288,6 +1288,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(out);
         }
 
+        /// Dense load followed by `expand`: source elements are consumed in
+        /// order and placed into lanes selected by `mask`; unselected lanes are
+        /// filled with `fill`.
+        pub inline fn expandLoad(src: []const T, mask: MaskType, fill: T) Self {
+            const flags = mask.toArray();
+            var out: [lanes]T = @splat(fill);
+            var n: usize = 0;
+            for (flags, 0..) |flag, lane_index| {
+                if (flag) {
+                    std.debug.assert(n < src.len);
+                    out[lane_index] = src[n];
+                    n += 1;
+                }
+            }
+            return fromArray(out);
+        }
+
         /// Stable compressed store. Returns the number of written lanes.
         pub inline fn compressStore(self: Self, mask: MaskType, dest: []T) usize {
             const values = self.toArray();
@@ -1605,6 +1622,7 @@ test "expand inverse of compress" {
     const compressed = values.compress(mask, -1);
     try std.testing.expectEqual([4]i32{ 4, 7, -1, -1 }, compressed.vector.toArray());
     try std.testing.expectEqual([4]i32{ 4, 0, 7, 0 }, compressed.vector.expand(mask, 0).toArray());
+    try std.testing.expectEqual([4]i32{ 4, 0, 7, 0 }, V.expandLoad(&.{ 4, 7 }, mask, 0).toArray());
 }
 
 test "partial load store and prefix" {
