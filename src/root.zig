@@ -1414,6 +1414,48 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return best_index;
         }
 
+        pub const MinMaxIndexes = struct {
+            min_index: usize,
+            max_index: usize,
+        };
+
+        /// Returns both min and max indexes in a single slice pass.
+        ///
+        /// Ties keep the earliest index, matching `minSliceIndex` and
+        /// `maxSliceIndex`.
+        pub inline fn minMaxSliceIndexes(input: []const T) ?MinMaxIndexes {
+            if (input.len == 0) return null;
+            var min_value = input[0];
+            var max_value = input[0];
+            var min_index: usize = 0;
+            var max_index: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const chunk_min = v.reduceMin();
+                if (chunk_min < min_value) {
+                    min_value = chunk_min;
+                    min_index = i + v.eq(splat(chunk_min)).firstTrue().?;
+                }
+                const chunk_max = v.reduceMax();
+                if (chunk_max > max_value) {
+                    max_value = chunk_max;
+                    max_index = i + v.eq(splat(chunk_max)).firstTrue().?;
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] < min_value) {
+                    min_value = input[i];
+                    min_index = i;
+                }
+                if (input[i] > max_value) {
+                    max_value = input[i];
+                    max_index = i;
+                }
+            }
+            return .{ .min_index = min_index, .max_index = max_index };
+        }
+
         pub inline fn filterSlice(input: []const T, output: []T, comptime predicate: fn (T) bool) usize {
             var written: usize = 0;
             var i: usize = 0;
@@ -3537,6 +3579,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, 8), V.maxSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, null), V.minSliceIndex(&[_]i32{}));
     try std.testing.expectEqual(@as(?usize, null), V.maxSliceIndex(&[_]i32{}));
+    const minmax_indexes = V.minMaxSliceIndexes(&input);
+    try std.testing.expect(minmax_indexes != null);
+    try std.testing.expectEqual(@as(usize, 6), minmax_indexes.?.min_index);
+    try std.testing.expectEqual(@as(usize, 8), minmax_indexes.?.max_index);
+    try std.testing.expectEqual(@as(?V.MinMaxIndexes, null), V.minMaxSliceIndexes(&[_]i32{}));
 
     var filtered = [_]i32{0} ** input.len;
     const count = V.filterSlice(&input, &filtered, isPositiveBoolI32);
