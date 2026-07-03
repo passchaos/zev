@@ -45,14 +45,15 @@ zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
 但仍未全面超过真实 Google Highway：
 
 ```text
-f32_muladd_sum: highway_over_zev=1.299
-u32_filter_sum: highway_over_zev=0.837
-u32_reverse_checksum: highway_over_zev=1.087
+f32_muladd_sum: highway_over_zev=1.348
+u32_filter_sum: highway_over_zev=1.521
+u32_reverse_checksum: highway_over_zev=1.158
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
-小于 1 表示 Highway 更快。`u32_filter_sum` 仍然小于 1，因此当前状态
-**不能**声称已在性能上全面超越 Highway。
+小于 1 表示 Highway 更快。当前 smoke benchmark 已全部大于 1，但它只覆盖
+3 个 kernel、单机和少量输入规模，因此只能证明这组用例领先，**不能**单独证明
+已在整体性能上全面超越 Highway。
 
 ## 下一步优先级
 

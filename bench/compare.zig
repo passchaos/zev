@@ -52,7 +52,7 @@ fn fillInputs(a: []f32, b: []f32, c: []f32, data: []u32) void {
 }
 
 fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
-    const V = zev.Fixed(f32, 128);
+    const V = zev.Native(f32);
     var acc = V.zero();
     var i: usize = 0;
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
@@ -75,7 +75,7 @@ fn addU32VectorToU64(total: *u64, values: anytype) void {
 }
 
 fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
-    const V = zev.Fixed(u32, 128);
+    const V = zev.Native(u32);
     if (threshold == 0) return 0;
 
     const threshold_v = V.splat(threshold);
@@ -105,7 +105,7 @@ fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
 }
 
 fn zevU32ReverseChecksum(data: []const u32) u64 {
-    const V = zev.Fixed(u32, 128);
+    const V = zev.Native(u32);
     var total: u64 = 0;
     var acc = V.zero();
     var chunks_since_flush: usize = 0;

@@ -85,6 +85,11 @@ HWY_ATTR auto Load(D d, const T* ptr) {
 }
 
 template <typename D, typename T = typename D::Lane>
+HWY_ATTR auto LoadU(D d, const T* ptr) {
+  return Load(d, ptr);
+}
+
+template <typename D, typename T = typename D::Lane>
 HWY_ATTR void Store(const Vec<T, D::lanes>& v, D, T* ptr) {
   std::memcpy(ptr, v.raw.data(), sizeof(T) * D::lanes);
 }
