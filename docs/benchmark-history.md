@@ -4,6 +4,36 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 u8 dispatch expansion smoke validation
+
+- Commit before recording: `96ac852`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation changed `u8_satadd_blend_store` from a single fixed-width implementation into scalar/native/wide implementations selected through `DispatchRegistry`/`DispatchedAlgorithm`. The x86_64 run selected `bitmix_dispatch=wide u8_dispatch=wide`.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.157 | 16384 |
+| `f32_muladd_store` | 0.992 | 1024 |
+| `f32_sqrt_store` | 0.939 | 4096 |
+| `f32_complex_mul_abs2_sum` | 1.089 | 1024 |
+| `u32_filter_sum` | 1.190 | 16384 |
+| `u32_bitmix_sum` | 1.617 | 16384 |
+| `u32_popcount_sum` | 1.001 | 16384 |
+| `u32_reverse_checksum` | 1.730 | 1024 |
+| `u32_gather_stride_sum` | 0.957 | 16384 |
+| `u32_scatter_stride_store` | 0.984 | 16384 |
+| `u8_satadd_blend_store` | 0.925 | 16384 |
+
 ## 2026-07-04 complex corpus expansion smoke validation
 
 - Commit before recording: `b89f7dd`

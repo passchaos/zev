@@ -5,7 +5,7 @@
 ## 设计目标
 
 - **零成本抽象**：`Vec(T, lanes)` 只是 `@Vector(lanes, T)` 的薄封装，方法均内联。
-- **Highway 风格 descriptor**：`D(T, lanes)` / `FixedD(T, bits)` / `NativeD(T)` / `CappedD(T, max_bits)` / `FractionD(T, n, d)` 提供 lane type、lane count、vector、mask 的统一标签。
+- **Zig 风格 descriptor**：`D(T, lanes)` / `FixedD(T, bits)` / `NativeD(T)` / `CappedD(T, max_bits)` / `FractionD(T, n, d)` 提供 lane type、lane count、vector、mask 的统一标签，不追求 Highway API 兼容。
 - **无宏 target 选择**：`Native(T)` 使用 Zig/LLVM 对当前 CPU 的 `std.simd.suggestVectorLength`，不可用时自动退化到 1 lane。
 - **强类型 mask**：mask 与数据 descriptor 绑定，支持 `select`、`toBits`、`count`、`firstTrue`/`lastFalse`、leading/trailing run counts 和 index export 等。
 - **常用 SIMD 原语**：load/store、partial load/store、算术/fused ops/complex vectors、饱和/回绕整数运算、bitwise/shift/rotate/popcount/clz/ctz、transcendental math、比较、blend、wide/compensated vector/slice reduce/dot、prefix scan、shuffle、interleave、gather/scatter、compress store、cast/bitCast。
@@ -87,7 +87,8 @@ algorithm.call(.{ input, output });
 运行时 probe 使用 Zig 0.16 的 native target resolver；x86 路径会经过 CPUID/OSXSAVE
 感知的检测，Linux/macOS/Windows 等受支持平台会使用 Zig 标准库已有的 OS/CPU 检测。
 如果 probe 失败，`runtimeTargetFeatures` 会退回到编译目标 feature snapshot。实际的
-multi-version kernel 仍需要用户或后续 zev 平台特化实现提供。
+multi-version kernel 仍需要用户或后续 zev 平台特化实现提供；仓库 benchmark harness
+中已有 `u32_bitmix_sum` 与 `u8_satadd_blend_store` 两个 scalar/native/wide 调度示例。
 
 ## 构建与验证
 

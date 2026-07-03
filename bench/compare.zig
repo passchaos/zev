@@ -15,6 +15,7 @@ extern fn hwy_u32_scatter_stride_store(data: [*]const u32, out: [*]u32, rows: us
 extern fn hwy_u8_satadd_blend_store(a: [*]const u8, b: [*]const u8, out: [*]u8, len: usize) void;
 
 const U32BitmixFn = *const fn ([]const u32, []const u32) u64;
+const U8SataddBlendStoreFn = *const fn ([]const u8, []const u8, []u8) void;
 
 const BenchmarkResult = struct {
     zev_ns: i96,
@@ -319,8 +320,15 @@ fn checksumU8(values: []const u8) u64 {
     return checksum;
 }
 
-inline fn zevU8SataddBlendStore(a: []const u8, b: []const u8, out: []u8) void {
-    const V = zev.Fixed(u8, 1024);
+fn zevU8SataddBlendStoreScalar(a: []const u8, b: []const u8, out: []u8) void {
+    for (a, b, out) |av, bv, *dest| {
+        const wide: u16 = @as(u16, av) + @as(u16, bv);
+        const sum: u8 = if (wide > 255) 255 else @intCast(wide);
+        dest.* = if (sum < 128) sum else 17;
+    }
+}
+
+inline fn zevU8SataddBlendStoreVector(comptime V: type, a: []const u8, b: []const u8, out: []u8) void {
     const cutoff = V.splat(128);
     const fallback = V.splat(17);
     var i: usize = 0;
@@ -335,6 +343,26 @@ inline fn zevU8SataddBlendStore(a: []const u8, b: []const u8, out: []u8) void {
         const sum: u8 = if (wide > 255) 255 else @intCast(wide);
         out[i] = if (sum < 128) sum else 17;
     }
+}
+
+fn zevU8SataddBlendStoreNative(a: []const u8, b: []const u8, out: []u8) void {
+    return zevU8SataddBlendStoreVector(zev.Native(u8), a, b, out);
+}
+
+fn zevU8SataddBlendStoreWide(a: []const u8, b: []const u8, out: []u8) void {
+    return zevU8SataddBlendStoreVector(zev.Fixed(u8, 1024), a, b, out);
+}
+
+fn zevU8SataddBlendStoreAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm(U8SataddBlendStoreFn) {
+    const Registry = zev.DispatchRegistry(U8SataddBlendStoreFn);
+    return .{
+        .registry = Registry{
+            .scalar = .{ .name = "scalar", .function = zevU8SataddBlendStoreScalar },
+            .native = .{ .name = "native", .function = zevU8SataddBlendStoreNative },
+            .wide = .{ .name = "wide", .function = zevU8SataddBlendStoreWide },
+        },
+        .features = features,
+    };
 }
 
 fn approximatelyEqual(a: f32, b: f32) bool {
@@ -917,8 +945,11 @@ fn benchmarkU32ScatterStride(io: std.Io, data: []const u32, zev_out: []u32, hwy_
     };
 }
 
-fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out: []u8, hwy_out: []u8, iterations: usize, repeats: usize) !BenchmarkResult {
-    zevU8SataddBlendStore(a, b, zev_out);
+fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out: []u8, hwy_out: []u8, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
+    const algorithm = zevU8SataddBlendStoreAlgorithm(features);
+    const selected = algorithm.selected();
+    const zev_fn = selected.function;
+    algorithm.call(.{ a, b, zev_out });
     hwy_u8_satadd_blend_store(a.ptr, b.ptr, hwy_out.ptr, a.len);
     const zev_ref = checksumU8(zev_out);
     const hwy_ref = checksumU8(hwy_out);
@@ -936,7 +967,7 @@ fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out
         if (repeat % 2 == 0) {
             var start = nowNs(io);
             for (0..iterations) |_| {
-                zevU8SataddBlendStore(a, b, work_out);
+                zev_fn(a, b, work_out);
                 zev_acc +%= @intFromPtr(work_out.ptr);
             }
             var elapsed = nowNs(io) - start;
@@ -963,7 +994,7 @@ fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out
 
             start = nowNs(io);
             for (0..iterations) |_| {
-                zevU8SataddBlendStore(a, b, work_out);
+                zev_fn(a, b, work_out);
                 zev_acc +%= @intFromPtr(work_out.ptr);
             }
             elapsed = nowNs(io) - start;
@@ -1066,8 +1097,10 @@ pub fn main(init: std.process.Init) !void {
     fillInputs(a, b, c, sqrt_data, data, data_b, bytes_a, bytes_b);
     const bitmix_features = zev.dispatchFeaturesFromRuntime(u32, io, 1024);
     const bitmix_selected = zevU32BitmixAlgorithm(bitmix_features).selected();
+    const u8_features = zev.dispatchFeaturesFromRuntime(u8, io, 1024);
+    const u8_selected = zevU8SataddBlendStoreAlgorithm(u8_features).selected();
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} fixed_lanes(complex/u32_bitmix/u8_store)={}/{}/{} bitmix_dispatch={s}\n", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} fixed_lanes(complex/u32_bitmix/u8_store)={}/{}/{} bitmix_dispatch={s} u8_dispatch={s}\n", .{
         bench_options.highway_backend,
         len,
         iterations,
@@ -1081,6 +1114,7 @@ pub fn main(init: std.process.Init) !void {
         zev.Fixed(u32, 1024).lane_count,
         zev.Fixed(u8, 1024).lane_count,
         bitmix_selected.name,
+        u8_selected.name,
     });
 
     try printResultChecked(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations, repeats, min_ratio);
@@ -1093,5 +1127,5 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_scatter_stride_store", try benchmarkU32ScatterStride(io, data, zev_scatter_out, hwy_scatter_out, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, u8_features, iterations, repeats), iterations, repeats, min_ratio);
 }
