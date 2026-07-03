@@ -2402,6 +2402,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryThresholdSelection(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryThresholdSelection");
+            return struct {
+                threshold: T,
+                metrics: BinaryClassificationMetrics(U),
+            };
+        }
+
         pub inline fn binaryClassificationMetricsFromCountsAs(counts: BinaryClassificationCounts, comptime U: type) ?BinaryClassificationMetrics(U) {
             comptime requireFloatLane(U, "binaryClassificationMetricsFromCountsAs");
             if (counts.total() == 0) return null;
@@ -2556,6 +2564,28 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             comptime requireFloatLane(U, "binaryClassificationMetricsFromScoreThresholdSliceAs");
             const counts = binaryClassificationCountsFromScoreThresholdSlice(scores, expected_positive, threshold) orelse return null;
             return binaryClassificationMetricsFromCountsAs(counts, U);
+        }
+
+        /// Selects the threshold with the highest F1 score from a candidate
+        /// threshold slice. Ties keep the earliest threshold.
+        pub inline fn bestF1ThresholdSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            thresholds: []const T,
+            comptime U: type,
+        ) ?BinaryThresholdSelection(U) {
+            comptime requireFloatLane(T, "bestF1ThresholdSliceAs");
+            comptime requireFloatLane(U, "bestF1ThresholdSliceAs");
+            if (thresholds.len == 0) return null;
+            var best: ?BinaryThresholdSelection(U) = null;
+            for (thresholds) |threshold| {
+                const metrics = binaryClassificationMetricsFromScoreThresholdSliceAs(scores, expected_positive, threshold, U) orelse return null;
+                const f1 = metrics.f1_score orelse continue;
+                if (best == null or f1 > best.?.metrics.f1_score.?) {
+                    best = .{ .threshold = threshold, .metrics = metrics };
+                }
+            }
+            return best;
         }
 
         /// Coefficient of determination (R²) for expected/actual values.
@@ -6085,6 +6115,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(label_metrics.counts, threshold_metrics.counts);
     try std.testing.expectApproxEqAbs(label_metrics.accuracy, threshold_metrics.accuracy, 0.00001);
     try std.testing.expectApproxEqAbs(label_metrics.f1_score.?, threshold_metrics.f1_score.?, 0.00001);
+    const threshold_candidates = [_]f32{ 0.3, 0.5, 0.75 };
+    const best_threshold = FV.bestF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), best_threshold.threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), best_threshold.metrics.f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(usize, 5), best_threshold.metrics.counts.true_positive);
+    try std.testing.expectEqual(@as(usize, 2), best_threshold.metrics.counts.false_positive);
+    try std.testing.expectEqual(@as(?FV.BinaryThresholdSelection(f64), null), FV.bestF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{}, f64));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&[_]f32{}, &expected_positive_flags, 0.5));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&threshold_scores, &[_]bool{ true, false }, 0.5));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationMetrics(f64), null), FV.binaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &[_]bool{ true, false }, 0.5, f64));
