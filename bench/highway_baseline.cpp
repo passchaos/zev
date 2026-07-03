@@ -66,6 +66,21 @@ float hwy_f32_complex_mul_abs2_sum(const float* ar, const float* ai, const float
   return total;
 }
 
+double hwy_f64_muladd_sum(const double* a, const double* b, const double* c, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  double total = 0.0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto cv = hwy::HWY_NAMESPACE::LoadU(d, c + i);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::MulAdd(av, bv, cv));
+  }
+  for (; i < len; ++i) total += a[i] * b[i] + c[i];
+  return total;
+}
+
 uint64_t hwy_i16_absdiff_sum(const int16_t* a, const int16_t* b, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<int16_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
