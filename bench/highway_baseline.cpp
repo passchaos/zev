@@ -94,6 +94,19 @@ double hwy_f64_muladd_sum(const double* a, const double* b, const double* c, siz
   return total;
 }
 
+double hwy_f64_abs_sum(const double* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  auto acc = hwy::HWY_NAMESPACE::Zero(d);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::Abs(hwy::HWY_NAMESPACE::LoadU(d, data + i)));
+  }
+  double total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) total += data[i] < 0.0 ? -data[i] : data[i];
+  return total;
+}
+
 uint64_t hwy_i16_absdiff_sum(const int16_t* a, const int16_t* b, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<int16_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
