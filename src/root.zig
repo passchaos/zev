@@ -1247,6 +1247,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        /// Sliding-window population standard deviation over `input`.
+        pub inline fn slidingStddevSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
+            const count = slidingVarianceSliceAs(U, input, output, window);
+            var i: usize = 0;
+            while (i < count) : (i += 1) {
+                output[i] = @sqrt(output[i]);
+            }
+            return count;
+        }
+
         /// Sliding-window mean and population variance in one pass.
         ///
         /// This avoids maintaining rolling sum/sum-square state twice when a
@@ -1288,6 +1298,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 variance_output[i] = @max(@as(U, 0), sum_sq / n - mean * mean);
             }
             return out_len;
+        }
+
+        /// Sliding-window mean and population standard deviation in one pass.
+        pub inline fn slidingMeanStddevSliceAs(
+            comptime U: type,
+            input: []const T,
+            mean_output: []U,
+            stddev_output: []U,
+            window: usize,
+        ) usize {
+            const count = slidingMeanVarianceSliceAs(U, input, mean_output, stddev_output, window);
+            var i: usize = 0;
+            while (i < count) : (i += 1) {
+                stddev_output[i] = @sqrt(stddev_output[i]);
+            }
+            return count;
         }
 
         /// Adjacent first differences over `input`.
@@ -5004,19 +5030,31 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 20.0), sliding_mean[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 30.0), sliding_mean[2], 0.00001);
     try std.testing.expectEqual(@as(usize, 7), B.slidingVarianceSliceAs(f64, &bytes, &sliding_variance, 3));
-    try std.testing.expectApproxEqAbs(@as(f64, 12466.666666666666), sliding_variance[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 12288.888888888889), sliding_variance[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[2], 0.00001);
+    var sliding_stddev = [_]f64{0} ** 7;
+    try std.testing.expectEqual(@as(usize, 7), B.slidingStddevSliceAs(f64, &bytes, &sliding_stddev, 3));
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 12288.888888888889)), sliding_stddev[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 66.66666666666667)), sliding_stddev[1], 0.00001);
     @memset(&sliding_mean, 0);
     @memset(&sliding_variance, 0);
     try std.testing.expectEqual(@as(usize, 7), B.slidingMeanVarianceSliceAs(f64, &bytes, &sliding_mean, &sliding_variance, 3));
     try std.testing.expectApproxEqAbs(@as(f64, 280.0 / 3.0), sliding_mean[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 20.0), sliding_mean[1], 0.00001);
-    try std.testing.expectApproxEqAbs(@as(f64, 12466.666666666666), sliding_variance[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 12288.888888888889), sliding_variance[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[1], 0.00001);
+    @memset(&sliding_mean, 0);
+    @memset(&sliding_stddev, 0);
+    try std.testing.expectEqual(@as(usize, 7), B.slidingMeanStddevSliceAs(f64, &bytes, &sliding_mean, &sliding_stddev, 3));
+    try std.testing.expectApproxEqAbs(@as(f64, 280.0 / 3.0), sliding_mean[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 12288.888888888889)), sliding_stddev[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 66.66666666666667)), sliding_stddev[1], 0.00001);
     try std.testing.expectEqual(@as(usize, 0), B.slidingMeanSliceAs(f64, &bytes, &sliding_mean, 0));
     try std.testing.expectEqual(@as(usize, 0), B.slidingVarianceSliceAs(f64, &bytes, &sliding_variance, bytes.len + 1));
     try std.testing.expectEqual(@as(usize, 0), B.slidingMeanVarianceSliceAs(f64, &bytes, &sliding_mean, &sliding_variance, 0));
+    try std.testing.expectEqual(@as(usize, 0), B.slidingStddevSliceAs(f64, &bytes, &sliding_stddev, 0));
+    try std.testing.expectEqual(@as(usize, 0), B.slidingMeanStddevSliceAs(f64, &bytes, &sliding_mean, &sliding_stddev, bytes.len + 1));
     var sliding_min = [_]u8{0} ** 7;
     var sliding_max = [_]u8{0} ** 7;
     var sliding_indexes = [_]usize{0} ** (bytes.len * 2);
