@@ -53,29 +53,51 @@ fn fillInputs(a: []f32, b: []f32, c: []f32, data: []u32) void {
 
 fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
     const V = zev.Fixed(f32, 128);
-    var total: f32 = 0;
+    var acc = V.zero();
     var i: usize = 0;
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]);
         const bv = V.load(b[i..]);
         const cv = V.load(c[i..]);
-        total += av.mulAdd(bv, cv).reduceAdd();
+        acc = acc.add(av.mulAdd(bv, cv));
     }
+    var total = acc.reduceAdd();
     while (i < a.len) : (i += 1) {
         total += @mulAdd(f32, a[i], b[i], c[i]);
     }
     return total;
 }
 
+fn addU32VectorToU64(total: *u64, values: anytype) void {
+    const lanes = @typeInfo(@TypeOf(values)).vector.len;
+    const array: [lanes]u32 = values;
+    inline for (array) |value| total.* += value;
+}
+
 fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
     const V = zev.Fixed(u32, 128);
+    if (threshold == 0) return 0;
+
     const threshold_v = V.splat(threshold);
     var total: u64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks = @max(@as(usize, 1), @min(
+        @as(usize, 4096),
+        std.math.maxInt(u32) / @as(usize, threshold - 1),
+    ));
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
-        total += V.blend(v.lt(threshold_v), v, V.zero()).reduceAdd();
+        acc = acc.addWrap(V.blend(v.lt(threshold_v), v, V.zero()));
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            addU32VectorToU64(&total, acc.raw);
+            acc = V.zero();
+            chunks_since_flush = 0;
+        }
     }
+    addU32VectorToU64(&total, acc.raw);
     while (i < data.len) : (i += 1) {
         if (data[i] < threshold) total += data[i];
     }
@@ -85,10 +107,23 @@ fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
 fn zevU32ReverseChecksum(data: []const u32) u64 {
     const V = zev.Fixed(u32, 128);
     var total: u64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks = @max(@as(usize, 1), @min(
+        @as(usize, 4096),
+        std.math.maxInt(u32) / @as(usize, 0x000f_ffff),
+    ));
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        total += V.load(data[i..]).reverse().reduceAdd();
+        acc = acc.addWrap(V.load(data[i..]).reverse());
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            addU32VectorToU64(&total, acc.raw);
+            acc = V.zero();
+            chunks_since_flush = 0;
+        }
     }
+    addU32VectorToU64(&total, acc.raw);
     while (i < data.len) : (i += 1) {
         total += data[i];
     }

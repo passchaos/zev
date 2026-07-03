@@ -373,9 +373,8 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         pub inline fn load(slice: []const T) Self {
             std.debug.assert(slice.len >= lanes);
-            var values: [lanes]T = undefined;
-            @memcpy(values[0..], slice[0..lanes]);
-            return fromArray(values);
+            const raw_ptr: *align(1) const Raw = @ptrCast(slice.ptr);
+            return .{ .raw = raw_ptr.* };
         }
 
         pub inline fn loadPtr(ptr: [*]const T) Self {
@@ -395,8 +394,8 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         pub inline fn store(self: Self, dest: []T) void {
             std.debug.assert(dest.len >= lanes);
-            const values = self.toArray();
-            @memcpy(dest[0..lanes], values[0..]);
+            const raw_ptr: *align(1) Raw = @ptrCast(dest.ptr);
+            raw_ptr.* = self.raw;
         }
 
         pub inline fn storePtr(self: Self, ptr: [*]T) void {

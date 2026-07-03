@@ -41,15 +41,18 @@
 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
 ```
 
-在当前开发机的一次运行结果中，真实 Google Highway 更快：
+在当前开发机的一次运行结果中，`zev` 已经能在部分 smoke kernel 上领先，
+但仍未全面超过真实 Google Highway：
 
 ```text
-f32_muladd_sum: highway_over_zev=0.896
-u32_filter_sum: highway_over_zev=0.456
-u32_reverse_checksum: highway_over_zev=0.926
+f32_muladd_sum: highway_over_zev=1.299
+u32_filter_sum: highway_over_zev=0.837
+u32_reverse_checksum: highway_over_zev=1.087
 ```
 
-`highway_over_zev = Highway 时间 / zev 时间`，小于 1 表示 Highway 更快。因此，当前状态**不能**声称已在性能上超越 Highway。
+`highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
+小于 1 表示 Highway 更快。`u32_filter_sum` 仍然小于 1，因此当前状态
+**不能**声称已在性能上全面超越 Highway。
 
 ## 下一步优先级
 
