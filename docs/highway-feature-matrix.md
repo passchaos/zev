@@ -20,7 +20,7 @@
 | Prefix scan | ✅ add/min/max | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | 更多 op 的 prefix scan |
 | Shuffle / rearrange | ✅ reverse/shift/rotate/swizzle/extract/join/halves/interleave/unzip | `shuffle families` | additional high-level rearrange helpers |
 | Table lookup | ✅ single/two/four-vector dynamic lookup plus byte and arbitrary-size typed table lookup | `shuffle families`、`byte table lookup`、`typed table lookup from arbitrary-size table` | more specialized table policies |
-| Gather/scatter | ✅ scalar fallback gather/scatter plus masked gather/scatter | `gather scatter cast and dot` | scale/index type variants、平台特化 |
+| Gather/scatter | ✅ scalar fallback gather/scatter plus masked and scaled-index variants | `gather scatter cast and dot` | platform-specialized lowering |
 | Compress/expand | ✅ compress、expand、expandLoad、compressStore、mask-to-index | `masks select bits and compression`、`expand inverse of compress` | more specialized compress/expand policies |
 | Cast/conversion | ✅ cast/widen/narrow/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
 | Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |

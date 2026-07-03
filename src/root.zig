@@ -1280,12 +1280,47 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(out);
         }
 
+        pub inline fn gatherScaled(base: []const T, indexes: IndexVector, scale: usize) Self {
+            const idx = @as([lanes]usize, indexes);
+            var out: [lanes]T = undefined;
+            for (idx, 0..) |source_index, lane_index| {
+                const scaled_index = source_index * scale;
+                std.debug.assert(scaled_index < base.len);
+                out[lane_index] = base[scaled_index];
+            }
+            return fromArray(out);
+        }
+
+        pub inline fn maskedGatherScaled(base: []const T, indexes: IndexVector, scale: usize, mask: MaskType, fill: T) Self {
+            const idx = @as([lanes]usize, indexes);
+            const flags = mask.toArray();
+            var out: [lanes]T = @splat(fill);
+            for (idx, flags, 0..) |source_index, flag, lane_index| {
+                if (flag) {
+                    const scaled_index = source_index * scale;
+                    std.debug.assert(scaled_index < base.len);
+                    out[lane_index] = base[scaled_index];
+                }
+            }
+            return fromArray(out);
+        }
+
         pub inline fn scatter(self: Self, dest: []T, indexes: IndexVector) void {
             const idx = @as([lanes]usize, indexes);
             const values = self.toArray();
             for (idx, values) |dest_index, value| {
                 std.debug.assert(dest_index < dest.len);
                 dest[dest_index] = value;
+            }
+        }
+
+        pub inline fn scatterScaled(self: Self, dest: []T, indexes: IndexVector, scale: usize) void {
+            const idx = @as([lanes]usize, indexes);
+            const values = self.toArray();
+            for (idx, values) |dest_index, value| {
+                const scaled_index = dest_index * scale;
+                std.debug.assert(scaled_index < dest.len);
+                dest[scaled_index] = value;
             }
         }
 
@@ -1297,6 +1332,19 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 if (flag) {
                     std.debug.assert(dest_index < dest.len);
                     dest[dest_index] = value;
+                }
+            }
+        }
+
+        pub inline fn maskedScatterScaled(self: Self, dest: []T, indexes: IndexVector, scale: usize, mask: MaskType) void {
+            const idx = @as([lanes]usize, indexes);
+            const values = self.toArray();
+            const flags = mask.toArray();
+            for (idx, values, flags) |dest_index, value, flag| {
+                if (flag) {
+                    const scaled_index = dest_index * scale;
+                    std.debug.assert(scaled_index < dest.len);
+                    dest[scaled_index] = value;
                 }
             }
         }
@@ -1591,12 +1639,20 @@ test "gather scatter cast and dot" {
     const gather_mask = I.MaskType.fromArray(.{ true, false, true, false });
     const masked_gathered = I.maskedGather(&source, @Vector(4, usize){ 5, 999, 1, 999 }, gather_mask, -1);
     try std.testing.expectEqual([4]i32{ 4, -1, 8, -1 }, masked_gathered.toArray());
+    const strided_source = [_]i32{ 10, 0, 20, 0, 30, 0, 40, 0, 50, 0, 60, 0 };
+    try std.testing.expectEqual([4]i32{ 10, 30, 50, 60 }, I.gatherScaled(&strided_source, @Vector(4, usize){ 0, 2, 4, 5 }, 2).toArray());
+    try std.testing.expectEqual([4]i32{ 10, -1, 50, -1 }, I.maskedGatherScaled(&strided_source, @Vector(4, usize){ 0, 999, 4, 999 }, 2, gather_mask, -1).toArray());
 
     var scattered = [_]i32{ 0, 0, 0, 0, 0, 0 };
     gathered.scatter(&scattered, @Vector(4, usize){ 0, 2, 4, 5 });
     try std.testing.expectEqual([6]i32{ 4, 0, 6, 0, 8, 9 }, scattered);
     masked_gathered.maskedScatter(&scattered, @Vector(4, usize){ 1, 999, 3, 999 }, gather_mask);
     try std.testing.expectEqual([6]i32{ 4, 4, 6, 8, 8, 9 }, scattered);
+    var scaled_scattered = [_]i32{0} ** 12;
+    gathered.scatterScaled(&scaled_scattered, @Vector(4, usize){ 0, 2, 4, 5 }, 2);
+    try std.testing.expectEqual([12]i32{ 4, 0, 0, 0, 6, 0, 0, 0, 8, 0, 9, 0 }, scaled_scattered);
+    masked_gathered.maskedScatterScaled(&scaled_scattered, @Vector(4, usize){ 1, 999, 3, 999 }, 2, gather_mask);
+    try std.testing.expectEqual([12]i32{ 4, 0, 4, 0, 6, 0, 8, 0, 8, 0, 9, 0 }, scaled_scattered);
 
     const F = Fixed(f32, 128);
     const x = F.fromArray(.{ 1.0, 2.0, 3.0, 4.0 });
