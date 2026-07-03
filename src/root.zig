@@ -1505,6 +1505,60 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written + 1;
         }
 
+        /// Writes the unique values from an already-sorted slice.
+        ///
+        /// This is the value-only companion to `runLengthEncodeSlice`: it uses
+        /// vector comparisons to skip complete equal runs and only writes the
+        /// first value from each run. `output` may alias `input` for in-place
+        /// sorted dedupe.
+        pub inline fn uniqueSortedSlice(input: []const T, output: []T) usize {
+            if (input.len == 0) return 0;
+            std.debug.assert(output.len >= 1);
+            var written: usize = 0;
+            var current = input[0];
+            output[written] = current;
+            written += 1;
+
+            var i: usize = 1;
+            while (i < input.len) {
+                if (i + lanes <= input.len) {
+                    const changes = load(input[i..]).ne(splat(current));
+                    if (changes.firstTrue()) |lane_index| {
+                        i += lane_index;
+                        current = input[i];
+                        std.debug.assert(written < output.len);
+                        output[written] = current;
+                        written += 1;
+                        if (lane_index == 0) i += 1;
+                    } else {
+                        i += lanes;
+                    }
+                } else if (input[i] == current) {
+                    i += 1;
+                } else {
+                    current = input[i];
+                    std.debug.assert(written < output.len);
+                    output[written] = current;
+                    written += 1;
+                    i += 1;
+                }
+            }
+            return written;
+        }
+
+        /// Sorts a copy of `input` in `scratch` and writes unique values.
+        ///
+        /// Returns the number of unique values written to `output`. This favors
+        /// a Zig-style slice pipeline over Highway source compatibility and is
+        /// useful for set-like analytics before histogram/group-by stages.
+        pub inline fn uniqueSlice(input: []const T, scratch: []T, output: []T) usize {
+            std.debug.assert(scratch.len >= input.len);
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceAsc(sorted);
+            return uniqueSortedSlice(sorted, output);
+        }
+
         pub inline fn histogramSlice(input: []const T, scratch: []T, values_output: []T, counts_output: []usize) usize {
             std.debug.assert(scratch.len >= input.len);
             @memcpy(scratch[0..input.len], input);
@@ -3156,6 +3210,17 @@ test "slice pipeline helpers" {
     try std.testing.expectEqualSlices(usize, &.{ 3, 2, 4, 2, 1 }, run_counts[0..run_count]);
     try std.testing.expectEqual(@as(usize, 0), V.runLengthEncodeSlice(&[_]i32{}, &run_values, &run_counts));
 
+    const sorted_dupes = [_]i32{ -3, -3, 0, 4, 4, 7, 7, 7, 9 };
+    var unique_sorted = [_]i32{0} ** sorted_dupes.len;
+    const unique_sorted_count = V.uniqueSortedSlice(&sorted_dupes, &unique_sorted);
+    try std.testing.expectEqual(@as(usize, 5), unique_sorted_count);
+    try std.testing.expectEqualSlices(i32, &.{ -3, 0, 4, 7, 9 }, unique_sorted[0..unique_sorted_count]);
+    try std.testing.expectEqual(@as(usize, 0), V.uniqueSortedSlice(&[_]i32{}, &unique_sorted));
+    var in_place_unique = sorted_dupes;
+    const in_place_unique_count = V.uniqueSortedSlice(&in_place_unique, &in_place_unique);
+    try std.testing.expectEqual(@as(usize, 5), in_place_unique_count);
+    try std.testing.expectEqualSlices(i32, &.{ -3, 0, 4, 7, 9 }, in_place_unique[0..in_place_unique_count]);
+
     const histogram_input = [_]i32{ 4, -1, 4, 2, -1, 4, 2, 7, 7, 7 };
     var histogram_scratch = [_]i32{0} ** histogram_input.len;
     var histogram_values = [_]i32{0} ** histogram_input.len;
@@ -3164,6 +3229,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), histogram_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, histogram_values[0..histogram_count]);
     try std.testing.expectEqualSlices(usize, &.{ 2, 2, 3, 3 }, histogram_counts[0..histogram_count]);
+    var unique_scratch = [_]i32{0} ** histogram_input.len;
+    var unique_values = [_]i32{0} ** histogram_input.len;
+    const unique_count = V.uniqueSlice(&histogram_input, &unique_scratch, &unique_values);
+    try std.testing.expectEqual(@as(usize, 4), unique_count);
+    try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, unique_values[0..unique_count]);
 
     const grouped_keys = [_]i32{ -1, -1, 2, 2, 4, 4, 4, 7, 7, 7 };
     const grouped_values = [_]i32{ 10, 20, 1, 2, 3, 4, 5, 6, 7, 8 };
