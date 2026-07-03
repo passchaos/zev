@@ -1364,6 +1364,38 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @sqrt(variance);
         }
 
+        /// Z-score standardizes a floating-point slice into `output`.
+        ///
+        /// Values are mapped to `(value - mean) / stddev`. Empty input writes
+        /// nothing. Constant input writes `constant_fill` for each item.
+        pub inline fn standardizeZScoreSliceAs(
+            input: []const T,
+            output: []T,
+            comptime U: type,
+            constant_fill: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeZScoreSliceAs");
+            comptime requireFloatLane(U, "standardizeZScoreSliceAs");
+            const mean = meanSliceAs(input, U) orelse return 0;
+            std.debug.assert(output.len >= input.len);
+            const stddev = stddevSliceAs(input, U).?;
+            if (stddev == 0) {
+                for (output[0..input.len]) |*dest| dest.* = constant_fill;
+                return input.len;
+            }
+
+            const mean_v = splat(@as(T, @floatCast(mean)));
+            const stddev_v = splat(@as(T, @floatCast(stddev)));
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                load(input[i..]).sub(mean_v).div(stddev_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = @as(T, @floatCast((@as(U, @floatCast(input[i])) - mean) / stddev));
+            }
+            return input.len;
+        }
+
         pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
             var total: usize = 0;
             var i: usize = 0;
@@ -3920,6 +3952,17 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 1.25)), FV.stddevSliceAs(&stats_input, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanSliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.varianceSliceAs(&[_]f32{}, f64));
+    var zscores = [_]f32{0} ** stats_input.len;
+    try std.testing.expectEqual(stats_input.len, FV.standardizeZScoreSliceAs(&stats_input, &zscores, f64, 0.0));
+    try std.testing.expectApproxEqAbs(@as(f32, -1.3416408), zscores[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, -0.4472136), zscores[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.4472136), zscores[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.3416408), zscores[3], 0.00001);
+    const constant_norm = [_]f32{ 7.0, 7.0, 7.0 };
+    var constant_zscores = [_]f32{0} ** constant_norm.len;
+    try std.testing.expectEqual(constant_norm.len, FV.standardizeZScoreSliceAs(&constant_norm, &constant_zscores, f64, 0.0));
+    try std.testing.expectEqual([_]f32{ 0.0, 0.0, 0.0 }, constant_zscores);
+    try std.testing.expectEqual(@as(usize, 0), FV.standardizeZScoreSliceAs(&[_]f32{}, &constant_zscores, f64, 0.0));
     const norm_input = [_]f32{ 2.0, 4.0, 6.0, 10.0, 14.0 };
     var normalized = [_]f32{0} ** norm_input.len;
     try std.testing.expectEqual(norm_input.len, FV.normalizeMinMaxSlice(&norm_input, &normalized, 0.5));
@@ -3928,7 +3971,6 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 1.0 / 3.0), normalized[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 2.0 / 3.0), normalized[3], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), normalized[4], 0.00001);
-    const constant_norm = [_]f32{ 7.0, 7.0, 7.0 };
     var constant_out = [_]f32{0} ** constant_norm.len;
     try std.testing.expectEqual(constant_norm.len, FV.normalizeMinMaxSlice(&constant_norm, &constant_out, 0.5));
     try std.testing.expectEqual([_]f32{ 0.5, 0.5, 0.5 }, constant_out);
