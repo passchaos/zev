@@ -126,7 +126,7 @@ pub fn build(b: *std.Build) void {
     const gate_small = b.addRunArtifact(bench_exe);
     gate_small.addArgs(&.{ "1024", "1000", "9", bench_min_ratio });
     const gate_medium = b.addRunArtifact(bench_exe);
-    gate_medium.addArgs(&.{ "4096", "100", "3", bench_min_ratio });
+    gate_medium.addArgs(&.{ "4096", "300", "7", bench_min_ratio });
     gate_medium.step.dependOn(&gate_small.step);
     const gate_large = b.addRunArtifact(bench_exe);
     gate_large.addArgs(&.{ "16384", "50", "3", bench_min_ratio });

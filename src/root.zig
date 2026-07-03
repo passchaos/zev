@@ -595,6 +595,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return load(ptr[0..lanes]);
         }
 
+        pub inline fn loadAligned(slice: []align(@alignOf(Raw)) const T) Self {
+            std.debug.assert(slice.len >= lanes);
+            const raw_ptr: *align(@alignOf(Raw)) const Raw = @ptrCast(slice.ptr);
+            return .{ .raw = raw_ptr.* };
+        }
+
         pub inline fn loadPartial(slice: []const T, fill: T) Self {
             std.debug.assert(slice.len <= lanes);
             var values: [lanes]T = @splat(fill);
@@ -634,6 +640,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         pub inline fn storePtr(self: Self, ptr: [*]T) void {
             self.store(ptr[0..lanes]);
+        }
+
+        pub inline fn storeAligned(self: Self, dest: []align(@alignOf(Raw)) T) void {
+            std.debug.assert(dest.len >= lanes);
+            const raw_ptr: *align(@alignOf(Raw)) Raw = @ptrCast(dest.ptr);
+            raw_ptr.* = self.raw;
         }
 
         pub inline fn storePartial(self: Self, dest: []T) void {
@@ -1386,6 +1398,13 @@ test "lane helpers pointer io and prefix extrema" {
     var out = [_]i32{0} ** 4;
     replaced.storePtr(&out);
     try std.testing.expectEqual([4]i32{ 1, 20, 3, 4 }, out);
+
+    var aligned_input: [4]i32 align(@alignOf(V.Raw)) = .{ 5, 6, 7, 8 };
+    const aligned = V.loadAligned(&aligned_input);
+    try std.testing.expectEqual([4]i32{ 5, 6, 7, 8 }, aligned.toArray());
+    var aligned_out: [4]i32 align(@alignOf(V.Raw)) = .{ 0, 0, 0, 0 };
+    aligned.addScalar(1).storeAligned(&aligned_out);
+    try std.testing.expectEqual([4]i32{ 6, 7, 8, 9 }, aligned_out);
 
     const extrema = V.fromArray(.{ 5, 3, 7, 2 });
     try std.testing.expectEqual([4]i32{ 5, 3, 3, 2 }, extrema.prefixMin().toArray());
