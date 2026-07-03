@@ -1706,6 +1706,38 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return uniqueSortedSlice(sorted, output);
         }
 
+        /// Writes the smallest `k` values in ascending order.
+        ///
+        /// `scratch` receives a sortable copy of `input`; `output` receives at
+        /// most `k` values. Returns the number of values written.
+        pub inline fn topKSliceAsc(input: []const T, scratch: []T, output: []T, k: usize) usize {
+            std.debug.assert(scratch.len >= input.len);
+            const count = @min(k, input.len);
+            std.debug.assert(output.len >= count);
+            if (count == 0) return 0;
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceAsc(sorted);
+            @memcpy(output[0..count], sorted[0..count]);
+            return count;
+        }
+
+        /// Writes the largest `k` values in descending order.
+        ///
+        /// `scratch` receives a sortable copy of `input`; `output` receives at
+        /// most `k` values. Returns the number of values written.
+        pub inline fn topKSliceDesc(input: []const T, scratch: []T, output: []T, k: usize) usize {
+            std.debug.assert(scratch.len >= input.len);
+            const count = @min(k, input.len);
+            std.debug.assert(output.len >= count);
+            if (count == 0) return 0;
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceDesc(sorted);
+            @memcpy(output[0..count], sorted[0..count]);
+            return count;
+        }
+
         pub inline fn histogramSlice(input: []const T, scratch: []T, values_output: []T, counts_output: []usize) usize {
             std.debug.assert(scratch.len >= input.len);
             @memcpy(scratch[0..input.len], input);
@@ -3413,6 +3445,17 @@ test "slice pipeline helpers" {
     const unique_count = V.uniqueSlice(&histogram_input, &unique_scratch, &unique_values);
     try std.testing.expectEqual(@as(usize, 4), unique_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, unique_values[0..unique_count]);
+    var topk_scratch = [_]i32{0} ** histogram_input.len;
+    var topk_values = [_]i32{0} ** histogram_input.len;
+    const top3_asc_count = V.topKSliceAsc(&histogram_input, &topk_scratch, &topk_values, 3);
+    try std.testing.expectEqual(@as(usize, 3), top3_asc_count);
+    try std.testing.expectEqualSlices(i32, &.{ -1, -1, 2 }, topk_values[0..top3_asc_count]);
+    const top4_desc_count = V.topKSliceDesc(&histogram_input, &topk_scratch, &topk_values, 4);
+    try std.testing.expectEqual(@as(usize, 4), top4_desc_count);
+    try std.testing.expectEqualSlices(i32, &.{ 7, 7, 7, 4 }, topk_values[0..top4_desc_count]);
+    try std.testing.expectEqual(@as(usize, 0), V.topKSliceAsc(&histogram_input, &topk_scratch, &topk_values, 0));
+    const overlarge_top_count = V.topKSliceDesc(&histogram_input, &topk_scratch, &topk_values, histogram_input.len + 4);
+    try std.testing.expectEqual(histogram_input.len, overlarge_top_count);
 
     const grouped_keys = [_]i32{ -1, -1, 2, 2, 4, 4, 4, 7, 7, 7 };
     const grouped_values = [_]i32{ 10, 20, 1, 2, 3, 4, 5, 6, 7, 8 };
