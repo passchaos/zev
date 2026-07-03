@@ -1473,6 +1473,80 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return max_error;
         }
 
+        pub fn ErrorMetrics(comptime U: type) type {
+            comptime requireFloatLane(U, "ErrorMetrics");
+            return struct {
+                mean_absolute_error: U,
+                mean_squared_error: U,
+                root_mean_squared_error: U,
+                max_absolute_error: U,
+                r2_score: ?U,
+            };
+        }
+
+        /// Fused prediction-error summary for expected/actual values.
+        ///
+        /// Computes MAE, MSE, RMSE, maximum absolute error, and R²-related
+        /// state in a single slice pass. Returns null for empty input or
+        /// insufficient `actual` length; the `r2_score` field is null when
+        /// `expected` has zero variance.
+        pub inline fn errorMetricsSliceAs(expected: []const T, actual: []const T, comptime U: type) ?ErrorMetrics(U) {
+            comptime requireFloatLane(T, "errorMetricsSliceAs");
+            comptime requireFloatLane(U, "errorMetricsSliceAs");
+            if (expected.len == 0 or actual.len < expected.len) return null;
+
+            var n: U = 0;
+            var expected_mean: U = 0;
+            var sst: U = 0;
+            var sum_abs: U = 0;
+            var sum_abs_correction: U = 0;
+            var sum_sq: U = 0;
+            var sum_sq_correction: U = 0;
+            var max_abs: U = 0;
+
+            for (expected, actual[0..expected.len]) |e, a| {
+                const e_wide: U = @floatCast(e);
+                const residual = @as(U, @floatCast(a)) - e_wide;
+                const abs_error = @abs(residual);
+                const squared_error = residual * residual;
+                max_abs = @max(max_abs, abs_error);
+
+                const next_abs = sum_abs + abs_error;
+                if (@abs(sum_abs) >= @abs(abs_error)) {
+                    sum_abs_correction += (sum_abs - next_abs) + abs_error;
+                } else {
+                    sum_abs_correction += (abs_error - next_abs) + sum_abs;
+                }
+                sum_abs = next_abs;
+
+                const next_sq = sum_sq + squared_error;
+                if (@abs(sum_sq) >= @abs(squared_error)) {
+                    sum_sq_correction += (sum_sq - next_sq) + squared_error;
+                } else {
+                    sum_sq_correction += (squared_error - next_sq) + sum_sq;
+                }
+                sum_sq = next_sq;
+
+                n += 1;
+                const delta = e_wide - expected_mean;
+                expected_mean += delta / n;
+                const centered = e_wide - expected_mean;
+                sst += delta * centered;
+            }
+
+            const total_abs = sum_abs + sum_abs_correction;
+            const total_sq = sum_sq + sum_sq_correction;
+            const mse = total_sq / n;
+            const r2_score: ?U = if (sst == 0) null else 1 - total_sq / sst;
+            return .{
+                .mean_absolute_error = total_abs / n,
+                .mean_squared_error = mse,
+                .root_mean_squared_error = @sqrt(mse),
+                .max_absolute_error = max_abs,
+                .r2_score = r2_score,
+            };
+        }
+
         /// Coefficient of determination (R²) for expected/actual values.
         ///
         /// Returns null for empty input, insufficient `actual` length, or zero
@@ -4301,13 +4375,24 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 0.75)), FV.rootMeanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.maxAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    const error_metrics = FV.errorMetricsSliceAs(&stats_input, &predicted, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), error_metrics.mean_absolute_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), error_metrics.mean_squared_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 0.75)), error_metrics.root_mean_squared_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), error_metrics.max_absolute_error, 0.00001);
+    try std.testing.expect(error_metrics.r2_score != null);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), error_metrics.r2_score.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanAbsoluteErrorSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.meanSquaredErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.maxAbsoluteErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?FV.ErrorMetrics(f64), null), FV.errorMetricsSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?FV.ErrorMetrics(f64), null), FV.errorMetricsSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 0.4), FV.r2ScoreSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.r2ScoreSliceAs(&stats_input, &stats_input, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.r2ScoreSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.r2ScoreSliceAs(&[_]f32{ 2.0, 2.0, 2.0 }, &[_]f32{ 2.0, 2.0, 2.0 }, f64));
+    const constant_error_metrics = FV.errorMetricsSliceAs(&[_]f32{ 2.0, 2.0, 2.0 }, &[_]f32{ 2.0, 3.0, 2.0 }, f64).?;
+    try std.testing.expectEqual(@as(?f64, null), constant_error_metrics.r2_score);
     var zscores = [_]f32{0} ** stats_input.len;
     try std.testing.expectEqual(stats_input.len, FV.standardizeZScoreSliceAs(&stats_input, &zscores, f64, 0.0));
     try std.testing.expectApproxEqAbs(@as(f32, -1.3416408), zscores[0], 0.00001);
