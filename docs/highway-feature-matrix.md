@@ -9,7 +9,7 @@
 | 功能领域 | zev 当前状态 | 证据 | 仍需补齐 |
 | --- | --- | --- | --- |
 | Descriptor / tag | ✅ `D` / `FixedD` / `NativeD` / `Fixed` / `Native` | `src/root.zig` descriptor tests | Zig 风格 capped/fractional descriptor、更多 comptime descriptor 组合 |
-| Lane types | 🟡 int/float lanes | `isLaneType`、现有 int/float tests | bf16/f16 覆盖、平台相关 lane 限制策略 |
+| Lane types | 🟡 int/f16/f32/f64-style float lanes | `isLaneType`、`f16 lane support`、现有 int/float tests | bf16 覆盖、平台相关 lane 限制策略 |
 | Typed masks | ✅ typed mask、bits、count、first/last true、boolean ops | `masks select bits and compression`、`mask boolean utilities and masked load` | 更完整 masked arithmetic 命名层 |
 | Load/store | ✅ full/ptr/partial/first-N/masked load-store | `partial load store and prefix` | 对齐 load/store API、streaming/prefetch |
 | Arithmetic | ✅ add/sub/mul/div/mulAdd、scalar variants | arithmetic tests、bench f32 kernels | 复数/更多 fused ops 命名层 |

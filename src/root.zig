@@ -1156,6 +1156,16 @@ test "floating special math" {
     try std.testing.expectEqual([4]f32{ 1.0, -1.0, 2.0, -2.0 }, mixed.round().toArray());
 }
 
+test "f16 lane support" {
+    const H = Fixed(f16, 128);
+    const a = H.fromArray(.{ 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0 });
+    const b = H.splat(0.5);
+    const c = a.mul(b).add(H.splat(1.0));
+    try std.testing.expectEqual([8]f16{ 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0 }, c.toArray());
+    try std.testing.expectEqual([8]f32{ 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0 }, c.cast(f32).toArray());
+    try std.testing.expectEqual([8]bool{ false, false, false, false, true, true, true, true }, c.gt(H.splat(3.0)).toArray());
+}
+
 test "expand inverse of compress" {
     const V = Fixed(i32, 128);
     const values = V.fromArray(.{ 4, -2, 7, -9 });
