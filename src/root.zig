@@ -468,6 +468,50 @@ pub inline fn DispatchTable(comptime Fn: type) type {
     };
 }
 
+/// Named runtime-dispatch registry. This is a small layer over
+/// `DispatchTable` that preserves which implementation was selected, useful for
+/// diagnostics, tests, and future multi-version dispatch logs.
+pub inline fn DispatchRegistry(comptime Fn: type) type {
+    _ = DispatchTable(Fn);
+
+    return struct {
+        const Self = @This();
+
+        pub const Entry = struct {
+            name: []const u8,
+            function: Fn,
+        };
+
+        scalar: Entry,
+        native: ?Entry = null,
+        wide: ?Entry = null,
+
+        pub inline fn table(self: Self) DispatchTable(Fn) {
+            return .{
+                .scalar = self.scalar.function,
+                .native = if (self.native) |entry| entry.function else null,
+                .wide = if (self.wide) |entry| entry.function else null,
+            };
+        }
+
+        pub inline fn selectEntry(self: Self, preference: DispatchPreference, features: DispatchFeatures) Entry {
+            return switch (preference) {
+                .scalar => self.scalar,
+                .native => self.native orelse self.scalar,
+                .wide => self.wide orelse (self.native orelse self.scalar),
+                .auto => if (features.prefer_wide and features.max_lanes > features.native_lanes)
+                    self.wide orelse (self.native orelse self.scalar)
+                else
+                    self.native orelse self.scalar,
+            };
+        }
+
+        pub inline fn select(self: Self, preference: DispatchPreference, features: DispatchFeatures) Fn {
+            return self.selectEntry(preference, features).function;
+        }
+    };
+}
+
 inline fn interleaveMask(comptime lanes: usize, comptime offset: usize) [lanes]i32 {
     var indexes: [lanes]i32 = undefined;
     for (&indexes, 0..) |*index, i| {
@@ -1636,6 +1680,28 @@ test "runtime dispatch table selection" {
     const defaults = defaultDispatchFeatures(u32);
     try std.testing.expect(defaults.native_lanes >= 1);
     try std.testing.expect(defaults.max_lanes >= defaults.native_lanes);
+}
+
+test "runtime dispatch registry selection" {
+    const Fn = *const fn ([]const u32) u64;
+    const Registry = DispatchRegistry(Fn);
+    const registry: Registry = .{
+        .scalar = .{ .name = "scalar", .function = dispatchScalar },
+        .native = .{ .name = "native", .function = dispatchNative },
+        .wide = .{ .name = "wide", .function = dispatchWide },
+    };
+
+    const scalar_features: DispatchFeatures = .{ .native_lanes = 1, .max_lanes = 1 };
+    try std.testing.expectEqualStrings("native", registry.selectEntry(.auto, scalar_features).name);
+    try std.testing.expectEqual(@as(u64, 2), registry.select(.auto, scalar_features)(&.{}));
+
+    const wide_features: DispatchFeatures = .{ .native_lanes = 4, .max_lanes = 8, .prefer_wide = true };
+    try std.testing.expectEqualStrings("wide", registry.selectEntry(.auto, wide_features).name);
+    try std.testing.expectEqual(@as(u64, 3), registry.select(.auto, wide_features)(&.{}));
+
+    const fallback: Registry = .{ .scalar = .{ .name = "scalar", .function = dispatchScalar } };
+    try std.testing.expectEqualStrings("scalar", fallback.selectEntry(.wide, wide_features).name);
+    try std.testing.expectEqual(@as(u64, 1), fallback.table().select(.wide, wide_features)(&.{}));
 }
 
 test "target feature snapshot" {
