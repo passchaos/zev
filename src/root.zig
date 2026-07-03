@@ -1369,6 +1369,35 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// `self * mul_by - subtrahend`. LLVM is free to fuse this on targets with FMA.
+        pub inline fn mulSub(self: Self, mul_by: Self, subtrahend: Self) Self {
+            return switch (@typeInfo(T)) {
+                .float => .{ .raw = @mulAdd(Raw, self.raw, mul_by.raw, -subtrahend.raw) },
+                .int => self.mul(mul_by).sub(subtrahend),
+                else => unreachable,
+            };
+        }
+
+        /// `-(self * mul_by) + addend`. LLVM is free to fuse this on targets with FMA.
+        pub inline fn negMulAdd(self: Self, mul_by: Self, addend: Self) Self {
+            comptime requireSignedOrFloat(T, "negMulAdd");
+            return switch (@typeInfo(T)) {
+                .float => .{ .raw = @mulAdd(Raw, -self.raw, mul_by.raw, addend.raw) },
+                .int => self.mul(mul_by).neg().add(addend),
+                else => unreachable,
+            };
+        }
+
+        /// `-(self * mul_by) - subtrahend`. LLVM is free to fuse this on targets with FMA.
+        pub inline fn negMulSub(self: Self, mul_by: Self, subtrahend: Self) Self {
+            comptime requireSignedOrFloat(T, "negMulSub");
+            return switch (@typeInfo(T)) {
+                .float => .{ .raw = @mulAdd(Raw, -self.raw, mul_by.raw, -subtrahend.raw) },
+                .int => self.mul(mul_by).neg().sub(subtrahend),
+                else => unreachable,
+            };
+        }
+
         pub inline fn addWhere(self: Self, mask: MaskType, rhs: Self, otherwise: Self) Self {
             return blend(mask, self.add(rhs), otherwise);
         }
@@ -2221,6 +2250,9 @@ test "load arithmetic reduce and store" {
     const c = a.mul(b).addScalar(1);
 
     try std.testing.expectEqual([4]i32{ 11, 41, 91, 161 }, c.toArray());
+    try std.testing.expectEqual([4]i32{ 9, 39, 89, 159 }, a.mulSub(b, V.splat(1)).toArray());
+    try std.testing.expectEqual([4]i32{ -9, -39, -89, -159 }, a.negMulAdd(b, V.splat(1)).toArray());
+    try std.testing.expectEqual([4]i32{ -11, -41, -91, -161 }, a.negMulSub(b, V.splat(1)).toArray());
     try std.testing.expectEqual(@as(i32, 304), c.reduceAdd());
     try std.testing.expectEqual(@as(i32, 11), c.reduceMin());
     try std.testing.expectEqual(@as(i32, 161), c.reduceMax());
@@ -2232,6 +2264,15 @@ test "load arithmetic reduce and store" {
     const signed = V.fromArray(.{ -3, 0, 4, std.math.minInt(i32) });
     try std.testing.expectEqual([4]i32{ 3, 0, 4, std.math.minInt(i32) }, signed.abs().toArray());
     try std.testing.expectEqual([4]i32{ 3, 0, -4, 12 }, V.fromArray(.{ -3, 0, 4, -12 }).neg().toArray());
+
+    const F = Fixed(f32, 128);
+    const fa = F.fromArray(.{ 1.5, -2.0, 4.0, -8.0 });
+    const fb = F.splat(2.0);
+    const fc = F.splat(0.5);
+    try std.testing.expectEqual([4]f32{ 3.5, -3.5, 8.5, -15.5 }, fa.mulAdd(fb, fc).toArray());
+    try std.testing.expectEqual([4]f32{ 2.5, -4.5, 7.5, -16.5 }, fa.mulSub(fb, fc).toArray());
+    try std.testing.expectEqual([4]f32{ -2.5, 4.5, -7.5, 16.5 }, fa.negMulAdd(fb, fc).toArray());
+    try std.testing.expectEqual([4]f32{ -3.5, 3.5, -8.5, 15.5 }, fa.negMulSub(fb, fc).toArray());
 }
 
 test "map helpers" {
