@@ -16,6 +16,7 @@ extern fn hwy_u32_scatter_stride_store(data: [*]const u32, out: [*]u32, rows: us
 extern fn hwy_u8_satadd_blend_store(a: [*]const u8, b: [*]const u8, out: [*]u8, len: usize) void;
 
 const I16AbsdiffFn = *const fn ([]const i16, []const i16) u64;
+const U32FilterFn = *const fn ([]const u32, u32) u64;
 const U32BitmixFn = *const fn ([]const u32, []const u32) u64;
 const U32GatherStrideFn = *const fn ([]const u32, usize, usize) u64;
 const U32ScatterStrideFn = *const fn ([]const u32, []u32, usize, usize) void;
@@ -211,8 +212,15 @@ fn addU32VectorToU64(total: *u64, values: anytype) void {
     inline for (array) |value| total.* += value;
 }
 
-inline fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
-    const V = zev.Native(u32);
+fn zevU32FilterScalar(data: []const u32, threshold: u32) u64 {
+    var total: u64 = 0;
+    for (data) |value| {
+        if (value < threshold) total += value;
+    }
+    return total;
+}
+
+inline fn zevU32FilterVectorSum(comptime V: type, data: []const u32, threshold: u32) u64 {
     if (threshold == 0) return 0;
 
     const threshold_v = V.splat(threshold);
@@ -239,6 +247,26 @@ inline fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
         if (data[i] < threshold) total += data[i];
     }
     return total;
+}
+
+fn zevU32FilterNative(data: []const u32, threshold: u32) u64 {
+    return zevU32FilterVectorSum(zev.Native(u32), data, threshold);
+}
+
+fn zevU32FilterWide(data: []const u32, threshold: u32) u64 {
+    return zevU32FilterVectorSum(zev.Fixed(u32, 1024), data, threshold);
+}
+
+fn zevU32FilterAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm(U32FilterFn) {
+    const Registry = zev.DispatchRegistry(U32FilterFn);
+    return .{
+        .registry = Registry{
+            .scalar = .{ .name = "scalar", .function = zevU32FilterScalar },
+            .native = .{ .name = "native", .function = zevU32FilterNative },
+            .wide = .{ .name = "wide", .function = zevU32FilterWide },
+        },
+        .features = features,
+    };
 }
 
 fn zevU32BitmixScalar(a: []const u32, b: []const u32) u64 {
@@ -797,8 +825,11 @@ fn benchmarkI16Absdiff(io: std.Io, a: []const i16, b: []const i16, features: zev
     };
 }
 
-fn benchmarkU32Filter(io: std.Io, data: []const u32, threshold: u32, iterations: usize, repeats: usize) !BenchmarkResult {
-    const zev_ref = zevU32FilterSum(data, threshold);
+fn benchmarkU32Filter(io: std.Io, data: []const u32, threshold: u32, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
+    const algorithm = zevU32FilterAlgorithm(features);
+    const selected = algorithm.selected();
+    const zev_fn = selected.function;
+    const zev_ref = algorithm.call(.{ data, threshold });
     const hwy_ref = hwy_u32_filter_sum(data.ptr, data.len, threshold);
     if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
 
@@ -812,7 +843,7 @@ fn benchmarkU32Filter(io: std.Io, data: []const u32, threshold: u32, iterations:
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
             var start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU32FilterSum(data, threshold);
+            for (0..iterations) |_| zev_acc +%= zev_fn(data, threshold);
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -830,7 +861,7 @@ fn benchmarkU32Filter(io: std.Io, data: []const u32, threshold: u32, iterations:
             total_hwy += elapsed;
 
             start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU32FilterSum(data, threshold);
+            for (0..iterations) |_| zev_acc +%= zev_fn(data, threshold);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -1292,6 +1323,8 @@ pub fn main(init: std.process.Init) !void {
     fillI16Inputs(i16_a, i16_b);
     const i16_features = zev.dispatchFeaturesFromRuntime(i16, io, 1024);
     const i16_selected = zevI16AbsdiffAlgorithm(i16_features).selected();
+    const filter_features = zev.dispatchFeaturesFromRuntime(u32, io, 1024);
+    const filter_selected = zevU32FilterAlgorithm(filter_features).selected();
     const bitmix_features = zev.dispatchFeaturesFromRuntime(u32, io, 1024);
     const bitmix_selected = zevU32BitmixAlgorithm(bitmix_features).selected();
     const stride_features: zev.DispatchFeatures = .{
@@ -1304,7 +1337,7 @@ pub fn main(init: std.process.Init) !void {
     const u8_features = zev.dispatchFeaturesFromRuntime(u8, io, 1024);
     const u8_selected = zevU8SataddBlendStoreAlgorithm(u8_features).selected();
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/i16/u32/u8)={}/{}/{}/{} fixed_lanes(complex/i16_absdiff/u32_bitmix/u8_store)={}/{}/{}/{} i16_dispatch={s} bitmix_dispatch={s} gather_dispatch={s} scatter_dispatch={s} u8_dispatch={s}\n", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/i16/u32/u8)={}/{}/{}/{} fixed_lanes(complex/i16_absdiff/u32_bitmix/u8_store)={}/{}/{}/{} i16_dispatch={s} filter_dispatch={s} bitmix_dispatch={s} gather_dispatch={s} scatter_dispatch={s} u8_dispatch={s}\n", .{
         bench_options.highway_backend,
         len,
         iterations,
@@ -1320,6 +1353,7 @@ pub fn main(init: std.process.Init) !void {
         zev.Fixed(u32, 1024).lane_count,
         zev.Fixed(u8, 1024).lane_count,
         i16_selected.name,
+        filter_selected.name,
         bitmix_selected.name,
         gather_selected.name,
         scatter_selected.name,
@@ -1331,7 +1365,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_sqrt_store", try benchmarkF32SqrtStore(io, sqrt_data, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_complex_mul_abs2_sum", try benchmarkF32ComplexMulAbs2(io, a, b, c, sqrt_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i16_absdiff_sum", try benchmarkI16Absdiff(io, i16_a, i16_b, i16_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, filter_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, repeats, min_ratio);

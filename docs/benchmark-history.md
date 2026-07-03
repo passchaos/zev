@@ -4,6 +4,37 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 filter dispatch smoke validation
+
+- Commit before recording: `26590e1`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation changed `u32_filter_sum` from a single native implementation into scalar/native/wide implementations selected through `DispatchRegistry`/`DispatchedAlgorithm`. The x86_64 run selected `filter_dispatch=wide`, improving the previous low-margin `u32_filter_sum` result from below 1.0 in one recorded run to well above 1.0 at all three gate sizes.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.014 | 1024 |
+| `f32_muladd_store` | 0.993 | 4096 |
+| `f32_sqrt_store` | 0.995 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.094 | 1024 |
+| `i16_absdiff_sum` | 1.825 | 16384 |
+| `u32_filter_sum` | 1.772 | 16384 |
+| `u32_bitmix_sum` | 1.410 | 16384 |
+| `u32_popcount_sum` | 1.160 | 1024 |
+| `u32_reverse_checksum` | 1.312 | 16384 |
+| `u32_gather_stride_sum` | 0.963 | 4096 |
+| `u32_scatter_stride_store` | 1.004 | 16384 |
+| `u8_satadd_blend_store` | 1.071 | 16384 |
+
 ## 2026-07-04 i16 absdiff corpus expansion smoke validation
 
 - Commit before recording: `c67349c`
