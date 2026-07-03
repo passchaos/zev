@@ -32,8 +32,8 @@
 - 已有 lane-level 与 slice-level `map`/`zip`/`fold`/`filter`/partition/sort/top-k/rank-select/median/mode/sorted-search/equal-range/sorted-set ops/run-length encode/unique-dedupe/histogram/grouped sum/group-by map-sum/sliding sum/min/max/fused `mapFilter`/prefix scan/predicate index export/minmax index Zig 风格高层算法 helper，支持非整倍 lane 的 tail；但仍缺少更大规模算法组件和更多 multi-stage pipeline。
 - 已有 `check-cross` compile-only 跨目标检查，覆盖 x86_64/aarch64/wasm32/riscv64 以及 AVX2/AVX-512F/NEON/SVE/WASM SIMD/RISC-V V variants，并已接入 GitHub Actions；CI 会在 Linux/macOS/Windows 原生 runner 上运行测试，并新增 Wasmtime 驱动的 wasm32-wasi+simd128 run-on-target 测试以及 QEMU user-mode 驱动的 aarch64-linux-musl/riscv64-linux-musl run-on-target 测试；仍缺少真实 ARM/RISC-V 硬件性能运行和更多 target variants。
 - 已有 pre-1.0 API stability policy、version consistency test、`check-release-tag`、`check-signed-tag`、`release-gate`/`publish-gate` 和 benchmark history baseline，但完整发布自动化仍需接入真实包发布流水线。
-- 缺少全面 benchmark corpus；当前已有 22 个 smoke benchmark kernel（含 `f32_abs_sum`、`f32_complex_mul_abs2_sum`、`f64_abs_sum`、`f64_muladd_sum`、`i16_absdiff_sum`、`u16_absdiff_sum`、`u16_minmax_sum`、`i32_abs_sum`、`i32_clamp_sum`、`i32_minmax_sum`、`u32_bitmix_sum`、`u64_bitmix_sum`、`u32_popcount_sum` 和 `u64_popcount_sum`，覆盖 complex arithmetic、f64 fused arithmetic/abs reduction、signed/unsigned i16/u16 absdiff/minmax、signed i32 abs/clamp/min/max reduction、整数 bitwise/popcount + reduction），但仍远未覆盖 Highway 的完整性能面。
-- 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵按默认门禁阈值通过，并包含 f32/floating abs/special/complex、f64 fused arithmetic/abs、i16/u16 absdiff/minmax、i32 abs/clamp/minmax、u32/u64 filter/bitmix/popcount/shuffle/gather/scatter、u8 saturating/blend 等 kernel；`f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`u32_filter_sum`、`u32_bitmix_sum`、`u64_bitmix_sum`、`u32_gather_stride_sum`、`u32_scatter_stride_store` 和 `u8_satadd_blend_store` 通过 runtime dispatch 在本机选择专用版本。但覆盖范围仍太窄，尚不能证明整体性能超越。
+- 缺少全面 benchmark corpus；当前已有 23 个 smoke benchmark kernel（含 `f32_abs_sum`、`f32_complex_mul_abs2_sum`、`f64_abs_sum`、`f64_muladd_sum`、`i16_absdiff_sum`、`u16_absdiff_sum`、`u16_minmax_sum`、`u16_bitmix_sum`、`i32_abs_sum`、`i32_clamp_sum`、`i32_minmax_sum`、`u32_bitmix_sum`、`u64_bitmix_sum`、`u32_popcount_sum` 和 `u64_popcount_sum`，覆盖 complex arithmetic、f64 fused arithmetic/abs reduction、signed/unsigned i16/u16 absdiff/minmax、u16 bitwise reduction、signed i32 abs/clamp/min/max reduction、整数 bitwise/popcount + reduction），但仍远未覆盖 Highway 的完整性能面。
+- 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵按默认门禁阈值通过，并包含 f32/floating abs/special/complex、f64 fused arithmetic/abs、i16/u16 absdiff/minmax、u16 bitmix、i32 abs/clamp/minmax、u32/u64 filter/bitmix/popcount/shuffle/gather/scatter、u8 saturating/blend 等 kernel；`f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`u32_filter_sum`、`u32_bitmix_sum`、`u64_bitmix_sum`、`u32_gather_stride_sum`、`u32_scatter_stride_store` 和 `u8_satadd_blend_store` 通过 runtime dispatch 在本机选择专用版本。但覆盖范围仍太窄，尚不能证明整体性能超越。
 
 ## 当前可复现性能证据
 
@@ -50,28 +50,29 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 
 ```text
 bench-gate minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.060
-f32_muladd_store: 0.992
-f32_sqrt_store: 0.995
+f32_muladd_sum: 1.014
+f32_muladd_store: 1.007
+f32_sqrt_store: 0.998
 f32_abs_sum: 1.135
-f32_complex_mul_abs2_sum: 1.107
+f32_complex_mul_abs2_sum: 1.100
 f64_muladd_sum: 1.068
-f64_abs_sum: 1.121
-i16_absdiff_sum: 2.116
-u16_absdiff_sum: 1.781
-u16_minmax_sum: 1.153
-i32_clamp_sum: 2.226
-i32_abs_sum: 2.450
-i32_minmax_sum: 0.999
-u32_filter_sum: 1.753
-u32_bitmix_sum: 1.475
-u64_bitmix_sum: 1.125
-u32_popcount_sum: 1.320
-u64_popcount_sum: 1.880
+f64_abs_sum: 1.151
+i16_absdiff_sum: 2.126
+u16_absdiff_sum: 1.766
+u16_minmax_sum: 1.148
+u16_bitmix_sum: 1.726
+i32_clamp_sum: 2.224
+i32_abs_sum: 2.449
+i32_minmax_sum: 1.001
+u32_filter_sum: 1.752
+u32_bitmix_sum: 1.473
+u64_bitmix_sum: 1.094
+u32_popcount_sum: 1.350
+u64_popcount_sum: 1.903
 u32_reverse_checksum: 1.323
 u32_gather_stride_sum: 1.013
-u32_scatter_stride_store: 1.003
-u8_satadd_blend_store: 0.979
+u32_scatter_stride_store: 1.000
+u8_satadd_blend_store: 0.951
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，

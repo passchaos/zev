@@ -161,6 +161,21 @@ uint64_t hwy_u16_minmax_sum(const uint16_t* data, size_t len) {
   return static_cast<uint64_t>(min_value) + static_cast<uint64_t>(max_value);
 }
 
+uint64_t hwy_u16_bitmix_sum(const uint16_t* a, const uint16_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint16_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto mask = hwy::HWY_NAMESPACE::Set(d, static_cast<uint16_t>(0x07ff));
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto mixed = hwy::HWY_NAMESPACE::And(
+        hwy::HWY_NAMESPACE::Xor(hwy::HWY_NAMESPACE::LoadU(d, a + i), hwy::HWY_NAMESPACE::LoadU(d, b + i)), mask);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, mixed);
+  }
+  for (; i < len; ++i) total += (a[i] ^ b[i]) & 0x07ffu;
+  return total;
+}
+
 int64_t hwy_i32_clamp_sum(const int32_t* data, size_t len, int32_t lo, int32_t hi) {
   const hwy::HWY_NAMESPACE::ScalableTag<int32_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
