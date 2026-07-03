@@ -455,6 +455,10 @@ pub inline fn Mask(comptime T: type, comptime lanes: usize) type {
         pub const Index = std.math.IntFittingRange(0, lanes - 1);
         pub const Count = std.math.IntFittingRange(0, lanes);
         pub const Bits = @Int(.unsigned, lanes);
+        pub const IndexList = struct {
+            indexes: [lanes]Index,
+            count: Count,
+        };
 
         raw: Raw,
 
@@ -541,6 +545,19 @@ pub inline fn Mask(comptime T: type, comptime lanes: usize) type {
                 values[i] = ((bits >> i) & 1) != 0;
             }
             return fromArray(values);
+        }
+
+        pub inline fn toIndexes(self: Self) IndexList {
+            const values = self.toArray();
+            var indexes: [lanes]Index = @splat(0);
+            var n: Count = 0;
+            inline for (0..lanes) |i| {
+                if (values[i]) {
+                    indexes[n] = i;
+                    n += 1;
+                }
+            }
+            return .{ .indexes = indexes, .count = n };
         }
 
         pub inline fn select(self: Self, comptime U: type, if_true: Vec(U, lanes), if_false: Vec(U, lanes)) Vec(U, lanes) {
@@ -1379,6 +1396,10 @@ test "masks select bits and compression" {
     try std.testing.expectEqual(@as(V.MaskType.Count, 2), positive.count());
     try std.testing.expectEqual(@as(V.MaskType.Bits, 0b0101), positive.toBits());
     try std.testing.expectEqual([4]bool{ true, false, true, false }, V.MaskType.fromBits(0b0101).toArray());
+    const positive_indexes = positive.toIndexes();
+    try std.testing.expectEqual(@as(V.MaskType.Count, 2), positive_indexes.count);
+    try std.testing.expectEqual(@as(V.MaskType.Index, 0), positive_indexes.indexes[0]);
+    try std.testing.expectEqual(@as(V.MaskType.Index, 2), positive_indexes.indexes[1]);
 
     const selected = V.blend(positive, values, V.splat(0));
     try std.testing.expectEqual([4]i32{ 4, 0, 7, 0 }, selected.toArray());
