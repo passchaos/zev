@@ -32,8 +32,8 @@
 - 已有 lane-level 与 slice-level `map`/`zip`/`fold`/`filter`/partition/sort/run-length encode/unique-dedupe/histogram/grouped sum/group-by map-sum/sliding sum/fused `mapFilter`/prefix scan/predicate index export/minmax index Zig 风格高层算法 helper，支持非整倍 lane 的 tail；但仍缺少更大规模算法组件和更多 multi-stage pipeline。
 - 已有 `check-cross` compile-only 跨目标检查，覆盖 x86_64/aarch64/wasm32/riscv64 以及 AVX2/AVX-512F/NEON/SVE/WASM SIMD/RISC-V V variants，并已接入 GitHub Actions；CI 会在 Linux/macOS/Windows 原生 runner 上运行测试，并新增 Wasmtime 驱动的 wasm32-wasi+simd128 run-on-target 测试以及 QEMU user-mode 驱动的 aarch64-linux-musl/riscv64-linux-musl run-on-target 测试；仍缺少真实 ARM/RISC-V 硬件性能运行和更多 target variants。
 - 已有 pre-1.0 API stability policy、version consistency test、`check-release-tag`、`check-signed-tag`、`release-gate`/`publish-gate` 和 benchmark history baseline，但完整发布自动化仍需接入真实包发布流水线。
-- 缺少全面 benchmark corpus；当前已有 16 个 smoke benchmark kernel（含 `f32_abs_sum`、`f32_complex_mul_abs2_sum`、`f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`u32_bitmix_sum`、`u64_bitmix_sum` 和 `u32_popcount_sum`，覆盖 complex arithmetic、f64 fused arithmetic、signed i16 absdiff、signed i32 clamp/min/max、整数 bitwise/popcount + reduction），但仍远未覆盖 Highway 的完整性能面。
-- 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵按默认门禁阈值通过，并包含 f32/floating abs/special/complex、f64 fused arithmetic、i16 absdiff、i32 clamp、u32/u64 filter/bitmix/popcount/shuffle/gather/scatter、u8 saturating/blend 等 kernel；`f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`u32_filter_sum`、`u32_bitmix_sum`、`u64_bitmix_sum`、`u32_gather_stride_sum`、`u32_scatter_stride_store` 和 `u8_satadd_blend_store` 通过 runtime dispatch 在本机选择专用版本。但覆盖范围仍太窄，尚不能证明整体性能超越。
+- 缺少全面 benchmark corpus；当前已有 17 个 smoke benchmark kernel（含 `f32_abs_sum`、`f32_complex_mul_abs2_sum`、`f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`i32_minmax_sum`、`u32_bitmix_sum`、`u64_bitmix_sum` 和 `u32_popcount_sum`，覆盖 complex arithmetic、f64 fused arithmetic、signed i16 absdiff、signed i32 clamp/min/max reduction、整数 bitwise/popcount + reduction），但仍远未覆盖 Highway 的完整性能面。
+- 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵按默认门禁阈值通过，并包含 f32/floating abs/special/complex、f64 fused arithmetic、i16 absdiff、i32 clamp/minmax、u32/u64 filter/bitmix/popcount/shuffle/gather/scatter、u8 saturating/blend 等 kernel；`f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`u32_filter_sum`、`u32_bitmix_sum`、`u64_bitmix_sum`、`u32_gather_stride_sum`、`u32_scatter_stride_store` 和 `u8_satadd_blend_store` 通过 runtime dispatch 在本机选择专用版本。但覆盖范围仍太窄，尚不能证明整体性能超越。
 
 ## 当前可复现性能证据
 
@@ -50,26 +50,27 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 
 ```text
 bench-gate minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.345
-f32_muladd_store: 1.025
-f32_sqrt_store: 0.997
-f32_abs_sum: 1.192
-f32_complex_mul_abs2_sum: 1.101
-f64_muladd_sum: 1.043
-i16_absdiff_sum: 2.177
-i32_clamp_sum: 2.136
-u32_filter_sum: 1.896
-u32_bitmix_sum: 1.185
-u64_bitmix_sum: 1.010
-u32_popcount_sum: 1.360
-u32_reverse_checksum: 1.296
-u32_gather_stride_sum: 1.018
+f32_muladd_sum: 1.334
+f32_muladd_store: 0.990
+f32_sqrt_store: 0.995
+f32_abs_sum: 1.136
+f32_complex_mul_abs2_sum: 1.033
+f64_muladd_sum: 1.038
+i16_absdiff_sum: 2.145
+i32_clamp_sum: 2.258
+i32_minmax_sum: 1.162
+u32_filter_sum: 1.899
+u32_bitmix_sum: 1.161
+u64_bitmix_sum: 1.006
+u32_popcount_sum: 1.357
+u32_reverse_checksum: 1.293
+u32_gather_stride_sum: 1.017
 u32_scatter_stride_store: 1.006
-u8_satadd_blend_store: 1.027
+u8_satadd_blend_store: 1.110
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
-小于 1 表示 Highway 更快。当前 `bench-gate` 默认阈值 0.90 在 1024/4096/16384 三种输入规模上通过，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差。`f32_abs_sum` 已从 target-native width 调整为 `Fixed(f32, 1024)`，`f32_muladd_store` 也新增四个 native-width chunk 的 unrolled path；但 `f32_sqrt_store`、`u64_bitmix_sum`、`u32_gather_stride_sum`、`u32_scatter_stride_store` 和 `u8_satadd_blend_store` 余量仍较小，仍需更多重复、target 和 kernel 覆盖。
+小于 1 表示 Highway 更快。当前 `bench-gate` 默认阈值 0.90 在 1024/4096/16384 三种输入规模上通过，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差。`f32_abs_sum` 已从 target-native width 调整为 `Fixed(f32, 1024)`，`f32_muladd_store` 也新增四个 native-width chunk 的 unrolled path；但 `f32_muladd_store`、`f32_sqrt_store`、`f32_complex_mul_abs2_sum`、`f64_muladd_sum`、`i32_minmax_sum`、`u64_bitmix_sum`、`u32_gather_stride_sum` 和 `u32_scatter_stride_store` 余量仍较小，仍需更多重复、target 和 kernel 覆盖。
 其中 `f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`u32_filter_sum`、`u32_bitmix_sum`、`u64_bitmix_sum` 和 `u8_satadd_blend_store` 通过 `DispatchRegistry`/`DispatchedAlgorithm` 在 scalar/native/wide 版本间显式选择，本机运行选择 `wide`、`fixed512` 或 `fixed1024`；`u32_gather_stride_sum`/`u32_scatter_stride_store` 在本 benchmark 的固定 stride 下选择 stride-specialized unrolled 版本，其中 gather/scatter 均使用 stride16 专门化路径。这体现 Zig fixed-width vectors 与显式策略分派可以表达比 Highway 当前 full tag 更专门的 kernel；这仍不能单独证明整体性能超越。
 
 ## 下一步优先级

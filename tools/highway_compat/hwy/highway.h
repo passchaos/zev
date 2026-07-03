@@ -216,6 +216,34 @@ HWY_ATTR T ReduceSum(ScalableTag<T>, const Vec<T, N>& v) {
   return out;
 }
 
+template <typename T, std::size_t N>
+HWY_ATTR T ReduceMin(FixedTag<T, N>, const Vec<T, N>& v) {
+  T out = v.raw[0];
+  for (std::size_t i = 1; i < N; ++i) out = std::min(out, v.raw[i]);
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR T ReduceMin(ScalableTag<T>, const Vec<T, N>& v) {
+  T out = v.raw[0];
+  for (std::size_t i = 1; i < N; ++i) out = std::min(out, v.raw[i]);
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR T ReduceMax(FixedTag<T, N>, const Vec<T, N>& v) {
+  T out = v.raw[0];
+  for (std::size_t i = 1; i < N; ++i) out = std::max(out, v.raw[i]);
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR T ReduceMax(ScalableTag<T>, const Vec<T, N>& v) {
+  T out = v.raw[0];
+  for (std::size_t i = 1; i < N; ++i) out = std::max(out, v.raw[i]);
+  return out;
+}
+
 template <typename D, typename T = typename D::Lane, typename IndexVec>
 HWY_ATTR auto GatherIndex(D d, const T* base, const IndexVec& indexes) {
   Vec<T, D::lanes> out;
