@@ -6,6 +6,7 @@ extern fn hwy_f32_muladd_sum(a: [*]const f32, b: [*]const f32, c: [*]const f32, 
 extern fn hwy_f32_muladd_store(a: [*]const f32, b: [*]const f32, c: [*]const f32, out: [*]f32, len: usize) void;
 extern fn hwy_f32_sqrt_store(data: [*]const f32, out: [*]f32, len: usize) void;
 extern fn hwy_f32_complex_mul_abs2_sum(ar: [*]const f32, ai: [*]const f32, br: [*]const f32, bi: [*]const f32, len: usize) f32;
+extern fn hwy_i16_absdiff_sum(a: [*]const i16, b: [*]const i16, len: usize) u64;
 extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_bitmix_sum(a: [*]const u32, b: [*]const u32, len: usize) u64;
 extern fn hwy_u32_popcount_sum(data: [*]const u32, len: usize) u64;
@@ -14,6 +15,7 @@ extern fn hwy_u32_gather_stride_sum(data: [*]const u32, rows: usize, stride: usi
 extern fn hwy_u32_scatter_stride_store(data: [*]const u32, out: [*]u32, rows: usize, stride: usize) void;
 extern fn hwy_u8_satadd_blend_store(a: [*]const u8, b: [*]const u8, out: [*]u8, len: usize) void;
 
+const I16AbsdiffFn = *const fn ([]const i16, []const i16) u64;
 const U32BitmixFn = *const fn ([]const u32, []const u32) u64;
 const U32GatherStrideFn = *const fn ([]const u32, usize, usize) u64;
 const U32ScatterStrideFn = *const fn ([]const u32, []u32, usize, usize) void;
@@ -82,6 +84,16 @@ fn fillInputs(a: []f32, b: []f32, c: []f32, sqrt_data: []f32, data: []u32, data_
     }
 }
 
+fn fillI16Inputs(a: []i16, b: []i16) void {
+    var state: u64 = 0x517c_c1b7_2722_0a95;
+    for (a, b) |*av, *bv| {
+        const x = nextRandom(&state);
+        const y = nextRandom(&state);
+        av.* = @as(i16, @intCast(@as(i32, @intCast(x % 128)) - 64));
+        bv.* = @as(i16, @intCast(@as(i32, @intCast((y >> 8) % 128)) - 64));
+    }
+}
+
 inline fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
     const V = zev.Native(f32);
     var acc = V.zero();
@@ -105,7 +117,10 @@ fn checksumF32(values: []const f32) f32 {
     return checksum;
 }
 
-inline fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, out: []f32) void {
+// Keep the store kernel as a separately optimized function, matching the
+// external Highway baseline call shape and avoiding benchmark-corpus growth
+// perturbing this tight loop through caller register allocation.
+noinline fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, out: []f32) void {
     const V = zev.Native(f32);
     var i: usize = 0;
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
@@ -146,6 +161,48 @@ inline fn zevF32ComplexMulAbs2Sum(ar: []const f32, ai: []const f32, br: []const 
         total += re * re + im * im;
     }
     return total;
+}
+
+fn zevI16AbsdiffScalar(a: []const i16, b: []const i16) u64 {
+    var total: u64 = 0;
+    for (a, b) |av, bv| {
+        const diff = @as(i32, av) - @as(i32, bv);
+        total += @intCast(if (diff < 0) -diff else diff);
+    }
+    return total;
+}
+
+inline fn zevI16AbsdiffVectorSum(comptime V: type, a: []const i16, b: []const i16) u64 {
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        total += @intCast(V.load(a[i..]).sub(V.load(b[i..])).abs().reduceAdd());
+    }
+    while (i < a.len) : (i += 1) {
+        const diff = @as(i32, a[i]) - @as(i32, b[i]);
+        total += @intCast(if (diff < 0) -diff else diff);
+    }
+    return total;
+}
+
+fn zevI16AbsdiffNative(a: []const i16, b: []const i16) u64 {
+    return zevI16AbsdiffVectorSum(zev.Native(i16), a, b);
+}
+
+fn zevI16AbsdiffWide(a: []const i16, b: []const i16) u64 {
+    return zevI16AbsdiffVectorSum(zev.Fixed(i16, 1024), a, b);
+}
+
+fn zevI16AbsdiffAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm(I16AbsdiffFn) {
+    const Registry = zev.DispatchRegistry(I16AbsdiffFn);
+    return .{
+        .registry = Registry{
+            .scalar = .{ .name = "scalar", .function = zevI16AbsdiffScalar },
+            .native = .{ .name = "native", .function = zevI16AbsdiffNative },
+            .wide = .{ .name = "wide", .function = zevI16AbsdiffWide },
+        },
+        .features = features,
+    };
 }
 
 fn addU32VectorToU64(total: *u64, values: anytype) void {
@@ -685,6 +742,61 @@ fn benchmarkF32ComplexMulAbs2(io: std.Io, ar: []const f32, ai: []const f32, br: 
     };
 }
 
+fn benchmarkI16Absdiff(io: std.Io, a: []const i16, b: []const i16, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
+    const algorithm = zevI16AbsdiffAlgorithm(features);
+    const selected = algorithm.selected();
+    const zev_fn = selected.function;
+    const zev_ref = algorithm.call(.{ a, b });
+    const hwy_ref = hwy_i16_absdiff_sum(a.ptr, b.ptr, a.len);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zev_fn(a, b);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i16_absdiff_sum(a.ptr, b.ptr, a.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i16_absdiff_sum(a.ptr, b.ptr, a.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zev_fn(a, b);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU32Filter(io: std.Io, data: []const u32, threshold: u32, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU32FilterSum(data, threshold);
     const hwy_ref = hwy_u32_filter_sum(data.ptr, data.len, threshold);
@@ -1163,6 +1275,10 @@ pub fn main(init: std.process.Init) !void {
     defer gpa.free(zev_scatter_out);
     const hwy_scatter_out = try gpa.alloc(u32, len);
     defer gpa.free(hwy_scatter_out);
+    const i16_a = try gpa.alloc(i16, len);
+    defer gpa.free(i16_a);
+    const i16_b = try gpa.alloc(i16, len);
+    defer gpa.free(i16_b);
     const bytes_a = try gpa.alloc(u8, len);
     defer gpa.free(bytes_a);
     const bytes_b = try gpa.alloc(u8, len);
@@ -1173,6 +1289,9 @@ pub fn main(init: std.process.Init) !void {
     defer gpa.free(hwy_bytes_out);
 
     fillInputs(a, b, c, sqrt_data, data, data_b, bytes_a, bytes_b);
+    fillI16Inputs(i16_a, i16_b);
+    const i16_features = zev.dispatchFeaturesFromRuntime(i16, io, 1024);
+    const i16_selected = zevI16AbsdiffAlgorithm(i16_features).selected();
     const bitmix_features = zev.dispatchFeaturesFromRuntime(u32, io, 1024);
     const bitmix_selected = zevU32BitmixAlgorithm(bitmix_features).selected();
     const stride_features: zev.DispatchFeatures = .{
@@ -1185,7 +1304,7 @@ pub fn main(init: std.process.Init) !void {
     const u8_features = zev.dispatchFeaturesFromRuntime(u8, io, 1024);
     const u8_selected = zevU8SataddBlendStoreAlgorithm(u8_features).selected();
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} fixed_lanes(complex/u32_bitmix/u8_store)={}/{}/{} bitmix_dispatch={s} gather_dispatch={s} scatter_dispatch={s} u8_dispatch={s}\n", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/i16/u32/u8)={}/{}/{}/{} fixed_lanes(complex/i16_absdiff/u32_bitmix/u8_store)={}/{}/{}/{} i16_dispatch={s} bitmix_dispatch={s} gather_dispatch={s} scatter_dispatch={s} u8_dispatch={s}\n", .{
         bench_options.highway_backend,
         len,
         iterations,
@@ -1193,11 +1312,14 @@ pub fn main(init: std.process.Init) !void {
         min_ratio,
         zev.targetSummary(),
         zev.Native(f32).lane_count,
+        zev.Native(i16).lane_count,
         zev.Native(u32).lane_count,
         zev.Native(u8).lane_count,
         zev.lanesForBits(f32, 1024),
+        zev.Fixed(i16, 1024).lane_count,
         zev.Fixed(u32, 1024).lane_count,
         zev.Fixed(u8, 1024).lane_count,
+        i16_selected.name,
         bitmix_selected.name,
         gather_selected.name,
         scatter_selected.name,
@@ -1208,6 +1330,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_sqrt_store", try benchmarkF32SqrtStore(io, sqrt_data, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_complex_mul_abs2_sum", try benchmarkF32ComplexMulAbs2(io, a, b, c, sqrt_data, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i16_absdiff_sum", try benchmarkI16Absdiff(io, i16_a, i16_b, i16_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);

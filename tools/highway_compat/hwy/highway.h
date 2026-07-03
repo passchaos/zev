@@ -171,6 +171,21 @@ HWY_ATTR Vec<T, N> Sqrt(const Vec<T, N>& v) {
 }
 
 template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Abs(const Vec<T, N>& v) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) {
+    if constexpr (std::is_floating_point_v<T>) {
+      out.raw[i] = v.raw[i] < static_cast<T>(0) ? -v.raw[i] : v.raw[i];
+    } else if constexpr (std::is_signed_v<T>) {
+      out.raw[i] = v.raw[i] < static_cast<T>(0) ? static_cast<T>(-v.raw[i]) : v.raw[i];
+    } else {
+      out.raw[i] = v.raw[i];
+    }
+  }
+  return out;
+}
+
+template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> SaturatedAdd(const Vec<T, N>& a, const Vec<T, N>& b) {
   Vec<T, N> out;
   for (std::size_t i = 0; i < N; ++i) {
