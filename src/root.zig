@@ -2720,6 +2720,58 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return average_precision;
         }
 
+        /// Brier score for probabilistic binary predictions.
+        ///
+        /// Probabilities must be in `[0, 1]`. Returns null for empty input,
+        /// insufficient labels, or out-of-range probabilities.
+        pub inline fn brierScoreSliceAs(probabilities: []const T, expected_positive: []const bool, comptime U: type) ?U {
+            comptime requireFloatLane(T, "brierScoreSliceAs");
+            comptime requireFloatLane(U, "brierScoreSliceAs");
+            if (probabilities.len == 0 or expected_positive.len < probabilities.len) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (probabilities, expected_positive[0..probabilities.len]) |probability, expected| {
+                if (probability < 0 or probability > 1) return null;
+                const target: U = if (expected) 1 else 0;
+                const diff = @as(U, @floatCast(probability)) - target;
+                const value = diff * diff;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(probabilities.len));
+        }
+
+        /// Binary log-loss for probabilistic binary predictions.
+        ///
+        /// Probabilities must be in `[0, 1]` and are clipped to
+        /// `[epsilon, 1 - epsilon]` before taking logs.
+        pub inline fn binaryLogLossSliceAs(probabilities: []const T, expected_positive: []const bool, comptime U: type, epsilon: U) ?U {
+            comptime requireFloatLane(T, "binaryLogLossSliceAs");
+            comptime requireFloatLane(U, "binaryLogLossSliceAs");
+            if (probabilities.len == 0 or expected_positive.len < probabilities.len) return null;
+            if (epsilon < 0 or epsilon >= 0.5) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (probabilities, expected_positive[0..probabilities.len]) |probability, expected| {
+                if (probability < 0 or probability > 1) return null;
+                const p = @min(@max(@as(U, @floatCast(probability)), epsilon), 1 - epsilon);
+                const value = if (expected) -@log(p) else -@log(1 - p);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(probabilities.len));
+        }
+
         /// Coefficient of determination (R²) for expected/actual values.
         ///
         /// Returns null for empty input, insufficient `actual` length, or zero
@@ -6264,6 +6316,12 @@ test "slice pipeline helpers" {
     var tie_auc_labels = [_]bool{false} ** 2;
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.rocAucScoreSliceAs(&[_]f32{ 0.5, 0.5 }, &[_]bool{ true, false }, &tie_auc_scores, &tie_auc_labels, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.averagePrecisionScoreSliceAs(&[_]f32{ 0.5, 0.5 }, &[_]bool{ true, false }, &tie_auc_scores, &tie_auc_labels, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.22944444444444445), FV.brierScoreSliceAs(&threshold_scores, &expected_positive_flags, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.6254337333027108), FV.binaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, f64, 0.000001).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.brierScoreSliceAs(&[_]f32{}, &expected_positive_flags, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.brierScoreSliceAs(&[_]f32{1.2}, &[_]bool{true}, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossSliceAs(&threshold_scores, &[_]bool{ true, false }, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, f64, 0.5));
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ true, true }, &tie_auc_scores, &tie_auc_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ false, false }, &tie_auc_scores, &tie_auc_labels, f64));
