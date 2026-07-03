@@ -668,7 +668,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return Vec(U, lanes).init(@bitCast(self.raw));
         }
 
-        pub fn gather(base: []const T, indexes: IndexVector) Self {
+        pub inline fn gather(base: []const T, indexes: IndexVector) Self {
             const idx = @as([lanes]usize, indexes);
             var out: [lanes]T = undefined;
             for (idx, 0..) |source_index, lane_index| {
@@ -678,7 +678,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(out);
         }
 
-        pub fn scatter(self: Self, dest: []T, indexes: IndexVector) void {
+        pub inline fn scatter(self: Self, dest: []T, indexes: IndexVector) void {
             const idx = @as([lanes]usize, indexes);
             const values = self.toArray();
             for (idx, values) |dest_index, value| {
@@ -694,7 +694,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         /// Stable lane compaction. Selected lanes are packed at the beginning;
         /// remaining lanes are filled with `fill`.
-        pub fn compress(self: Self, mask: MaskType, fill: T) CompressResult {
+        pub inline fn compress(self: Self, mask: MaskType, fill: T) CompressResult {
             const values = self.toArray();
             const flags = mask.toArray();
             var out: [lanes]T = @splat(fill);
@@ -709,7 +709,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         }
 
         /// Stable compressed store. Returns the number of written lanes.
-        pub fn compressStore(self: Self, mask: MaskType, dest: []T) usize {
+        pub inline fn compressStore(self: Self, mask: MaskType, dest: []T) usize {
             const values = self.toArray();
             const flags = mask.toArray();
             var n: usize = 0;
