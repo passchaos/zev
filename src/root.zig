@@ -1070,6 +1070,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return acc;
         }
 
+        pub inline fn reduceAddCompensatedAs(self: Self, comptime U: type) U {
+            comptime requireFloatLane(T, "reduceAddCompensatedAs");
+            comptime requireFloatLane(U, "reduceAddCompensatedAs");
+            const values = self.toArray();
+            var sum: U = 0;
+            var correction: U = 0;
+            inline for (0..lanes) |i| {
+                const value: U = @floatCast(values[i]);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
+        }
+
         pub inline fn sumSliceAs(input: []const T, comptime U: type) U {
             requireLaneType(U);
             var total: U = 0;
@@ -1081,6 +1100,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 total += castScalar(U, input[i]);
             }
             return total;
+        }
+
+        pub inline fn sumSliceCompensatedAs(input: []const T, comptime U: type) U {
+            comptime requireFloatLane(T, "sumSliceCompensatedAs");
+            comptime requireFloatLane(U, "sumSliceCompensatedAs");
+            var sum: U = 0;
+            var correction: U = 0;
+            for (input) |item| {
+                const value: U = @floatCast(item);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
         }
 
         pub inline fn dotSliceAs(lhs: []const T, rhs: []const T, comptime U: type) U {
@@ -1095,6 +1132,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 total += castScalar(U, lhs[i]) * castScalar(U, rhs[i]);
             }
             return total;
+        }
+
+        pub inline fn dotSliceCompensatedAs(lhs: []const T, rhs: []const T, comptime U: type) U {
+            comptime requireFloatLane(T, "dotSliceCompensatedAs");
+            comptime requireFloatLane(U, "dotSliceCompensatedAs");
+            std.debug.assert(rhs.len >= lhs.len);
+            var sum: U = 0;
+            var correction: U = 0;
+            for (lhs, rhs[0..lhs.len]) |a, b| {
+                const value: U = @as(U, @floatCast(a)) * @as(U, @floatCast(b));
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
         }
 
         pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
@@ -2458,6 +2514,8 @@ test "load arithmetic reduce and store" {
     try std.testing.expectEqual([4]f32{ 2.5, -4.5, 7.5, -16.5 }, fa.mulSub(fb, fc).toArray());
     try std.testing.expectEqual([4]f32{ -2.5, 4.5, -7.5, 16.5 }, fa.negMulAdd(fb, fc).toArray());
     try std.testing.expectEqual([4]f32{ -3.5, 3.5, -8.5, 15.5 }, fa.negMulSub(fb, fc).toArray());
+    const cancellation = F.fromArray(.{ 1.0e20, 1.0, -1.0e20, 3.0 });
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), cancellation.reduceAddCompensatedAs(f64), 0.00001);
 
     const U8 = Fixed(u8, 128);
     const small = U8.fromArray(.{ 250, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150 });
@@ -2565,6 +2623,12 @@ test "slice pipeline helpers" {
     const byte_weights = [_]u8{ 1, 2, 3, 4, 5, 6, 7, 8, 9 };
     try std.testing.expectEqual(@as(u64, 610), B.sumSliceAs(&bytes, u64));
     try std.testing.expectEqual(@as(u64, 2650), B.dotSliceAs(&bytes, &byte_weights, u64));
+
+    const floats = [_]f32{ 1.0e20, 1.0, -1.0e20, 3.0, 4.0 };
+    const ones = [_]f32{ 1.0, 1.0, 1.0, 1.0, 1.0 };
+    const FV = Fixed(f32, 128);
+    try std.testing.expectApproxEqAbs(@as(f64, 8.0), FV.sumSliceCompensatedAs(&floats, f64), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 8.0), FV.dotSliceCompensatedAs(&floats, &ones, f64), 0.00001);
 }
 
 test "masks select bits and compression" {
