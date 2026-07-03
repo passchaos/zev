@@ -1316,6 +1316,170 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return count;
         }
 
+        /// Sliding-window population covariance over paired slices.
+        ///
+        /// Writes `lhs.len - window + 1` covariance values to `output`.
+        /// Returns 0 for an empty/oversized window or insufficient `rhs`.
+        pub inline fn slidingCovarianceSliceAs(comptime U: type, lhs: []const T, rhs: []const T, output: []U, window: usize) usize {
+            comptime requireFloatLane(U, "slidingCovarianceSliceAs");
+            if (window == 0 or lhs.len < window or rhs.len < lhs.len) return 0;
+            const out_len = lhs.len - window + 1;
+            std.debug.assert(output.len >= out_len);
+
+            var sum_x: U = 0;
+            var sum_y: U = 0;
+            var sum_xy: U = 0;
+            var j: usize = 0;
+            while (j < window) : (j += 1) {
+                const x = castScalar(U, lhs[j]);
+                const y = castScalar(U, rhs[j]);
+                sum_x += x;
+                sum_y += y;
+                sum_xy += x * y;
+            }
+
+            const n: U = @floatFromInt(window);
+            var mean_x = sum_x / n;
+            var mean_y = sum_y / n;
+            output[0] = sum_xy / n - mean_x * mean_y;
+            var i: usize = 1;
+            while (i < out_len) : (i += 1) {
+                const added_x = castScalar(U, lhs[i + window - 1]);
+                const added_y = castScalar(U, rhs[i + window - 1]);
+                const removed_x = castScalar(U, lhs[i - 1]);
+                const removed_y = castScalar(U, rhs[i - 1]);
+                sum_x += added_x - removed_x;
+                sum_y += added_y - removed_y;
+                sum_xy += added_x * added_y - removed_x * removed_y;
+                mean_x = sum_x / n;
+                mean_y = sum_y / n;
+                output[i] = sum_xy / n - mean_x * mean_y;
+            }
+            return out_len;
+        }
+
+        /// Sliding-window Pearson correlation over paired slices.
+        ///
+        /// `zero_variance_fill` is written for windows where either side has
+        /// zero variance.
+        pub inline fn slidingCorrelationSliceAs(
+            comptime U: type,
+            lhs: []const T,
+            rhs: []const T,
+            output: []U,
+            window: usize,
+            zero_variance_fill: U,
+        ) usize {
+            comptime requireFloatLane(U, "slidingCorrelationSliceAs");
+            if (window == 0 or lhs.len < window or rhs.len < lhs.len) return 0;
+            const out_len = lhs.len - window + 1;
+            std.debug.assert(output.len >= out_len);
+
+            var sum_x: U = 0;
+            var sum_y: U = 0;
+            var sum_x_sq: U = 0;
+            var sum_y_sq: U = 0;
+            var sum_xy: U = 0;
+            var j: usize = 0;
+            while (j < window) : (j += 1) {
+                const x = castScalar(U, lhs[j]);
+                const y = castScalar(U, rhs[j]);
+                sum_x += x;
+                sum_y += y;
+                sum_x_sq += x * x;
+                sum_y_sq += y * y;
+                sum_xy += x * y;
+            }
+
+            const n: U = @floatFromInt(window);
+            var i: usize = 0;
+            while (true) {
+                const mean_x = sum_x / n;
+                const mean_y = sum_y / n;
+                const variance_x = @max(@as(U, 0), sum_x_sq / n - mean_x * mean_x);
+                const variance_y = @max(@as(U, 0), sum_y_sq / n - mean_y * mean_y);
+                const covariance = sum_xy / n - mean_x * mean_y;
+                output[i] = if (variance_x == 0 or variance_y == 0)
+                    zero_variance_fill
+                else
+                    covariance / @sqrt(variance_x * variance_y);
+
+                i += 1;
+                if (i == out_len) break;
+                const added_x = castScalar(U, lhs[i + window - 1]);
+                const added_y = castScalar(U, rhs[i + window - 1]);
+                const removed_x = castScalar(U, lhs[i - 1]);
+                const removed_y = castScalar(U, rhs[i - 1]);
+                sum_x += added_x - removed_x;
+                sum_y += added_y - removed_y;
+                sum_x_sq += added_x * added_x - removed_x * removed_x;
+                sum_y_sq += added_y * added_y - removed_y * removed_y;
+                sum_xy += added_x * added_y - removed_x * removed_y;
+            }
+            return out_len;
+        }
+
+        /// Sliding-window covariance and Pearson correlation in one pass.
+        pub inline fn slidingCovarianceCorrelationSliceAs(
+            comptime U: type,
+            lhs: []const T,
+            rhs: []const T,
+            covariance_output: []U,
+            correlation_output: []U,
+            window: usize,
+            zero_variance_fill: U,
+        ) usize {
+            comptime requireFloatLane(U, "slidingCovarianceCorrelationSliceAs");
+            if (window == 0 or lhs.len < window or rhs.len < lhs.len) return 0;
+            const out_len = lhs.len - window + 1;
+            std.debug.assert(covariance_output.len >= out_len);
+            std.debug.assert(correlation_output.len >= out_len);
+
+            var sum_x: U = 0;
+            var sum_y: U = 0;
+            var sum_x_sq: U = 0;
+            var sum_y_sq: U = 0;
+            var sum_xy: U = 0;
+            var j: usize = 0;
+            while (j < window) : (j += 1) {
+                const x = castScalar(U, lhs[j]);
+                const y = castScalar(U, rhs[j]);
+                sum_x += x;
+                sum_y += y;
+                sum_x_sq += x * x;
+                sum_y_sq += y * y;
+                sum_xy += x * y;
+            }
+
+            const n: U = @floatFromInt(window);
+            var i: usize = 0;
+            while (true) {
+                const mean_x = sum_x / n;
+                const mean_y = sum_y / n;
+                const variance_x = @max(@as(U, 0), sum_x_sq / n - mean_x * mean_x);
+                const variance_y = @max(@as(U, 0), sum_y_sq / n - mean_y * mean_y);
+                const covariance = sum_xy / n - mean_x * mean_y;
+                covariance_output[i] = covariance;
+                correlation_output[i] = if (variance_x == 0 or variance_y == 0)
+                    zero_variance_fill
+                else
+                    covariance / @sqrt(variance_x * variance_y);
+
+                i += 1;
+                if (i == out_len) break;
+                const added_x = castScalar(U, lhs[i + window - 1]);
+                const added_y = castScalar(U, rhs[i + window - 1]);
+                const removed_x = castScalar(U, lhs[i - 1]);
+                const removed_y = castScalar(U, rhs[i - 1]);
+                sum_x += added_x - removed_x;
+                sum_y += added_y - removed_y;
+                sum_x_sq += added_x * added_x - removed_x * removed_x;
+                sum_y_sq += added_y * added_y - removed_y * removed_y;
+                sum_xy += added_x * added_y - removed_x * removed_y;
+            }
+            return out_len;
+        }
+
         /// Adjacent first differences over `input`.
         ///
         /// Writes `input[i + 1] - input[i]` into `output[i]` and returns
@@ -5090,6 +5254,22 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, -1.0), FV.correlationSliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.covarianceSliceAs(&[_]f32{}, &stats_double, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.correlationSliceAs(&[_]f32{ 7.0, 7.0, 7.0, 7.0 }, &stats_double, f64));
+    var sliding_covariance = [_]f64{0} ** 2;
+    var sliding_correlation = [_]f64{0} ** 2;
+    try std.testing.expectEqual(@as(usize, 2), FV.slidingCovarianceSliceAs(f64, &stats_input, &stats_double, &sliding_covariance, 3));
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 3.0), sliding_covariance[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 3.0), sliding_covariance[1], 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), FV.slidingCorrelationSliceAs(f64, &stats_input, &stats_double, &sliding_correlation, 3, 0.0));
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), sliding_correlation[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), sliding_correlation[1], 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), FV.slidingCovarianceCorrelationSliceAs(f64, &stats_input, &stats_inverse, &sliding_covariance, &sliding_correlation, 3, 0.0));
+    try std.testing.expectApproxEqAbs(@as(f64, -4.0 / 3.0), sliding_covariance[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, -1.0), sliding_correlation[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, -1.0), sliding_correlation[1], 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), FV.slidingCovarianceSliceAs(f64, &stats_input, &[_]f32{ 1.0, 2.0 }, &sliding_covariance, 3));
+    const constant_for_corr = [_]f32{ 2.0, 2.0, 2.0, 2.0 };
+    try std.testing.expectEqual(@as(usize, 2), FV.slidingCorrelationSliceAs(f64, &constant_for_corr, &stats_double, &sliding_correlation, 3, 0.5));
+    try std.testing.expectEqual([_]f64{ 0.5, 0.5 }, sliding_correlation);
     const regression = FV.linearRegressionSliceAs(&stats_input, &stats_double, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 2.0), regression.slope, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), regression.intercept, 0.00001);
