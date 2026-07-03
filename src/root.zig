@@ -1699,6 +1699,51 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @sqrt(dotSliceCompensatedAs(input, input, U));
         }
 
+        pub inline fn normL1SliceAs(input: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "normL1SliceAs");
+            comptime requireFloatLane(U, "normL1SliceAs");
+            if (input.len == 0) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (input) |item| {
+                const value = @abs(@as(U, @floatCast(item)));
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
+        }
+
+        /// L2-normalizes `input` into `output`.
+        ///
+        /// Empty input writes nothing. A zero-norm input writes `zero_fill` for
+        /// each lane so callers can choose the policy for degenerate vectors.
+        pub inline fn normalizeL2SliceAs(input: []const T, output: []T, comptime U: type, zero_fill: T) usize {
+            comptime requireFloatLane(T, "normalizeL2SliceAs");
+            comptime requireFloatLane(U, "normalizeL2SliceAs");
+            if (input.len == 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            const norm = normL2SliceAs(input, U).?;
+            if (norm == 0) {
+                for (output[0..input.len]) |*dest| dest.* = zero_fill;
+                return input.len;
+            }
+
+            const norm_v = splat(@as(T, @floatCast(norm)));
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                load(input[i..]).div(norm_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = @as(T, @floatCast(@as(U, @floatCast(input[i])) / norm));
+            }
+            return input.len;
+        }
+
         pub inline fn cosineSimilaritySliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "cosineSimilaritySliceAs");
             comptime requireFloatLane(U, "cosineSimilaritySliceAs");
@@ -1708,6 +1753,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             const rhs_norm = normL2SliceAs(rhs[0..lhs.len], U).?;
             if (lhs_norm == 0 or rhs_norm == 0) return null;
             return dot_product / (lhs_norm * rhs_norm);
+        }
+
+        pub inline fn cosineDistanceSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
+            const similarity = cosineSimilaritySliceAs(lhs, rhs, U) orelse return null;
+            return 1 - similarity;
         }
 
         pub inline fn meanSliceAs(input: []const T, comptime U: type) ?U {
@@ -5315,12 +5365,24 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), FV.squaredDistanceSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 3.0)), FV.euclideanDistanceSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), FV.manhattanDistanceSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), FV.normL1SliceAs(&stats_input, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 30.0)), FV.normL2SliceAs(&stats_input, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.cosineSimilaritySliceAs(&stats_input, &stats_double, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.cosineDistanceSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), FV.cosineSimilaritySliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), FV.cosineDistanceSliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
+    var l2_normalized = [_]f32{0} ** stats_input.len;
+    try std.testing.expectEqual(stats_input.len, FV.normalizeL2SliceAs(&stats_input, &l2_normalized, f64, 0.0));
+    try std.testing.expectApproxEqAbs(@as(f32, @floatCast(1.0 / @sqrt(@as(f64, 30.0)))), l2_normalized[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, @floatCast(4.0 / @sqrt(@as(f64, 30.0)))), l2_normalized[3], 0.00001);
+    var zero_normalized = [_]f32{0} ** 2;
+    try std.testing.expectEqual(@as(usize, 2), FV.normalizeL2SliceAs(&[_]f32{ 0.0, 0.0 }, &zero_normalized, f64, 0.5));
+    try std.testing.expectEqual([_]f32{ 0.5, 0.5 }, zero_normalized);
     try std.testing.expectEqual(@as(?f64, null), FV.squaredDistanceSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.normL1SliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.euclideanDistanceSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.cosineSimilaritySliceAs(&[_]f32{ 0.0, 0.0 }, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.cosineDistanceSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), FV.covarianceSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.correlationSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, -1.0), FV.correlationSliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
