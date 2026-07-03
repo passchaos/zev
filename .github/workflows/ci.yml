@@ -30,6 +30,12 @@ jobs:
       - name: WASM/WASI run-on-target tests
         if: runner.os == 'Linux'
         run: zig build test-wasm -Dwasm-runner=wasmtime --summary all
+      - name: Install QEMU user-mode
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+      - name: Linux QEMU run-on-target tests
+        if: runner.os == 'Linux'
+        run: zig build test-qemu -Daarch64-runner=qemu-aarch64-static -Driscv64-runner=qemu-riscv64-static --summary all
       - name: Release tag consistency smoke check
         run: zig build check-release-tag -Drelease-tag=v0.1.0
       - name: Signed tag diagnostic smoke check

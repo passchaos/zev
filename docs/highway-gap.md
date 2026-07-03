@@ -30,7 +30,7 @@
 - 缺少 Highway 级别的平台特化 intrinsic 与 target-specific code path。
 - 已有 runtime dispatch table/registry/executable algorithm scaffold、target/env feature snapshot、feature-string parser、基于 Zig native target resolver 的 OS/CPU runtime feature probe，并在 benchmark harness 中新增一个真实 scalar/native/wide multi-version kernel（`u32_bitmix_sum`）；但生产级平台多版本实现仍不足。
 - 已有基础 `map`/`mapTo`/`mapWhere` Zig 风格高层算法 helper，但仍缺少更大规模算法组件和 pipeline。
-- 已有 `check-cross` compile-only 跨目标检查，覆盖 x86_64/aarch64/wasm32/riscv64 以及 AVX2/AVX-512F/NEON/SVE/WASM SIMD/RISC-V V variants，并已接入 GitHub Actions；CI 会在 Linux/macOS/Windows 原生 runner 上运行测试，并新增 Wasmtime 驱动的 wasm32-wasi+simd128 run-on-target 测试，但仍缺少 ARM/RISC-V 等非 host run-on-target tests。
+- 已有 `check-cross` compile-only 跨目标检查，覆盖 x86_64/aarch64/wasm32/riscv64 以及 AVX2/AVX-512F/NEON/SVE/WASM SIMD/RISC-V V variants，并已接入 GitHub Actions；CI 会在 Linux/macOS/Windows 原生 runner 上运行测试，并新增 Wasmtime 驱动的 wasm32-wasi+simd128 run-on-target 测试以及 QEMU user-mode 驱动的 aarch64-linux-musl/riscv64-linux-musl run-on-target 测试；仍缺少真实 ARM/RISC-V 硬件性能运行和更多 target variants。
 - 已有 pre-1.0 API stability policy、version consistency test、`check-release-tag`、`check-signed-tag`、`release-gate`/`publish-gate` 和 benchmark history baseline，但完整发布自动化仍需接入真实包发布流水线。
 - 缺少全面 benchmark corpus；当前已有 9 个 smoke benchmark kernel（新增 `u32_bitmix_sum` 覆盖整数 bitwise + reduction），但仍远未覆盖 Highway 的完整性能面。
 - 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵按默认门禁阈值通过，并包含 f32/floating special、u32 filter/bitmix/shuffle/gather/scatter、u8 saturating/blend 等 kernel；`u32_bitmix_sum` 通过 runtime dispatch 在本机选择 `wide` 版本。但覆盖范围仍太窄，尚不能证明整体性能超越。
@@ -71,4 +71,4 @@ u8_satadd_blend_store: 0.956
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
 3. 对领先余量较小的 kernel（尤其 f32 store、f32 sqrt 与 u8 saturating/blend/store）分析 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。
-5. 建立 Zig 风格功能矩阵并逐项补齐测试；下一批重点包括更多生产级 multi-version implementations、更多 cross-arch run-on-target CI（ARM/RISC-V）和真实发布流水线。
+5. 建立 Zig 风格功能矩阵并逐项补齐测试；下一批重点包括更多生产级 multi-version implementations、真实 ARM/RISC-V 硬件性能运行、更多 cross-arch target variants 和真实发布流水线。

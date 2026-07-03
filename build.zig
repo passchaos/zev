@@ -87,6 +87,69 @@ pub fn build(b: *std.Build) void {
     const wasm_run_step = b.step("test-wasm", "Run zev tests on wasm32-wasi+simd128 via -Dwasm-runner");
     wasm_run_step.dependOn(&run_wasm_tests.step);
 
+    const aarch64_test_query: std.Target.Query = .{
+        .cpu_arch = .aarch64,
+        .os_tag = .linux,
+        .abi = .musl,
+    };
+    const aarch64_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = b.resolveTargetQuery(aarch64_test_query),
+        .optimize = optimize,
+    });
+    const aarch64_tests = b.addTest(.{
+        .name = "zev-aarch64-linux-musl-tests",
+        .root_module = aarch64_test_mod,
+    });
+    const aarch64_compile_step = b.step("test-aarch64-compile", "Compile zev tests for aarch64-linux-musl");
+    aarch64_compile_step.dependOn(&aarch64_tests.step);
+
+    const aarch64_runner = b.option(
+        []const u8,
+        "aarch64-runner",
+        "Command used by test-aarch64 to execute the aarch64-linux-musl test artifact, e.g. qemu-aarch64-static",
+    ) orelse "qemu-aarch64-static";
+    const run_aarch64_tests = b.addSystemCommand(&.{aarch64_runner});
+    run_aarch64_tests.addArtifactArg(aarch64_tests);
+    const aarch64_run_step = b.step("test-aarch64", "Run zev tests on aarch64-linux-musl via -Daarch64-runner");
+    aarch64_run_step.dependOn(&run_aarch64_tests.step);
+
+    const riscv64_test_query: std.Target.Query = .{
+        .cpu_arch = .riscv64,
+        .os_tag = .linux,
+        .abi = .musl,
+    };
+    const riscv64_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = b.resolveTargetQuery(riscv64_test_query),
+        .optimize = optimize,
+    });
+    const riscv64_tests = b.addTest(.{
+        .name = "zev-riscv64-linux-musl-tests",
+        .root_module = riscv64_test_mod,
+    });
+    const riscv64_compile_step = b.step("test-riscv64-compile", "Compile zev tests for riscv64-linux-musl");
+    riscv64_compile_step.dependOn(&riscv64_tests.step);
+
+    const riscv64_runner = b.option(
+        []const u8,
+        "riscv64-runner",
+        "Command used by test-riscv64 to execute the riscv64-linux-musl test artifact, e.g. qemu-riscv64-static",
+    ) orelse "qemu-riscv64-static";
+    const run_riscv64_tests = b.addSystemCommand(&.{riscv64_runner});
+    run_riscv64_tests.addArtifactArg(riscv64_tests);
+    const riscv64_run_step = b.step("test-riscv64", "Run zev tests on riscv64-linux-musl via -Driscv64-runner");
+    riscv64_run_step.dependOn(&run_riscv64_tests.step);
+
+    const qemu_run_step = b.step("test-qemu", "Run zev tests under QEMU user-mode for aarch64 and riscv64");
+    qemu_run_step.dependOn(aarch64_run_step);
+    qemu_run_step.dependOn(riscv64_run_step);
+
+    const cross_test_compile_step = b.step("test-cross-compile", "Compile zev tests for non-host runnable targets");
+    cross_test_compile_step.dependOn(wasm_compile_step);
+    cross_test_compile_step.dependOn(aarch64_compile_step);
+    cross_test_compile_step.dependOn(riscv64_compile_step);
+
     const check_cross_step = b.step("check-cross", "Compile zev for representative non-native SIMD targets");
     const cross_targets = [_]struct {
         name: []const u8,
@@ -283,7 +346,7 @@ pub fn build(b: *std.Build) void {
     const release_gate_step = b.step("release-gate", "Run tests, cross-target checks, wasm test compile, and benchmark gate");
     release_gate_step.dependOn(test_step);
     release_gate_step.dependOn(check_cross_step);
-    release_gate_step.dependOn(wasm_compile_step);
+    release_gate_step.dependOn(cross_test_compile_step);
     release_gate_step.dependOn(tag_check_step);
     release_gate_step.dependOn(bench_gate_step);
 

@@ -76,12 +76,13 @@ zig build test
 zig build run
 ```
 
-也可以做跨目标 compile-only 检查，并在安装 Wasmtime 后运行 wasm32-wasi+simd128 测试：
+也可以做跨目标 compile-only 检查，并在安装 Wasmtime/QEMU 后运行 wasm32-wasi+simd128、aarch64-linux-musl、riscv64-linux-musl 测试：
 
 ```bash
 zig build check-cross
-zig build test-wasm-compile
+zig build test-cross-compile
 zig build test-wasm -Dwasm-runner=wasmtime
+zig build test-qemu -Daarch64-runner=qemu-aarch64-static -Driscv64-runner=qemu-riscv64-static
 zig build check-release-tag -Drelease-tag=v0.1.0
 zig build check-signed-tag -Drelease-tag=v0.1.0 -Dsigned-tag-mode=diagnose
 zig build release-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
