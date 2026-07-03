@@ -212,6 +212,12 @@ pub inline fn Fixed(comptime T: type, comptime bits: usize) type {
     return Vec(T, lanesForBits(T, bits));
 }
 
+/// Explicit cache prefetch hint. This does not dereference `ptr`; unsupported
+/// targets simply ignore the hint, matching Zig's `@prefetch` semantics.
+pub inline fn prefetch(ptr: anytype, comptime options: std.builtin.PrefetchOptions) void {
+    @prefetch(ptr, options);
+}
+
 /// Vectorized bfloat16 storage. Arithmetic is intentionally explicit via f32.
 pub inline fn Bf16x(comptime lanes: usize) type {
     requireLanes(lanes);
@@ -593,6 +599,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         pub inline fn loadPtr(ptr: [*]const T) Self {
             return load(ptr[0..lanes]);
+        }
+
+        pub inline fn prefetch(slice: []const T, comptime options: std.builtin.PrefetchOptions) void {
+            if (slice.len != 0) @prefetch(slice.ptr, options);
+        }
+
+        pub inline fn prefetchPtr(ptr: [*]const T, comptime options: std.builtin.PrefetchOptions) void {
+            @prefetch(ptr, options);
         }
 
         pub inline fn loadAligned(slice: []align(@alignOf(Raw)) const T) Self {
@@ -1405,6 +1419,10 @@ test "lane helpers pointer io and prefix extrema" {
     var aligned_out: [4]i32 align(@alignOf(V.Raw)) = .{ 0, 0, 0, 0 };
     aligned.addScalar(1).storeAligned(&aligned_out);
     try std.testing.expectEqual([4]i32{ 6, 7, 8, 9 }, aligned_out);
+
+    prefetch(&aligned_input, .{});
+    V.prefetch(&aligned_input, .{ .rw = .read, .locality = 3 });
+    V.prefetchPtr(&aligned_input, .{ .rw = .read, .locality = 2 });
 
     const extrema = V.fromArray(.{ 5, 3, 7, 2 });
     try std.testing.expectEqual([4]i32{ 5, 3, 3, 2 }, extrema.prefixMin().toArray());

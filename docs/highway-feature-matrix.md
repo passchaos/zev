@@ -11,7 +11,7 @@
 | Descriptor / tag | ✅ `D` / `FixedD` / `NativeD` / `Fixed` / `Native` | `src/root.zig` descriptor tests | Zig 风格 capped/fractional descriptor、更多 comptime descriptor 组合 |
 | Lane types | 🟡 int/f16/f32/f64-style float lanes plus explicit bf16 storage vectors | `isLaneType`、`f16 lane support`、`bf16 storage vector conversions`、现有 int/float tests | native bf16 arithmetic when Zig/target exposes it、平台相关 lane 限制策略 |
 | Typed masks | ✅ typed mask、bits、count、first/last true、boolean ops | `masks select bits and compression`、`mask boolean utilities and masked load` | 更完整 masked arithmetic 命名层 |
-| Load/store | ✅ full/ptr/aligned/partial/first-N/masked load-store | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | streaming/prefetch |
+| Load/store | ✅ full/ptr/aligned/partial/first-N/masked load-store plus explicit prefetch hints | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | streaming/non-temporal store |
 | Arithmetic | ✅ add/sub/mul/div/mulAdd、scalar variants | arithmetic tests、bench f32 kernels | 复数/更多 fused ops 命名层 |
 | Saturating/wrapping int | ✅ add/sub wrap/sat | `integer variants reductions and clamp`、u8 benchmark | masked saturating variants 命名层 |
 | Bit ops / shifts | ✅ bitwise ops、uniform/per-lane shift left/right | `integer variants reductions and clamp` | rotate/shift helpers for more integer widths |
