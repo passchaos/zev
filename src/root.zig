@@ -1070,6 +1070,73 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return acc;
         }
 
+        pub inline fn scanSlice(
+            input: []const T,
+            output: []T,
+            comptime op: std.builtin.ReduceOp,
+            initial: T,
+        ) T {
+            std.debug.assert(output.len >= input.len);
+            var carry = initial;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const prefix = switch (op) {
+                    .Add => load(input[i..]).prefixAdd(),
+                    .Min => load(input[i..]).prefixMin(),
+                    .Max => load(input[i..]).prefixMax(),
+                    .And => load(input[i..]).prefixAnd(),
+                    .Or => load(input[i..]).prefixOr(),
+                    .Xor => load(input[i..]).prefixXor(),
+                    else => @compileError("scanSlice supports Add/Min/Max/And/Or/Xor"),
+                };
+                const with_carry = switch (op) {
+                    .Add => prefix.addScalar(carry),
+                    .Min => prefix.min(splat(carry)),
+                    .Max => prefix.max(splat(carry)),
+                    .And => prefix.bitAnd(splat(carry)),
+                    .Or => prefix.bitOr(splat(carry)),
+                    .Xor => prefix.bitXor(splat(carry)),
+                    else => unreachable,
+                };
+                with_carry.store(output[i..]);
+                carry = with_carry.lane(lanes - 1);
+            }
+            while (i < input.len) : (i += 1) {
+                carry = switch (op) {
+                    .Add => carry + input[i],
+                    .Min => @min(carry, input[i]),
+                    .Max => @max(carry, input[i]),
+                    .And => blk: {
+                        comptime requireIntLane(T, "scanSlice And");
+                        break :blk carry & input[i];
+                    },
+                    .Or => blk: {
+                        comptime requireIntLane(T, "scanSlice Or");
+                        break :blk carry | input[i];
+                    },
+                    .Xor => blk: {
+                        comptime requireIntLane(T, "scanSlice Xor");
+                        break :blk carry ^ input[i];
+                    },
+                    else => @compileError("scanSlice supports Add/Min/Max/And/Or/Xor"),
+                };
+                output[i] = carry;
+            }
+            return carry;
+        }
+
+        pub inline fn scanSliceAdd(input: []const T, output: []T, initial: T) T {
+            return scanSlice(input, output, .Add, initial);
+        }
+
+        pub inline fn scanSliceMin(input: []const T, output: []T, initial: T) T {
+            return scanSlice(input, output, .Min, initial);
+        }
+
+        pub inline fn scanSliceMax(input: []const T, output: []T, initial: T) T {
+            return scanSlice(input, output, .Max, initial);
+        }
+
         pub inline fn reduceAddCompensatedAs(self: Self, comptime U: type) U {
             comptime requireFloatLane(T, "reduceAddCompensatedAs");
             comptime requireFloatLane(U, "reduceAddCompensatedAs");
@@ -2633,6 +2700,15 @@ test "slice pipeline helpers" {
 
     try std.testing.expectEqual(@as(i32, 20), V.foldSlice(&input, i32, 0, addToI32));
     try std.testing.expectEqual(@as(i32, 36), V.foldSliceWhere(&input, isPositiveBoolI32, i32, 0, addToI32));
+    var scanned_add = [_]i32{0} ** input.len;
+    try std.testing.expectEqual(@as(i32, 21), V.scanSliceAdd(&input, &scanned_add, 1));
+    try std.testing.expectEqual([_]i32{ -2, -2, 2, -3, 3, 10, 2, 11, 21 }, scanned_add);
+    var scanned_min = [_]i32{0} ** input.len;
+    try std.testing.expectEqual(@as(i32, -8), V.scanSliceMin(&input, &scanned_min, 5));
+    try std.testing.expectEqual([_]i32{ -3, -3, -3, -5, -5, -5, -8, -8, -8 }, scanned_min);
+    var scanned_max = [_]i32{0} ** input.len;
+    try std.testing.expectEqual(@as(i32, 10), V.scanSliceMax(&input, &scanned_max, -10));
+    try std.testing.expectEqual([_]i32{ -3, 0, 4, 4, 6, 7, 7, 9, 10 }, scanned_max);
     try std.testing.expectEqual(@as(usize, 5), V.countSliceWhere(&input, isPositiveBoolI32));
     try std.testing.expect(V.anySliceWhere(&input, isPositiveBoolI32));
     try std.testing.expect(!V.allSliceWhere(&input, isPositiveBoolI32));
@@ -2654,6 +2730,9 @@ test "slice pipeline helpers" {
     const byte_weights = [_]u8{ 1, 2, 3, 4, 5, 6, 7, 8, 9 };
     try std.testing.expectEqual(@as(u64, 610), B.sumSliceAs(&bytes, u64));
     try std.testing.expectEqual(@as(u64, 2650), B.dotSliceAs(&bytes, &byte_weights, u64));
+    var scanned_and = [_]u8{0} ** bytes.len;
+    try std.testing.expectEqual(@as(u8, 0), B.scanSlice(&bytes, &scanned_and, .And, 0xff));
+    try std.testing.expectEqual([_]u8{ 250, 10, 0, 0, 0, 0, 0, 0, 0 }, scanned_and);
 
     const floats = [_]f32{ 1.0e20, 1.0, -1.0e20, 3.0, 4.0 };
     const ones = [_]f32{ 1.0, 1.0, 1.0, 1.0, 1.0 };
