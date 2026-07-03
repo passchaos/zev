@@ -2096,6 +2096,101 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
     };
 }
 
+/// SIMD complex vector represented as separate real and imaginary vectors.
+///
+/// This keeps the API explicit and Zig-friendly: storage can be interleaved
+/// (`re0, im0, re1, im1, ...`) at the boundary, while computation remains a
+/// pair of normal `Vec` values that LLVM can optimize independently.
+pub inline fn ComplexVec(comptime T: type, comptime lanes: usize) type {
+    requireFloatLane(T, "ComplexVec");
+    requireLanes(lanes);
+
+    const V = Vec(T, lanes);
+
+    return struct {
+        const Self = @This();
+
+        pub const Lane = T;
+        pub const lane_count = lanes;
+        pub const Part = V;
+
+        re: V,
+        im: V,
+
+        pub inline fn init(re: V, im: V) Self {
+            return .{ .re = re, .im = im };
+        }
+
+        pub inline fn zero() Self {
+            return splat(0, 0);
+        }
+
+        pub inline fn splat(re: T, im: T) Self {
+            return .{ .re = V.splat(re), .im = V.splat(im) };
+        }
+
+        pub inline fn fromArrays(re: [lanes]T, im: [lanes]T) Self {
+            return .{ .re = V.fromArray(re), .im = V.fromArray(im) };
+        }
+
+        pub inline fn loadInterleaved(slice: []const T) Self {
+            std.debug.assert(slice.len >= lanes * 2);
+            var re: [lanes]T = undefined;
+            var im: [lanes]T = undefined;
+            inline for (0..lanes) |i| {
+                re[i] = slice[i * 2];
+                im[i] = slice[i * 2 + 1];
+            }
+            return fromArrays(re, im);
+        }
+
+        pub inline fn storeInterleaved(self: Self, dest: []T) void {
+            std.debug.assert(dest.len >= lanes * 2);
+            const re = self.re.toArray();
+            const im = self.im.toArray();
+            inline for (0..lanes) |i| {
+                dest[i * 2] = re[i];
+                dest[i * 2 + 1] = im[i];
+            }
+        }
+
+        pub inline fn add(self: Self, rhs: Self) Self {
+            return .{ .re = self.re.add(rhs.re), .im = self.im.add(rhs.im) };
+        }
+
+        pub inline fn sub(self: Self, rhs: Self) Self {
+            return .{ .re = self.re.sub(rhs.re), .im = self.im.sub(rhs.im) };
+        }
+
+        pub inline fn neg(self: Self) Self {
+            return .{ .re = self.re.neg(), .im = self.im.neg() };
+        }
+
+        pub inline fn conj(self: Self) Self {
+            return .{ .re = self.re, .im = self.im.neg() };
+        }
+
+        pub inline fn scale(self: Self, factor: V) Self {
+            return .{ .re = self.re.mul(factor), .im = self.im.mul(factor) };
+        }
+
+        pub inline fn mul(self: Self, rhs: Self) Self {
+            return .{
+                .re = self.re.mulSub(rhs.re, self.im.mul(rhs.im)),
+                .im = self.re.mulAdd(rhs.im, self.im.mul(rhs.re)),
+            };
+        }
+
+        pub inline fn mulAdd(self: Self, rhs: Self, addend: Self) Self {
+            return self.mul(rhs).add(addend);
+        }
+
+        pub inline fn abs2(self: Self) V {
+            return self.re.mulAdd(self.re, self.im.mul(self.im));
+        }
+    };
+}
+
 /// CPU string useful for diagnostics and examples.
 pub fn targetSummary() []const u8 {
     return @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag);
@@ -2326,6 +2421,39 @@ test "load arithmetic reduce and store" {
     try std.testing.expectEqual([4]f32{ 2.5, -4.5, 7.5, -16.5 }, fa.mulSub(fb, fc).toArray());
     try std.testing.expectEqual([4]f32{ -2.5, 4.5, -7.5, 16.5 }, fa.negMulAdd(fb, fc).toArray());
     try std.testing.expectEqual([4]f32{ -3.5, 3.5, -8.5, 15.5 }, fa.negMulSub(fb, fc).toArray());
+}
+
+test "complex vector helpers" {
+    const C = ComplexVec(f32, 4);
+    const a = C.fromArrays(.{ 1.0, 2.0, -1.0, 0.5 }, .{ 2.0, -1.0, 3.0, 4.0 });
+    const b = C.fromArrays(.{ 3.0, -2.0, 0.5, 1.5 }, .{ -1.0, 4.0, 2.0, -0.5 });
+
+    const sum = a.add(b);
+    try std.testing.expectEqual([4]f32{ 4.0, 0.0, -0.5, 2.0 }, sum.re.toArray());
+    try std.testing.expectEqual([4]f32{ 1.0, 3.0, 5.0, 3.5 }, sum.im.toArray());
+
+    const diff = a.sub(b);
+    try std.testing.expectEqual([4]f32{ -2.0, 4.0, -1.5, -1.0 }, diff.re.toArray());
+    try std.testing.expectEqual([4]f32{ 3.0, -5.0, 1.0, 4.5 }, diff.im.toArray());
+
+    const product = a.mul(b);
+    try std.testing.expectEqual([4]f32{ 5.0, 0.0, -6.5, 2.75 }, product.re.toArray());
+    try std.testing.expectEqual([4]f32{ 5.0, 10.0, -0.5, 5.75 }, product.im.toArray());
+
+    const conj = a.conj();
+    try std.testing.expectEqual(a.re.toArray(), conj.re.toArray());
+    try std.testing.expectEqual([4]f32{ -2.0, 1.0, -3.0, -4.0 }, conj.im.toArray());
+
+    try std.testing.expectEqual([4]f32{ 5.0, 5.0, 10.0, 16.25 }, a.abs2().toArray());
+    try std.testing.expectEqual([4]f32{ 6.0, 1.0, -5.5, 3.75 }, a.mulAdd(b, C.splat(1.0, 1.0)).re.toArray());
+    try std.testing.expectEqual([4]f32{ 6.0, 11.0, 0.5, 6.75 }, a.mulAdd(b, C.splat(1.0, 1.0)).im.toArray());
+
+    var stored = [_]f32{0} ** (C.lane_count * 2);
+    a.storeInterleaved(&stored);
+    try std.testing.expectEqual([8]f32{ 1.0, 2.0, 2.0, -1.0, -1.0, 3.0, 0.5, 4.0 }, stored);
+    const loaded = C.loadInterleaved(&stored);
+    try std.testing.expectEqual(a.re.toArray(), loaded.re.toArray());
+    try std.testing.expectEqual(a.im.toArray(), loaded.im.toArray());
 }
 
 test "map helpers" {

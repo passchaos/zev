@@ -8,7 +8,7 @@
 - **Highway 风格 descriptor**：`D(T, lanes)` / `FixedD(T, bits)` / `NativeD(T)` / `CappedD(T, max_bits)` / `FractionD(T, n, d)` 提供 lane type、lane count、vector、mask 的统一标签。
 - **无宏 target 选择**：`Native(T)` 使用 Zig/LLVM 对当前 CPU 的 `std.simd.suggestVectorLength`，不可用时自动退化到 1 lane。
 - **强类型 mask**：mask 与数据 descriptor 绑定，支持 `select`、`toBits`、`count`、`firstTrue`/`lastFalse`、leading/trailing run counts 和 index export 等。
-- **常用 SIMD 原语**：load/store、partial load/store、算术/fused ops、饱和/回绕整数运算、bitwise/shift/rotate/popcount/clz/ctz、transcendental math、比较、blend、reduce、prefix scan、shuffle、interleave、gather/scatter、compress store、cast/bitCast。
+- **常用 SIMD 原语**：load/store、partial load/store、算术/fused ops/complex vectors、饱和/回绕整数运算、bitwise/shift/rotate/popcount/clz/ctz、transcendental math、比较、blend、reduce、prefix scan、shuffle、interleave、gather/scatter、compress store、cast/bitCast。
 - **Zig 风格高层算法**：lane-level 与 slice-level 的 `map` / `zip` / `fold` / `filter` / predicate helpers，可处理非整倍 lane 的 tail。
 - **显式运行时调度入口**：`runtimeTargetFeatures(io)` 通过 Zig 的 native target resolver 获取 OS/CPU feature probe 结果，`dispatchFeaturesFromRuntime` 可驱动 `DispatchRegistry` / `DispatchedAlgorithm`。
 
@@ -49,6 +49,18 @@ const out = gt.select(i16, a, b);
 ```zig
 const Capped = zev.CappedD(u32, 128);      // target-native，但最多 128 bit
 const Half = zev.FractionD(f32, 1, 2);     // target-native 的一半，至少 1 lane
+```
+
+
+## Complex SIMD
+
+复数向量使用 pair-of-vectors 表示，边界可用 interleaved layout，计算保持显式 Zig 类型：
+
+```zig
+const C = zev.ComplexVec(f32, 4);
+const z = C.loadInterleaved(input[0..]); // re0, im0, re1, im1, ...
+const w = z.mul(z.conj());
+w.storeInterleaved(output[0..]);
 ```
 
 ## Zig 风格 runtime dispatch
