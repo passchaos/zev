@@ -1738,6 +1738,30 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return count;
         }
 
+        /// Returns the `rank`-th smallest value after sorting a scratch copy.
+        ///
+        /// Rank is zero-based. Returns null when `rank >= input.len`.
+        pub inline fn selectSliceRank(input: []const T, scratch: []T, rank: usize) ?T {
+            if (rank >= input.len) return null;
+            std.debug.assert(scratch.len >= input.len);
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceAsc(sorted);
+            return sorted[rank];
+        }
+
+        /// Lower median for a slice, i.e. rank `(len - 1) / 2`.
+        pub inline fn medianLowerSlice(input: []const T, scratch: []T) ?T {
+            if (input.len == 0) return null;
+            return selectSliceRank(input, scratch, (input.len - 1) / 2);
+        }
+
+        /// Upper median for a slice, i.e. rank `len / 2`.
+        pub inline fn medianUpperSlice(input: []const T, scratch: []T) ?T {
+            if (input.len == 0) return null;
+            return selectSliceRank(input, scratch, input.len / 2);
+        }
+
         pub inline fn histogramSlice(input: []const T, scratch: []T, values_output: []T, counts_output: []usize) usize {
             std.debug.assert(scratch.len >= input.len);
             @memcpy(scratch[0..input.len], input);
@@ -3456,6 +3480,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 0), V.topKSliceAsc(&histogram_input, &topk_scratch, &topk_values, 0));
     const overlarge_top_count = V.topKSliceDesc(&histogram_input, &topk_scratch, &topk_values, histogram_input.len + 4);
     try std.testing.expectEqual(histogram_input.len, overlarge_top_count);
+    try std.testing.expectEqual(@as(?i32, -1), V.selectSliceRank(&histogram_input, &topk_scratch, 0));
+    try std.testing.expectEqual(@as(?i32, 4), V.selectSliceRank(&histogram_input, &topk_scratch, 5));
+    try std.testing.expectEqual(@as(?i32, 7), V.selectSliceRank(&histogram_input, &topk_scratch, histogram_input.len - 1));
+    try std.testing.expectEqual(@as(?i32, null), V.selectSliceRank(&histogram_input, &topk_scratch, histogram_input.len));
+    try std.testing.expectEqual(@as(?i32, 4), V.medianLowerSlice(&histogram_input, &topk_scratch));
+    try std.testing.expectEqual(@as(?i32, 4), V.medianUpperSlice(&histogram_input, &topk_scratch));
+    try std.testing.expectEqual(@as(?i32, 2), V.medianLowerSlice(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch));
+    try std.testing.expectEqual(@as(?i32, 5), V.medianUpperSlice(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch));
+    try std.testing.expectEqual(@as(?i32, null), V.medianLowerSlice(&[_]i32{}, &topk_scratch));
 
     const grouped_keys = [_]i32{ -1, -1, 2, 2, 4, 4, 4, 7, 7, 7 };
     const grouped_values = [_]i32{ 10, 20, 1, 2, 3, 4, 5, 6, 7, 8 };
