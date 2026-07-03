@@ -1500,6 +1500,45 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .min_index = min_index, .max_index = max_index };
         }
 
+        /// Min-max normalizes a floating-point slice into `output`.
+        ///
+        /// Values are mapped to `(value - min) / (max - min)`. Empty input
+        /// writes nothing. Constant input writes `constant_fill` for each item.
+        pub inline fn normalizeMinMaxSlice(input: []const T, output: []T, constant_fill: T) usize {
+            comptime requireFloatLane(T, "normalizeMinMaxSlice");
+            if (input.len == 0) return 0;
+            std.debug.assert(output.len >= input.len);
+
+            var min_value = input[0];
+            var max_value = input[0];
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                min_value = @min(min_value, v.reduceMin());
+                max_value = @max(max_value, v.reduceMax());
+            }
+            while (i < input.len) : (i += 1) {
+                min_value = @min(min_value, input[i]);
+                max_value = @max(max_value, input[i]);
+            }
+
+            if (min_value == max_value) {
+                for (output[0..input.len]) |*dest| dest.* = constant_fill;
+                return input.len;
+            }
+
+            const min_v = splat(min_value);
+            const scale_v = splat(max_value - min_value);
+            i = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                load(input[i..]).sub(min_v).div(scale_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = (input[i] - min_value) / (max_value - min_value);
+            }
+            return input.len;
+        }
+
         pub inline fn filterSlice(input: []const T, output: []T, comptime predicate: fn (T) bool) usize {
             var written: usize = 0;
             var i: usize = 0;
@@ -3843,6 +3882,19 @@ test "slice pipeline helpers" {
     const FV = Fixed(f32, 128);
     try std.testing.expectApproxEqAbs(@as(f64, 8.0), FV.sumSliceCompensatedAs(&floats, f64), 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 8.0), FV.dotSliceCompensatedAs(&floats, &ones, f64), 0.00001);
+    const norm_input = [_]f32{ 2.0, 4.0, 6.0, 10.0, 14.0 };
+    var normalized = [_]f32{0} ** norm_input.len;
+    try std.testing.expectEqual(norm_input.len, FV.normalizeMinMaxSlice(&norm_input, &normalized, 0.5));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), normalized[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 2.0 / 12.0), normalized[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0 / 3.0), normalized[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 2.0 / 3.0), normalized[3], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), normalized[4], 0.00001);
+    const constant_norm = [_]f32{ 7.0, 7.0, 7.0 };
+    var constant_out = [_]f32{0} ** constant_norm.len;
+    try std.testing.expectEqual(constant_norm.len, FV.normalizeMinMaxSlice(&constant_norm, &constant_out, 0.5));
+    try std.testing.expectEqual([_]f32{ 0.5, 0.5, 0.5 }, constant_out);
+    try std.testing.expectEqual(@as(usize, 0), FV.normalizeMinMaxSlice(&[_]f32{}, &constant_out, 0.5));
 }
 
 test "masks select bits and compression" {
