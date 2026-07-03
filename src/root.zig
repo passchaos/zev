@@ -1422,6 +1422,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written + 1;
         }
 
+        pub inline fn histogramSlice(input: []const T, scratch: []T, values_output: []T, counts_output: []usize) usize {
+            std.debug.assert(scratch.len >= input.len);
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceAsc(sorted);
+            return runLengthEncodeSlice(sorted, values_output, counts_output);
+        }
+
         pub inline fn sortAsc(self: Self) Self {
             var values = self.toArray();
             inline for (1..lanes) |i| {
@@ -2884,6 +2892,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqualSlices(i32, &.{ 1, 2, 3, -1, 4 }, run_values[0..run_count]);
     try std.testing.expectEqualSlices(usize, &.{ 3, 2, 4, 2, 1 }, run_counts[0..run_count]);
     try std.testing.expectEqual(@as(usize, 0), V.runLengthEncodeSlice(&[_]i32{}, &run_values, &run_counts));
+
+    const histogram_input = [_]i32{ 4, -1, 4, 2, -1, 4, 2, 7, 7, 7 };
+    var histogram_scratch = [_]i32{0} ** histogram_input.len;
+    var histogram_values = [_]i32{0} ** histogram_input.len;
+    var histogram_counts = [_]usize{0} ** histogram_input.len;
+    const histogram_count = V.histogramSlice(&histogram_input, &histogram_scratch, &histogram_values, &histogram_counts);
+    try std.testing.expectEqual(@as(usize, 4), histogram_count);
+    try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, histogram_values[0..histogram_count]);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 2, 3, 3 }, histogram_counts[0..histogram_count]);
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
