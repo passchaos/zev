@@ -1648,6 +1648,68 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return sum + correction;
         }
 
+        pub inline fn squaredDistanceSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "squaredDistanceSliceAs");
+            comptime requireFloatLane(U, "squaredDistanceSliceAs");
+            if (lhs.len == 0 or rhs.len < lhs.len) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (lhs, rhs[0..lhs.len]) |a, b| {
+                const diff = @as(U, @floatCast(a)) - @as(U, @floatCast(b));
+                const value = diff * diff;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
+        }
+
+        pub inline fn euclideanDistanceSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
+            const squared = squaredDistanceSliceAs(lhs, rhs, U) orelse return null;
+            return @sqrt(squared);
+        }
+
+        pub inline fn manhattanDistanceSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "manhattanDistanceSliceAs");
+            comptime requireFloatLane(U, "manhattanDistanceSliceAs");
+            if (lhs.len == 0 or rhs.len < lhs.len) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (lhs, rhs[0..lhs.len]) |a, b| {
+                const value = @abs(@as(U, @floatCast(a)) - @as(U, @floatCast(b)));
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
+        }
+
+        pub inline fn normL2SliceAs(input: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "normL2SliceAs");
+            comptime requireFloatLane(U, "normL2SliceAs");
+            if (input.len == 0) return null;
+            return @sqrt(dotSliceCompensatedAs(input, input, U));
+        }
+
+        pub inline fn cosineSimilaritySliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "cosineSimilaritySliceAs");
+            comptime requireFloatLane(U, "cosineSimilaritySliceAs");
+            if (lhs.len == 0 or rhs.len < lhs.len) return null;
+            const dot_product = dotSliceCompensatedAs(lhs, rhs[0..lhs.len], U);
+            const lhs_norm = normL2SliceAs(lhs, U).?;
+            const rhs_norm = normL2SliceAs(rhs[0..lhs.len], U).?;
+            if (lhs_norm == 0 or rhs_norm == 0) return null;
+            return dot_product / (lhs_norm * rhs_norm);
+        }
+
         pub inline fn meanSliceAs(input: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "meanSliceAs");
             comptime requireFloatLane(U, "meanSliceAs");
@@ -5249,6 +5311,16 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.varianceSliceAs(&[_]f32{}, f64));
     const stats_double = [_]f32{ 2.0, 4.0, 6.0, 8.0 };
     const stats_inverse = [_]f32{ 8.0, 6.0, 4.0, 2.0 };
+    const predicted = [_]f32{ 1.0, 3.0, 2.0, 5.0 };
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), FV.squaredDistanceSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 3.0)), FV.euclideanDistanceSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), FV.manhattanDistanceSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 30.0)), FV.normL2SliceAs(&stats_input, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.cosineSimilaritySliceAs(&stats_input, &stats_double, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), FV.cosineSimilaritySliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.squaredDistanceSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.euclideanDistanceSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.cosineSimilaritySliceAs(&[_]f32{ 0.0, 0.0 }, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), FV.covarianceSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.correlationSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, -1.0), FV.correlationSliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
@@ -5275,7 +5347,6 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), regression.intercept, 0.00001);
     try std.testing.expectEqual(@as(?FV.LinearRegression(f64), null), FV.linearRegressionSliceAs(&[_]f32{}, &stats_double, f64));
     try std.testing.expectEqual(@as(?FV.LinearRegression(f64), null), FV.linearRegressionSliceAs(&[_]f32{ 7.0, 7.0, 7.0, 7.0 }, &stats_double, f64));
-    const predicted = [_]f32{ 1.0, 3.0, 2.0, 5.0 };
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 0.75)), FV.rootMeanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
