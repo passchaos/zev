@@ -1328,6 +1328,41 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return self.sqrt().reciprocal();
         }
 
+        pub inline fn sin(self: Self) Self {
+            comptime requireFloatLane(T, "sin");
+            return .{ .raw = @sin(self.raw) };
+        }
+
+        pub inline fn cos(self: Self) Self {
+            comptime requireFloatLane(T, "cos");
+            return .{ .raw = @cos(self.raw) };
+        }
+
+        pub inline fn exp(self: Self) Self {
+            comptime requireFloatLane(T, "exp");
+            return .{ .raw = @exp(self.raw) };
+        }
+
+        pub inline fn exp2(self: Self) Self {
+            comptime requireFloatLane(T, "exp2");
+            return .{ .raw = @exp2(self.raw) };
+        }
+
+        pub inline fn log(self: Self) Self {
+            comptime requireFloatLane(T, "log");
+            return .{ .raw = @log(self.raw) };
+        }
+
+        pub inline fn log2(self: Self) Self {
+            comptime requireFloatLane(T, "log2");
+            return .{ .raw = @log2(self.raw) };
+        }
+
+        pub inline fn log10(self: Self) Self {
+            comptime requireFloatLane(T, "log10");
+            return .{ .raw = @log10(self.raw) };
+        }
+
         pub inline fn floor(self: Self) Self {
             comptime requireFloatLane(T, "floor");
             return .{ .raw = @floor(self.raw) };
@@ -2547,6 +2582,19 @@ test "floating special math" {
     try std.testing.expectEqual([4]f32{ 1.0, 1.5, 2.0, 3.0 }, values.sqrt().toArray());
     try std.testing.expectApproxEqAbs(@as(f32, 0.25), values.reciprocal().lane(2), 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0 / 3.0), values.rsqrt().lane(3), 0.00001);
+
+    const angles = V.fromArray(.{ 0.0, std.math.pi / 2.0, std.math.pi, 3.0 * std.math.pi / 2.0 });
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), angles.sin().lane(0), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), angles.sin().lane(1), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, -1.0), angles.cos().lane(2), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), angles.cos().lane(3), 0.00001);
+
+    const growth = V.fromArray(.{ 1.0, 2.0, 4.0, 10.0 });
+    try std.testing.expectApproxEqAbs(@as(f32, std.math.e), growth.exp().lane(0), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 4.0), growth.exp2().lane(1), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, @log(@as(f32, 4.0))), growth.log().lane(2), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 2.0), growth.log2().lane(2), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), growth.log10().lane(3), 0.00001);
 
     const mixed = V.fromArray(.{ 1.25, -1.25, 1.75, -1.75 });
     try std.testing.expectEqual([4]f32{ 1.0, -2.0, 1.0, -2.0 }, mixed.floor().toArray());
