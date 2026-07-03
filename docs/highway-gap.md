@@ -32,7 +32,7 @@
 - 缺少大规模功能矩阵和 Zig 风格高层算法组件。
 - 已有 `check-cross` compile-only 跨目标检查，但缺少 CI 自动化、run-on-target tests 和 AVX2/AVX-512/NEON/SVE feature variants。
 - 缺少长期稳定 ABI/API 策略。
-- 缺少全面 benchmark corpus；当前只有 6 个 smoke benchmark kernel。
+- 缺少全面 benchmark corpus；当前只有 7 个 smoke benchmark kernel。
 - 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵均已领先，但覆盖范围仍太窄，尚不能证明整体性能超越。
 
 ## 当前可复现性能证据
@@ -50,12 +50,13 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 
 ```text
 bench-gate minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.324
-f32_muladd_store: 0.999
-u32_filter_sum: 1.376
-u32_reverse_checksum: 1.105
-u32_gather_stride_sum: 1.316
-u8_satadd_blend_store: 0.997
+f32_muladd_sum: 1.321
+f32_muladd_store: 0.997
+u32_filter_sum: 1.314
+u32_reverse_checksum: 1.063
+u32_gather_stride_sum: 0.994
+u32_scatter_stride_store: 1.013
+u8_satadd_blend_store: 1.009
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，

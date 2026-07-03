@@ -169,6 +169,11 @@ HWY_ATTR auto GatherIndex(D d, const T* base, const IndexVec& indexes) {
   return out;
 }
 
+template <typename T, std::size_t N, typename D, typename IndexVec>
+HWY_ATTR void ScatterIndex(const Vec<T, N>& v, D, T* base, const IndexVec& indexes) {
+  for (std::size_t i = 0; i < N; ++i) base[indexes.raw[i]] = v.raw[i];
+}
+
 template <typename T, std::size_t N>
 HWY_ATTR Mask<T, N> Lt(const Vec<T, N>& a, const Vec<T, N>& b) {
   Mask<T, N> out;
