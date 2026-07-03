@@ -264,6 +264,13 @@ HWY_ATTR Mask<T, N> Lt(const Vec<T, N>& a, const Vec<T, N>& b) {
 }
 
 template <typename T, std::size_t N>
+HWY_ATTR Mask<T, N> Eq(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Mask<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = a.raw[i] == b.raw[i];
+  return out;
+}
+
+template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> IfThenElse(const Mask<T, N>& mask, const Vec<T, N>& yes, const Vec<T, N>& no) {
   Vec<T, N> out;
   for (std::size_t i = 0; i < N; ++i) out.raw[i] = mask.raw[i] ? yes.raw[i] : no.raw[i];
