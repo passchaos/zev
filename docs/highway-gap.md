@@ -32,8 +32,8 @@
 - 已有基础 `map`/`mapTo`/`mapWhere` Zig 风格高层算法 helper，但仍缺少更大规模算法组件和 pipeline。
 - 已有 `check-cross` compile-only 跨目标检查，覆盖 x86_64/aarch64/wasm32/riscv64 以及 AVX2/AVX-512F/NEON/SVE/WASM SIMD/RISC-V V variants，并已接入 GitHub Actions；CI 会在 Linux/macOS/Windows 原生 runner 上运行测试，但仍缺少 ARM/WASM/RISC-V 等非 host run-on-target tests。
 - 已有 pre-1.0 API stability policy、version consistency test、`check-release-tag`、`check-signed-tag`、`release-gate`/`publish-gate` 和 benchmark history baseline，但完整发布自动化仍需接入真实包发布流水线。
-- 缺少全面 benchmark corpus；当前只有 8 个 smoke benchmark kernel。
-- 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵均已领先，但覆盖范围仍太窄，尚不能证明整体性能超越。
+- 缺少全面 benchmark corpus；当前已有 9 个 smoke benchmark kernel（新增 `u32_bitmix_sum` 覆盖整数 bitwise + reduction），但仍远未覆盖 Highway 的完整性能面。
+- 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵按默认门禁阈值通过，并包含 f32/floating special、u32 filter/bitmix/shuffle/gather/scatter、u8 saturating/blend 等 kernel；但覆盖范围仍太窄，尚不能证明整体性能超越。
 
 ## 当前可复现性能证据
 
@@ -50,23 +50,25 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 
 ```text
 bench-gate minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.321
-f32_muladd_store: 0.997
-u32_filter_sum: 1.314
-u32_reverse_checksum: 1.063
-u32_gather_stride_sum: 0.994
-u32_scatter_stride_store: 1.013
-u8_satadd_blend_store: 1.009
+f32_muladd_sum: 1.152
+f32_muladd_store: 0.992
+f32_sqrt_store: 0.971
+u32_filter_sum: 1.134
+u32_bitmix_sum: 1.227
+u32_reverse_checksum: 1.311
+u32_gather_stride_sum: 0.975
+u32_scatter_stride_store: 1.010
+u8_satadd_blend_store: 0.990
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
-小于 1 表示 Highway 更快。当前 `bench-gate` 默认阈值 0.95 在 1024/4096/16384 三种输入规模上通过，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差，但 `f32_muladd_store` 和 `u8_satadd_blend_store` 余量较小，仍需更多重复、target 和 kernel 覆盖。
-其中 `u8_satadd_blend_store` 使用 `zev.Fixed(u8, 1024)`，体现 Zig fixed-width vectors 可表达比 Highway 当前 full tag 更宽的 kernel；这仍不能单独证明整体性能超越。
+小于 1 表示 Highway 更快。当前 `bench-gate` 默认阈值 0.90 在 1024/4096/16384 三种输入规模上通过，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差，但 `f32_muladd_store`、`f32_sqrt_store` 和 `u8_satadd_blend_store` 余量较小，仍需更多重复、target 和 kernel 覆盖。
+其中 `u32_bitmix_sum` 使用 `zev.Fixed(u32, 1024)`、`u8_satadd_blend_store` 使用 `zev.Fixed(u8, 1024)`，体现 Zig fixed-width vectors 可表达比 Highway 当前 full tag 更宽的 kernel；这仍不能单独证明整体性能超越。
 
 ## 下一步优先级
 
 1. 把 benchmark 扩展到更多 kernel 和 target，并记录各 kernel 的 lane-width 选择；当前 `bench-matrix`/`bench-gate` 覆盖 1024/4096/16384 三种输入规模。
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
-3. 对领先余量较小的 kernel（尤其 f32 store 与 u8 saturating/blend/store）分析 LLVM IR/汇编差异。
+3. 对领先余量较小的 kernel（尤其 f32 store、f32 sqrt 与 u8 saturating/blend/store）分析 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。
 5. 建立 Zig 风格功能矩阵并逐项补齐测试；下一批重点包括 actual multi-version implementations、cross-arch run-on-target CI 和真实发布流水线。

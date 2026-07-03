@@ -125,6 +125,22 @@ HWY_ATTR Vec<T, N> Mul(const Vec<T, N>& a, const Vec<T, N>& b) {
 }
 
 template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> And(const Vec<T, N>& a, const Vec<T, N>& b) {
+  static_assert(std::is_integral_v<T>, "compat And only supports integer lanes");
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = static_cast<T>(a.raw[i] & b.raw[i]);
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Xor(const Vec<T, N>& a, const Vec<T, N>& b) {
+  static_assert(std::is_integral_v<T>, "compat Xor only supports integer lanes");
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = static_cast<T>(a.raw[i] ^ b.raw[i]);
+  return out;
+}
+
+template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> MulAdd(const Vec<T, N>& mul, const Vec<T, N>& x, const Vec<T, N>& add) {
   Vec<T, N> out;
   for (std::size_t i = 0; i < N; ++i) out.raw[i] = mul.raw[i] * x.raw[i] + add.raw[i];

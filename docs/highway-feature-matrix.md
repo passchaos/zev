@@ -25,7 +25,7 @@
 | Cast/conversion | ✅ cast/widen/narrow/narrowWrap/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
 | Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |
 | High-level Zig algorithms | 🟡 lane-wise map/zip/filter/fold/sort helpers plus predicate/count/reduce helpers | `map helpers` | richer composable algorithms and pipelines |
-| Performance benchmark | 🟡 real Highway harness + 8 kernels + 3 sizes + threshold gate + best/average statistics + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、更多历史趋势 |
+| Performance benchmark | 🟡 real Highway harness + 9 kernels + 3 sizes + threshold gate + best/average statistics + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、更多历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
 | Runtime dispatch | 🟡 `DispatchTable`/`DispatchRegistry`/`DispatchedAlgorithm`, target/env/runtime feature snapshots, feature-string parser, and Zig native target resolver based CPU probing | `runtime dispatch table selection`、`runtime dispatch registry selection`、`dispatched algorithm call`、`target and runtime feature snapshots` tests | actual multi-version specialized implementations |
 | Cross-architecture checks | 🟡 compile-only `check-cross` plus native CI tests on Linux/macOS/Windows | `.github/workflows/ci.yml`、`zig build check-cross` | non-host run-on-target tests for ARM/WASM/RISC-V hardware/emulators |
@@ -33,4 +33,4 @@
 
 ## 当前结论
 
-`zev` 已经覆盖了不少基础 SIMD 原语，并且当前本机 `bench-matrix` 的 smoke kernels 领先真实 Highway；但上表仍有平台特化、runtime dispatch、跨架构 CI、Zig 风格高层算法组件和 benchmark 统计等关键缺口。因此，当前状态不能判定为“功能和性能上全面超越 Highway”。
+`zev` 已经覆盖了不少基础 SIMD 原语，并且当前本机真实 Highway smoke benchmark 的默认门禁通过，多个 kernel 领先或接近 Highway；但上表仍有平台特化、actual multi-version implementations、跨架构 CI、Zig 风格高层算法组件和 benchmark 统计等关键缺口。因此，当前状态不能判定为“功能和性能上全面超越 Highway”。
