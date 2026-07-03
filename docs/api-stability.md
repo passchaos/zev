@@ -28,6 +28,7 @@ The goal is not Highway source compatibility. Prefer APIs that are explicit, typ
 
 Before tagging a release:
 
-1. Run `zig build release-gate -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway` on the release machine.
-2. Append a `docs/benchmark-history.md` entry when the benchmark corpus, thresholds, or release baseline changes.
-3. Review `docs/highway-feature-matrix.md` and `docs/highway-gap.md` for stale status.
+1. Run `zig build check-release-tag -Drelease-tag=v<version>`.
+2. Run `zig build release-gate -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway` on the release machine.
+3. Append a `docs/benchmark-history.md` entry when the benchmark corpus, thresholds, or release baseline changes.
+4. Review `docs/highway-feature-matrix.md` and `docs/highway-gap.md` for stale status.

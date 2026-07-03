@@ -1,4 +1,5 @@
 const std = @import("std");
+const package = @import("build.zig.zon");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -93,6 +94,11 @@ pub fn build(b: *std.Build) void {
         "bench-min-ratio",
         "Minimum acceptable Highway-time / zev-time ratio for bench-gate",
     ) orelse "0.90";
+    const release_tag = b.option(
+        []const u8,
+        "release-tag",
+        "Expected release tag for check-release-tag/release-gate, defaults to v<package version>",
+    ) orelse b.fmt("v{s}", .{package.version});
     const bench_options = b.addOptions();
     bench_options.addOption([]const u8, "highway_backend", if (highway_path) |_| "google-highway" else "compat-shim");
 
@@ -144,8 +150,27 @@ pub fn build(b: *std.Build) void {
     gate_large.step.dependOn(&gate_medium.step);
     bench_gate_step.dependOn(&gate_large.step);
 
+    const release_options = b.addOptions();
+    release_options.addOption([]const u8, "version", package.version);
+    const tag_check_mod = b.createModule(.{
+        .root_source_file = b.path("tools/check_release_tag.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zev", .module = zev_mod }},
+    });
+    tag_check_mod.addOptions("release_options", release_options);
+    const tag_check_exe = b.addExecutable(.{
+        .name = "zev-check-release-tag",
+        .root_module = tag_check_mod,
+    });
+    const tag_check_step = b.step("check-release-tag", "Validate release tag and package version consistency");
+    const tag_check_cmd = b.addRunArtifact(tag_check_exe);
+    tag_check_cmd.addArg(release_tag);
+    tag_check_step.dependOn(&tag_check_cmd.step);
+
     const release_gate_step = b.step("release-gate", "Run tests, cross-target checks, and benchmark gate");
     release_gate_step.dependOn(test_step);
     release_gate_step.dependOn(check_cross_step);
+    release_gate_step.dependOn(tag_check_step);
     release_gate_step.dependOn(bench_gate_step);
 }

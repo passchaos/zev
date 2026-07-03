@@ -53,6 +53,7 @@ zig build run
 
 ```bash
 zig build check-cross
+zig build check-release-tag -Drelease-tag=v0.1.0
 zig build release-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
 ```
 
