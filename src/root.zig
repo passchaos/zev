@@ -1559,6 +1559,80 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return runLengthSumSliceAs(U, scratch_keys[0..keys.len], scratch_values[0..keys.len], key_output, sum_output);
         }
 
+        pub inline fn groupByMapSumSliceAs(
+            comptime U: type,
+            keys: []const T,
+            values: []const T,
+            scratch_keys: []T,
+            scratch_values: []U,
+            key_output: []T,
+            sum_output: []U,
+            comptime f: fn (T) U,
+        ) usize {
+            requireLaneType(U);
+            std.debug.assert(values.len >= keys.len);
+            std.debug.assert(scratch_keys.len >= keys.len);
+            std.debug.assert(scratch_values.len >= keys.len);
+            @memcpy(scratch_keys[0..keys.len], keys);
+            for (values[0..keys.len], scratch_values[0..keys.len]) |value, *mapped| {
+                mapped.* = f(value);
+            }
+            var i: usize = 1;
+            while (i < keys.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch_keys[j] < scratch_keys[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch_keys[j], &scratch_keys[j - 1]);
+                    std.mem.swap(U, &scratch_values[j], &scratch_values[j - 1]);
+                }
+            }
+
+            if (keys.len == 0) return 0;
+            var written: usize = 0;
+            var current = scratch_keys[0];
+            var sum: U = 0;
+            i = 0;
+            while (i < keys.len) {
+                if (i + lanes <= keys.len) {
+                    const keys_v = load(scratch_keys[i..]);
+                    const changes = keys_v.ne(splat(current));
+                    if (changes.firstTrue()) |lane_index| {
+                        var j = i;
+                        while (j < i + lane_index) : (j += 1) {
+                            sum += scratch_values[j];
+                        }
+                        std.debug.assert(written < key_output.len);
+                        std.debug.assert(written < sum_output.len);
+                        key_output[written] = current;
+                        sum_output[written] = sum;
+                        written += 1;
+                        i += lane_index;
+                        current = scratch_keys[i];
+                        sum = 0;
+                    } else {
+                        sum += Vec(U, lanes).load(scratch_values[i..]).reduceAdd();
+                        i += lanes;
+                    }
+                } else if (scratch_keys[i] == current) {
+                    sum += scratch_values[i];
+                    i += 1;
+                } else {
+                    std.debug.assert(written < key_output.len);
+                    std.debug.assert(written < sum_output.len);
+                    key_output[written] = current;
+                    sum_output[written] = sum;
+                    written += 1;
+                    current = scratch_keys[i];
+                    sum = scratch_values[i];
+                    i += 1;
+                }
+            }
+            std.debug.assert(written < key_output.len);
+            std.debug.assert(written < sum_output.len);
+            key_output[written] = current;
+            sum_output[written] = sum;
+            return written + 1;
+        }
+
         pub inline fn sortAsc(self: Self) Self {
             var values = self.toArray();
             inline for (1..lanes) |i| {
@@ -2666,6 +2740,10 @@ fn squareI32(value: i32) i32 {
     return value * value;
 }
 
+fn squareI32ToI64(value: i32) i64 {
+    return @as(i64, value) * @as(i64, value);
+}
+
 fn isPositiveI32(value: i32) u32 {
     return @intFromBool(value > 0);
 }
@@ -3073,6 +3151,24 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), unsorted_group_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, group_sum_keys[0..unsorted_group_count]);
     try std.testing.expectEqualSlices(i64, &.{ 30, 3, 12, 21 }, group_sums[0..unsorted_group_count]);
+
+    var mapped_group_scratch_keys = [_]i32{0} ** unsorted_group_keys.len;
+    var mapped_group_scratch_values = [_]i64{0} ** unsorted_group_keys.len;
+    var mapped_group_keys = [_]i32{0} ** unsorted_group_keys.len;
+    var mapped_group_sums = [_]i64{0} ** unsorted_group_keys.len;
+    const mapped_group_count = V.groupByMapSumSliceAs(
+        i64,
+        &unsorted_group_keys,
+        &unsorted_group_values,
+        &mapped_group_scratch_keys,
+        &mapped_group_scratch_values,
+        &mapped_group_keys,
+        &mapped_group_sums,
+        squareI32ToI64,
+    );
+    try std.testing.expectEqual(@as(usize, 4), mapped_group_count);
+    try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, mapped_group_keys[0..mapped_group_count]);
+    try std.testing.expectEqualSlices(i64, &.{ 500, 5, 50, 149 }, mapped_group_sums[0..mapped_group_count]);
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
