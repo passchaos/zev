@@ -1496,6 +1496,10 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .vector = fromArray(out), .count = n };
         }
 
+        pub inline fn filter(self: Self, comptime predicate: fn (T) bool, fill: T) CompressResult {
+            return self.compress(self.maskFrom(predicate), fill);
+        }
+
         /// Inverse of `compress`: source lanes are consumed densely and placed
         /// in lanes selected by `mask`; unselected lanes are filled with `fill`.
         pub inline fn expand(self: Self, mask: MaskType, fill: T) Self {
@@ -1663,6 +1667,9 @@ test "map helpers" {
     try std.testing.expectEqual(@as(i32, 16), values.mapWhereReduce(values.gt(V.zero()), i32, squareI32, 0, .Add));
     try std.testing.expectEqual([4]i32{ -3, 1, 4, -5 }, values.zipWith(rhs, maxI32).toArray());
     try std.testing.expectEqual([4]u32{ 0, 1, 0, 0 }, values.zipWithTo(u32, rhs, lessThanI32).toArray());
+    const filtered = values.filter(isPositiveBoolI32, -1);
+    try std.testing.expectEqual(@as(usize, 1), filtered.count);
+    try std.testing.expectEqual([4]i32{ 4, -1, -1, -1 }, filtered.vector.toArray());
 }
 
 test "masks select bits and compression" {
