@@ -1267,12 +1267,37 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(out);
         }
 
+        pub inline fn maskedGather(base: []const T, indexes: IndexVector, mask: MaskType, fill: T) Self {
+            const idx = @as([lanes]usize, indexes);
+            const flags = mask.toArray();
+            var out: [lanes]T = @splat(fill);
+            for (idx, flags, 0..) |source_index, flag, lane_index| {
+                if (flag) {
+                    std.debug.assert(source_index < base.len);
+                    out[lane_index] = base[source_index];
+                }
+            }
+            return fromArray(out);
+        }
+
         pub inline fn scatter(self: Self, dest: []T, indexes: IndexVector) void {
             const idx = @as([lanes]usize, indexes);
             const values = self.toArray();
             for (idx, values) |dest_index, value| {
                 std.debug.assert(dest_index < dest.len);
                 dest[dest_index] = value;
+            }
+        }
+
+        pub inline fn maskedScatter(self: Self, dest: []T, indexes: IndexVector, mask: MaskType) void {
+            const idx = @as([lanes]usize, indexes);
+            const values = self.toArray();
+            const flags = mask.toArray();
+            for (idx, values, flags) |dest_index, value, flag| {
+                if (flag) {
+                    std.debug.assert(dest_index < dest.len);
+                    dest[dest_index] = value;
+                }
             }
         }
 
@@ -1563,10 +1588,15 @@ test "gather scatter cast and dot" {
     const source = [_]i32{ 9, 8, 7, 6, 5, 4 };
     const gathered = I.gather(&source, @Vector(4, usize){ 5, 3, 1, 0 });
     try std.testing.expectEqual([4]i32{ 4, 6, 8, 9 }, gathered.toArray());
+    const gather_mask = I.MaskType.fromArray(.{ true, false, true, false });
+    const masked_gathered = I.maskedGather(&source, @Vector(4, usize){ 5, 999, 1, 999 }, gather_mask, -1);
+    try std.testing.expectEqual([4]i32{ 4, -1, 8, -1 }, masked_gathered.toArray());
 
     var scattered = [_]i32{ 0, 0, 0, 0, 0, 0 };
     gathered.scatter(&scattered, @Vector(4, usize){ 0, 2, 4, 5 });
     try std.testing.expectEqual([6]i32{ 4, 0, 6, 0, 8, 9 }, scattered);
+    masked_gathered.maskedScatter(&scattered, @Vector(4, usize){ 1, 999, 3, 999 }, gather_mask);
+    try std.testing.expectEqual([6]i32{ 4, 4, 6, 8, 8, 9 }, scattered);
 
     const F = Fixed(f32, 128);
     const x = F.fromArray(.{ 1.0, 2.0, 3.0, 4.0 });
