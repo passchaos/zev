@@ -850,6 +850,28 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return acc;
         }
 
+        pub inline fn sortAsc(self: Self) Self {
+            var values = self.toArray();
+            inline for (1..lanes) |i| {
+                var j: usize = i;
+                while (j > 0 and values[j] < values[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &values[j], &values[j - 1]);
+                }
+            }
+            return fromArray(values);
+        }
+
+        pub inline fn sortDesc(self: Self) Self {
+            var values = self.toArray();
+            inline for (1..lanes) |i| {
+                var j: usize = i;
+                while (j > 0 and values[j] > values[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &values[j], &values[j - 1]);
+                }
+            }
+            return fromArray(values);
+        }
+
         pub inline fn load(slice: []const T) Self {
             std.debug.assert(slice.len >= lanes);
             const raw_ptr: *align(1) const Raw = @ptrCast(slice.ptr);
@@ -1852,6 +1874,8 @@ test "map helpers" {
     try std.testing.expectEqual([4]i32{ 4, -1, -1, -1 }, filtered.vector.toArray());
     try std.testing.expectEqual(@as(i32, -4), values.fold(i32, 0, addToI32));
     try std.testing.expectEqual(@as(i32, 4), values.foldWhere(values.gt(V.zero()), i32, 0, addToI32));
+    try std.testing.expectEqual([4]i32{ -5, -3, 0, 4 }, values.sortAsc().toArray());
+    try std.testing.expectEqual([4]i32{ 4, 0, -3, -5 }, values.sortDesc().toArray());
 }
 
 test "masks select bits and compression" {
