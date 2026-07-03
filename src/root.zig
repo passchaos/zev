@@ -1760,6 +1760,69 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return 1 - similarity;
         }
 
+        pub fn NearestNeighbor(comptime U: type) type {
+            comptime requireFloatLane(U, "NearestNeighbor");
+            return struct {
+                index: usize,
+                score: U,
+            };
+        }
+
+        /// Finds the nearest row in a flat row-major candidate matrix by
+        /// squared Euclidean distance.
+        ///
+        /// `dimension` is the row width. `query[0..dimension]` is compared with
+        /// each row of `candidates`; `score` is the squared distance. Ties keep
+        /// the earliest row. Returns null for empty/invalid dimensions, short
+        /// query, empty candidates, or non-integral row-major candidate input.
+        pub inline fn nearestSquaredDistanceSliceAs(query: []const T, candidates: []const T, dimension: usize, comptime U: type) ?NearestNeighbor(U) {
+            comptime requireFloatLane(T, "nearestSquaredDistanceSliceAs");
+            comptime requireFloatLane(U, "nearestSquaredDistanceSliceAs");
+            if (dimension == 0 or query.len < dimension or candidates.len < dimension or candidates.len % dimension != 0) return null;
+            const rows = candidates.len / dimension;
+            var best_index: usize = 0;
+            var best_score = squaredDistanceSliceAs(query[0..dimension], candidates[0..dimension], U).?;
+            var row: usize = 1;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                const score = squaredDistanceSliceAs(query[0..dimension], candidates[start .. start + dimension], U).?;
+                if (score < best_score) {
+                    best_score = score;
+                    best_index = row;
+                }
+            }
+            return .{ .index = best_index, .score = best_score };
+        }
+
+        /// Finds the nearest row by maximum cosine similarity.
+        ///
+        /// `score` is the cosine similarity. Zero-norm candidate rows are
+        /// skipped; a zero-norm query or all-zero candidates return null.
+        pub inline fn nearestCosineSimilaritySliceAs(query: []const T, candidates: []const T, dimension: usize, comptime U: type) ?NearestNeighbor(U) {
+            comptime requireFloatLane(T, "nearestCosineSimilaritySliceAs");
+            comptime requireFloatLane(U, "nearestCosineSimilaritySliceAs");
+            if (dimension == 0 or query.len < dimension or candidates.len < dimension or candidates.len % dimension != 0) return null;
+            const query_view = query[0..dimension];
+            const query_norm = normL2SliceAs(query_view, U).?;
+            if (query_norm == 0) return null;
+
+            const rows = candidates.len / dimension;
+            var best: ?NearestNeighbor(U) = null;
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                const candidate = candidates[start .. start + dimension];
+                const candidate_norm = normL2SliceAs(candidate, U).?;
+                if (candidate_norm == 0) continue;
+                const dot_product = dotSliceCompensatedAs(query_view, candidate, U);
+                const score = dot_product / (query_norm * candidate_norm);
+                if (best == null or score > best.?.score) {
+                    best = .{ .index = row, .score = score };
+                }
+            }
+            return best;
+        }
+
         pub inline fn meanSliceAs(input: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "meanSliceAs");
             comptime requireFloatLane(U, "meanSliceAs");
@@ -5378,6 +5441,28 @@ test "slice pipeline helpers" {
     var zero_normalized = [_]f32{0} ** 2;
     try std.testing.expectEqual(@as(usize, 2), FV.normalizeL2SliceAs(&[_]f32{ 0.0, 0.0 }, &zero_normalized, f64, 0.5));
     try std.testing.expectEqual([_]f32{ 0.5, 0.5 }, zero_normalized);
+    const l2_query = [_]f32{ 3.0, 4.0 };
+    const l2_candidates = [_]f32{
+        0.0,  0.0,
+        6.0,  8.0,
+        3.0,  5.0,
+        -3.0, -4.0,
+    };
+    const nearest_l2 = FV.nearestSquaredDistanceSliceAs(&l2_query, &l2_candidates, 2, f64).?;
+    try std.testing.expectEqual(@as(usize, 2), nearest_l2.index);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), nearest_l2.score, 0.00001);
+    const cosine_candidates = [_]f32{
+        8.0, 6.0, 4.0, 2.0,
+        2.0, 4.0, 6.0, 8.0,
+        0.0, 0.0, 0.0, 0.0,
+        1.0, 3.0, 2.0, 5.0,
+    };
+    const nearest_cosine = FV.nearestCosineSimilaritySliceAs(&stats_input, &cosine_candidates, stats_input.len, f64).?;
+    try std.testing.expectEqual(@as(usize, 1), nearest_cosine.index);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), nearest_cosine.score, 0.00001);
+    try std.testing.expectEqual(@as(?FV.NearestNeighbor(f64), null), FV.nearestSquaredDistanceSliceAs(&l2_query, l2_candidates[0 .. l2_candidates.len - 1], 2, f64));
+    try std.testing.expectEqual(@as(?FV.NearestNeighbor(f64), null), FV.nearestCosineSimilaritySliceAs(&[_]f32{ 0.0, 0.0 }, &l2_candidates, 2, f64));
+    try std.testing.expectEqual(@as(?FV.NearestNeighbor(f64), null), FV.nearestCosineSimilaritySliceAs(&l2_query, &[_]f32{ 0.0, 0.0, 0.0, 0.0 }, 2, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.squaredDistanceSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.normL1SliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.euclideanDistanceSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
