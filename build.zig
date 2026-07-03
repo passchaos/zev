@@ -44,10 +44,20 @@ pub fn build(b: *std.Build) void {
     });
     const run_package_tests = b.addRunArtifact(package_tests);
 
+    const signed_tag_tool_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/check_signed_tag.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    const run_signed_tag_tool_tests = b.addRunArtifact(signed_tag_tool_tests);
+
     const test_step = b.step("test", "Run all tests");
     test_step.dependOn(&run_lib_tests.step);
     test_step.dependOn(&run_exe_tests.step);
     test_step.dependOn(&run_package_tests.step);
+    test_step.dependOn(&run_signed_tag_tool_tests.step);
 
     const check_cross_step = b.step("check-cross", "Compile zev for representative non-native SIMD targets");
     const cross_targets = [_]struct {
@@ -153,6 +163,11 @@ pub fn build(b: *std.Build) void {
         "release-tag",
         "Expected release tag for check-release-tag/release-gate, defaults to v<package version>",
     ) orelse b.fmt("v{s}", .{package.version});
+    const signed_tag_mode = b.option(
+        []const u8,
+        "signed-tag-mode",
+        "Mode for check-signed-tag: require enforces git tag -v, diagnose reports without failing",
+    ) orelse "require";
     const bench_options = b.addOptions();
     bench_options.addOption([]const u8, "highway_backend", if (highway_path) |_| "google-highway" else "compat-shim");
 
@@ -222,9 +237,31 @@ pub fn build(b: *std.Build) void {
     tag_check_cmd.addArg(release_tag);
     tag_check_step.dependOn(&tag_check_cmd.step);
 
+    const signed_tag_check_mod = b.createModule(.{
+        .root_source_file = b.path("tools/check_signed_tag.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const signed_tag_check_exe = b.addExecutable(.{
+        .name = "zev-check-signed-tag",
+        .root_module = signed_tag_check_mod,
+    });
+    const signed_tag_check_step = b.step("check-signed-tag", "Verify release tag exists and passes git tag -v");
+    const signed_tag_check_cmd = b.addRunArtifact(signed_tag_check_exe);
+    signed_tag_check_cmd.addArg(release_tag);
+    signed_tag_check_cmd.addArg(b.fmt("--mode={s}", .{signed_tag_mode}));
+    signed_tag_check_step.dependOn(&signed_tag_check_cmd.step);
+
     const release_gate_step = b.step("release-gate", "Run tests, cross-target checks, and benchmark gate");
     release_gate_step.dependOn(test_step);
     release_gate_step.dependOn(check_cross_step);
     release_gate_step.dependOn(tag_check_step);
     release_gate_step.dependOn(bench_gate_step);
+
+    const publish_gate_step = b.step("publish-gate", "Run release gate and require a cryptographically signed release tag");
+    publish_gate_step.dependOn(release_gate_step);
+    const publish_signed_tag_check_cmd = b.addRunArtifact(signed_tag_check_exe);
+    publish_signed_tag_check_cmd.addArg(release_tag);
+    publish_signed_tag_check_cmd.addArg("--mode=require");
+    publish_gate_step.dependOn(&publish_signed_tag_check_cmd.step);
 }

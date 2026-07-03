@@ -24,16 +24,35 @@ jobs:
         run: zig build check-cross --summary all
       - name: Release tag consistency smoke check
         run: zig build check-release-tag -Drelease-tag=v0.1.0
+      - name: Signed tag diagnostic smoke check
+        run: zig build check-signed-tag -Drelease-tag=v0.1.0 -Dsigned-tag-mode=diagnose
 
   benchmark-gate:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    env:
+      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.1.0' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
+      - name: Import release signing public key
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.RELEASE_SIGNING_PUBLIC_KEY }}
+        run: |
+          if [ -z "${RELEASE_SIGNING_PUBLIC_KEY}" ]; then
+            echo "Configure repository variable RELEASE_SIGNING_PUBLIC_KEY so git tag -v can verify release tags." >&2
+            exit 1
+          fi
+          printf '%s\n' "${RELEASE_SIGNING_PUBLIC_KEY}" | gpg --import
       - name: Checkout Google Highway for comparison
         run: git clone --depth 1 https://github.com/google/highway.git /tmp/highway
       - name: Release gate
-        run: zig build release-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Drelease-tag=${GITHUB_REF_NAME:-v0.1.0}
+        run: zig build release-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Drelease-tag=${RELEASE_TAG}
+      - name: Signed release tag verification
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: zig build check-signed-tag -Drelease-tag=${RELEASE_TAG}

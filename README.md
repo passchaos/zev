@@ -54,7 +54,27 @@ zig build run
 ```bash
 zig build check-cross
 zig build check-release-tag -Drelease-tag=v0.1.0
+zig build check-signed-tag -Drelease-tag=v0.1.0 -Dsigned-tag-mode=diagnose
 zig build release-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
+```
+
+发布前的强制门禁会在测试、跨目标编译、benchmark gate、版本/tag 一致性之外，
+额外要求 `git tag -v <tag>` 通过。它需要当前 checkout 中存在真实的签名 tag，
+并且验证环境已经导入/信任发布者公钥：
+
+```bash
+git tag -s v0.1.0
+zig build publish-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Drelease-tag=v0.1.0
+```
+
+GitHub Actions 的 tag workflow 也会执行签名验证；仓库需要配置
+`RELEASE_SIGNING_PUBLIC_KEY` repository variable，内容为发布者 ASCII-armored
+GPG 公钥，供 CI 导入后运行 `git tag -v`。
+
+在还没有签名 tag 的本地分支上，只验证工具链/诊断输出时可用：
+
+```bash
+zig build check-signed-tag -Drelease-tag=v0.1.0 -Dsigned-tag-mode=diagnose
 ```
 
 ## 与 Highway 对比基准
@@ -90,4 +110,4 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 上 `zev` 更快，小于 1 表示 Highway 更快。该基准是功能/性能差距的证据入口，
 不是“全面超越 Highway”的证明。
 
-当前实现是可扩展基础版，后续可以继续加入平台特化 intrinsic、运行时 multi-version dispatch、更多 Highway 兼容命名层、benchmark 和更丰富的算法组件。
+当前实现是可扩展基础版，后续可以继续加入平台特化 intrinsic、运行时 multi-version dispatch、更多 Zig 风格高层算法组件和更完整的 benchmark corpus。

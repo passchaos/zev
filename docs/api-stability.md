@@ -29,6 +29,18 @@ The goal is not Highway source compatibility. Prefer APIs that are explicit, typ
 Before tagging a release:
 
 1. Run `zig build check-release-tag -Drelease-tag=v<version>`.
-2. Run `zig build release-gate -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway` on the release machine.
-3. Append a `docs/benchmark-history.md` entry when the benchmark corpus, thresholds, or release baseline changes.
-4. Review `docs/highway-feature-matrix.md` and `docs/highway-gap.md` for stale status.
+2. Create a cryptographically signed tag: `git tag -s v<version>`.
+3. Run `zig build check-signed-tag -Drelease-tag=v<version>` and confirm `git tag -v` succeeds.
+4. Run `zig build publish-gate -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway -Drelease-tag=v<version>` on the release machine.
+5. Append a `docs/benchmark-history.md` entry when the benchmark corpus, thresholds, or release baseline changes.
+6. Review `docs/highway-feature-matrix.md` and `docs/highway-gap.md` for stale status.
+
+`release-gate` is appropriate for normal CI and branch validation. `publish-gate`
+extends it with signed tag verification and should be used for release/tag
+automation. On local branches before a signed tag exists, use
+`zig build check-signed-tag -Drelease-tag=v<version> -Dsigned-tag-mode=diagnose`
+to verify the diagnostic path without accepting an unsigned release.
+
+GitHub Actions tag builds import the `RELEASE_SIGNING_PUBLIC_KEY` repository
+variable before running `git tag -v`; keep that variable synchronized with the
+trusted release signing key.

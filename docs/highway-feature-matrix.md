@@ -29,7 +29,7 @@
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
 | Runtime dispatch | 🟡 `DispatchTable`/`DispatchRegistry`/`DispatchedAlgorithm`, target/env feature snapshots, and feature-string parser | `runtime dispatch table selection`、`runtime dispatch registry selection`、`dispatched algorithm call`、`target feature snapshot` tests | actual OS CPU probing、actual multi-version specialized implementations |
 | Cross-architecture checks | 🟡 compile-only `check-cross` plus native CI tests on Linux/macOS/Windows | `.github/workflows/ci.yml`、`zig build check-cross` | non-host run-on-target tests for ARM/WASM/RISC-V hardware/emulators |
-| Stability / release process | 🟡 pre-1.0 policy, version consistency test, release-gate, tag check, and benchmark history | `docs/api-stability.md`、`docs/benchmark-history.md`、`public version matches package metadata`、`zig build check-release-tag`、`zig build release-gate` | signed tags / publish automation |
+| Stability / release process | 🟡 pre-1.0 policy, version consistency test, release-gate, signed tag check, publish-gate, and benchmark history | `docs/api-stability.md`、`docs/benchmark-history.md`、`public version matches package metadata`、`zig build check-release-tag`、`zig build check-signed-tag`、`zig build publish-gate` | package registry publish automation |
 
 ## 当前结论
 
