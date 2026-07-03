@@ -783,6 +783,57 @@ test "masks select bits and compression" {
     try std.testing.expectEqual([4]i32{ 4, 7, 0, 0 }, dense);
 }
 
+test "mask boolean utilities and masked load" {
+    const V = Fixed(i16, 128);
+    const M = V.MaskType;
+    const a = M.fromArray(.{ true, false, true, false, false, true, true, false });
+    const b = M.fromArray(.{ true, true, false, false, true, true, false, false });
+
+    try std.testing.expectEqual([8]bool{ false, true, false, true, true, false, false, true }, a.not().toArray());
+    try std.testing.expectEqual([8]bool{ true, false, false, false, false, true, false, false }, a.bitAnd(b).toArray());
+    try std.testing.expectEqual([8]bool{ true, true, true, false, true, true, true, false }, a.bitOr(b).toArray());
+    try std.testing.expectEqual([8]bool{ false, true, true, false, true, false, true, false }, a.bitXor(b).toArray());
+    try std.testing.expectEqual(@as(?M.Index, 0), a.firstTrue());
+    try std.testing.expectEqual(@as(?M.Index, 6), a.lastTrue());
+    try std.testing.expect(!a.none());
+    try std.testing.expect(M.allTrue().all());
+    try std.testing.expect(M.allFalse().none());
+
+    const source = [_]i16{ 1, 2, 3, 4, 5, 6, 7, 8 };
+    try std.testing.expectEqual([8]i16{ 1, -1, 3, -1, -1, 6, 7, -1 }, V.maskedLoad(&source, a, -1).toArray());
+}
+
+test "integer variants reductions and clamp" {
+    const U8 = Fixed(u8, 128);
+    const hi = U8.splat(250);
+    const ten = U8.splat(10);
+    try std.testing.expectEqual([_]u8{4} ** 16, hi.addWrap(ten).toArray());
+    try std.testing.expectEqual([_]u8{255} ** 16, hi.addSat(ten).toArray());
+    try std.testing.expectEqual([_]u8{251} ** 16, U8.splat(5).subWrap(ten).toArray());
+    try std.testing.expectEqual([_]u8{0} ** 16, U8.splat(5).subSat(ten).toArray());
+
+    const I = Fixed(i32, 128);
+    const nums = I.fromArray(.{ 7, -7, 9, -9 });
+    const denoms = I.fromArray(.{ 2, 2, -2, -2 });
+    try std.testing.expectEqual([4]i32{ 3, -3, -4, 4 }, nums.div(denoms).toArray());
+    try std.testing.expectEqual([4]i32{ 3, -3, 4, -4 }, nums.divScalar(2).toArray());
+    try std.testing.expectEqual([4]i32{ 5, -5, 5, -5 }, nums.clamp(I.splat(-5), I.splat(5)).toArray());
+
+    const product = I.fromArray(.{ 2, 3, 4, 5 });
+    try std.testing.expectEqual(@as(i32, 120), product.reduceMul());
+
+    const Bits = Fixed(u32, 128);
+    const lhs = Bits.fromArray(.{ 0b1100, 0b1010, 0b1111, 0b0000 });
+    const rhs = Bits.fromArray(.{ 0b1010, 0b0110, 0b0101, 0b1111 });
+    try std.testing.expectEqual([4]u32{ 0b1000, 0b0010, 0b0101, 0b0000 }, lhs.bitAnd(rhs).toArray());
+    try std.testing.expectEqual([4]u32{ 0b1110, 0b1110, 0b1111, 0b1111 }, lhs.bitOr(rhs).toArray());
+    try std.testing.expectEqual([4]u32{ 0b0110, 0b1100, 0b1010, 0b1111 }, lhs.bitXor(rhs).toArray());
+    try std.testing.expectEqual([4]u32{ ~@as(u32, 0b1100), ~@as(u32, 0b1010), ~@as(u32, 0b1111), ~@as(u32, 0) }, lhs.bitNot().toArray());
+    try std.testing.expectEqual(@as(u32, 0), lhs.reduceAnd());
+    try std.testing.expectEqual(@as(u32, 0b1111), lhs.reduceOr());
+    try std.testing.expectEqual(@as(u32, 0b1001), lhs.reduceXor());
+}
+
 test "shuffle families" {
     const V = Fixed(u32, 128);
     const a = V.fromArray(.{ 10, 20, 30, 40 });
@@ -796,6 +847,8 @@ test "shuffle families" {
     try std.testing.expectEqual([4]u32{ 30, 3, 40, 4 }, V.interleaveUpper(a, b).toArray());
     try std.testing.expectEqual([8]u32{ 10, 20, 30, 40, 1, 2, 3, 4 }, a.join(b).toArray());
     try std.testing.expectEqual([2]u32{ 30, 40 }, a.upperHalf().toArray());
+    try std.testing.expectEqual([2]u32{ 10, 20 }, a.lowerHalf().toArray());
+    try std.testing.expectEqual([4]u32{ 40, 10, 30, 20 }, a.swizzle(.{ 3, 0, 2, 1 }).toArray());
 }
 
 test "gather scatter cast and dot" {
@@ -829,4 +882,21 @@ test "partial load store and prefix" {
 
     const ones = V.splat(1);
     try std.testing.expectEqual([8]u16{ 1, 2, 3, 4, 5, 6, 7, 8 }, ones.prefixAdd().toArray());
+}
+
+test "lane helpers pointer io and prefix extrema" {
+    const V = Fixed(i32, 128);
+    var input = [_]i32{ 1, 2, 3, 4 };
+    const v = V.loadPtr(&input);
+    try std.testing.expectEqual(@as(i32, 3), v.lane(2));
+    try std.testing.expectEqual(@as(i32, 4), v.extractRuntime(3));
+
+    const replaced = v.replaceLane(1, 20);
+    var out = [_]i32{0} ** 4;
+    replaced.storePtr(&out);
+    try std.testing.expectEqual([4]i32{ 1, 20, 3, 4 }, out);
+
+    const extrema = V.fromArray(.{ 5, 3, 7, 2 });
+    try std.testing.expectEqual([4]i32{ 5, 3, 3, 2 }, extrema.prefixMin().toArray());
+    try std.testing.expectEqual([4]i32{ 5, 5, 7, 7 }, extrema.prefixMax().toArray());
 }
