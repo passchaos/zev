@@ -1571,6 +1571,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(out);
         }
 
+        pub inline fn popCount(self: Self) Vec(std.math.IntFittingRange(0, @bitSizeOf(T)), lanes) {
+            comptime requireIntLane(T, "popCount");
+            const U = std.math.IntFittingRange(0, @bitSizeOf(T));
+            return Vec(U, lanes).init(@popCount(self.raw));
+        }
+
+        pub inline fn countLeadingZeros(self: Self) Vec(std.math.IntFittingRange(0, @bitSizeOf(T)), lanes) {
+            comptime requireIntLane(T, "countLeadingZeros");
+            const U = std.math.IntFittingRange(0, @bitSizeOf(T));
+            return Vec(U, lanes).init(@clz(self.raw));
+        }
+
+        pub inline fn countTrailingZeros(self: Self) Vec(std.math.IntFittingRange(0, @bitSizeOf(T)), lanes) {
+            comptime requireIntLane(T, "countTrailingZeros");
+            const U = std.math.IntFittingRange(0, @bitSizeOf(T));
+            return Vec(U, lanes).init(@ctz(self.raw));
+        }
+
         pub inline fn eq(self: Self, rhs: Self) MaskType {
             return MaskType.init(self.raw == rhs.raw);
         }
@@ -2469,6 +2487,9 @@ test "integer variants reductions and clamp" {
     try std.testing.expectEqual([4]u8{ 0b0000_0010, 0b0000_0001, 0b0100_1011, 0b0001_1110 }, bytes.bitRotateLeft(1).toArray());
     try std.testing.expectEqual([4]u8{ 0b1000_0000, 0b0100_0000, 0b1101_0010, 0b1000_0111 }, bytes.bitRotateRight(1).toArray());
     try std.testing.expectEqual([4]u8{ 0b0000_0010, 0b0000_0001, 0b1010_0101, 0b1111_0000 }, bytes.bitRotateLeft(@Vector(4, u3){ 1, 1, 0, 4 }).toArray());
+    try std.testing.expectEqual([4]u4{ 1, 1, 4, 4 }, bytes.popCount().toArray());
+    try std.testing.expectEqual([4]u4{ 7, 0, 0, 4 }, bytes.countLeadingZeros().toArray());
+    try std.testing.expectEqual([4]u4{ 0, 7, 0, 0 }, bytes.countTrailingZeros().toArray());
     try std.testing.expectEqual(@as(u32, 0), lhs.reduceAnd());
     try std.testing.expectEqual(@as(u32, 0b1111), lhs.reduceOr());
     try std.testing.expectEqual(@as(u32, 0b1001), lhs.reduceXor());
