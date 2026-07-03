@@ -1,0 +1,36 @@
+# Highway 功能覆盖矩阵
+
+本文档把“功能上超越 Highway”的目标拆成可审计条目。状态含义：
+
+- ✅ 已有基础实现与测试证据。
+- 🟡 部分覆盖，仍需扩展语义、平台或测试。
+- ❌ 关键缺口。
+
+| 功能领域 | zev 当前状态 | 证据 | 仍需补齐 |
+| --- | --- | --- | --- |
+| Descriptor / tag | ✅ `D` / `FixedD` / `NativeD` / `Fixed` / `Native` | `src/root.zig` descriptor tests | Highway capped/fractional tag 兼容层、更多命名别名 |
+| Lane types | 🟡 int/float lanes | `isLaneType`、现有 int/float tests | bf16/f16 覆盖、平台相关 lane 限制策略 |
+| Typed masks | ✅ typed mask、bits、count、first/last true、boolean ops | `masks select bits and compression`、`mask boolean utilities and masked load` | 更完整 masked arithmetic 命名层 |
+| Load/store | ✅ full/ptr/partial/first-N/masked load-store | `partial load store and prefix` | 对齐 load/store API、streaming/prefetch |
+| Arithmetic | ✅ add/sub/mul/div/mulAdd、scalar variants | arithmetic tests、bench f32 kernels | 复数/更多 fused ops 命名层 |
+| Saturating/wrapping int | ✅ add/sub wrap/sat | `integer variants reductions and clamp`、u8 benchmark | masked saturating variants 命名层 |
+| Bit ops / shifts | ✅ bitwise ops、shift left/right | `integer variants reductions and clamp` | variable per-lane shift |
+| Comparisons / blend | ✅ eq/ne/lt/le/gt/ge/blend | mask tests、bench filter kernels | Highway 兼容命名别名 |
+| Reductions | ✅ add/mul/min/max/and/or/xor/dot | reduction tests | 更宽 accumulator reductions、精确浮点 reduction 策略 |
+| Prefix scan | ✅ add/min/max | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | 更多 op 的 prefix scan |
+| Shuffle / rearrange | ✅ reverse/shift/rotate/swizzle/extract/join/halves/interleave | `shuffle families` | zip/unzip 更多 Highway 命名层 |
+| Table lookup | ✅ single-vector and two-vector dynamic lookup | `shuffle families` | byte-table lookup、larger table lookup |
+| Gather/scatter | ✅ scalar fallback gather/scatter | `gather scatter cast and dot` | masked gather/scatter、scale/index type variants、平台特化 |
+| Compress/expand | ✅ compress、expand、compressStore | `masks select bits and compression`、`expand inverse of compress` | load-expand、mask-to-index APIs |
+| Cast/conversion | ✅ cast/widen/narrow/bitCast | `gather scatter cast and dot` | saturating narrow、demote/promote pair-width variants |
+| Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |
+| Performance benchmark | 🟡 real Highway harness + 5 kernels + 3 sizes | `zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway` | 更多 kernels、targets、统计输出、自动阈值 gate |
+| Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
+| Runtime dispatch | ❌ not implemented | N/A | CPU feature detection、multi-version dispatch、fallback registry |
+| Cross-architecture CI | ❌ not implemented | N/A | x86 AVX2/AVX-512、ARM NEON/SVE、WASM、RISC-V matrix |
+| Highway compatibility layer | 🟡 conceptual descriptor similarity only | README examples | 大规模命名兼容层和 migration guide |
+| Stability / release process | ❌ prototype only | README says prototype | API stability policy、semver gates、bench history |
+
+## 当前结论
+
+`zev` 已经覆盖了不少基础 SIMD 原语，并且当前本机 `bench-matrix` 的 smoke kernels 领先真实 Highway；但上表仍有平台特化、runtime dispatch、跨架构 CI、兼容层和 benchmark 统计等关键缺口。因此，当前状态不能判定为“功能和性能上全面超越 Highway”。

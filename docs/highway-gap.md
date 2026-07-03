@@ -10,6 +10,8 @@
 4. 性能矩阵覆盖多个数据类型、lane 宽度、kernel 类型和目标 CPU；每项都有可复现命令、输入规模、优化级别和结果。
 5. 只有当 zev 在目标矩阵中整体优于 Highway，且没有重大功能缺口时，才可判定目标完成。
 
+逐项功能覆盖状态见 [`highway-feature-matrix.md`](highway-feature-matrix.md)。
+
 ## 当前状态
 
 当前仓库已经有基础 SIMD 原型、测试和一个可运行的 Highway 对比 benchmark harness，但距离目标仍有明显缺口。
