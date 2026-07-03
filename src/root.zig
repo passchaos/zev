@@ -1294,6 +1294,44 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub const PartitionCounts = struct {
+            true_count: usize,
+            false_count: usize,
+        };
+
+        pub inline fn partitionSlice(input: []const T, true_output: []T, false_output: []T, comptime predicate: fn (T) bool) PartitionCounts {
+            var true_written: usize = 0;
+            var false_written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = v.maskFrom(predicate);
+                const selected = v.compress(mask, zeroScalar(T));
+                const rejected = v.compress(mask.not(), zeroScalar(T));
+                std.debug.assert(true_output.len >= true_written + selected.count);
+                std.debug.assert(false_output.len >= false_written + rejected.count);
+                selected.vector.storeN(true_output[true_written..], selected.count);
+                rejected.vector.storeN(false_output[false_written..], rejected.count);
+                true_written += selected.count;
+                false_written += rejected.count;
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) {
+                    std.debug.assert(true_written < true_output.len);
+                    true_output[true_written] = input[i];
+                    true_written += 1;
+                } else {
+                    std.debug.assert(false_written < false_output.len);
+                    false_output[false_written] = input[i];
+                    false_written += 1;
+                }
+            }
+            return .{
+                .true_count = true_written,
+                .false_count = false_written,
+            };
+        }
+
         pub inline fn sortAsc(self: Self) Self {
             var values = self.toArray();
             inline for (1..lanes) |i| {
@@ -2724,6 +2762,14 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 6), map_filter_count);
     const expected_map_filtered = [_]i32{ 25, 36, 49, 64, 81, 100 };
     try std.testing.expectEqualSlices(i32, expected_map_filtered[0..map_filter_count], map_filtered[0..map_filter_count]);
+
+    var partition_true = [_]i32{0} ** input.len;
+    var partition_false = [_]i32{0} ** input.len;
+    const partition_counts = V.partitionSlice(&input, &partition_true, &partition_false, isPositiveBoolI32);
+    try std.testing.expectEqual(@as(usize, 5), partition_counts.true_count);
+    try std.testing.expectEqual(@as(usize, 4), partition_counts.false_count);
+    try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, partition_true[0..partition_counts.true_count]);
+    try std.testing.expectEqualSlices(i32, &.{ -3, 0, -5, -8 }, partition_false[0..partition_counts.false_count]);
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
