@@ -124,6 +124,21 @@ uint64_t hwy_i16_absdiff_sum(const int16_t* a, const int16_t* b, size_t len) {
   return total;
 }
 
+uint64_t hwy_u16_absdiff_sum(const uint16_t* a, const uint16_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint16_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto diff = hwy::HWY_NAMESPACE::Sub(hwy::HWY_NAMESPACE::Max(av, bv), hwy::HWY_NAMESPACE::Min(av, bv));
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, diff);
+  }
+  for (; i < len; ++i) total += a[i] > b[i] ? a[i] - b[i] : b[i] - a[i];
+  return total;
+}
+
 int64_t hwy_i32_clamp_sum(const int32_t* data, size_t len, int32_t lo, int32_t hi) {
   const hwy::HWY_NAMESPACE::ScalableTag<int32_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
