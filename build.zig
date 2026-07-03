@@ -33,9 +33,20 @@ pub fn build(b: *std.Build) void {
     const exe_tests = b.addTest(.{ .root_module = exe.root_module });
     const run_exe_tests = b.addRunArtifact(exe_tests);
 
+    const package_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("package_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zev", .module = zev_mod }},
+        }),
+    });
+    const run_package_tests = b.addRunArtifact(package_tests);
+
     const test_step = b.step("test", "Run all tests");
     test_step.dependOn(&run_lib_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+    test_step.dependOn(&run_package_tests.step);
 
     const check_cross_step = b.step("check-cross", "Compile zev for representative non-native SIMD targets");
     const cross_targets = [_]struct {

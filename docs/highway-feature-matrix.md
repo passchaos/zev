@@ -28,7 +28,7 @@
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
 | Runtime dispatch | 🟡 `DispatchTable` scaffold plus target feature snapshot | `runtime dispatch table selection`、`target feature snapshot` tests | OS/runtime CPU probing、actual multi-version specialized implementations、fallback registry |
 | Cross-architecture checks | 🟡 compile-only `check-cross` for x86_64/aarch64/wasm32/riscv64 | `zig build check-cross` | CI automation、run-on-target tests、AVX2/AVX-512/NEON/SVE feature variants |
-| Stability / release process | ❌ prototype only | README says prototype | API stability policy、semver gates、bench history |
+| Stability / release process | 🟡 pre-1.0 policy plus version consistency test | `docs/api-stability.md`、`public version matches package metadata` | release automation、benchmark history |
 
 ## 当前结论
 
