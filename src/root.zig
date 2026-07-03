@@ -1032,6 +1032,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .raw = simd.prefixScan(.Max, 1, self.raw) };
         }
 
+        pub inline fn prefixAnd(self: Self) Self {
+            comptime requireIntLane(T, "prefixAnd");
+            return .{ .raw = simd.prefixScan(.And, 1, self.raw) };
+        }
+
+        pub inline fn prefixOr(self: Self) Self {
+            comptime requireIntLane(T, "prefixOr");
+            return .{ .raw = simd.prefixScan(.Or, 1, self.raw) };
+        }
+
+        pub inline fn prefixXor(self: Self) Self {
+            comptime requireIntLane(T, "prefixXor");
+            return .{ .raw = simd.prefixScan(.Xor, 1, self.raw) };
+        }
+
         pub inline fn reverse(self: Self) Self {
             return .{ .raw = simd.reverseOrder(self.raw) };
         }
@@ -1799,4 +1814,10 @@ test "lane helpers pointer io and prefix extrema" {
     const extrema = V.fromArray(.{ 5, 3, 7, 2 });
     try std.testing.expectEqual([4]i32{ 5, 3, 3, 2 }, extrema.prefixMin().toArray());
     try std.testing.expectEqual([4]i32{ 5, 5, 7, 7 }, extrema.prefixMax().toArray());
+
+    const B = Fixed(u8, 32);
+    const bits = B.fromArray(.{ 0b1111, 0b1100, 0b1010, 0b0110 });
+    try std.testing.expectEqual([4]u8{ 0b1111, 0b1100, 0b1000, 0b0000 }, bits.prefixAnd().toArray());
+    try std.testing.expectEqual([4]u8{ 0b1111, 0b1111, 0b1111, 0b1111 }, bits.prefixOr().toArray());
+    try std.testing.expectEqual([4]u8{ 0b1111, 0b0011, 0b1001, 0b1111 }, bits.prefixXor().toArray());
 }

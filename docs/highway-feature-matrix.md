@@ -17,7 +17,7 @@
 | Bit ops / shifts | ✅ bitwise ops、uniform/per-lane shift left/right | `integer variants reductions and clamp` | rotate/shift helpers for more integer widths |
 | Comparisons / blend | ✅ eq/ne/lt/le/gt/ge/blend | mask tests、bench filter kernels | 更完整 Zig 风格高层谓词/选择 API |
 | Reductions | ✅ add/mul/min/max/and/or/xor/dot | reduction tests | 更宽 accumulator reductions、精确浮点 reduction 策略 |
-| Prefix scan | ✅ add/min/max | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | 更多 op 的 prefix scan |
+| Prefix scan | ✅ add/min/max/and/or/xor | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | more specialized prefix operations |
 | Shuffle / rearrange | ✅ reverse/shift/rotate/swizzle/extract/join/halves/interleave/unzip | `shuffle families` | additional high-level rearrange helpers |
 | Table lookup | ✅ single/two/four-vector dynamic lookup plus byte and arbitrary-size typed table lookup | `shuffle families`、`byte table lookup`、`typed table lookup from arbitrary-size table` | more specialized table policies |
 | Gather/scatter | ✅ scalar fallback gather/scatter plus masked and scaled-index variants | `gather scatter cast and dot` | platform-specialized lowering |
