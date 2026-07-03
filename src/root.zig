@@ -1364,6 +1364,36 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @sqrt(variance);
         }
 
+        pub inline fn covarianceSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "covarianceSliceAs");
+            comptime requireFloatLane(U, "covarianceSliceAs");
+            if (lhs.len == 0) return null;
+            std.debug.assert(rhs.len >= lhs.len);
+            const lhs_mean = meanSliceAs(lhs, U).?;
+            const rhs_mean = meanSliceAs(rhs[0..lhs.len], U).?;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (lhs, rhs[0..lhs.len]) |a, b| {
+                const value = (@as(U, @floatCast(a)) - lhs_mean) * (@as(U, @floatCast(b)) - rhs_mean);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(lhs.len));
+        }
+
+        pub inline fn correlationSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
+            const covariance = covarianceSliceAs(lhs, rhs, U) orelse return null;
+            const lhs_stddev = stddevSliceAs(lhs, U).?;
+            const rhs_stddev = stddevSliceAs(rhs[0..lhs.len], U).?;
+            if (lhs_stddev == 0 or rhs_stddev == 0) return null;
+            return covariance / (lhs_stddev * rhs_stddev);
+        }
+
         /// Z-score standardizes a floating-point slice into `output`.
         ///
         /// Values are mapped to `(value - mean) / stddev`. Empty input writes
@@ -3952,6 +3982,13 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 1.25)), FV.stddevSliceAs(&stats_input, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanSliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.varianceSliceAs(&[_]f32{}, f64));
+    const stats_double = [_]f32{ 2.0, 4.0, 6.0, 8.0 };
+    const stats_inverse = [_]f32{ 8.0, 6.0, 4.0, 2.0 };
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), FV.covarianceSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.correlationSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, -1.0), FV.correlationSliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.covarianceSliceAs(&[_]f32{}, &stats_double, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.correlationSliceAs(&[_]f32{ 7.0, 7.0, 7.0, 7.0 }, &stats_double, f64));
     var zscores = [_]f32{0} ** stats_input.len;
     try std.testing.expectEqual(stats_input.len, FV.standardizeZScoreSliceAs(&stats_input, &zscores, f64, 0.0));
     try std.testing.expectApproxEqAbs(@as(f32, -1.3416408), zscores[0], 0.00001);
