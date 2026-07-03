@@ -293,6 +293,53 @@ pub const DispatchFeatures = struct {
     prefer_wide: bool = false,
 };
 
+pub const TargetFeatures = struct {
+    sse2: bool = false,
+    avx: bool = false,
+    avx2: bool = false,
+    avx512f: bool = false,
+    neon: bool = false,
+    sve: bool = false,
+    wasm_simd128: bool = false,
+    riscv_v: bool = false,
+
+    pub inline fn anySimd(self: TargetFeatures) bool {
+        return self.sse2 or self.avx or self.avx2 or self.avx512f or
+            self.neon or self.sve or self.wasm_simd128 or self.riscv_v;
+    }
+};
+
+/// SIMD feature snapshot for the current compilation target.
+///
+/// This is intentionally a target snapshot, not a full OS runtime CPU probe.
+/// It gives the dispatch layer a stable Zig-native feature vocabulary today,
+/// and leaves room for future runtime probes to fill the same struct.
+pub inline fn currentTargetFeatures() TargetFeatures {
+    const cpu = builtin.cpu;
+    return switch (cpu.arch) {
+        .x86, .x86_64 => .{
+            .sse2 = cpu.has(.x86, .sse2),
+            .avx = cpu.has(.x86, .avx),
+            .avx2 = cpu.has(.x86, .avx2),
+            .avx512f = cpu.has(.x86, .avx512f),
+        },
+        .arm => .{
+            .neon = cpu.has(.arm, .neon),
+        },
+        .aarch64, .aarch64_be => .{
+            .neon = cpu.has(.aarch64, .neon),
+            .sve = cpu.has(.aarch64, .sve),
+        },
+        .wasm32, .wasm64 => .{
+            .wasm_simd128 = cpu.has(.wasm, .simd128),
+        },
+        .riscv32, .riscv64 => .{
+            .riscv_v = cpu.has(.riscv, .v),
+        },
+        else => .{},
+    };
+}
+
 pub inline fn defaultDispatchFeatures(comptime T: type) DispatchFeatures {
     const lanes = nativeLaneCount(T);
     return .{
@@ -1088,6 +1135,15 @@ test "runtime dispatch table selection" {
     const defaults = defaultDispatchFeatures(u32);
     try std.testing.expect(defaults.native_lanes >= 1);
     try std.testing.expect(defaults.max_lanes >= defaults.native_lanes);
+}
+
+test "target feature snapshot" {
+    const features = currentTargetFeatures();
+    try std.testing.expectEqual(
+        features.sse2 or features.avx or features.avx2 or features.avx512f or
+            features.neon or features.sve or features.wasm_simd128 or features.riscv_v,
+        features.anySimd(),
+    );
 }
 
 test "descriptor and lane selection" {

@@ -26,7 +26,7 @@
 | Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |
 | Performance benchmark | 🟡 real Highway harness + 5 kernels + 3 sizes + threshold gate | `zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway` | 更多 kernels、targets、统计输出、历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
-| Runtime dispatch | 🟡 generic function-pointer `DispatchTable` scaffold | `runtime dispatch table selection` test | CPU feature detection、actual multi-version specialized implementations、fallback registry |
+| Runtime dispatch | 🟡 `DispatchTable` scaffold plus target feature snapshot | `runtime dispatch table selection`、`target feature snapshot` tests | OS/runtime CPU probing、actual multi-version specialized implementations、fallback registry |
 | Cross-architecture CI | ❌ not implemented | N/A | x86 AVX2/AVX-512、ARM NEON/SVE、WASM、RISC-V matrix |
 | Stability / release process | ❌ prototype only | README says prototype | API stability policy、semver gates、bench history |
 
