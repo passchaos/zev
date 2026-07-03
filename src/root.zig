@@ -1766,6 +1766,36 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return sum + correction;
         }
 
+        /// Kullback-Leibler divergence `sum(p * log(p / q))`.
+        ///
+        /// Zero `p` values contribute zero. Returns null for empty input,
+        /// insufficient `q` length, negative `p`, or non-positive `q` where
+        /// `p` is positive.
+        pub inline fn klDivergenceSliceAs(p_values: []const T, q_values: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "klDivergenceSliceAs");
+            comptime requireFloatLane(U, "klDivergenceSliceAs");
+            if (p_values.len == 0 or q_values.len < p_values.len) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            for (p_values, q_values[0..p_values.len]) |p, q| {
+                if (p < 0) return null;
+                if (p == 0) continue;
+                if (q <= 0) return null;
+                const p_wide: U = @floatCast(p);
+                const q_wide: U = @floatCast(q);
+                const value = p_wide * @log(p_wide / q_wide);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return sum + correction;
+        }
+
         /// Numerically stable sigmoid over a floating-point slice.
         ///
         /// Uses separate positive/negative scalar branches for the tail to
@@ -4205,6 +4235,13 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(-@log(softmax_output[2]), FV.crossEntropySliceAs(&target_probs, &softmax_output, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.crossEntropySliceAs(&[_]f32{}, &softmax_output, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.crossEntropySliceAs(&target_probs, &[_]f32{ 0.2, 0.0, 0.8 }, f64));
+    const p_dist = [_]f32{ 0.5, 0.5, 0.0 };
+    const q_dist = [_]f32{ 0.25, 0.25, 0.5 };
+    try std.testing.expectApproxEqAbs(@log(@as(f64, 2.0)), FV.klDivergenceSliceAs(&p_dist, &q_dist, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.klDivergenceSliceAs(&q_dist, &q_dist, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.klDivergenceSliceAs(&[_]f32{}, &q_dist, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.klDivergenceSliceAs(&p_dist, &[_]f32{ 0.25, 0.0, 0.5 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.klDivergenceSliceAs(&[_]f32{ -0.1, 1.1 }, &[_]f32{ 0.5, 0.5 }, f64));
     const sigmoid_input = [_]f32{ -2.0, 0.0, 2.0, 100.0 };
     var sigmoid_output = [_]f32{0} ** sigmoid_input.len;
     try std.testing.expectEqual(sigmoid_input.len, FV.sigmoidSlice(&sigmoid_input, &sigmoid_output));
