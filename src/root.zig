@@ -1185,6 +1185,111 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        /// Sliding-window arithmetic mean over `input`.
+        ///
+        /// Writes `input.len - window + 1` means to `output` and returns that
+        /// count. The accumulator/result lane `U` is floating-point so integer
+        /// inputs can produce fractional rolling means.
+        pub inline fn slidingMeanSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
+            comptime requireFloatLane(U, "slidingMeanSliceAs");
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            std.debug.assert(output.len >= out_len);
+
+            var sum: U = 0;
+            var j: usize = 0;
+            while (j < window) : (j += 1) {
+                sum += castScalar(U, input[j]);
+            }
+
+            const n: U = @floatFromInt(window);
+            output[0] = sum / n;
+            var i: usize = 1;
+            while (i < out_len) : (i += 1) {
+                sum += castScalar(U, input[i + window - 1]) - castScalar(U, input[i - 1]);
+                output[i] = sum / n;
+            }
+            return out_len;
+        }
+
+        /// Sliding-window population variance over `input`.
+        ///
+        /// Uses rolling sum and sum-of-squares state. Variance is computed as
+        /// `E[x²] - E[x]²` and clamped at zero to avoid tiny negative values
+        /// from floating-point roundoff.
+        pub inline fn slidingVarianceSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
+            comptime requireFloatLane(U, "slidingVarianceSliceAs");
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            std.debug.assert(output.len >= out_len);
+
+            var sum: U = 0;
+            var sum_sq: U = 0;
+            var j: usize = 0;
+            while (j < window) : (j += 1) {
+                const value = castScalar(U, input[j]);
+                sum += value;
+                sum_sq += value * value;
+            }
+
+            const n: U = @floatFromInt(window);
+            var mean = sum / n;
+            output[0] = @max(@as(U, 0), sum_sq / n - mean * mean);
+            var i: usize = 1;
+            while (i < out_len) : (i += 1) {
+                const added = castScalar(U, input[i + window - 1]);
+                const removed = castScalar(U, input[i - 1]);
+                sum += added - removed;
+                sum_sq += added * added - removed * removed;
+                mean = sum / n;
+                output[i] = @max(@as(U, 0), sum_sq / n - mean * mean);
+            }
+            return out_len;
+        }
+
+        /// Sliding-window mean and population variance in one pass.
+        ///
+        /// This avoids maintaining rolling sum/sum-square state twice when a
+        /// caller needs both statistics for each window.
+        pub inline fn slidingMeanVarianceSliceAs(
+            comptime U: type,
+            input: []const T,
+            mean_output: []U,
+            variance_output: []U,
+            window: usize,
+        ) usize {
+            comptime requireFloatLane(U, "slidingMeanVarianceSliceAs");
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            std.debug.assert(mean_output.len >= out_len);
+            std.debug.assert(variance_output.len >= out_len);
+
+            var sum: U = 0;
+            var sum_sq: U = 0;
+            var j: usize = 0;
+            while (j < window) : (j += 1) {
+                const value = castScalar(U, input[j]);
+                sum += value;
+                sum_sq += value * value;
+            }
+
+            const n: U = @floatFromInt(window);
+            var mean = sum / n;
+            mean_output[0] = mean;
+            variance_output[0] = @max(@as(U, 0), sum_sq / n - mean * mean);
+            var i: usize = 1;
+            while (i < out_len) : (i += 1) {
+                const added = castScalar(U, input[i + window - 1]);
+                const removed = castScalar(U, input[i - 1]);
+                sum += added - removed;
+                sum_sq += added * added - removed * removed;
+                mean = sum / n;
+                mean_output[i] = mean;
+                variance_output[i] = @max(@as(U, 0), sum_sq / n - mean * mean);
+            }
+            return out_len;
+        }
+
         /// Adjacent first differences over `input`.
         ///
         /// Writes `input[i + 1] - input[i]` into `output[i]` and returns
@@ -4892,6 +4997,26 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual([7]u64{ 280, 60, 90, 120, 150, 180, 210 }, sliding_bytes);
     try std.testing.expectEqual(@as(usize, 0), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, 0));
     try std.testing.expectEqual(@as(usize, 0), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, bytes.len + 1));
+    var sliding_mean = [_]f64{0} ** 7;
+    var sliding_variance = [_]f64{0} ** 7;
+    try std.testing.expectEqual(@as(usize, 7), B.slidingMeanSliceAs(f64, &bytes, &sliding_mean, 3));
+    try std.testing.expectApproxEqAbs(@as(f64, 280.0 / 3.0), sliding_mean[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 20.0), sliding_mean[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 30.0), sliding_mean[2], 0.00001);
+    try std.testing.expectEqual(@as(usize, 7), B.slidingVarianceSliceAs(f64, &bytes, &sliding_variance, 3));
+    try std.testing.expectApproxEqAbs(@as(f64, 12466.666666666666), sliding_variance[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[2], 0.00001);
+    @memset(&sliding_mean, 0);
+    @memset(&sliding_variance, 0);
+    try std.testing.expectEqual(@as(usize, 7), B.slidingMeanVarianceSliceAs(f64, &bytes, &sliding_mean, &sliding_variance, 3));
+    try std.testing.expectApproxEqAbs(@as(f64, 280.0 / 3.0), sliding_mean[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 20.0), sliding_mean[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 12466.666666666666), sliding_variance[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[1], 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), B.slidingMeanSliceAs(f64, &bytes, &sliding_mean, 0));
+    try std.testing.expectEqual(@as(usize, 0), B.slidingVarianceSliceAs(f64, &bytes, &sliding_variance, bytes.len + 1));
+    try std.testing.expectEqual(@as(usize, 0), B.slidingMeanVarianceSliceAs(f64, &bytes, &sliding_mean, &sliding_variance, 0));
     var sliding_min = [_]u8{0} ** 7;
     var sliding_max = [_]u8{0} ** 7;
     var sliding_indexes = [_]usize{0} ** (bytes.len * 2);
