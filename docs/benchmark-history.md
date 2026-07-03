@@ -16,21 +16,21 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
 - Gate threshold: `bench-min-ratio=0.90`
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
-- Benchmark note: this validation added `u32_bitmix_sum`, covering integer bitwise (`Xor`/`And`) plus reduction in the real Highway harness and the local compatibility shim.
+- Benchmark note: this validation added `u32_bitmix_sum`, covering integer bitwise (`Xor`/`And`) plus reduction in the real Highway harness and the local compatibility shim. The zev side now has scalar/native/wide implementations selected through `DispatchRegistry`/`DispatchedAlgorithm`; the x86_64 run selected `bitmix_dispatch=wide`.
 
 ### Minimum observed ratio by kernel in this run
 
 | Kernel | Minimum `highway_over_zev` | Size at minimum |
 | --- | ---: | ---: |
-| `f32_muladd_sum` | 1.152 | 16384 |
-| `f32_muladd_store` | 0.992 | 16384 |
-| `f32_sqrt_store` | 0.971 | 16384 |
-| `u32_filter_sum` | 1.134 | 16384 |
-| `u32_bitmix_sum` | 1.227 | 16384 |
-| `u32_reverse_checksum` | 1.311 | 16384 |
-| `u32_gather_stride_sum` | 0.975 | 16384 |
-| `u32_scatter_stride_store` | 1.010 | 16384 |
-| `u8_satadd_blend_store` | 0.990 | 1024 |
+| `f32_muladd_sum` | 1.172 | 16384 |
+| `f32_muladd_store` | 1.000 | 16384 |
+| `f32_sqrt_store` | 0.928 | 4096 |
+| `u32_filter_sum` | 1.161 | 16384 |
+| `u32_bitmix_sum` | 1.160 | 16384 |
+| `u32_reverse_checksum` | 1.315 | 16384 |
+| `u32_gather_stride_sum` | 0.984 | 16384 |
+| `u32_scatter_stride_store` | 1.009 | 16384 |
+| `u8_satadd_blend_store` | 0.956 | 4096 |
 
 ## 2026-07-03 baseline
 

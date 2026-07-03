@@ -27,10 +27,10 @@
 | High-level Zig algorithms | 🟡 lane-wise map/zip/filter/fold/sort helpers plus predicate/count/reduce helpers | `map helpers` | richer composable algorithms and pipelines |
 | Performance benchmark | 🟡 real Highway harness + 9 kernels + 3 sizes + threshold gate + best/average statistics + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、更多历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
-| Runtime dispatch | 🟡 `DispatchTable`/`DispatchRegistry`/`DispatchedAlgorithm`, target/env/runtime feature snapshots, feature-string parser, and Zig native target resolver based CPU probing | `runtime dispatch table selection`、`runtime dispatch registry selection`、`dispatched algorithm call`、`target and runtime feature snapshots` tests | actual multi-version specialized implementations |
+| Runtime dispatch | 🟡 `DispatchTable`/`DispatchRegistry`/`DispatchedAlgorithm`, target/env/runtime feature snapshots, feature-string parser, Zig native target resolver based CPU probing, and one benchmarked scalar/native/wide multi-version kernel (`u32_bitmix_sum`) | `runtime dispatch table selection`、`runtime dispatch registry selection`、`dispatched algorithm call`、`target and runtime feature snapshots` tests | more production multi-version specialized implementations |
 | Cross-architecture checks | 🟡 compile-only `check-cross` plus native CI tests on Linux/macOS/Windows | `.github/workflows/ci.yml`、`zig build check-cross` | non-host run-on-target tests for ARM/WASM/RISC-V hardware/emulators |
 | Stability / release process | 🟡 pre-1.0 policy, version consistency test, release-gate, signed tag check, publish-gate, and benchmark history | `docs/api-stability.md`、`docs/benchmark-history.md`、`public version matches package metadata`、`zig build check-release-tag`、`zig build check-signed-tag`、`zig build publish-gate` | package registry publish automation |
 
 ## 当前结论
 
-`zev` 已经覆盖了不少基础 SIMD 原语，并且当前本机真实 Highway smoke benchmark 的默认门禁通过，多个 kernel 领先或接近 Highway；但上表仍有平台特化、actual multi-version implementations、跨架构 CI、Zig 风格高层算法组件和 benchmark 统计等关键缺口。因此，当前状态不能判定为“功能和性能上全面超越 Highway”。
+`zev` 已经覆盖了不少基础 SIMD 原语，并且当前本机真实 Highway smoke benchmark 的默认门禁通过，多个 kernel 领先或接近 Highway；但上表仍有平台特化、更多生产级 multi-version implementations、跨架构 CI、Zig 风格高层算法组件和 benchmark 统计等关键缺口。因此，当前状态不能判定为“功能和性能上全面超越 Highway”。
