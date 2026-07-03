@@ -4,6 +4,36 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 stride dispatch expansion smoke validation
+
+- Commit before recording: `d568ecf`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added dispatch-selected stride-specialized implementations for `u32_gather_stride_sum` and `u32_scatter_stride_store`. The x86_64 run selected `bitmix_dispatch=wide gather_dispatch=stride-unroll8 scatter_dispatch=stride-unroll4 u8_dispatch=wide`.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.146 | 16384 |
+| `f32_muladd_store` | 0.996 | 16384 |
+| `f32_sqrt_store` | 0.978 | 4096 |
+| `f32_complex_mul_abs2_sum` | 1.097 | 4096 |
+| `u32_filter_sum` | 1.366 | 16384 |
+| `u32_bitmix_sum` | 1.485 | 16384 |
+| `u32_popcount_sum` | 1.151 | 1024 |
+| `u32_reverse_checksum` | 1.300 | 16384 |
+| `u32_gather_stride_sum` | 0.971 | 4096 |
+| `u32_scatter_stride_store` | 1.003 | 16384 |
+| `u8_satadd_blend_store` | 1.112 | 16384 |
+
 ## 2026-07-04 u8 dispatch expansion smoke validation
 
 - Commit before recording: `96ac852`

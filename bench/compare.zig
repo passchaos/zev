@@ -15,6 +15,8 @@ extern fn hwy_u32_scatter_stride_store(data: [*]const u32, out: [*]u32, rows: us
 extern fn hwy_u8_satadd_blend_store(a: [*]const u8, b: [*]const u8, out: [*]u8, len: usize) void;
 
 const U32BitmixFn = *const fn ([]const u32, []const u32) u64;
+const U32GatherStrideFn = *const fn ([]const u32, usize, usize) u64;
+const U32ScatterStrideFn = *const fn ([]const u32, []u32, usize, usize) void;
 const U8SataddBlendStoreFn = *const fn ([]const u8, []const u8, []u8) void;
 
 const BenchmarkResult = struct {
@@ -276,8 +278,29 @@ inline fn zevU32ReverseChecksum(data: []const u32) u64 {
     return total;
 }
 
-inline fn zevU32GatherStrideSum(data: []const u32, rows: usize, stride: usize) u64 {
-    const V = zev.Native(u32);
+fn zevU32GatherStrideScalar(data: []const u32, rows: usize, stride: usize) u64 {
+    var total: u64 = 0;
+    for (0..rows) |r| {
+        total += data[r * stride];
+    }
+    return total;
+}
+
+fn zevU32GatherStrideUnrolled8(data: []const u32, rows: usize, stride: usize) u64 {
+    var total: u64 = 0;
+    var r: usize = 0;
+    while (r + 8 <= rows) : (r += 8) {
+        inline for (0..8) |offset| {
+            total += data[(r + offset) * stride];
+        }
+    }
+    while (r < rows) : (r += 1) {
+        total += data[r * stride];
+    }
+    return total;
+}
+
+inline fn zevU32GatherStrideVector(comptime V: type, data: []const u32, rows: usize, stride: usize) u64 {
     var indexes: [V.lane_count]usize = undefined;
     inline for (0..V.lane_count) |i| indexes[i] = i * stride;
     const index_v: V.IndexVector = indexes;
@@ -293,8 +316,41 @@ inline fn zevU32GatherStrideSum(data: []const u32, rows: usize, stride: usize) u
     return total;
 }
 
-inline fn zevU32ScatterStrideStore(data: []const u32, out: []u32, rows: usize, stride: usize) void {
-    const V = zev.Native(u32);
+fn zevU32GatherStrideNative(data: []const u32, rows: usize, stride: usize) u64 {
+    return zevU32GatherStrideVector(zev.Native(u32), data, rows, stride);
+}
+
+fn zevU32GatherStrideAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm(U32GatherStrideFn) {
+    const Registry = zev.DispatchRegistry(U32GatherStrideFn);
+    return .{
+        .registry = Registry{
+            .scalar = .{ .name = "scalar", .function = zevU32GatherStrideScalar },
+            .native = .{ .name = "native-gather", .function = zevU32GatherStrideNative },
+            .wide = .{ .name = "stride-unroll8", .function = zevU32GatherStrideUnrolled8 },
+        },
+        .features = features,
+    };
+}
+
+fn zevU32ScatterStrideScalar(data: []const u32, out: []u32, rows: usize, stride: usize) void {
+    for (0..rows) |r| {
+        out[r * stride] = data[r];
+    }
+}
+
+fn zevU32ScatterStrideUnrolled4(data: []const u32, out: []u32, rows: usize, stride: usize) void {
+    var r: usize = 0;
+    while (r + 4 <= rows) : (r += 4) {
+        inline for (0..4) |offset| {
+            out[(r + offset) * stride] = data[r + offset];
+        }
+    }
+    while (r < rows) : (r += 1) {
+        out[r * stride] = data[r];
+    }
+}
+
+inline fn zevU32ScatterStrideVector(comptime V: type, data: []const u32, out: []u32, rows: usize, stride: usize) void {
     var indexes: [V.lane_count]usize = undefined;
     inline for (0..V.lane_count) |i| indexes[i] = i * stride;
     const index_v: V.IndexVector = indexes;
@@ -306,6 +362,22 @@ inline fn zevU32ScatterStrideStore(data: []const u32, out: []u32, rows: usize, s
     while (r < rows) : (r += 1) {
         out[r * stride] = data[r];
     }
+}
+
+fn zevU32ScatterStrideNative(data: []const u32, out: []u32, rows: usize, stride: usize) void {
+    return zevU32ScatterStrideVector(zev.Native(u32), data, out, rows, stride);
+}
+
+fn zevU32ScatterStrideAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm(U32ScatterStrideFn) {
+    const Registry = zev.DispatchRegistry(U32ScatterStrideFn);
+    return .{
+        .registry = Registry{
+            .scalar = .{ .name = "scalar", .function = zevU32ScatterStrideScalar },
+            .native = .{ .name = "native-scatter", .function = zevU32ScatterStrideNative },
+            .wide = .{ .name = "stride-unroll4", .function = zevU32ScatterStrideUnrolled4 },
+        },
+        .features = features,
+    };
 }
 
 fn checksumScatterU32(values: []const u32, rows: usize, stride: usize) u64 {
@@ -824,8 +896,11 @@ fn benchmarkU32Reverse(io: std.Io, data: []const u32, iterations: usize, repeats
     };
 }
 
-fn benchmarkU32GatherStride(io: std.Io, data: []const u32, rows: usize, stride: usize, iterations: usize, repeats: usize) !BenchmarkResult {
-    const zev_ref = zevU32GatherStrideSum(data, rows, stride);
+fn benchmarkU32GatherStride(io: std.Io, data: []const u32, rows: usize, stride: usize, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
+    const algorithm = zevU32GatherStrideAlgorithm(features);
+    const selected = algorithm.selected();
+    const zev_fn = selected.function;
+    const zev_ref = algorithm.call(.{ data, rows, stride });
     const hwy_ref = hwy_u32_gather_stride_sum(data.ptr, rows, stride);
     if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
 
@@ -839,7 +914,7 @@ fn benchmarkU32GatherStride(io: std.Io, data: []const u32, rows: usize, stride: 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
             var start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU32GatherStrideSum(data, rows, stride);
+            for (0..iterations) |_| zev_acc +%= zev_fn(data, rows, stride);
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -857,7 +932,7 @@ fn benchmarkU32GatherStride(io: std.Io, data: []const u32, rows: usize, stride: 
             total_hwy += elapsed;
 
             start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU32GatherStrideSum(data, rows, stride);
+            for (0..iterations) |_| zev_acc +%= zev_fn(data, rows, stride);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -876,8 +951,11 @@ fn benchmarkU32GatherStride(io: std.Io, data: []const u32, rows: usize, stride: 
     };
 }
 
-fn benchmarkU32ScatterStride(io: std.Io, data: []const u32, zev_out: []u32, hwy_out: []u32, rows: usize, stride: usize, iterations: usize, repeats: usize) !BenchmarkResult {
-    zevU32ScatterStrideStore(data, zev_out, rows, stride);
+fn benchmarkU32ScatterStride(io: std.Io, data: []const u32, zev_out: []u32, hwy_out: []u32, rows: usize, stride: usize, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
+    const algorithm = zevU32ScatterStrideAlgorithm(features);
+    const selected = algorithm.selected();
+    const zev_fn = selected.function;
+    algorithm.call(.{ data, zev_out, rows, stride });
     hwy_u32_scatter_stride_store(data.ptr, hwy_out.ptr, rows, stride);
     const zev_ref = checksumScatterU32(zev_out, rows, stride);
     const hwy_ref = checksumScatterU32(hwy_out, rows, stride);
@@ -895,7 +973,7 @@ fn benchmarkU32ScatterStride(io: std.Io, data: []const u32, zev_out: []u32, hwy_
         if (repeat % 2 == 0) {
             var start = nowNs(io);
             for (0..iterations) |_| {
-                zevU32ScatterStrideStore(data, work_out, rows, stride);
+                zev_fn(data, work_out, rows, stride);
                 zev_acc +%= @intFromPtr(work_out.ptr);
             }
             var elapsed = nowNs(io) - start;
@@ -922,7 +1000,7 @@ fn benchmarkU32ScatterStride(io: std.Io, data: []const u32, zev_out: []u32, hwy_
 
             start = nowNs(io);
             for (0..iterations) |_| {
-                zevU32ScatterStrideStore(data, work_out, rows, stride);
+                zev_fn(data, work_out, rows, stride);
                 zev_acc +%= @intFromPtr(work_out.ptr);
             }
             elapsed = nowNs(io) - start;
@@ -1097,10 +1175,17 @@ pub fn main(init: std.process.Init) !void {
     fillInputs(a, b, c, sqrt_data, data, data_b, bytes_a, bytes_b);
     const bitmix_features = zev.dispatchFeaturesFromRuntime(u32, io, 1024);
     const bitmix_selected = zevU32BitmixAlgorithm(bitmix_features).selected();
+    const stride_features: zev.DispatchFeatures = .{
+        .native_lanes = zev.Native(u32).lane_count,
+        .max_lanes = zev.Fixed(u32, 1024).lane_count,
+        .prefer_wide = gather_stride >= zev.Native(u32).lane_count,
+    };
+    const gather_selected = zevU32GatherStrideAlgorithm(stride_features).selected();
+    const scatter_selected = zevU32ScatterStrideAlgorithm(stride_features).selected();
     const u8_features = zev.dispatchFeaturesFromRuntime(u8, io, 1024);
     const u8_selected = zevU8SataddBlendStoreAlgorithm(u8_features).selected();
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} fixed_lanes(complex/u32_bitmix/u8_store)={}/{}/{} bitmix_dispatch={s} u8_dispatch={s}\n", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} fixed_lanes(complex/u32_bitmix/u8_store)={}/{}/{} bitmix_dispatch={s} gather_dispatch={s} scatter_dispatch={s} u8_dispatch={s}\n", .{
         bench_options.highway_backend,
         len,
         iterations,
@@ -1114,6 +1199,8 @@ pub fn main(init: std.process.Init) !void {
         zev.Fixed(u32, 1024).lane_count,
         zev.Fixed(u8, 1024).lane_count,
         bitmix_selected.name,
+        gather_selected.name,
+        scatter_selected.name,
         u8_selected.name,
     });
 
@@ -1125,7 +1212,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_scatter_stride_store", try benchmarkU32ScatterStride(io, data, zev_scatter_out, hwy_scatter_out, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u32_scatter_stride_store", try benchmarkU32ScatterStride(io, data, zev_scatter_out, hwy_scatter_out, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, u8_features, iterations, repeats), iterations, repeats, min_ratio);
 }
