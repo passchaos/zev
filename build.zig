@@ -68,8 +68,26 @@ pub fn build(b: *std.Build) void {
             },
         },
         .{
+            .name = "x86_64-linux-gnu-avx512f",
+            .query = .{
+                .cpu_arch = .x86_64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.x86.featureSet(&.{.avx512f}),
+            },
+        },
+        .{
             .name = "aarch64-linux-gnu",
             .query = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
+        },
+        .{
+            .name = "aarch64-linux-gnu-neon",
+            .query = .{
+                .cpu_arch = .aarch64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.aarch64.featureSet(&.{.neon}),
+            },
         },
         .{
             .name = "aarch64-linux-gnu-sve",
@@ -96,6 +114,15 @@ pub fn build(b: *std.Build) void {
         .{
             .name = "riscv64-linux-gnu",
             .query = .{ .cpu_arch = .riscv64, .os_tag = .linux, .abi = .gnu },
+        },
+        .{
+            .name = "riscv64-linux-gnu-v",
+            .query = .{
+                .cpu_arch = .riscv64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.riscv.featureSet(&.{.v}),
+            },
         },
     };
     for (cross_targets) |cross_target| {

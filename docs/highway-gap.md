@@ -30,7 +30,7 @@
 - 缺少 Highway 级别的平台特化 intrinsic 与 target-specific code path。
 - 已有 runtime dispatch table scaffold 和 target feature snapshot，但缺少 OS/runtime CPU probing 和实际 multi-version implementations。
 - 缺少大规模功能矩阵和 Zig 风格高层算法组件。
-- 已有 `check-cross` compile-only 跨目标检查，覆盖 x86_64/aarch64/wasm32/riscv64 以及 AVX2/SVE/WASM SIMD variants，但缺少 CI 自动化、run-on-target tests 和 AVX-512/NEON/RISC-V V variants。
+- 已有 `check-cross` compile-only 跨目标检查，覆盖 x86_64/aarch64/wasm32/riscv64 以及 AVX2/AVX-512F/NEON/SVE/WASM SIMD/RISC-V V variants，但缺少 CI 自动化和 run-on-target tests。
 - 已有 pre-1.0 API stability policy、version consistency test、`check-release-tag`、`release-gate` 和 benchmark history baseline，但缺少 signed tags / publish automation。
 - 缺少全面 benchmark corpus；当前只有 7 个 smoke benchmark kernel。
 - 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵均已领先，但覆盖范围仍太窄，尚不能证明整体性能超越。
