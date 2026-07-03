@@ -50,16 +50,16 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 
 ```text
 bench-gate minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.059
+f32_muladd_sum: 1.305
 f32_muladd_store: 0.994
-f32_sqrt_store: 0.975
-u32_filter_sum: 1.156
-u32_bitmix_sum: 1.153
-u32_popcount_sum: 0.916
-u32_reverse_checksum: 1.308
-u32_gather_stride_sum: 1.023
-u32_scatter_stride_store: 1.010
-u8_satadd_blend_store: 0.980
+f32_sqrt_store: 0.915
+u32_filter_sum: 1.219
+u32_bitmix_sum: 1.160
+u32_popcount_sum: 1.155
+u32_reverse_checksum: 1.315
+u32_gather_stride_sum: 1.001
+u32_scatter_stride_store: 1.011
+u8_satadd_blend_store: 0.982
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，

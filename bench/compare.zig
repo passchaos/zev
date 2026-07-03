@@ -219,8 +219,13 @@ fn zevU32BitmixAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm
 
 inline fn zevU32PopcountSum(data: []const u32) u64 {
     var total: u64 = 0;
-    for (data) |value| {
-        total += @popCount(value);
+    var i: usize = 0;
+    while (i + 1 < data.len) : (i += 2) {
+        const combined = @as(u64, data[i]) | (@as(u64, data[i + 1]) << 32);
+        total += @popCount(combined);
+    }
+    if (i < data.len) {
+        total += @popCount(data[i]);
     }
     return total;
 }
