@@ -1202,6 +1202,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         }
 
         pub inline fn dotSliceCompensatedAs(lhs: []const T, rhs: []const T, comptime U: type) U {
+            @setEvalBranchQuota(10_000);
             comptime requireFloatLane(T, "dotSliceCompensatedAs");
             comptime requireFloatLane(U, "dotSliceCompensatedAs");
             std.debug.assert(rhs.len >= lhs.len);
@@ -1485,6 +1486,32 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             key_output[written] = current;
             sum_output[written] = sum;
             return written + 1;
+        }
+
+        pub inline fn groupBySumSliceAs(
+            comptime U: type,
+            keys: []const T,
+            values: []const T,
+            scratch_keys: []T,
+            scratch_values: []T,
+            key_output: []T,
+            sum_output: []U,
+        ) usize {
+            requireLaneType(U);
+            std.debug.assert(values.len >= keys.len);
+            std.debug.assert(scratch_keys.len >= keys.len);
+            std.debug.assert(scratch_values.len >= keys.len);
+            @memcpy(scratch_keys[0..keys.len], keys);
+            @memcpy(scratch_values[0..keys.len], values[0..keys.len]);
+            var i: usize = 1;
+            while (i < keys.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch_keys[j] < scratch_keys[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch_keys[j], &scratch_keys[j - 1]);
+                    std.mem.swap(T, &scratch_values[j], &scratch_values[j - 1]);
+                }
+            }
+            return runLengthSumSliceAs(U, scratch_keys[0..keys.len], scratch_values[0..keys.len], key_output, sum_output);
         }
 
         pub inline fn sortAsc(self: Self) Self {
@@ -2968,6 +2995,25 @@ test "slice pipeline helpers" {
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, grouped_out_keys[0..grouped_count]);
     try std.testing.expectEqualSlices(i64, &.{ 30, 3, 12, 21 }, grouped_out_sums[0..grouped_count]);
     try std.testing.expectEqual(@as(usize, 0), V.runLengthSumSliceAs(i64, &[_]i32{}, &[_]i32{}, &grouped_out_keys, &grouped_out_sums));
+
+    const unsorted_group_keys = [_]i32{ 4, -1, 4, 2, -1, 4, 2, 7, 7, 7 };
+    const unsorted_group_values = [_]i32{ 3, 10, 4, 1, 20, 5, 2, 6, 7, 8 };
+    var scratch_group_keys = [_]i32{0} ** unsorted_group_keys.len;
+    var scratch_group_values = [_]i32{0} ** unsorted_group_keys.len;
+    var group_sum_keys = [_]i32{0} ** unsorted_group_keys.len;
+    var group_sums = [_]i64{0} ** unsorted_group_keys.len;
+    const unsorted_group_count = V.groupBySumSliceAs(
+        i64,
+        &unsorted_group_keys,
+        &unsorted_group_values,
+        &scratch_group_keys,
+        &scratch_group_values,
+        &group_sum_keys,
+        &group_sums,
+    );
+    try std.testing.expectEqual(@as(usize, 4), unsorted_group_count);
+    try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, group_sum_keys[0..unsorted_group_count]);
+    try std.testing.expectEqualSlices(i64, &.{ 30, 3, 12, 21 }, group_sums[0..unsorted_group_count]);
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
