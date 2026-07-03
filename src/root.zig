@@ -137,6 +137,39 @@ inline fn castScalar(comptime U: type, value: anytype) U {
     };
 }
 
+inline fn saturatingIntCastScalar(comptime U: type, value: anytype) U {
+    requireIntLane(U, "narrowSat");
+    const S = @TypeOf(value);
+    requireIntLane(S, "narrowSat");
+
+    const src_info = @typeInfo(S).int;
+    const dst_info = @typeInfo(U).int;
+    return switch (src_info.signedness) {
+        .signed => switch (dst_info.signedness) {
+            .signed => blk: {
+                const lo: S = @intCast(std.math.minInt(U));
+                const hi: S = @intCast(std.math.maxInt(U));
+                break :blk @intCast(@min(@max(value, lo), hi));
+            },
+            .unsigned => blk: {
+                if (value <= 0) break :blk 0;
+                const hi: S = @intCast(std.math.maxInt(U));
+                break :blk @intCast(@min(value, hi));
+            },
+        },
+        .unsigned => switch (dst_info.signedness) {
+            .signed => blk: {
+                const hi: S = @intCast(std.math.maxInt(U));
+                break :blk @intCast(@min(value, hi));
+            },
+            .unsigned => blk: {
+                const hi: S = @intCast(std.math.maxInt(U));
+                break :blk @intCast(@min(value, hi));
+            },
+        },
+    };
+}
+
 /// Target-preferred lane count for `T`, falling back to 1 when Zig recommends
 /// scalar code for the selected CPU.
 pub inline fn nativeLaneCount(comptime T: type) comptime_int {
@@ -1070,6 +1103,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return self.cast(U);
         }
 
+        pub inline fn narrowSat(self: Self, comptime U: type) Vec(U, lanes) {
+            comptime requireIntLane(T, "narrowSat");
+            comptime requireIntLane(U, "narrowSat");
+            if (@bitSizeOf(U) >= @bitSizeOf(T)) {
+                @compileError("narrowSat requires a destination lane type smaller than " ++ @typeName(T) ++ ", got " ++ @typeName(U));
+            }
+            const values = self.toArray();
+            var out: [lanes]U = undefined;
+            inline for (0..lanes) |i| {
+                out[i] = saturatingIntCastScalar(U, values[i]);
+            }
+            return Vec(U, lanes).fromArray(out);
+        }
+
         pub inline fn bitCast(self: Self, comptime U: type) Vec(U, lanes) {
             requireLaneType(U);
             if (@bitSizeOf(U) != @bitSizeOf(T)) {
@@ -1358,6 +1405,14 @@ test "gather scatter cast and dot" {
     const small = Fixed(u16, 128).fromArray(.{ 1, 2, 3, 4, 5, 6, 7, 8 });
     try std.testing.expectEqual([8]u32{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.widen(u32).toArray());
     try std.testing.expectEqual([8]u8{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.narrow(u8).toArray());
+    try std.testing.expectEqual([8]u8{ 1, 2, 3, 4, 5, 6, 7, 8 }, small.narrowSat(u8).toArray());
+
+    const wide_unsigned = Fixed(u16, 128).fromArray(.{ 0, 1, 255, 256, 500, 1000, 65535, 42 });
+    try std.testing.expectEqual([8]u8{ 0, 1, 255, 255, 255, 255, 255, 42 }, wide_unsigned.narrowSat(u8).toArray());
+
+    const wide_signed = Fixed(i16, 128).fromArray(.{ -200, -129, -128, -1, 0, 127, 128, 300 });
+    try std.testing.expectEqual([8]i8{ -128, -128, -128, -1, 0, 127, 127, 127 }, wide_signed.narrowSat(i8).toArray());
+    try std.testing.expectEqual([8]u8{ 0, 0, 0, 0, 0, 127, 128, 255 }, wide_signed.narrowSat(u8).toArray());
 }
 
 test "floating special math" {
