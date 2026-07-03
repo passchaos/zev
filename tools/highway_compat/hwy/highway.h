@@ -44,6 +44,9 @@ struct ScalableTag {
   static constexpr std::size_t lanes = 16 / sizeof(T);
 };
 
+template <typename D>
+using RebindToSigned = FixedTag<std::make_signed_t<typename D::Lane>, D::lanes>;
+
 template <typename T, std::size_t N>
 HWY_ATTR constexpr std::size_t Lanes(FixedTag<T, N>) {
   return N;
@@ -156,6 +159,13 @@ template <typename T, std::size_t N>
 HWY_ATTR T ReduceSum(ScalableTag<T>, const Vec<T, N>& v) {
   T out{};
   for (std::size_t i = 0; i < N; ++i) out += v.raw[i];
+  return out;
+}
+
+template <typename D, typename T = typename D::Lane, typename IndexVec>
+HWY_ATTR auto GatherIndex(D d, const T* base, const IndexVec& indexes) {
+  Vec<T, D::lanes> out;
+  for (std::size_t i = 0; i < D::lanes; ++i) out.raw[i] = base[indexes.raw[i]];
   return out;
 }
 

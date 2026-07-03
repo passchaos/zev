@@ -32,7 +32,7 @@
 - 缺少大规模功能矩阵和 Zig 风格高层算法组件。
 - 已有 `check-cross` compile-only 跨目标检查，但缺少 CI 自动化、run-on-target tests 和 AVX2/AVX-512/NEON/SVE feature variants。
 - 缺少长期稳定 ABI/API 策略。
-- 缺少全面 benchmark corpus；当前只有 5 个 smoke benchmark kernel。
+- 缺少全面 benchmark corpus；当前只有 6 个 smoke benchmark kernel。
 - 当前真实 Highway smoke benchmark 和 1024/4096/16384 输入规模矩阵均已领先，但覆盖范围仍太窄，尚不能证明整体性能超越。
 
 ## 当前可复现性能证据
@@ -49,16 +49,17 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 但仍未全面超过真实 Google Highway：
 
 ```text
-bench-matrix minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.321
-f32_muladd_store: 1.042
-u32_filter_sum: 1.516
-u32_reverse_checksum: 1.137
-u8_satadd_blend_store: 1.001
+bench-gate minimum observed highway_over_zev by kernel:
+f32_muladd_sum: 1.324
+f32_muladd_store: 0.999
+u32_filter_sum: 1.376
+u32_reverse_checksum: 1.105
+u32_gather_stride_sum: 1.316
+u8_satadd_blend_store: 0.997
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
-小于 1 表示 Highway 更快。当前 `bench-matrix` 在 1024/4096/16384 三种输入规模上均大于 1，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差，但 `f32_muladd_store` 和 `u8_satadd_blend_store` 余量较小，仍需更多重复、target 和 kernel 覆盖。
+小于 1 表示 Highway 更快。当前 `bench-gate` 默认阈值 0.95 在 1024/4096/16384 三种输入规模上通过，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差，但 `f32_muladd_store` 和 `u8_satadd_blend_store` 余量较小，仍需更多重复、target 和 kernel 覆盖。
 其中 `u8_satadd_blend_store` 使用 `zev.Fixed(u8, 1024)`，体现 Zig fixed-width vectors 可表达比 Highway 当前 full tag 更宽的 kernel；这仍不能单独证明整体性能超越。
 
 ## 下一步优先级

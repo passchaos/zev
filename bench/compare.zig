@@ -6,6 +6,7 @@ extern fn hwy_f32_muladd_sum(a: [*]const f32, b: [*]const f32, c: [*]const f32, 
 extern fn hwy_f32_muladd_store(a: [*]const f32, b: [*]const f32, c: [*]const f32, out: [*]f32, len: usize) void;
 extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_reverse_checksum(data: [*]const u32, len: usize) u64;
+extern fn hwy_u32_gather_stride_sum(data: [*]const u32, rows: usize, stride: usize) u64;
 extern fn hwy_u8_satadd_blend_store(a: [*]const u8, b: [*]const u8, out: [*]u8, len: usize) void;
 
 const BenchmarkResult = struct {
@@ -150,6 +151,23 @@ inline fn zevU32ReverseChecksum(data: []const u32) u64 {
     addU32VectorToU64(&total, acc.raw);
     while (i < data.len) : (i += 1) {
         total += data[i];
+    }
+    return total;
+}
+
+inline fn zevU32GatherStrideSum(data: []const u32, rows: usize, stride: usize) u64 {
+    const V = zev.Native(u32);
+    var indexes: [V.lane_count]usize = undefined;
+    inline for (0..V.lane_count) |i| indexes[i] = i * stride;
+    const index_v: V.IndexVector = indexes;
+
+    var total: u64 = 0;
+    var r: usize = 0;
+    while (r + V.lane_count <= rows) : (r += V.lane_count) {
+        total += V.gather(data[r * stride ..], index_v).reduceAdd();
+    }
+    while (r < rows) : (r += 1) {
+        total += data[r * stride];
     }
     return total;
 }
@@ -377,6 +395,50 @@ fn benchmarkU32Reverse(io: std.Io, data: []const u32, iterations: usize, repeats
     };
 }
 
+fn benchmarkU32GatherStride(io: std.Io, data: []const u32, rows: usize, stride: usize, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU32GatherStrideSum(data, rows, stride);
+    const hwy_ref = hwy_u32_gather_stride_sum(data.ptr, rows, stride);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32GatherStrideSum(data, rows, stride);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_gather_stride_sum(data.ptr, rows, stride);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_gather_stride_sum(data.ptr, rows, stride);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32GatherStrideSum(data, rows, stride);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out: []u8, hwy_out: []u8, iterations: usize, repeats: usize) !BenchmarkResult {
     zevU8SataddBlendStore(a, b, zev_out);
     hwy_u8_satadd_blend_store(a.ptr, b.ptr, hwy_out.ptr, a.len);
@@ -478,6 +540,9 @@ pub fn main(init: std.process.Init) !void {
     const repeats = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 5;
     const min_ratio = if (args.next()) |arg| try std.fmt.parseFloat(f64, arg) else 0.0;
     if (len == 0 or iterations == 0 or repeats == 0) return error.InvalidBenchmarkArgument;
+    const gather_stride: usize = 16;
+    const gather_rows = len / gather_stride;
+    if (gather_rows == 0) return error.InvalidBenchmarkArgument;
 
     const gpa = init.gpa;
     const a = try gpa.alloc(f32, len);
@@ -521,5 +586,6 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations, min_ratio);
     try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, iterations, repeats), iterations, min_ratio);
     try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, min_ratio);
+    try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, iterations, repeats), iterations, min_ratio);
     try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, iterations, repeats), iterations, min_ratio);
 }
