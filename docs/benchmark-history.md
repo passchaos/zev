@@ -4,6 +4,39 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 i32 clamp corpus expansion smoke validation
+
+- Commit before recording: `e09ae11`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `i32_clamp_sum`, covering signed 32-bit min/max clamp plus reduction in the real Highway harness. The zev side uses scalar/native/wide implementations selected through `DispatchRegistry`/`DispatchedAlgorithm`; the x86_64 run selected `i32_dispatch=wide`.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.153 | 16384 |
+| `f32_muladd_store` | 0.998 | 16384 |
+| `f32_sqrt_store` | 1.000 | 1024 |
+| `f32_complex_mul_abs2_sum` | 1.107 | 1024 |
+| `f64_muladd_sum` | 1.387 | 16384 |
+| `i16_absdiff_sum` | 1.948 | 16384 |
+| `i32_clamp_sum` | 1.916 | 16384 |
+| `u32_filter_sum` | 1.773 | 16384 |
+| `u32_bitmix_sum` | 1.411 | 16384 |
+| `u32_popcount_sum` | 1.114 | 1024 |
+| `u32_reverse_checksum` | 1.346 | 16384 |
+| `u32_gather_stride_sum` | 1.008 | 16384 |
+| `u32_scatter_stride_store` | 1.001 | 16384 |
+| `u8_satadd_blend_store` | 1.136 | 1024 |
+
 ## 2026-07-04 f32 sqrt isolation smoke validation
 
 - Commit before recording: `5ac557b`
