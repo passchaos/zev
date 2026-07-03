@@ -641,6 +641,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return fromArray(values);
         }
 
+        pub inline fn map(self: Self, comptime f: fn (T) T) Self {
+            const values = self.toArray();
+            var out: [lanes]T = undefined;
+            inline for (0..lanes) |i| out[i] = f(values[i]);
+            return fromArray(out);
+        }
+
+        pub inline fn mapTo(self: Self, comptime U: type, comptime f: fn (T) U) Vec(U, lanes) {
+            requireLaneType(U);
+            const values = self.toArray();
+            var out: [lanes]U = undefined;
+            inline for (0..lanes) |i| out[i] = f(values[i]);
+            return Vec(U, lanes).fromArray(out);
+        }
+
+        pub inline fn mapWhere(self: Self, mask: MaskType, comptime f: fn (T) T, otherwise: Self) Self {
+            return blend(mask, self.map(f), otherwise);
+        }
+
         pub inline fn load(slice: []const T) Self {
             std.debug.assert(slice.len >= lanes);
             const raw_ptr: *align(1) const Raw = @ptrCast(slice.ptr);
@@ -1453,6 +1472,14 @@ fn dispatchWide(_: []const u32) u64 {
     return 3;
 }
 
+fn squareI32(value: i32) i32 {
+    return value * value;
+}
+
+fn isPositiveI32(value: i32) u32 {
+    return @intFromBool(value > 0);
+}
+
 test "runtime dispatch table selection" {
     const Fn = *const fn ([]const u32) u64;
     const Table = DispatchTable(Fn);
@@ -1515,6 +1542,14 @@ test "load arithmetic reduce and store" {
     const signed = V.fromArray(.{ -3, 0, 4, std.math.minInt(i32) });
     try std.testing.expectEqual([4]i32{ 3, 0, 4, std.math.minInt(i32) }, signed.abs().toArray());
     try std.testing.expectEqual([4]i32{ 3, 0, -4, 12 }, V.fromArray(.{ -3, 0, 4, -12 }).neg().toArray());
+}
+
+test "map helpers" {
+    const V = Fixed(i32, 128);
+    const values = V.fromArray(.{ -3, 0, 4, -5 });
+    try std.testing.expectEqual([4]i32{ 9, 0, 16, 25 }, values.map(squareI32).toArray());
+    try std.testing.expectEqual([4]u32{ 0, 0, 1, 0 }, values.mapTo(u32, isPositiveI32).toArray());
+    try std.testing.expectEqual([4]i32{ -1, -1, 16, -1 }, values.mapWhere(values.gt(V.zero()), squareI32, V.splat(-1)).toArray());
 }
 
 test "masks select bits and compression" {

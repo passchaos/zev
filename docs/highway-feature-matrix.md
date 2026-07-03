@@ -24,6 +24,7 @@
 | Compress/expand | ✅ compress、expand、expandLoad、compressStore、mask-to-index | `masks select bits and compression`、`expand inverse of compress` | more specialized compress/expand policies |
 | Cast/conversion | ✅ cast/widen/narrow/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
 | Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |
+| High-level Zig algorithms | 🟡 lane-wise `map`/`mapTo`/`mapWhere` helpers | `map helpers` | richer composable algorithms and pipelines |
 | Performance benchmark | 🟡 real Highway harness + 7 kernels + 3 sizes + threshold gate + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、统计输出、更多历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
 | Runtime dispatch | 🟡 `DispatchTable` scaffold plus target feature snapshot | `runtime dispatch table selection`、`target feature snapshot` tests | OS/runtime CPU probing、actual multi-version specialized implementations、fallback registry |
