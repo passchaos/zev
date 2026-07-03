@@ -458,7 +458,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .float => .{ .raw = @abs(self.raw) },
                 .int => |info| if (info.signedness == .unsigned) self else blk: {
                     const z = zero();
-                    break :blk MaskType.init(self.raw < z.raw).select(T, z.raw -% self.raw, self);
+                    break :blk MaskType.init(self.raw < z.raw).select(T, Self.init(z.raw -% self.raw), self);
                 },
                 else => unreachable,
             };
@@ -753,6 +753,10 @@ test "load arithmetic reduce and store" {
     var out = [_]i32{ 0, 0, 0, 0 };
     c.store(&out);
     try std.testing.expectEqual([4]i32{ 11, 41, 91, 161 }, out);
+
+    const signed = V.fromArray(.{ -3, 0, 4, std.math.minInt(i32) });
+    try std.testing.expectEqual([4]i32{ 3, 0, 4, std.math.minInt(i32) }, signed.abs().toArray());
+    try std.testing.expectEqual([4]i32{ 3, 0, -4, 12 }, V.fromArray(.{ -3, 0, 4, -12 }).neg().toArray());
 }
 
 test "masks select bits and compression" {
