@@ -1297,6 +1297,28 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return null;
         }
 
+        pub inline fn findSliceIndexesWhere(input: []const T, output: []usize, comptime predicate: fn (T) bool) usize {
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const indexes = load(input[i..]).maskFrom(predicate).toIndexes();
+                std.debug.assert(output.len >= written + indexes.count);
+                var j: usize = 0;
+                while (j < indexes.count) : (j += 1) {
+                    output[written + j] = i + indexes.indexes[j];
+                }
+                written += indexes.count;
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) {
+                    std.debug.assert(written < output.len);
+                    output[written] = i;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
         pub inline fn minSliceIndex(input: []const T) ?usize {
             if (input.len == 0) return null;
             var best = input[0];
@@ -3089,6 +3111,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexWhere(&input, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?usize, null), V.firstSliceIndexWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(?usize, null), V.lastSliceIndexWhere(&input, greaterThan100I32));
+    var positive_indexes = [_]usize{0} ** input.len;
+    const positive_index_count = V.findSliceIndexesWhere(&input, &positive_indexes, isPositiveBoolI32);
+    try std.testing.expectEqual(@as(usize, 5), positive_index_count);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 4, 5, 7, 8 }, positive_indexes[0..positive_index_count]);
+    try std.testing.expectEqual(@as(usize, 0), V.findSliceIndexesWhere(&input, &positive_indexes, greaterThan100I32));
     try std.testing.expectEqual(@as(?usize, 6), V.minSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, 8), V.maxSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, null), V.minSliceIndex(&[_]i32{}));
