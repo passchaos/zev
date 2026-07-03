@@ -1757,6 +1757,45 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return uniqueSortedSlice(sorted, output);
         }
 
+        /// Counts distinct values in an already-sorted slice.
+        pub inline fn distinctCountSortedSlice(input: []const T) usize {
+            if (input.len == 0) return 0;
+            var count: usize = 1;
+            var current = input[0];
+            var i: usize = 1;
+            while (i < input.len) {
+                if (i + lanes <= input.len) {
+                    const changes = load(input[i..]).ne(splat(current));
+                    if (changes.firstTrue()) |lane_index| {
+                        i += lane_index;
+                        current = input[i];
+                        count += 1;
+                        if (lane_index == 0) i += 1;
+                    } else {
+                        i += lanes;
+                    }
+                } else if (input[i] == current) {
+                    i += 1;
+                } else {
+                    current = input[i];
+                    count += 1;
+                    i += 1;
+                }
+            }
+            return count;
+        }
+
+        /// Sorts a copy of `input` in `scratch` and returns the number of
+        /// distinct values.
+        pub inline fn distinctCountSlice(input: []const T, scratch: []T) usize {
+            if (input.len == 0) return 0;
+            std.debug.assert(scratch.len >= input.len);
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceAsc(sorted);
+            return distinctCountSortedSlice(sorted);
+        }
+
         /// Writes the smallest `k` values in ascending order.
         ///
         /// `scratch` receives a sortable copy of `input`; `output` receives at
@@ -3572,6 +3611,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 5), unique_sorted_count);
     try std.testing.expectEqualSlices(i32, &.{ -3, 0, 4, 7, 9 }, unique_sorted[0..unique_sorted_count]);
     try std.testing.expectEqual(@as(usize, 0), V.uniqueSortedSlice(&[_]i32{}, &unique_sorted));
+    try std.testing.expectEqual(@as(usize, 5), V.distinctCountSortedSlice(&sorted_dupes));
+    try std.testing.expectEqual(@as(usize, 0), V.distinctCountSortedSlice(&[_]i32{}));
     var in_place_unique = sorted_dupes;
     const in_place_unique_count = V.uniqueSortedSlice(&in_place_unique, &in_place_unique);
     try std.testing.expectEqual(@as(usize, 5), in_place_unique_count);
@@ -3594,6 +3635,7 @@ test "slice pipeline helpers" {
     const unique_count = V.uniqueSlice(&histogram_input, &unique_scratch, &unique_values);
     try std.testing.expectEqual(@as(usize, 4), unique_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, unique_values[0..unique_count]);
+    try std.testing.expectEqual(@as(usize, 4), V.distinctCountSlice(&histogram_input, &unique_scratch));
     const mode = V.modeSlice(&histogram_input, &unique_scratch);
     try std.testing.expect(mode != null);
     try std.testing.expectEqual(@as(i32, 4), mode.?.value);
