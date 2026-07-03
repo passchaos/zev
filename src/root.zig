@@ -1789,6 +1789,53 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return count;
         }
 
+        pub const Mode = struct {
+            value: T,
+            count: usize,
+        };
+
+        /// Returns the most frequent value from an already-sorted slice.
+        ///
+        /// Ties are resolved by the first run in the sorted order, so ascending
+        /// inputs choose the smallest tied value.
+        pub inline fn modeSortedSlice(input: []const T) ?Mode {
+            if (input.len == 0) return null;
+
+            var best_value = input[0];
+            var best_count: usize = 0;
+            var current = input[0];
+            var current_count: usize = 0;
+
+            for (input) |value| {
+                if (value == current) {
+                    current_count += 1;
+                } else {
+                    if (current_count > best_count) {
+                        best_value = current;
+                        best_count = current_count;
+                    }
+                    current = value;
+                    current_count = 1;
+                }
+            }
+            if (current_count > best_count) {
+                best_value = current;
+                best_count = current_count;
+            }
+            return .{ .value = best_value, .count = best_count };
+        }
+
+        /// Sorts a copy of `input` in `scratch` and returns the most frequent
+        /// value. Ties are resolved by ascending value after sorting.
+        pub inline fn modeSlice(input: []const T, scratch: []T) ?Mode {
+            if (input.len == 0) return null;
+            std.debug.assert(scratch.len >= input.len);
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceAsc(sorted);
+            return modeSortedSlice(sorted);
+        }
+
         /// Returns the `rank`-th smallest value after sorting a scratch copy.
         ///
         /// Rank is zero-based. Returns null when `rank >= input.len`.
@@ -3515,11 +3562,24 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), histogram_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, histogram_values[0..histogram_count]);
     try std.testing.expectEqualSlices(usize, &.{ 2, 2, 3, 3 }, histogram_counts[0..histogram_count]);
+    const sorted_mode = V.modeSortedSlice(&histogram_scratch);
+    try std.testing.expect(sorted_mode != null);
+    try std.testing.expectEqual(@as(i32, 4), sorted_mode.?.value);
+    try std.testing.expectEqual(@as(usize, 3), sorted_mode.?.count);
     var unique_scratch = [_]i32{0} ** histogram_input.len;
     var unique_values = [_]i32{0} ** histogram_input.len;
     const unique_count = V.uniqueSlice(&histogram_input, &unique_scratch, &unique_values);
     try std.testing.expectEqual(@as(usize, 4), unique_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, unique_values[0..unique_count]);
+    const mode = V.modeSlice(&histogram_input, &unique_scratch);
+    try std.testing.expect(mode != null);
+    try std.testing.expectEqual(@as(i32, 4), mode.?.value);
+    try std.testing.expectEqual(@as(usize, 3), mode.?.count);
+    const tied_mode = V.modeSlice(&[_]i32{ 5, 1, 5, 1 }, &unique_scratch);
+    try std.testing.expect(tied_mode != null);
+    try std.testing.expectEqual(@as(i32, 1), tied_mode.?.value);
+    try std.testing.expectEqual(@as(usize, 2), tied_mode.?.count);
+    try std.testing.expectEqual(@as(?V.Mode, null), V.modeSlice(&[_]i32{}, &unique_scratch));
     var topk_scratch = [_]i32{0} ** histogram_input.len;
     var topk_values = [_]i32{0} ** histogram_input.len;
     const top3_asc_count = V.topKSliceAsc(&histogram_input, &topk_scratch, &topk_values, 3);
