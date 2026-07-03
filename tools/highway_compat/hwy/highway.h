@@ -94,6 +94,11 @@ HWY_ATTR void Store(const Vec<T, D::lanes>& v, D, T* ptr) {
   std::memcpy(ptr, v.raw.data(), sizeof(T) * D::lanes);
 }
 
+template <typename D, typename T = typename D::Lane>
+HWY_ATTR void StoreU(const Vec<T, D::lanes>& v, D d, T* ptr) {
+  Store(v, d, ptr);
+}
+
 template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> Add(const Vec<T, N>& a, const Vec<T, N>& b) {
   Vec<T, N> out;

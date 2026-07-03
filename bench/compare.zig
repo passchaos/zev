@@ -3,6 +3,7 @@ const zev = @import("zev");
 const bench_options = @import("bench_options");
 
 extern fn hwy_f32_muladd_sum(a: [*]const f32, b: [*]const f32, c: [*]const f32, len: usize) f32;
+extern fn hwy_f32_muladd_store(a: [*]const f32, b: [*]const f32, c: [*]const f32, out: [*]f32, len: usize) void;
 extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_reverse_checksum(data: [*]const u32, len: usize) u64;
 
@@ -66,6 +67,26 @@ fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
         total += @mulAdd(f32, a[i], b[i], c[i]);
     }
     return total;
+}
+
+fn checksumF32(values: []const f32) f32 {
+    var checksum: f32 = 0;
+    for (values) |value| checksum += value;
+    return checksum;
+}
+
+fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, out: []f32) void {
+    const V = zev.Native(f32);
+    var i: usize = 0;
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const cv = V.load(c[i..]);
+        av.mulAdd(bv, cv).store(out[i..]);
+    }
+    while (i < a.len) : (i += 1) {
+        out[i] = @mulAdd(f32, a[i], b[i], c[i]);
+    }
 }
 
 fn addU32VectorToU64(total: *u64, values: anytype) void {
@@ -160,6 +181,48 @@ fn benchmarkF32MulAdd(io: std.Io, a: []const f32, b: []const f32, c: []const f32
 
     std.mem.doNotOptimizeAway(zev_acc);
     std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF32MulAddStore(io: std.Io, a: []const f32, b: []const f32, c: []const f32, zev_out: []f32, hwy_out: []f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    zevF32MuladdStore(a, b, c, zev_out);
+    hwy_f32_muladd_store(a.ptr, b.ptr, c.ptr, hwy_out.ptr, a.len);
+    const zev_ref = checksumF32(zev_out);
+    const hwy_ref = checksumF32(hwy_out);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var zev_acc: usize = 0;
+    var hwy_acc: usize = 0;
+
+    for (0..repeats) |_| {
+        var start = nowNs(io);
+        for (0..iterations) |_| {
+            zevF32MuladdStore(a, b, c, zev_out);
+            zev_acc +%= @intFromPtr(zev_out.ptr);
+        }
+        var elapsed = nowNs(io) - start;
+        best_zev = @min(best_zev, elapsed);
+
+        start = nowNs(io);
+        for (0..iterations) |_| {
+            hwy_f32_muladd_store(a.ptr, b.ptr, c.ptr, hwy_out.ptr, a.len);
+            hwy_acc +%= @intFromPtr(hwy_out.ptr);
+        }
+        elapsed = nowNs(io) - start;
+        best_hwy = @min(best_hwy, elapsed);
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    std.mem.doNotOptimizeAway(checksumF32(zev_out));
+    std.mem.doNotOptimizeAway(checksumF32(hwy_out));
     return .{
         .zev_ns = best_zev,
         .highway_ns = best_hwy,
@@ -270,6 +333,10 @@ pub fn main(init: std.process.Init) !void {
     defer gpa.free(b);
     const c = try gpa.alloc(f32, len);
     defer gpa.free(c);
+    const zev_out = try gpa.alloc(f32, len);
+    defer gpa.free(zev_out);
+    const hwy_out = try gpa.alloc(f32, len);
+    defer gpa.free(hwy_out);
     const data = try gpa.alloc(u32, len);
     defer gpa.free(data);
 
@@ -284,6 +351,7 @@ pub fn main(init: std.process.Init) !void {
     });
 
     try printResult(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations);
+    try printResult(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations);
     try printResult(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, iterations, repeats), iterations);
     try printResult(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations);
 }
