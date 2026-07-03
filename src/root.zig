@@ -1185,6 +1185,27 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        /// Adjacent first differences over `input`.
+        ///
+        /// Writes `input[i + 1] - input[i]` into `output[i]` and returns
+        /// `input.len - 1`. `U` must be signed or floating-point so decreasing
+        /// unsigned inputs can still produce negative differences; choose a
+        /// wide enough `U` for the expected range.
+        pub inline fn adjacentDifferenceSliceAs(comptime U: type, input: []const T, output: []U) usize {
+            requireSignedOrFloat(U, "adjacentDifferenceSliceAs");
+            if (input.len < 2) return 0;
+            const out_len = input.len - 1;
+            std.debug.assert(output.len >= out_len);
+            var i: usize = 0;
+            while (i + lanes < input.len) : (i += lanes) {
+                load(input[i + 1 ..]).cast(U).sub(load(input[i..]).cast(U)).store(output[i..]);
+            }
+            while (i < out_len) : (i += 1) {
+                output[i] = castScalar(U, input[i + 1]) - castScalar(U, input[i]);
+            }
+            return out_len;
+        }
+
         /// Sliding-window minimum over `input`.
         ///
         /// Writes `input.len - window + 1` minima to `output` and returns that
@@ -4862,6 +4883,10 @@ test "slice pipeline helpers" {
     const byte_weights = [_]u8{ 1, 2, 3, 4, 5, 6, 7, 8, 9 };
     try std.testing.expectEqual(@as(u64, 610), B.sumSliceAs(&bytes, u64));
     try std.testing.expectEqual(@as(u64, 2650), B.dotSliceAs(&bytes, &byte_weights, u64));
+    var adjacent_bytes = [_]i16{0} ** (bytes.len - 1);
+    try std.testing.expectEqual(@as(usize, 8), B.adjacentDifferenceSliceAs(i16, &bytes, &adjacent_bytes));
+    try std.testing.expectEqual([_]i16{ -240, 10, 10, 10, 10, 10, 10, 10 }, adjacent_bytes);
+    try std.testing.expectEqual(@as(usize, 0), B.adjacentDifferenceSliceAs(i16, &[_]u8{250}, &adjacent_bytes));
     var sliding_bytes = [_]u64{0} ** 7;
     try std.testing.expectEqual(@as(usize, 7), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, 3));
     try std.testing.expectEqual([7]u64{ 280, 60, 90, 120, 150, 180, 210 }, sliding_bytes);
