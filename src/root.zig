@@ -1860,6 +1860,29 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return selectSliceRank(input, scratch, input.len / 2);
         }
 
+        /// Discrete quantile for a slice using rank
+        /// `floor((len - 1) * numerator / denominator)`.
+        ///
+        /// Returns null for empty input or denominator zero. This keeps the API
+        /// integer-only and deterministic for both int and float lanes.
+        pub inline fn quantileLowerSlice(input: []const T, scratch: []T, numerator: usize, denominator: usize) ?T {
+            if (input.len == 0 or denominator == 0) return null;
+            const rank = ((input.len - 1) * numerator) / denominator;
+            return selectSliceRank(input, scratch, @min(rank, input.len - 1));
+        }
+
+        /// Discrete quantile for a slice using rank
+        /// `ceil((len - 1) * numerator / denominator)`.
+        ///
+        /// Returns null for empty input or denominator zero.
+        pub inline fn quantileUpperSlice(input: []const T, scratch: []T, numerator: usize, denominator: usize) ?T {
+            if (input.len == 0 or denominator == 0) return null;
+            const span = input.len - 1;
+            const product = span * numerator;
+            const rank = (product + denominator - 1) / denominator;
+            return selectSliceRank(input, scratch, @min(rank, span));
+        }
+
         pub inline fn histogramSlice(input: []const T, scratch: []T, values_output: []T, counts_output: []usize) usize {
             std.debug.assert(scratch.len >= input.len);
             @memcpy(scratch[0..input.len], input);
@@ -3600,6 +3623,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?i32, 2), V.medianLowerSlice(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch));
     try std.testing.expectEqual(@as(?i32, 5), V.medianUpperSlice(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch));
     try std.testing.expectEqual(@as(?i32, null), V.medianLowerSlice(&[_]i32{}, &topk_scratch));
+    try std.testing.expectEqual(@as(?i32, 2), V.quantileLowerSlice(&histogram_input, &topk_scratch, 1, 4));
+    try std.testing.expectEqual(@as(?i32, 2), V.quantileUpperSlice(&histogram_input, &topk_scratch, 1, 4));
+    try std.testing.expectEqual(@as(?i32, 4), V.quantileLowerSlice(&histogram_input, &topk_scratch, 3, 4));
+    try std.testing.expectEqual(@as(?i32, 7), V.quantileUpperSlice(&histogram_input, &topk_scratch, 3, 4));
+    try std.testing.expectEqual(@as(?i32, -1), V.quantileLowerSlice(&histogram_input, &topk_scratch, 0, 1));
+    try std.testing.expectEqual(@as(?i32, 7), V.quantileUpperSlice(&histogram_input, &topk_scratch, 1, 1));
+    try std.testing.expectEqual(@as(?i32, null), V.quantileLowerSlice(&histogram_input, &topk_scratch, 1, 0));
 
     const grouped_keys = [_]i32{ -1, -1, 2, 2, 4, 4, 4, 7, 7, 7 };
     const grouped_values = [_]i32{ 10, 20, 1, 2, 3, 4, 5, 6, 7, 8 };
