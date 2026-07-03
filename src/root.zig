@@ -524,6 +524,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .raw = ~self.raw };
         }
 
+        pub inline fn bitShiftLeft(self: Self, comptime amount: std.math.Log2Int(T)) Self {
+            comptime requireIntLane(T, "bitShiftLeft");
+            return .{ .raw = self.raw << @as(@Vector(lanes, std.math.Log2Int(T)), @splat(amount)) };
+        }
+
+        pub inline fn bitShiftRight(self: Self, comptime amount: std.math.Log2Int(T)) Self {
+            comptime requireIntLane(T, "bitShiftRight");
+            return .{ .raw = self.raw >> @as(@Vector(lanes, std.math.Log2Int(T)), @splat(amount)) };
+        }
+
         pub inline fn eq(self: Self, rhs: Self) MaskType {
             return MaskType.init(self.raw == rhs.raw);
         }
@@ -623,6 +633,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .raw = @shuffle(T, self.raw, undefined, indexes) };
         }
 
+        pub inline fn tableLookup(self: Self, indexes: IndexVector, fill: T) Self {
+            const values = self.toArray();
+            const idx = @as([lanes]usize, indexes);
+            var out: [lanes]T = undefined;
+            inline for (0..lanes) |i| {
+                out[i] = if (idx[i] < lanes) values[idx[i]] else fill;
+            }
+            return fromArray(out);
+        }
+
         pub inline fn extract(self: Self, comptime first: usize, comptime count: usize) Vec(T, count) {
             return Vec(T, count).init(simd.extract(self.raw, first, count));
         }
@@ -709,6 +729,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return .{ .vector = fromArray(out), .count = n };
+        }
+
+        /// Inverse of `compress`: source lanes are consumed densely and placed
+        /// in lanes selected by `mask`; unselected lanes are filled with `fill`.
+        pub inline fn expand(self: Self, mask: MaskType, fill: T) Self {
+            const values = self.toArray();
+            const flags = mask.toArray();
+            var out: [lanes]T = @splat(fill);
+            var n: usize = 0;
+            for (flags, 0..) |flag, lane_index| {
+                if (flag) {
+                    std.debug.assert(n < lanes);
+                    out[lane_index] = values[n];
+                    n += 1;
+                }
+            }
+            return fromArray(out);
         }
 
         /// Stable compressed store. Returns the number of written lanes.
@@ -832,6 +869,8 @@ test "integer variants reductions and clamp" {
     try std.testing.expectEqual([4]u32{ 0b1110, 0b1110, 0b1111, 0b1111 }, lhs.bitOr(rhs).toArray());
     try std.testing.expectEqual([4]u32{ 0b0110, 0b1100, 0b1010, 0b1111 }, lhs.bitXor(rhs).toArray());
     try std.testing.expectEqual([4]u32{ ~@as(u32, 0b1100), ~@as(u32, 0b1010), ~@as(u32, 0b1111), ~@as(u32, 0) }, lhs.bitNot().toArray());
+    try std.testing.expectEqual([4]u32{ 0b110000, 0b101000, 0b111100, 0 }, lhs.bitShiftLeft(2).toArray());
+    try std.testing.expectEqual([4]u32{ 0b0011, 0b0010, 0b0011, 0 }, lhs.bitShiftRight(2).toArray());
     try std.testing.expectEqual(@as(u32, 0), lhs.reduceAnd());
     try std.testing.expectEqual(@as(u32, 0b1111), lhs.reduceOr());
     try std.testing.expectEqual(@as(u32, 0b1001), lhs.reduceXor());
@@ -852,6 +891,7 @@ test "shuffle families" {
     try std.testing.expectEqual([2]u32{ 30, 40 }, a.upperHalf().toArray());
     try std.testing.expectEqual([2]u32{ 10, 20 }, a.lowerHalf().toArray());
     try std.testing.expectEqual([4]u32{ 40, 10, 30, 20 }, a.swizzle(.{ 3, 0, 2, 1 }).toArray());
+    try std.testing.expectEqual([4]u32{ 30, 10, 40, 20 }, a.tableLookup(@Vector(4, usize){ 2, 0, 3, 1 }, 0).toArray());
 }
 
 test "gather scatter cast and dot" {
@@ -872,6 +912,16 @@ test "gather scatter cast and dot" {
 
     const bits = x.bitCast(u32);
     try std.testing.expectEqual(@as(usize, 4), bits.toArray().len);
+}
+
+test "expand inverse of compress" {
+    const V = Fixed(i32, 128);
+    const values = V.fromArray(.{ 4, -2, 7, -9 });
+    const mask = V.MaskType.fromArray(.{ true, false, true, false });
+
+    const compressed = values.compress(mask, -1);
+    try std.testing.expectEqual([4]i32{ 4, 7, -1, -1 }, compressed.vector.toArray());
+    try std.testing.expectEqual([4]i32{ 4, 0, 7, 0 }, compressed.vector.expand(mask, 0).toArray());
 }
 
 test "partial load store and prefix" {

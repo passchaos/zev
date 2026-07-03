@@ -19,7 +19,7 @@
 - Zig 0.16 `@Vector` 薄封装：`Vec(T, lanes)`。
 - Descriptor：`D` / `FixedD` / `NativeD`。
 - Typed mask：`select` / `toBits` / `count` / `firstTrue` / boolean ops。
-- 基础原语：load/store、partial load/store、arith、wrap/saturating int ops、compare、blend、reduce、prefix scan、shuffle/interleave、gather/scatter、compress store、cast/bitCast。
+- 基础原语：load/store、partial load/store、arith、wrap/saturating int ops、bit shifts、compare、blend、reduce、prefix scan、shuffle/interleave、dynamic table lookup、gather/scatter、compress/expand、compress store、cast/bitCast。
 - 可复现基准入口：`zig build bench`。
 - 真实 Highway 对比入口：`zig build bench -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway -- <len> <iterations> <repeats>`。
 
@@ -31,7 +31,7 @@
 - 缺少跨架构 CI：x86 AVX2/AVX-512、ARM NEON/SVE、WASM、RISC-V 等。
 - 缺少长期稳定 ABI/API 策略。
 - 缺少全面 benchmark corpus；当前只有 3 个 smoke benchmark kernel。
-- 当前真实 Highway benchmark 结果并未显示 zev 性能超越 Highway。
+- 当前真实 Highway smoke benchmark 已领先，但覆盖范围太窄，尚不能证明整体性能超越。
 
 ## 当前可复现性能证据
 
@@ -61,4 +61,4 @@ u32_reverse_checksum: highway_over_zev=1.158
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
 3. 识别慢于 Highway 的 kernel 的 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。
-5. 建立 Highway API 功能矩阵并逐项补齐测试。
+5. 建立 Highway API 功能矩阵并逐项补齐测试；下一批重点包括 widening/narrowing、table lookup across multiple vectors、masked load/store variants、special math、runtime dispatch。
