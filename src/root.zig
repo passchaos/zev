@@ -1462,6 +1462,17 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @sqrt(mse);
         }
 
+        pub inline fn maxAbsoluteErrorSliceAs(expected: []const T, actual: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "maxAbsoluteErrorSliceAs");
+            comptime requireFloatLane(U, "maxAbsoluteErrorSliceAs");
+            if (expected.len == 0 or actual.len < expected.len) return null;
+            var max_error: U = 0;
+            for (expected, actual[0..expected.len]) |e, a| {
+                max_error = @max(max_error, @abs(@as(U, @floatCast(a)) - @as(U, @floatCast(e))));
+            }
+            return max_error;
+        }
+
         /// Coefficient of determination (R²) for expected/actual values.
         ///
         /// Returns null for empty input, insufficient `actual` length, or zero
@@ -4289,8 +4300,10 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 0.75)), FV.rootMeanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.maxAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanAbsoluteErrorSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.meanSquaredErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.maxAbsoluteErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 0.4), FV.r2ScoreSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.r2ScoreSliceAs(&stats_input, &stats_input, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.r2ScoreSliceAs(&[_]f32{}, &predicted, f64));
