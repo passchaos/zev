@@ -1236,6 +1236,50 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        /// Sliding-window min and max over `input` in one pass.
+        ///
+        /// Writes `input.len - window + 1` minima and maxima. `scratch_indexes`
+        /// must have room for `2 * input.len` indexes and is split into two
+        /// monotonic deques internally.
+        pub inline fn slidingMinMaxSlice(
+            input: []const T,
+            min_output: []T,
+            max_output: []T,
+            scratch_indexes: []usize,
+            window: usize,
+        ) usize {
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            std.debug.assert(min_output.len >= out_len);
+            std.debug.assert(max_output.len >= out_len);
+            std.debug.assert(scratch_indexes.len >= input.len * 2);
+            const min_indexes = scratch_indexes[0..input.len];
+            const max_indexes = scratch_indexes[input.len .. input.len * 2];
+
+            var min_head: usize = 0;
+            var min_tail: usize = 0;
+            var max_head: usize = 0;
+            var max_tail: usize = 0;
+            for (input, 0..) |value, index| {
+                while (min_head < min_tail and min_indexes[min_head] + window <= index) min_head += 1;
+                while (min_head < min_tail and input[min_indexes[min_tail - 1]] >= value) min_tail -= 1;
+                min_indexes[min_tail] = index;
+                min_tail += 1;
+
+                while (max_head < max_tail and max_indexes[max_head] + window <= index) max_head += 1;
+                while (max_head < max_tail and input[max_indexes[max_tail - 1]] <= value) max_tail -= 1;
+                max_indexes[max_tail] = index;
+                max_tail += 1;
+
+                if (index + 1 >= window) {
+                    const out_index = index + 1 - window;
+                    min_output[out_index] = input[min_indexes[min_head]];
+                    max_output[out_index] = input[max_indexes[max_head]];
+                }
+            }
+            return out_len;
+        }
+
         pub inline fn sumSliceCompensatedAs(input: []const T, comptime U: type) U {
             comptime requireFloatLane(T, "sumSliceCompensatedAs");
             comptime requireFloatLane(U, "sumSliceCompensatedAs");
@@ -3779,13 +3823,17 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 0), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, bytes.len + 1));
     var sliding_min = [_]u8{0} ** 7;
     var sliding_max = [_]u8{0} ** 7;
-    var sliding_indexes = [_]usize{0} ** bytes.len;
-    try std.testing.expectEqual(@as(usize, 7), B.slidingMinSlice(&bytes, &sliding_min, &sliding_indexes, 3));
+    var sliding_indexes = [_]usize{0} ** (bytes.len * 2);
+    try std.testing.expectEqual(@as(usize, 7), B.slidingMinSlice(&bytes, &sliding_min, sliding_indexes[0..bytes.len], 3));
     try std.testing.expectEqual([7]u8{ 10, 10, 20, 30, 40, 50, 60 }, sliding_min);
-    try std.testing.expectEqual(@as(usize, 7), B.slidingMaxSlice(&bytes, &sliding_max, &sliding_indexes, 3));
+    try std.testing.expectEqual(@as(usize, 7), B.slidingMaxSlice(&bytes, &sliding_max, sliding_indexes[0..bytes.len], 3));
     try std.testing.expectEqual([7]u8{ 250, 30, 40, 50, 60, 70, 80 }, sliding_max);
-    try std.testing.expectEqual(@as(usize, 0), B.slidingMinSlice(&bytes, &sliding_min, &sliding_indexes, 0));
-    try std.testing.expectEqual(@as(usize, 0), B.slidingMaxSlice(&bytes, &sliding_max, &sliding_indexes, bytes.len + 1));
+    try std.testing.expectEqual(@as(usize, 7), B.slidingMinMaxSlice(&bytes, &sliding_min, &sliding_max, &sliding_indexes, 3));
+    try std.testing.expectEqual([7]u8{ 10, 10, 20, 30, 40, 50, 60 }, sliding_min);
+    try std.testing.expectEqual([7]u8{ 250, 30, 40, 50, 60, 70, 80 }, sliding_max);
+    try std.testing.expectEqual(@as(usize, 0), B.slidingMinSlice(&bytes, &sliding_min, sliding_indexes[0..bytes.len], 0));
+    try std.testing.expectEqual(@as(usize, 0), B.slidingMaxSlice(&bytes, &sliding_max, sliding_indexes[0..bytes.len], bytes.len + 1));
+    try std.testing.expectEqual(@as(usize, 0), B.slidingMinMaxSlice(&bytes, &sliding_min, &sliding_max, &sliding_indexes, 0));
     var scanned_and = [_]u8{0} ** bytes.len;
     try std.testing.expectEqual(@as(u8, 0), B.scanSlice(&bytes, &scanned_and, .And, 0xff));
     try std.testing.expectEqual([_]u8{ 250, 10, 0, 0, 0, 0, 0, 0, 0 }, scanned_and);
