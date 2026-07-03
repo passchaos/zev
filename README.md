@@ -72,6 +72,12 @@ zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
 zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
 ```
 
+或者运行性能门禁，任一 kernel 的 `highway_over_zev` 低于阈值时失败：
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=1.0
+```
+
 输出中的 `highway_over_zev` 为 `Highway 时间 / zev 时间`：大于 1 表示该 kernel
 上 `zev` 更快，小于 1 表示 Highway 更快。该基准是功能/性能差距的证据入口，
 不是“全面超越 Highway”的证明。

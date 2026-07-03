@@ -22,7 +22,7 @@
 - Descriptor：`D` / `FixedD` / `NativeD`。
 - Typed mask：`select` / `toBits` / `count` / `firstTrue` / boolean ops。
 - 基础原语：load/store、partial/masked/first-N load/store、arith、floating special math、wrap/saturating int ops、bit shifts、compare、blend、reduce、prefix scan、shuffle/interleave、dynamic single/two-vector table lookup、gather/scatter、compress/expand、compress store、cast/widen/narrow/bitCast。
-- 可复现基准入口：`zig build bench` 与多输入规模 `zig build bench-matrix`。
+- 可复现基准入口：`zig build bench`、多输入规模 `zig build bench-matrix` 与阈值门禁 `zig build bench-gate`。
 - 真实 Highway 对比入口：`zig build bench -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway -- <len> <iterations> <repeats>`。
 
 ### 明确缺口
@@ -42,6 +42,7 @@
 ```bash
 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 10 3
 zig build bench-matrix -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=1.0
 ```
 
 在当前开发机的一次运行结果中，`zev` 已经能在部分 smoke kernel 上领先，
@@ -53,16 +54,16 @@ f32_muladd_sum: 1.321
 f32_muladd_store: 1.042
 u32_filter_sum: 1.516
 u32_reverse_checksum: 1.137
-u8_satadd_blend_store: 1.004
+u8_satadd_blend_store: 1.001
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
-小于 1 表示 Highway 更快。当前 `bench-matrix` 在 1024/4096/16384 三种输入规模上均大于 1，benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差，但 `f32_muladd_store` 和 `u8_satadd_blend_store` 余量较小，仍需更多重复、target 和 kernel 覆盖。
-其中 `u8_satadd_blend_store` 使用 `zev.Fixed(u8, 512)`，体现 Zig fixed-width vectors 可表达比 Highway 当前 full tag 更宽的 kernel；这仍不能单独证明整体性能超越。
+小于 1 表示 Highway 更快。当前 `bench-matrix` 在 1024/4096/16384 三种输入规模上均大于 1，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差，但 `f32_muladd_store` 和 `u8_satadd_blend_store` 余量较小，仍需更多重复、target 和 kernel 覆盖。
+其中 `u8_satadd_blend_store` 使用 `zev.Fixed(u8, 1024)`，体现 Zig fixed-width vectors 可表达比 Highway 当前 full tag 更宽的 kernel；这仍不能单独证明整体性能超越。
 
 ## 下一步优先级
 
-1. 把 benchmark 扩展到更多 kernel 和 target，并记录各 kernel 的 lane-width 选择；当前 `bench-matrix` 覆盖 1024/4096/16384 三种输入规模。
+1. 把 benchmark 扩展到更多 kernel 和 target，并记录各 kernel 的 lane-width 选择；当前 `bench-matrix`/`bench-gate` 覆盖 1024/4096/16384 三种输入规模。
 2. 对 `Native(T)`、不同 vector width 和 `-Dtarget=native-native`/CPU 特性做性能矩阵。
 3. 对领先余量较小的 kernel（尤其 f32 store 与 u8 saturating/blend/store）分析 LLVM IR/汇编差异。
 4. 逐步加入平台特化或 Zig 内建可表达的优化路径。

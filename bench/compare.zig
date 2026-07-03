@@ -55,7 +55,7 @@ fn fillInputs(a: []f32, b: []f32, c: []f32, data: []u32, bytes_a: []u8, bytes_b:
     }
 }
 
-fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
+inline fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
     const V = zev.Native(f32);
     var acc = V.zero();
     var i: usize = 0;
@@ -78,7 +78,7 @@ fn checksumF32(values: []const f32) f32 {
     return checksum;
 }
 
-fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, out: []f32) void {
+inline fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, out: []f32) void {
     const V = zev.Native(f32);
     var i: usize = 0;
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
@@ -98,7 +98,7 @@ fn addU32VectorToU64(total: *u64, values: anytype) void {
     inline for (array) |value| total.* += value;
 }
 
-fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
+inline fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
     const V = zev.Native(u32);
     if (threshold == 0) return 0;
 
@@ -128,7 +128,7 @@ fn zevU32FilterSum(data: []const u32, threshold: u32) u64 {
     return total;
 }
 
-fn zevU32ReverseChecksum(data: []const u32) u64 {
+inline fn zevU32ReverseChecksum(data: []const u32) u64 {
     const V = zev.Native(u32);
     var total: u64 = 0;
     var acc = V.zero();
@@ -160,8 +160,8 @@ fn checksumU8(values: []const u8) u64 {
     return checksum;
 }
 
-fn zevU8SataddBlendStore(a: []const u8, b: []const u8, out: []u8) void {
-    const V = zev.Fixed(u8, 512);
+inline fn zevU8SataddBlendStore(a: []const u8, b: []const u8, out: []u8) void {
+    const V = zev.Fixed(u8, 1024);
     const cutoff = V.splat(128);
     const fallback = V.splat(17);
     var i: usize = 0;
@@ -437,17 +437,26 @@ fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out
 }
 
 fn printResult(out: *std.Io.Writer, name: []const u8, result: BenchmarkResult, iterations: usize) !void {
+    return printResultChecked(out, name, result, iterations, 0.0);
+}
+
+fn printResultChecked(out: *std.Io.Writer, name: []const u8, result: BenchmarkResult, iterations: usize, min_ratio: f64) !void {
+    const ratio = result.ratio();
     try out.print(
         "{s}: zev_ns/iter={d:.2} highway_ns/iter={d:.2} highway_over_zev={d:.3} zev_value={d:.3} highway_value={d:.3}\n",
         .{
             name,
             result.zevNsPerIter(iterations),
             result.highwayNsPerIter(iterations),
-            result.ratio(),
+            ratio,
             result.zev_value,
             result.highway_value,
         },
     );
+    if (min_ratio > 0.0 and ratio < min_ratio) {
+        try out.print("benchmark gate failed: {s} highway_over_zev={d:.3} < min_ratio={d:.3}\n", .{ name, ratio, min_ratio });
+        return error.BenchmarkRatioBelowThreshold;
+    }
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -465,6 +474,7 @@ pub fn main(init: std.process.Init) !void {
     const len = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 1 << 20;
     const iterations = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 20;
     const repeats = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 5;
+    const min_ratio = if (args.next()) |arg| try std.fmt.parseFloat(f64, arg) else 0.0;
     if (len == 0 or iterations == 0 or repeats == 0) return error.InvalidBenchmarkArgument;
 
     const gpa = init.gpa;
@@ -491,21 +501,22 @@ pub fn main(init: std.process.Init) !void {
 
     fillInputs(a, b, c, data, bytes_a, bytes_b);
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} target={s} native_lanes(f32/u32/u8)={}/{}/{} u8_bench_lanes={}\n", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/u32/u8)={}/{}/{} u8_bench_lanes={}\n", .{
         bench_options.highway_backend,
         len,
         iterations,
         repeats,
+        min_ratio,
         zev.targetSummary(),
         zev.Native(f32).lane_count,
         zev.Native(u32).lane_count,
         zev.Native(u8).lane_count,
-        zev.Fixed(u8, 512).lane_count,
+        zev.Fixed(u8, 1024).lane_count,
     });
 
-    try printResult(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations);
-    try printResult(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations);
-    try printResult(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, iterations, repeats), iterations);
-    try printResult(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations);
-    try printResult(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, iterations, repeats), iterations);
+    try printResultChecked(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations, min_ratio);
+    try printResultChecked(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations, min_ratio);
+    try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, iterations, repeats), iterations, min_ratio);
+    try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, min_ratio);
+    try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, iterations, repeats), iterations, min_ratio);
 }

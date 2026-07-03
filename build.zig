@@ -42,6 +42,11 @@ pub fn build(b: *std.Build) void {
         "highway-path",
         "Path to a Google Highway checkout whose root contains hwy/highway.h; omit to use the local compatibility shim",
     );
+    const bench_min_ratio = b.option(
+        []const u8,
+        "bench-min-ratio",
+        "Minimum acceptable Highway-time / zev-time ratio for bench-gate",
+    ) orelse "1.0";
     const bench_options = b.addOptions();
     bench_options.addOption([]const u8, "highway_backend", if (highway_path) |_| "google-highway" else "compat-shim");
 
@@ -81,4 +86,15 @@ pub fn build(b: *std.Build) void {
     bench_large.addArgs(&.{ "16384", "50", "3" });
     bench_large.step.dependOn(&bench_medium.step);
     bench_matrix_step.dependOn(&bench_large.step);
+
+    const bench_gate_step = b.step("bench-gate", "Run benchmark matrix and fail when any ratio is below -Dbench-min-ratio");
+    const gate_small = b.addRunArtifact(bench_exe);
+    gate_small.addArgs(&.{ "1024", "1000", "9", bench_min_ratio });
+    const gate_medium = b.addRunArtifact(bench_exe);
+    gate_medium.addArgs(&.{ "4096", "100", "3", bench_min_ratio });
+    gate_medium.step.dependOn(&gate_small.step);
+    const gate_large = b.addRunArtifact(bench_exe);
+    gate_large.addArgs(&.{ "16384", "50", "3", bench_min_ratio });
+    gate_large.step.dependOn(&gate_medium.step);
+    bench_gate_step.dependOn(&gate_large.step);
 }
