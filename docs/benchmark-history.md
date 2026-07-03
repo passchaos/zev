@@ -22,17 +22,17 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway
 
 | Kernel | Minimum `highway_over_zev` | Size at minimum |
 | --- | ---: | ---: |
-| `f32_muladd_sum` | 1.318 | 16384 |
-| `f32_muladd_store` | 0.993 | 4096 |
-| `f32_sqrt_store` | 0.988 | 4096 |
-| `f32_complex_mul_abs2_sum` | 1.092 | 1024 |
-| `u32_filter_sum` | 1.369 | 1024 |
-| `u32_bitmix_sum` | 1.412 | 16384 |
-| `u32_popcount_sum` | 1.156 | 1024 |
-| `u32_reverse_checksum` | 1.336 | 16384 |
-| `u32_gather_stride_sum` | 1.011 | 16384 |
-| `u32_scatter_stride_store` | 1.011 | 16384 |
-| `u8_satadd_blend_store` | 0.988 | 1024 |
+| `f32_muladd_sum` | 1.061 | 16384 |
+| `f32_muladd_store` | 0.926 | 4096 |
+| `f32_sqrt_store` | 0.994 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.088 | 4096 |
+| `u32_filter_sum` | 1.370 | 1024 |
+| `u32_bitmix_sum` | 1.411 | 16384 |
+| `u32_popcount_sum` | 1.143 | 1024 |
+| `u32_reverse_checksum` | 1.340 | 16384 |
+| `u32_gather_stride_sum` | 1.015 | 16384 |
+| `u32_scatter_stride_store` | 1.009 | 16384 |
+| `u8_satadd_blend_store` | 0.959 | 4096 |
 
 ## 2026-07-04 popcount corpus expansion smoke validation
 

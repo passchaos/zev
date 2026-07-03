@@ -1621,6 +1621,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @reduce(.Add, self.raw);
         }
 
+        pub inline fn reduceAddAs(self: Self, comptime U: type) U {
+            requireLaneType(U);
+            return self.cast(U).reduceAdd();
+        }
+
         pub inline fn reduceMul(self: Self) T {
             return @reduce(.Mul, self.raw);
         }
@@ -1650,6 +1655,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         pub inline fn dot(self: Self, rhs: Self) T {
             return self.mul(rhs).reduceAdd();
+        }
+
+        pub inline fn dotAs(self: Self, rhs: Self, comptime U: type) U {
+            requireLaneType(U);
+            return self.cast(U).mul(rhs.cast(U)).reduceAdd();
         }
 
         pub inline fn prefixAdd(self: Self) Self {
@@ -2421,6 +2431,12 @@ test "load arithmetic reduce and store" {
     try std.testing.expectEqual([4]f32{ 2.5, -4.5, 7.5, -16.5 }, fa.mulSub(fb, fc).toArray());
     try std.testing.expectEqual([4]f32{ -2.5, 4.5, -7.5, 16.5 }, fa.negMulAdd(fb, fc).toArray());
     try std.testing.expectEqual([4]f32{ -3.5, 3.5, -8.5, 15.5 }, fa.negMulSub(fb, fc).toArray());
+
+    const U8 = Fixed(u8, 128);
+    const small = U8.fromArray(.{ 250, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150 });
+    const weights = U8.fromArray(.{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 });
+    try std.testing.expectEqual(@as(u64, 1450), small.reduceAddAs(u64));
+    try std.testing.expectEqual(@as(u64, 13850), small.dotAs(weights, u64));
 }
 
 test "complex vector helpers" {

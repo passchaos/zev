@@ -21,7 +21,7 @@
 - Zig 0.16 `@Vector` 薄封装：`Vec(T, lanes)`。
 - Descriptor：`D` / `FixedD` / `NativeD` / `CappedD` / `FractionD` 以及对应 vector aliases。
 - Typed mask：`select` / `toBits` / `count` / first/last true/false / leading/trailing run counts / index export / boolean ops。
-- 基础原语：load/store、partial/masked/first-N load/store、arith/fused ops/complex vectors、floating special/transcendental math、wrap/saturating int ops、bit shifts、compare、blend、reduce、prefix scan、shuffle/interleave、dynamic single/two-vector table lookup、gather/scatter、compress/expand、compress store、cast/widen/narrow/bitCast。
+- 基础原语：load/store、partial/masked/first-N load/store、arith/fused ops/complex vectors、floating special/transcendental math、wrap/saturating int ops、bit shifts、compare、blend、wide reduce/dot、prefix scan、shuffle/interleave、dynamic single/two-vector table lookup、gather/scatter、compress/expand、compress store、cast/widen/narrow/bitCast。
 - 可复现基准入口：`zig build bench`、多输入规模 `zig build bench-matrix` 与阈值门禁 `zig build bench-gate`。
 - 真实 Highway 对比入口：`zig build bench -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway -- <len> <iterations> <repeats>`。
 
@@ -50,17 +50,17 @@ zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-
 
 ```text
 bench-gate minimum observed highway_over_zev by kernel:
-f32_muladd_sum: 1.318
-f32_muladd_store: 0.993
-f32_sqrt_store: 0.988
-f32_complex_mul_abs2_sum: 1.092
-u32_filter_sum: 1.369
-u32_bitmix_sum: 1.412
-u32_popcount_sum: 1.156
-u32_reverse_checksum: 1.336
-u32_gather_stride_sum: 1.011
-u32_scatter_stride_store: 1.011
-u8_satadd_blend_store: 0.988
+f32_muladd_sum: 1.061
+f32_muladd_store: 0.926
+f32_sqrt_store: 0.994
+f32_complex_mul_abs2_sum: 1.088
+u32_filter_sum: 1.370
+u32_bitmix_sum: 1.411
+u32_popcount_sum: 1.143
+u32_reverse_checksum: 1.340
+u32_gather_stride_sum: 1.015
+u32_scatter_stride_store: 1.009
+u8_satadd_blend_store: 0.959
 ```
 
 `highway_over_zev = Highway 时间 / zev 时间`，大于 1 表示 `zev` 更快，
