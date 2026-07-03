@@ -2654,6 +2654,72 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (positive_rank_sum - positives * (positives + 1) / 2) / (positives * negatives);
         }
 
+        /// Average precision for continuous scores and boolean ground-truth
+        /// labels.
+        ///
+        /// This is the step-wise area under the precision/recall curve:
+        /// `sum((recall_n - recall_{n-1}) * precision_n)`, with tied scores
+        /// processed as a group. Scratch buffers must each have room for
+        /// `scores.len` entries.
+        pub inline fn averagePrecisionScoreSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            scratch_scores: []T,
+            scratch_positive: []bool,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "averagePrecisionScoreSliceAs");
+            comptime requireFloatLane(U, "averagePrecisionScoreSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len) return null;
+            std.debug.assert(scratch_scores.len >= scores.len);
+            std.debug.assert(scratch_positive.len >= scores.len);
+
+            @memcpy(scratch_scores[0..scores.len], scores);
+            @memcpy(scratch_positive[0..scores.len], expected_positive[0..scores.len]);
+
+            var i: usize = 1;
+            while (i < scores.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch_scores[j] > scratch_scores[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch_scores[j], &scratch_scores[j - 1]);
+                    std.mem.swap(bool, &scratch_positive[j], &scratch_positive[j - 1]);
+                }
+            }
+
+            var positive_count: usize = 0;
+            for (scratch_positive[0..scores.len]) |is_positive| {
+                positive_count += @intFromBool(is_positive);
+            }
+            if (positive_count == 0) return null;
+
+            const positives: U = @floatFromInt(positive_count);
+            var true_positive: usize = 0;
+            var false_positive: usize = 0;
+            var previous_recall: U = 0;
+            var average_precision: U = 0;
+            i = 0;
+            while (i < scores.len) {
+                var end = i + 1;
+                while (end < scores.len and scratch_scores[end] == scratch_scores[i]) : (end += 1) {}
+
+                var j = i;
+                while (j < end) : (j += 1) {
+                    if (scratch_positive[j]) {
+                        true_positive += 1;
+                    } else {
+                        false_positive += 1;
+                    }
+                }
+
+                const recall = @as(U, @floatFromInt(true_positive)) / positives;
+                const precision = @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(true_positive + false_positive));
+                average_precision += (recall - previous_recall) * precision;
+                previous_recall = recall;
+                i = end;
+            }
+            return average_precision;
+        }
+
         /// Coefficient of determination (R²) for expected/actual values.
         ///
         /// Returns null for empty input, insufficient `actual` length, or zero
@@ -6193,12 +6259,16 @@ test "slice pipeline helpers" {
     var auc_scratch_scores = [_]f32{0} ** threshold_scores.len;
     var auc_scratch_labels = [_]bool{false} ** threshold_scores.len;
     try std.testing.expectApproxEqAbs(@as(f64, 0.7), FV.rocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 418.0 / 525.0), FV.averagePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64).?, 0.00001);
     var tie_auc_scores = [_]f32{0} ** 2;
     var tie_auc_labels = [_]bool{false} ** 2;
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.rocAucScoreSliceAs(&[_]f32{ 0.5, 0.5 }, &[_]bool{ true, false }, &tie_auc_scores, &tie_auc_labels, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.averagePrecisionScoreSliceAs(&[_]f32{ 0.5, 0.5 }, &[_]bool{ true, false }, &tie_auc_scores, &tie_auc_labels, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ true, true }, &tie_auc_scores, &tie_auc_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ false, false }, &tie_auc_scores, &tie_auc_labels, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.averagePrecisionScoreSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.averagePrecisionScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ false, false }, &tie_auc_scores, &tie_auc_labels, f64));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&[_]f32{}, &expected_positive_flags, 0.5));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&threshold_scores, &[_]bool{ true, false }, 0.5));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationMetrics(f64), null), FV.binaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &[_]bool{ true, false }, 0.5, f64));
