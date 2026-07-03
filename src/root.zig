@@ -1547,6 +1547,120 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub const BinaryClassificationCounts = struct {
+            true_positive: usize,
+            false_positive: usize,
+            true_negative: usize,
+            false_negative: usize,
+
+            pub inline fn total(self: @This()) usize {
+                return self.true_positive + self.false_positive + self.true_negative + self.false_negative;
+            }
+        };
+
+        pub fn BinaryClassificationMetrics(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryClassificationMetrics");
+            return struct {
+                counts: BinaryClassificationCounts,
+                accuracy: U,
+                precision: ?U,
+                recall: ?U,
+                specificity: ?U,
+                f1_score: ?U,
+                balanced_accuracy: ?U,
+            };
+        }
+
+        /// Fused binary classification confusion-count pass.
+        ///
+        /// `positive` names the positive label; every other label is treated as
+        /// negative. Returns null for empty input or insufficient `predicted`
+        /// length. This intentionally exposes a high-level, Zig-friendly data
+        /// pipeline instead of a Highway-style primitive-only sequence.
+        pub inline fn binaryClassificationCountsSlice(expected: []const T, predicted: []const T, positive: T) ?BinaryClassificationCounts {
+            if (expected.len == 0 or predicted.len < expected.len) return null;
+            var counts: BinaryClassificationCounts = .{
+                .true_positive = 0,
+                .false_positive = 0,
+                .true_negative = 0,
+                .false_negative = 0,
+            };
+
+            const positive_v = splat(positive);
+            var i: usize = 0;
+            while (i + lanes <= expected.len) : (i += lanes) {
+                const expected_positive = load(expected[i..]).eq(positive_v);
+                const predicted_positive = load(predicted[i..]).eq(positive_v);
+                const expected_negative = expected_positive.not();
+                const predicted_negative = predicted_positive.not();
+                counts.true_positive += @as(usize, @intCast(expected_positive.bitAnd(predicted_positive).count()));
+                counts.false_positive += @as(usize, @intCast(expected_negative.bitAnd(predicted_positive).count()));
+                counts.true_negative += @as(usize, @intCast(expected_negative.bitAnd(predicted_negative).count()));
+                counts.false_negative += @as(usize, @intCast(expected_positive.bitAnd(predicted_negative).count()));
+            }
+            while (i < expected.len) : (i += 1) {
+                const expected_positive = expected[i] == positive;
+                const predicted_positive = predicted[i] == positive;
+                if (expected_positive) {
+                    if (predicted_positive) {
+                        counts.true_positive += 1;
+                    } else {
+                        counts.false_negative += 1;
+                    }
+                } else if (predicted_positive) {
+                    counts.false_positive += 1;
+                } else {
+                    counts.true_negative += 1;
+                }
+            }
+            return counts;
+        }
+
+        /// Binary classification accuracy/precision/recall/specificity/F1 in
+        /// one public helper, backed by the fused confusion-count pass.
+        ///
+        /// Ratio fields that would divide by zero are null.
+        pub inline fn binaryClassificationMetricsSliceAs(expected: []const T, predicted: []const T, positive: T, comptime U: type) ?BinaryClassificationMetrics(U) {
+            comptime requireFloatLane(U, "binaryClassificationMetricsSliceAs");
+            const counts = binaryClassificationCountsSlice(expected, predicted, positive) orelse return null;
+            const total: U = @floatFromInt(counts.total());
+            const tp: U = @floatFromInt(counts.true_positive);
+            const fp: U = @floatFromInt(counts.false_positive);
+            const tn: U = @floatFromInt(counts.true_negative);
+            const fn_count: U = @floatFromInt(counts.false_negative);
+
+            const precision_den = tp + fp;
+            const recall_den = tp + fn_count;
+            const specificity_den = tn + fp;
+            const precision: ?U = if (precision_den == 0) null else tp / precision_den;
+            const recall: ?U = if (recall_den == 0) null else tp / recall_den;
+            const specificity: ?U = if (specificity_den == 0) null else tn / specificity_den;
+            const f1_score: ?U = if (precision) |p|
+                if (recall) |r|
+                    if (p + r == 0) null else (2 * p * r) / (p + r)
+                else
+                    null
+            else
+                null;
+            const balanced_accuracy: ?U = if (recall) |sensitivity|
+                if (specificity) |specificity_value|
+                    (sensitivity + specificity_value) / 2
+                else
+                    null
+            else
+                null;
+
+            return .{
+                .counts = counts,
+                .accuracy = (tp + tn) / total,
+                .precision = precision,
+                .recall = recall,
+                .specificity = specificity,
+                .f1_score = f1_score,
+                .balanced_accuracy = balanced_accuracy,
+            };
+        }
+
         /// Coefficient of determination (R²) for expected/actual values.
         ///
         /// Returns null for empty input, insufficient `actual` length, or zero
@@ -4393,6 +4507,30 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.r2ScoreSliceAs(&[_]f32{ 2.0, 2.0, 2.0 }, &[_]f32{ 2.0, 2.0, 2.0 }, f64));
     const constant_error_metrics = FV.errorMetricsSliceAs(&[_]f32{ 2.0, 2.0, 2.0 }, &[_]f32{ 2.0, 3.0, 2.0 }, f64).?;
     try std.testing.expectEqual(@as(?f64, null), constant_error_metrics.r2_score);
+
+    const expected_labels = [_]u8{ 1, 0, 1, 0, 1, 0, 0, 1, 1 };
+    const predicted_labels = [_]u8{ 1, 1, 0, 0, 1, 0, 1, 1, 0 };
+    const label_metrics = B.binaryClassificationMetricsSliceAs(&expected_labels, &predicted_labels, 1, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), label_metrics.counts.true_positive);
+    try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_positive);
+    try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.true_negative);
+    try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_negative);
+    try std.testing.expectEqual(expected_labels.len, label_metrics.counts.total());
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 9.0), label_metrics.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.6), label_metrics.precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.6), label_metrics.recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), label_metrics.specificity.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.6), label_metrics.f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.55), label_metrics.balanced_accuracy.?, 0.00001);
+    try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.binaryClassificationCountsSlice(&[_]u8{}, &predicted_labels, 1));
+    try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.binaryClassificationMetricsSliceAs(&expected_labels, &[_]u8{ 1, 1 }, 1, f64));
+    const no_positive_metrics = B.binaryClassificationMetricsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 1, f64).?;
+    try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.precision);
+    try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.recall);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), no_positive_metrics.specificity.?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.f1_score);
+    try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.balanced_accuracy);
+
     var zscores = [_]f32{0} ** stats_input.len;
     try std.testing.expectEqual(stats_input.len, FV.standardizeZScoreSliceAs(&stats_input, &zscores, f64, 0.0));
     try std.testing.expectApproxEqAbs(@as(f32, -1.3416408), zscores[0], 0.00001);
