@@ -9,6 +9,7 @@
 - **无宏 target 选择**：`Native(T)` 使用 Zig/LLVM 对当前 CPU 的 `std.simd.suggestVectorLength`，不可用时自动退化到 1 lane。
 - **强类型 mask**：mask 与数据 descriptor 绑定，支持 `select`、`toBits`、`count`、`firstTrue` 等。
 - **常用 SIMD 原语**：load/store、partial load/store、算术、饱和/回绕整数运算、比较、blend、reduce、prefix scan、shuffle、interleave、gather/scatter、compress store、cast/bitCast。
+- **Zig 风格高层算法**：lane-level 与 slice-level 的 `map` / `zip` / `fold` / `filter` / predicate helpers，可处理非整倍 lane 的 tail。
 - **显式运行时调度入口**：`runtimeTargetFeatures(io)` 通过 Zig 的 native target resolver 获取 OS/CPU feature probe 结果，`dispatchFeaturesFromRuntime` 可驱动 `DispatchRegistry` / `DispatchedAlgorithm`。
 
 ## 快速开始

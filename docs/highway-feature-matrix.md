@@ -24,7 +24,7 @@
 | Compress/expand | ✅ compress、expand、expandLoad、compressStore、mask-to-index | `masks select bits and compression`、`expand inverse of compress` | more specialized compress/expand policies |
 | Cast/conversion | ✅ cast/widen/narrow/narrowWrap/narrowSat/pair promote-demote/bitCast | `gather scatter cast and dot` | more specialized conversion policies |
 | Floating special math | ✅ sqrt/reciprocal/rsqrt/floor/ceil/trunc/round | `floating special math` | sin/cos/exp/log 或集成近似 math 策略 |
-| High-level Zig algorithms | 🟡 lane-wise map/zip/filter/fold/sort helpers plus predicate/count/reduce helpers | `map helpers` | richer composable algorithms and pipelines |
+| High-level Zig algorithms | 🟡 lane-wise and slice-wise map/zip/filter/fold/sort helpers plus predicate/count/reduce helpers | `map helpers`、`slice pipeline helpers` | broader composable algorithms and multi-stage pipelines |
 | Performance benchmark | 🟡 real Highway harness + 9 kernels + 3 sizes + threshold gate + best/average statistics + baseline history | `zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway`、`docs/benchmark-history.md` | 更多 kernels、targets、更多历史趋势 |
 | Platform specialization | ❌ none beyond LLVM vector lowering | N/A | x86/ARM/WASM/RISC-V target-specific code paths |
 | Runtime dispatch | 🟡 `DispatchTable`/`DispatchRegistry`/`DispatchedAlgorithm`, target/env/runtime feature snapshots, feature-string parser, Zig native target resolver based CPU probing, and one benchmarked scalar/native/wide multi-version kernel (`u32_bitmix_sum`) | `runtime dispatch table selection`、`runtime dispatch registry selection`、`dispatched algorithm call`、`target and runtime feature snapshots` tests | more production multi-version specialized implementations |

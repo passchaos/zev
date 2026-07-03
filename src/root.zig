@@ -879,6 +879,157 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return acc;
         }
 
+        pub inline fn mapSlice(input: []const T, output: []T, comptime f: fn (T) T) void {
+            std.debug.assert(output.len >= input.len);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                load(input[i..]).map(f).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = f(input[i]);
+            }
+        }
+
+        pub inline fn mapSliceTo(comptime U: type, input: []const T, output: []U, comptime f: fn (T) U) void {
+            requireLaneType(U);
+            std.debug.assert(output.len >= input.len);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                load(input[i..]).mapTo(U, f).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = f(input[i]);
+            }
+        }
+
+        pub inline fn mapSliceWhere(
+            input: []const T,
+            output: []T,
+            comptime predicate: fn (T) bool,
+            comptime f: fn (T) T,
+            otherwise: T,
+        ) void {
+            std.debug.assert(output.len >= input.len);
+            const otherwise_v = splat(otherwise);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                v.mapWhere(v.maskFrom(predicate), f, otherwise_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = if (predicate(input[i])) f(input[i]) else otherwise;
+            }
+        }
+
+        pub inline fn zipSlice(lhs: []const T, rhs: []const T, output: []T, comptime f: fn (T, T) T) void {
+            std.debug.assert(rhs.len >= lhs.len);
+            std.debug.assert(output.len >= lhs.len);
+            var i: usize = 0;
+            while (i + lanes <= lhs.len) : (i += lanes) {
+                load(lhs[i..]).zipWith(load(rhs[i..]), f).store(output[i..]);
+            }
+            while (i < lhs.len) : (i += 1) {
+                output[i] = f(lhs[i], rhs[i]);
+            }
+        }
+
+        pub inline fn zipSliceTo(comptime U: type, lhs: []const T, rhs: []const T, output: []U, comptime f: fn (T, T) U) void {
+            requireLaneType(U);
+            std.debug.assert(rhs.len >= lhs.len);
+            std.debug.assert(output.len >= lhs.len);
+            var i: usize = 0;
+            while (i + lanes <= lhs.len) : (i += lanes) {
+                load(lhs[i..]).zipWithTo(U, load(rhs[i..]), f).store(output[i..]);
+            }
+            while (i < lhs.len) : (i += 1) {
+                output[i] = f(lhs[i], rhs[i]);
+            }
+        }
+
+        pub inline fn foldSlice(input: []const T, comptime Acc: type, initial: Acc, comptime f: fn (Acc, T) Acc) Acc {
+            var acc = initial;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                acc = load(input[i..]).fold(Acc, acc, f);
+            }
+            while (i < input.len) : (i += 1) {
+                acc = f(acc, input[i]);
+            }
+            return acc;
+        }
+
+        pub inline fn foldSliceWhere(
+            input: []const T,
+            comptime predicate: fn (T) bool,
+            comptime Acc: type,
+            initial: Acc,
+            comptime f: fn (Acc, T) Acc,
+        ) Acc {
+            var acc = initial;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                acc = v.foldWhere(v.maskFrom(predicate), Acc, acc, f);
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) acc = f(acc, input[i]);
+            }
+            return acc;
+        }
+
+        pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
+            var total: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).countWhere(predicate);
+            }
+            while (i < input.len) : (i += 1) {
+                total += @intFromBool(predicate(input[i]));
+            }
+            return total;
+        }
+
+        pub inline fn anySliceWhere(input: []const T, comptime predicate: fn (T) bool) bool {
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (load(input[i..]).anyWhere(predicate)) return true;
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) return true;
+            }
+            return false;
+        }
+
+        pub inline fn allSliceWhere(input: []const T, comptime predicate: fn (T) bool) bool {
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (!load(input[i..]).allWhere(predicate)) return false;
+            }
+            while (i < input.len) : (i += 1) {
+                if (!predicate(input[i])) return false;
+            }
+            return true;
+        }
+
+        pub inline fn filterSlice(input: []const T, output: []T, comptime predicate: fn (T) bool) usize {
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const compressed = load(input[i..]).filter(predicate, zeroScalar(T));
+                std.debug.assert(output.len >= written + compressed.count);
+                compressed.vector.storeN(output[written..], compressed.count);
+                written += compressed.count;
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) {
+                    std.debug.assert(written < output.len);
+                    output[written] = input[i];
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
         pub inline fn sortAsc(self: Self) Self {
             var values = self.toArray();
             inline for (1..lanes) |i| {
@@ -1761,6 +1912,10 @@ fn lessThanI32(a: i32, b: i32) u32 {
     return @intFromBool(a < b);
 }
 
+fn addI32(a: i32, b: i32) i32 {
+    return a + b;
+}
+
 fn addToI32(acc: i32, value: i32) i32 {
     return acc + value;
 }
@@ -1950,6 +2105,44 @@ test "map helpers" {
     try std.testing.expectEqual(@as(i32, 4), values.foldWhere(values.gt(V.zero()), i32, 0, addToI32));
     try std.testing.expectEqual([4]i32{ -5, -3, 0, 4 }, values.sortAsc().toArray());
     try std.testing.expectEqual([4]i32{ 4, 0, -3, -5 }, values.sortDesc().toArray());
+}
+
+test "slice pipeline helpers" {
+    const V = Fixed(i32, 128);
+    const input = [_]i32{ -3, 0, 4, -5, 6, 7, -8, 9, 10 };
+    const rhs = [_]i32{ 10, 20, -1, 2, 3, 4, 5, -6, 7 };
+
+    var mapped = [_]i32{0} ** input.len;
+    V.mapSlice(&input, &mapped, squareI32);
+    try std.testing.expectEqual([_]i32{ 9, 0, 16, 25, 36, 49, 64, 81, 100 }, mapped);
+
+    var mapped_to = [_]u32{0} ** input.len;
+    V.mapSliceTo(u32, &input, &mapped_to, isPositiveI32);
+    try std.testing.expectEqual([_]u32{ 0, 0, 1, 0, 1, 1, 0, 1, 1 }, mapped_to);
+
+    var mapped_where = [_]i32{0} ** input.len;
+    V.mapSliceWhere(&input, &mapped_where, isPositiveBoolI32, squareI32, -1);
+    try std.testing.expectEqual([_]i32{ -1, -1, 16, -1, 36, 49, -1, 81, 100 }, mapped_where);
+
+    var zipped = [_]i32{0} ** input.len;
+    V.zipSlice(&input, &rhs, &zipped, addI32);
+    try std.testing.expectEqual([_]i32{ 7, 20, 3, -3, 9, 11, -3, 3, 17 }, zipped);
+
+    var zipped_to = [_]u32{0} ** input.len;
+    V.zipSliceTo(u32, &input, &rhs, &zipped_to, lessThanI32);
+    try std.testing.expectEqual([_]u32{ 1, 1, 0, 1, 0, 0, 1, 0, 0 }, zipped_to);
+
+    try std.testing.expectEqual(@as(i32, 20), V.foldSlice(&input, i32, 0, addToI32));
+    try std.testing.expectEqual(@as(i32, 36), V.foldSliceWhere(&input, isPositiveBoolI32, i32, 0, addToI32));
+    try std.testing.expectEqual(@as(usize, 5), V.countSliceWhere(&input, isPositiveBoolI32));
+    try std.testing.expect(V.anySliceWhere(&input, isPositiveBoolI32));
+    try std.testing.expect(!V.allSliceWhere(&input, isPositiveBoolI32));
+    try std.testing.expect(V.allSliceWhere(&[_]i32{ 1, 2, 3, 4, 5 }, isPositiveBoolI32));
+
+    var filtered = [_]i32{0} ** input.len;
+    const count = V.filterSlice(&input, &filtered, isPositiveBoolI32);
+    try std.testing.expectEqual(@as(usize, 5), count);
+    try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, filtered[0..count]);
 }
 
 test "masks select bits and compression" {
