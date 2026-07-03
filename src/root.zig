@@ -376,13 +376,8 @@ pub const TargetFeatures = struct {
     }
 };
 
-/// SIMD feature snapshot for the current compilation target.
-///
-/// This is intentionally a target snapshot, not a full OS runtime CPU probe.
-/// It gives the dispatch layer a stable Zig-native feature vocabulary today,
-/// and leaves room for future runtime probes to fill the same struct.
-pub inline fn currentTargetFeatures() TargetFeatures {
-    const cpu = builtin.cpu;
+/// Maps a Zig CPU feature set into zev's stable SIMD feature vocabulary.
+pub fn targetFeaturesFromCpu(cpu: std.Target.Cpu) TargetFeatures {
     return switch (cpu.arch) {
         .x86, .x86_64 => .{
             .sse2 = cpu.has(.x86, .sse2),
@@ -390,7 +385,7 @@ pub inline fn currentTargetFeatures() TargetFeatures {
             .avx2 = cpu.has(.x86, .avx2),
             .avx512f = cpu.has(.x86, .avx512f),
         },
-        .arm => .{
+        .arm, .armeb, .thumb, .thumbeb => .{
             .neon = cpu.has(.arm, .neon),
         },
         .aarch64, .aarch64_be => .{
@@ -400,11 +395,21 @@ pub inline fn currentTargetFeatures() TargetFeatures {
         .wasm32, .wasm64 => .{
             .wasm_simd128 = cpu.has(.wasm, .simd128),
         },
-        .riscv32, .riscv64 => .{
+        .riscv32, .riscv32be, .riscv64, .riscv64be => .{
             .riscv_v = cpu.has(.riscv, .v),
         },
         else => .{},
     };
+}
+
+/// Maps a Zig target into zev's stable SIMD feature vocabulary.
+pub inline fn targetFeaturesFromTarget(target: std.Target) TargetFeatures {
+    return targetFeaturesFromCpu(target.cpu);
+}
+
+/// SIMD feature snapshot for the current compilation target.
+pub inline fn currentTargetFeatures() TargetFeatures {
+    return targetFeaturesFromCpu(builtin.cpu);
 }
 
 /// Optional runtime feature override hook.
@@ -417,6 +422,30 @@ pub fn targetFeaturesFromEnv(name: [*:0]const u8) ?TargetFeatures {
     if (!builtin.link_libc) return null;
     const value = std.c.getenv(name) orelse return null;
     return TargetFeatures.parse(std.mem.span(value));
+}
+
+/// Attempts to probe the host CPU/OS at runtime.
+///
+/// This uses Zig's native target resolver so x86 gets CPUID/OSXSAVE-aware
+/// feature detection, and supported OS/architecture combinations such as
+/// Linux/macOS/Windows ARM get their native OS register or aux-vector based
+/// detection. Returns `null` only if the resolver itself fails; unsupported
+/// architectures fall back to Zig's baseline CPU for that target.
+pub fn detectRuntimeTargetFeatures(io: std.Io) ?TargetFeatures {
+    const target = std.zig.system.resolveTargetQuery(io, .{
+        .cpu_model = .native,
+    }) catch return null;
+    return targetFeaturesFromTarget(target);
+}
+
+/// Runtime feature snapshot with a compile-target fallback.
+pub fn runtimeTargetFeatures(io: std.Io) TargetFeatures {
+    return detectRuntimeTargetFeatures(io) orelse currentTargetFeatures();
+}
+
+/// Converts runtime CPU probing into dispatch-table lane preferences.
+pub fn dispatchFeaturesFromRuntime(comptime T: type, io: std.Io, comptime wide_bits: usize) DispatchFeatures {
+    return dispatchFeaturesFromTarget(T, runtimeTargetFeatures(io), wide_bits);
 }
 
 pub inline fn defaultDispatchFeatures(comptime T: type) DispatchFeatures {
@@ -1802,7 +1831,7 @@ test "dispatched algorithm call" {
     try std.testing.expectEqual(@as(u64, 3), algorithm.call(.{&.{ 1, 2, 3 }}));
 }
 
-test "target feature snapshot" {
+test "target and runtime feature snapshots" {
     const features = currentTargetFeatures();
     try std.testing.expectEqual(
         features.sse2 or features.avx or features.avx2 or features.avx512f or
@@ -1817,10 +1846,55 @@ test "target feature snapshot" {
     try std.testing.expect(parsed.riscv_v);
     try std.testing.expect(parsed.preferWide());
 
+    var avx2_cpu = std.Target.Cpu.Model.generic(.x86_64).toCpu(.x86_64);
+    avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.sse2));
+    avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.avx));
+    avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.avx2));
+    const from_cpu = targetFeaturesFromCpu(avx2_cpu);
+    try std.testing.expect(from_cpu.sse2);
+    try std.testing.expect(from_cpu.avx);
+    try std.testing.expect(from_cpu.avx2);
+    try std.testing.expect(from_cpu.preferWide());
+
+    var sve_cpu = std.Target.Cpu.Model.generic(.aarch64).toCpu(.aarch64);
+    sve_cpu.features.addFeature(@intFromEnum(std.Target.aarch64.Feature.neon));
+    sve_cpu.features.addFeature(@intFromEnum(std.Target.aarch64.Feature.sve));
+    const from_sve_cpu = targetFeaturesFromCpu(sve_cpu);
+    try std.testing.expect(from_sve_cpu.neon);
+    try std.testing.expect(from_sve_cpu.sve);
+    try std.testing.expect(from_sve_cpu.preferWide());
+
+    var wasm_cpu = std.Target.Cpu.Model.generic(.wasm32).toCpu(.wasm32);
+    wasm_cpu.features.addFeature(@intFromEnum(std.Target.wasm.Feature.simd128));
+    const from_wasm_cpu = targetFeaturesFromCpu(wasm_cpu);
+    try std.testing.expect(from_wasm_cpu.wasm_simd128);
+    try std.testing.expect(from_wasm_cpu.preferWide());
+
+    var rvv_cpu = std.Target.Cpu.Model.generic(.riscv64).toCpu(.riscv64);
+    rvv_cpu.features.addFeature(@intFromEnum(std.Target.riscv.Feature.v));
+    const from_rvv_cpu = targetFeaturesFromCpu(rvv_cpu);
+    try std.testing.expect(from_rvv_cpu.riscv_v);
+    try std.testing.expect(from_rvv_cpu.preferWide());
+
     const dispatch = dispatchFeaturesFromTarget(u32, parsed, 256);
     try std.testing.expect(dispatch.native_lanes >= 1);
     try std.testing.expect(dispatch.max_lanes >= dispatch.native_lanes);
     try std.testing.expect(dispatch.prefer_wide);
+
+    const runtime = runtimeTargetFeatures(std.testing.io);
+    try std.testing.expectEqual(runtime.anySimd(), runtimeTargetFeatures(std.testing.io).anySimd());
+    switch (builtin.os.tag) {
+        .linux, .macos, .windows => switch (builtin.cpu.arch) {
+            .x86, .x86_64, .arm, .aarch64, .aarch64_be => {
+                try std.testing.expect(detectRuntimeTargetFeatures(std.testing.io) != null);
+            },
+            else => {},
+        },
+        else => {},
+    }
+    const runtime_dispatch = dispatchFeaturesFromRuntime(u32, std.testing.io, 256);
+    try std.testing.expect(runtime_dispatch.native_lanes >= 1);
+    try std.testing.expect(runtime_dispatch.max_lanes >= runtime_dispatch.native_lanes);
 
     _ = targetFeaturesFromEnv("ZEV_TEST_RUNTIME_FEATURES_DO_NOT_SET");
 }

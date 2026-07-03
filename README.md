@@ -9,6 +9,7 @@
 - **无宏 target 选择**：`Native(T)` 使用 Zig/LLVM 对当前 CPU 的 `std.simd.suggestVectorLength`，不可用时自动退化到 1 lane。
 - **强类型 mask**：mask 与数据 descriptor 绑定，支持 `select`、`toBits`、`count`、`firstTrue` 等。
 - **常用 SIMD 原语**：load/store、partial load/store、算术、饱和/回绕整数运算、比较、blend、reduce、prefix scan、shuffle、interleave、gather/scatter、compress store、cast/bitCast。
+- **显式运行时调度入口**：`runtimeTargetFeatures(io)` 通过 Zig 的 native target resolver 获取 OS/CPU feature probe 结果，`dispatchFeaturesFromRuntime` 可驱动 `DispatchRegistry` / `DispatchedAlgorithm`。
 
 ## 快速开始
 
@@ -41,6 +42,32 @@ const b = D.splat(10);
 const gt = a.gt(b);       // M
 const out = gt.select(i16, a, b);
 ```
+
+## Zig 风格 runtime dispatch
+
+`zev` 不做隐藏的全局宏/静态初始化调度。应用可以显式收集运行时 CPU feature，
+再传给自己的 dispatch registry：
+
+```zig
+const Fn = *const fn ([]const f32, []f32) void;
+const registry: zev.DispatchRegistry(Fn) = .{
+    .scalar = .{ .name = "scalar", .function = scalarKernel },
+    .native = .{ .name = "native", .function = nativeKernel },
+    .wide = .{ .name = "wide", .function = wideKernel },
+};
+
+const features = zev.dispatchFeaturesFromRuntime(f32, io, 256);
+const algorithm: zev.DispatchedAlgorithm(Fn) = .{
+    .registry = registry,
+    .features = features,
+};
+algorithm.call(.{ input, output });
+```
+
+运行时 probe 使用 Zig 0.16 的 native target resolver；x86 路径会经过 CPUID/OSXSAVE
+感知的检测，Linux/macOS/Windows 等受支持平台会使用 Zig 标准库已有的 OS/CPU 检测。
+如果 probe 失败，`runtimeTargetFeatures` 会退回到编译目标 feature snapshot。实际的
+multi-version kernel 仍需要用户或后续 zev 平台特化实现提供。
 
 ## 构建与验证
 

@@ -22,7 +22,7 @@ The goal is not Highway source compatibility. Prefer APIs that are explicit, typ
 - descriptors over macros;
 - explicit masks and conversion functions;
 - explicit storage types such as `Bf16` when Zig has no native arithmetic lane;
-- opt-in dispatch tables and target feature snapshots rather than hidden global dispatch.
+- opt-in dispatch tables and explicit runtime/target feature snapshots rather than hidden global dispatch.
 
 ## Release checklist
 
