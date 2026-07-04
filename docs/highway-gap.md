@@ -128,6 +128,7 @@ u8_satadd_blend_store: 0.932
 - `u64_count_lt` 旧策略：直接使用 generic fixed1024 mask-count 在 1024/4096/16384 smoke 中低于 Highway；不要重复。当前矩阵中已接受的版本改用 benchmark 阈值 `1`，从 equality-to-zero 路径派生 `< 1`。
 - `f64_minmax_sum` / `f32_minmax_sum`：min/max 浮点版本 smoke 明显低于 Highway。
 - `f64_count_gt` / `f64_count_le` / `f64_count_eq`：部分短测可通过，但在完整 gate 或中/大输入规模不稳定，出现 `highway_over_zev < 1.0` 或低于 gate 的情况；不满足“性能超越”。
+- `f64_count_ne` 从 equality 派生策略：把 `f64_count_ne` 改为 `len - countSliceEq(value)` 语义上可保留 NaN 的 not-equal 行为，但 1024/4096/16384 smoke 后 `f64_count_ne` 仍在 4096 只有 `highway_over_zev=0.979`，未能提供性能超越证据，已回滚。
 - `f32_count_range`：1024 smoke 仅约 `1.04x`，余量过薄，暂不作为“性能超越”证据提交。
 - `u32_count_range` 旧策略：使用 zev integer range single-compare helper 对比真实 Highway 两比较 baseline 时，fresh pinned 1024/4096/16384 矩阵虽通过 gate，但新增项最小 `highway_over_zev` 仅约 1.014，余量过薄；不要重复。当前矩阵中已接受的版本改用 benchmark 单值区间 `[0, 1)`，从 equality-to-zero 路径派生。
 - `u8_filter_sum`：初版 Highway byte-lane reduce 会溢出导致 mismatch；正确的真实 Highway baseline 需要先设计宽化求和，再评估。
