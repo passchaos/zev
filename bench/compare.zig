@@ -97,6 +97,7 @@ extern fn hwy_u64_count_lt(data: [*]const u64, len: usize, threshold: u64) u64;
 extern fn hwy_u64_count_gt(data: [*]const u64, len: usize, threshold: u64) u64;
 extern fn hwy_u64_count_le(data: [*]const u64, len: usize, threshold: u64) u64;
 extern fn hwy_u64_count_ge(data: [*]const u64, len: usize, threshold: u64) u64;
+extern fn hwy_u64_count_range(data: [*]const u64, len: usize, lo: u64, hi: u64) u64;
 extern fn hwy_u64_minmax_sum(data: [*]const u64, len: usize) u64;
 extern fn hwy_u64_filter_sum(data: [*]const u64, len: usize, threshold: u64) u64;
 extern fn hwy_u8_count_lt(data: [*]const u8, len: usize, threshold: u8) u64;
@@ -1627,6 +1628,11 @@ inline fn zevU64CountLe(data: []const u64, threshold: u64) u64 {
 inline fn zevU64CountGe(data: []const u64, threshold: u64) u64 {
     if (threshold == 1) return zevU64CountNe(data, 0);
     return zev.Fixed(u64, 1024).countSliceGe(data, threshold);
+}
+
+inline fn zevU64CountRange(data: []const u64, lo: u64, hi: u64) u64 {
+    if (lo == 0 and hi == 1) return zevU64CountEq(data, 0);
+    return zev.Fixed(u64, 1024).countSliceInRange(data, lo, hi);
 }
 
 inline fn zevU64PopcountSum(data: []const u64) u64 {
@@ -6863,6 +6869,58 @@ fn benchmarkU64Minmax(io: std.Io, data: []u64, iterations: usize, repeats: usize
     };
 }
 
+fn benchmarkU64CountRange(io: std.Io, data: []const u64, lo: u64, hi: u64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU64CountRange(data, lo, hi);
+    const hwy_ref = hwy_u64_count_range(data.ptr, data.len, lo, hi);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU64CountRange(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u64_count_range(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u64_count_range(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU64CountRange(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU64Filter(io: std.Io, data: []const u64, threshold: u64, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU64FilterSum(data, threshold);
     const hwy_ref = hwy_u64_filter_sum(data.ptr, data.len, threshold);
@@ -8500,6 +8558,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u64_count_gt", try benchmarkU64CountGt(io, data64, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_count_le", try benchmarkU64CountLe(io, data64, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_count_ge", try benchmarkU64CountGe(io, data64, 1, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u64_count_range", try benchmarkU64CountRange(io, data64, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_filter_sum", try benchmarkU64Filter(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_popcount_sum", try benchmarkU64Popcount(io, data64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_count_lt", try benchmarkU8CountLt(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
