@@ -209,6 +209,15 @@ pub fn build(b: *std.Build) void {
             },
         },
         .{
+            .name = "aarch64-linux-gnu-sve2",
+            .query = .{
+                .cpu_arch = .aarch64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.aarch64.featureSet(&.{ .sve, .sve2 }),
+            },
+        },
+        .{
             .name = "wasm32-wasi",
             .query = .{ .cpu_arch = .wasm32, .os_tag = .wasi, .abi = .musl },
         },
@@ -232,6 +241,15 @@ pub fn build(b: *std.Build) void {
                 .os_tag = .linux,
                 .abi = .gnu,
                 .cpu_features_add = std.Target.riscv.featureSet(&.{.v}),
+            },
+        },
+        .{
+            .name = "riscv64-linux-gnu-v-zvl256b",
+            .query = .{
+                .cpu_arch = .riscv64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.riscv.featureSet(&.{ .v, .zvl256b }),
             },
         },
     };

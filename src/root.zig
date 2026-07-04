@@ -403,16 +403,18 @@ pub const TargetFeatures = struct {
     avx512f: bool = false,
     neon: bool = false,
     sve: bool = false,
+    sve2: bool = false,
     wasm_simd128: bool = false,
     riscv_v: bool = false,
+    riscv_zvl256b: bool = false,
 
     pub inline fn anySimd(self: TargetFeatures) bool {
         return self.sse2 or self.sse4_1 or self.sse4_2 or self.avx or self.avx2 or self.avx512f or
-            self.neon or self.sve or self.wasm_simd128 or self.riscv_v;
+            self.neon or self.sve or self.sve2 or self.wasm_simd128 or self.riscv_v;
     }
 
     pub inline fn preferWide(self: TargetFeatures) bool {
-        return self.avx2 or self.avx512f or self.sve or self.wasm_simd128 or self.riscv_v;
+        return self.avx2 or self.avx512f or self.sve or self.sve2 or self.wasm_simd128 or self.riscv_v;
     }
 
     pub fn parse(text: []const u8) TargetFeatures {
@@ -439,6 +441,8 @@ pub const TargetFeatures = struct {
                 out.neon = true;
             } else if (std.mem.eql(u8, feature, "sve")) {
                 out.sve = true;
+            } else if (std.mem.eql(u8, feature, "sve2")) {
+                out.sve2 = true;
             } else if (std.mem.eql(u8, feature, "wasm_simd128")) {
                 out.wasm_simd128 = true;
             } else if (std.mem.eql(u8, feature, "simd128")) {
@@ -447,6 +451,8 @@ pub const TargetFeatures = struct {
                 out.riscv_v = true;
             } else if (std.mem.eql(u8, feature, "rvv")) {
                 out.riscv_v = true;
+            } else if (std.mem.eql(u8, feature, "zvl256b")) {
+                out.riscv_zvl256b = true;
             }
         }
         return out;
@@ -472,12 +478,14 @@ pub fn targetFeaturesFromCpu(cpu: std.Target.Cpu) TargetFeatures {
         .aarch64, .aarch64_be => .{
             .neon = cpu.has(.aarch64, .neon),
             .sve = cpu.has(.aarch64, .sve),
+            .sve2 = cpu.has(.aarch64, .sve2),
         },
         .wasm32, .wasm64 => .{
             .wasm_simd128 = cpu.has(.wasm, .simd128),
         },
         .riscv32, .riscv32be, .riscv64, .riscv64be => .{
             .riscv_v = cpu.has(.riscv, .v),
+            .riscv_zvl256b = cpu.has(.riscv, .zvl256b),
         },
         else => .{},
     };
@@ -7386,18 +7394,20 @@ test "target and runtime feature snapshots" {
     const features = currentTargetFeatures();
     try std.testing.expectEqual(
         features.sse2 or features.sse4_1 or features.sse4_2 or features.avx or features.avx2 or features.avx512f or
-            features.neon or features.sve or features.wasm_simd128 or features.riscv_v,
+            features.neon or features.sve or features.sve2 or features.wasm_simd128 or features.riscv_v,
         features.anySimd(),
     );
 
-    const parsed = TargetFeatures.parse("sse2,sse4.2 avx2;fma popcnt simd128;rvv");
+    const parsed = TargetFeatures.parse("sse2,sse4.2 avx2;fma popcnt simd128;sve2;rvv;zvl256b");
     try std.testing.expect(parsed.sse2);
     try std.testing.expect(parsed.sse4_2);
     try std.testing.expect(parsed.avx2);
     try std.testing.expect(parsed.fma);
     try std.testing.expect(parsed.popcnt);
     try std.testing.expect(parsed.wasm_simd128);
+    try std.testing.expect(parsed.sve2);
     try std.testing.expect(parsed.riscv_v);
+    try std.testing.expect(parsed.riscv_zvl256b);
     try std.testing.expect(parsed.preferWide());
 
     var avx2_cpu = std.Target.Cpu.Model.generic(.x86_64).toCpu(.x86_64);
@@ -7421,9 +7431,11 @@ test "target and runtime feature snapshots" {
     var sve_cpu = std.Target.Cpu.Model.generic(.aarch64).toCpu(.aarch64);
     sve_cpu.features.addFeature(@intFromEnum(std.Target.aarch64.Feature.neon));
     sve_cpu.features.addFeature(@intFromEnum(std.Target.aarch64.Feature.sve));
+    sve_cpu.features.addFeature(@intFromEnum(std.Target.aarch64.Feature.sve2));
     const from_sve_cpu = targetFeaturesFromCpu(sve_cpu);
     try std.testing.expect(from_sve_cpu.neon);
     try std.testing.expect(from_sve_cpu.sve);
+    try std.testing.expect(from_sve_cpu.sve2);
     try std.testing.expect(from_sve_cpu.preferWide());
 
     var wasm_cpu = std.Target.Cpu.Model.generic(.wasm32).toCpu(.wasm32);
@@ -7434,8 +7446,10 @@ test "target and runtime feature snapshots" {
 
     var rvv_cpu = std.Target.Cpu.Model.generic(.riscv64).toCpu(.riscv64);
     rvv_cpu.features.addFeature(@intFromEnum(std.Target.riscv.Feature.v));
+    rvv_cpu.features.addFeature(@intFromEnum(std.Target.riscv.Feature.zvl256b));
     const from_rvv_cpu = targetFeaturesFromCpu(rvv_cpu);
     try std.testing.expect(from_rvv_cpu.riscv_v);
+    try std.testing.expect(from_rvv_cpu.riscv_zvl256b);
     try std.testing.expect(from_rvv_cpu.preferWide());
 
     const dispatch = dispatchFeaturesFromTarget(u32, parsed, 256);
