@@ -2513,6 +2513,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return binaryClassificationMetricsFromCountsAs(counts, U);
         }
 
+        /// Micro-averaged multilabel confusion counts from row-major scores.
+        ///
+        /// Scores greater than or equal to `threshold` are predicted positive.
+        /// `scores` and `expected_positive` contain `row_count * label_count`
+        /// flattened row-major values.
+        pub inline fn multilabelMicroCountsFromScoreThresholdRowsSlice(scores: []const T, expected_positive: []const bool, label_count: usize, threshold: T) ?BinaryClassificationCounts {
+            comptime requireFloatLane(T, "multilabelMicroCountsFromScoreThresholdRowsSlice");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0) return null;
+            return binaryClassificationCountsFromScoreThresholdSlice(scores, expected_positive, threshold);
+        }
+
+        /// Micro-averaged multilabel metrics from row-major scores and threshold.
+        pub inline fn multilabelMicroMetricsFromScoreThresholdRowsSliceAs(scores: []const T, expected_positive: []const bool, label_count: usize, threshold: T, comptime U: type) ?BinaryClassificationMetrics(U) {
+            comptime requireFloatLane(T, "multilabelMicroMetricsFromScoreThresholdRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelMicroMetricsFromScoreThresholdRowsSliceAs");
+            const counts = multilabelMicroCountsFromScoreThresholdRowsSlice(scores, expected_positive, label_count, threshold) orelse return null;
+            return binaryClassificationMetricsFromCountsAs(counts, U);
+        }
+
         /// Multilabel Brier score for row-major probabilities and boolean labels.
         ///
         /// `probabilities` and `expected_positive` contain
@@ -8012,6 +8031,15 @@ test "slice pipeline helpers" {
     };
     try std.testing.expectApproxEqAbs(@as(f64, 0.1275), FV.multilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.4101826886675961), FV.multilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64, 0.000001).?, 0.00001);
+    const multilabel_threshold_counts = FV.multilabelMicroCountsFromScoreThresholdRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5).?;
+    try std.testing.expectEqual(@as(usize, 4), multilabel_threshold_counts.true_positive);
+    try std.testing.expectEqual(@as(usize, 1), multilabel_threshold_counts.false_positive);
+    try std.testing.expectEqual(@as(usize, 5), multilabel_threshold_counts.true_negative);
+    try std.testing.expectEqual(@as(usize, 2), multilabel_threshold_counts.false_negative);
+    const multilabel_threshold_metrics = FV.multilabelMicroMetricsFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), multilabel_threshold_metrics.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.8), multilabel_threshold_metrics.precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), multilabel_threshold_metrics.recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.multilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?, 0.00001);
     const multilabel_jaccard = B.multilabelJaccardRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multilabel_jaccard.sample_average_jaccard, 0.00001);
@@ -8045,6 +8073,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?B.MultilabelMacroMetrics(f64), null), B.multilabelMacroMetricsRowsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 3, 1, f64));
     var invalid_multilabel_probabilities = multilabel_probabilities;
     invalid_multilabel_probabilities[0] = 1.2;
+    try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.multilabelMicroCountsFromScoreThresholdRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 0, 0.5));
+    try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.multilabelMicroCountsFromScoreThresholdRowsSlice(multilabel_probabilities[0..11], &multilabel_expected_flags, 3, 0.5));
+    try std.testing.expectEqual(@as(?FV.BinaryClassificationMetrics(f64), null), FV.multilabelMicroMetricsFromScoreThresholdRowsSliceAs(&multilabel_probabilities, multilabel_expected_flags[0..10], 3, 0.5, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelBrierScoreRowsSliceAs(multilabel_probabilities[0..11], &multilabel_expected_flags, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelBrierScoreRowsSliceAs(&invalid_multilabel_probabilities, &multilabel_expected_flags, 3, f64));
