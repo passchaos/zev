@@ -4394,12 +4394,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return modeSortedSlice(sorted);
         }
 
-        /// Returns the `rank`-th smallest value after sorting a scratch copy.
+        /// Returns the `rank`-th smallest value using caller scratch storage.
         ///
         /// Rank is zero-based. Returns null when `rank >= input.len`.
         pub inline fn selectSliceRank(input: []const T, scratch: []T, rank: usize) ?T {
             if (rank >= input.len) return null;
             std.debug.assert(scratch.len >= input.len);
+            const low_count = rank + 1;
+            if (shouldUsePartialTopKSort(input.len, low_count)) {
+                partialTopKScratchAsc(input, scratch, low_count);
+                return scratch[rank];
+            }
+            const high_count = input.len - rank;
+            if (shouldUsePartialTopKSort(input.len, high_count)) {
+                partialTopKScratchDesc(input, scratch, high_count);
+                return scratch[high_count - 1];
+            }
             @memcpy(scratch[0..input.len], input);
             const sorted = scratch[0..input.len];
             sortSliceAsc(sorted);
@@ -6317,6 +6327,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?i32, 4), V.selectSliceRank(&histogram_input, &topk_scratch, 5));
     try std.testing.expectEqual(@as(?i32, 7), V.selectSliceRank(&histogram_input, &topk_scratch, histogram_input.len - 1));
     try std.testing.expectEqual(@as(?i32, null), V.selectSliceRank(&histogram_input, &topk_scratch, histogram_input.len));
+    try std.testing.expectEqual(@as(?i32, 2), V.selectSliceRank(&partial_value_input, &partial_value_scratch, 3));
+    try std.testing.expectEqual(@as(?i32, 9), V.selectSliceRank(&partial_value_input, &partial_value_scratch, partial_value_input.len - 2));
     try std.testing.expectEqual(@as(?i32, 4), V.medianLowerSlice(&histogram_input, &topk_scratch));
     try std.testing.expectEqual(@as(?i32, 4), V.medianUpperSlice(&histogram_input, &topk_scratch));
     try std.testing.expectEqual(@as(?i32, 2), V.medianLowerSlice(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch));
