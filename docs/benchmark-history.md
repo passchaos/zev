@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f32 masked squared-distance native4 validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes `f32_masked_squared_distance_sum` from a fixed1024 single mask/blend accumulator to four native-width independent accumulator chains, matching the Zig-style explicit width policy that already works well for masked L1. In this pinned gate, `f32_masked_squared_distance_sum` improved to per-size `highway_over_zev` / `avg_highway_over_zev` of `1.049` / `1.060` at 1024, `1.039` / `1.075` at 4096, and `1.303` / `1.309` at 16384, repairing the previous 142-kernel gate's `0.991` / `0.996` 1024-size dip. The full 142-kernel gate still does not prove overall Highway superiority: the lowest best-run ratio was `f64_count_ge=0.978` at size 4096, and the lowest average-run ratio was `u64_gather_stride_sum=0.966` at size 16384, with other low-margin/sub-1 average entries including `u32_count_gt`, `u64_scatter_stride_store`, `f32_muladd_store`, `i16_minmax_sum`, and `u32_scatter_stride_store`.
+
 ## 2026-07-05 f64 masked abs coverage validation
 
 - Command:
