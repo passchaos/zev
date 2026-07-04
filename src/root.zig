@@ -150,6 +150,7 @@ inline fn castScalar(comptime U: type, value: anytype) U {
 }
 
 inline fn absDiffScalarAs(comptime U: type, a: anytype, b: anytype) U {
+    @setEvalBranchQuota(10_000);
     requireLaneType(U);
     const S = @TypeOf(a);
     if (@TypeOf(b) != S) {
@@ -1328,6 +1329,54 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return best;
+        }
+
+        pub inline fn minSliceIndexWhere(input: []const T, comptime predicate: fn (T) bool) ?usize {
+            var best: ?T = null;
+            var best_index: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = v.maskFrom(predicate);
+                if (mask.any()) {
+                    const chunk_min = v.reduceMinWhere(mask, v.extractRuntime(mask.firstTrue().?));
+                    if (best == null or chunk_min < best.?) {
+                        best = chunk_min;
+                        best_index = i + v.eq(splat(chunk_min)).bitAnd(mask).firstTrue().?;
+                    }
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i]) and (best == null or input[i] < best.?)) {
+                    best = input[i];
+                    best_index = i;
+                }
+            }
+            return if (best == null) null else best_index;
+        }
+
+        pub inline fn maxSliceIndexWhere(input: []const T, comptime predicate: fn (T) bool) ?usize {
+            var best: ?T = null;
+            var best_index: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = v.maskFrom(predicate);
+                if (mask.any()) {
+                    const chunk_max = v.reduceMaxWhere(mask, v.extractRuntime(mask.firstTrue().?));
+                    if (best == null or chunk_max > best.?) {
+                        best = chunk_max;
+                        best_index = i + v.eq(splat(chunk_max)).bitAnd(mask).firstTrue().?;
+                    }
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i]) and (best == null or input[i] > best.?)) {
+                    best = input[i];
+                    best_index = i;
+                }
+            }
+            return if (best == null) null else best_index;
         }
 
         pub inline fn slidingSumSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
@@ -7862,8 +7911,14 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(i64, 36), V.sumSliceWhereAs(&input, isPositiveBoolI32, i64));
     try std.testing.expectEqual(@as(?i32, 4), V.minSliceWhere(&input, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?i32, 10), V.maxSliceWhere(&input, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, 2), V.minSliceIndexWhere(&input, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, 8), V.maxSliceIndexWhere(&input, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?i32, null), V.minSliceWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(?i32, null), V.maxSliceWhere(&input, greaterThan100I32));
+    try std.testing.expectEqual(@as(?usize, null), V.minSliceIndexWhere(&input, greaterThan100I32));
+    try std.testing.expectEqual(@as(?usize, null), V.maxSliceIndexWhere(&input, greaterThan100I32));
+    try std.testing.expectEqual(@as(?usize, 4), V.minSliceIndexWhere(&[_]i32{ 4, -2, 4, -2, 3 }, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, 0), V.maxSliceIndexWhere(&[_]i32{ 4, -2, 4, -2, 3 }, isPositiveBoolI32));
     try std.testing.expectEqual(@as(i64, 116), V.dotSliceWhereAs(&input, &rhs, lhsPositiveAndRhsPositiveI32, i64));
     try std.testing.expectEqual(@as(u32, 82), V.absDiffSliceSumAs(&input, &rhs, u32));
     var scanned_add = [_]i32{0} ** input.len;

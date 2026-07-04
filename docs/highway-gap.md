@@ -21,7 +21,7 @@
 - Zig 0.16 `@Vector` 薄封装：`Vec(T, lanes)`。
 - Descriptor：`D` / `FixedD` / `NativeD` / `CappedD` / `FractionD` 以及对应 vector aliases。
 - Typed mask：`select` / `toBits` / `count` / first/last true/false / leading/trailing run counts / index export / boolean ops。
-- 基础原语：load/store、partial/masked/first-N load/store、arith/fused ops/complex vectors、显式结果类型 abs-diff、floating special/transcendental math、wrap/saturating int ops、bit shifts、compare、blend、masked/wide/compensated vector/slice reduce/minmax and dot、prefix scan、shuffle/interleave、dynamic single/two-vector table lookup、gather/scatter、compress/expand、compress store、cast/widen/narrow/bitCast。
+- 基础原语：load/store、partial/masked/first-N load/store、arith/fused ops/complex vectors、显式结果类型 abs-diff、floating special/transcendental math、wrap/saturating int ops、bit shifts、compare、blend、masked/wide/compensated vector/slice reduce/minmax/index and dot、prefix scan、shuffle/interleave、dynamic single/two-vector table lookup、gather/scatter、compress/expand、compress store、cast/widen/narrow/bitCast。
 - 可复现基准入口：`zig build bench`、多输入规模 `zig build bench-matrix` 与阈值门禁 `zig build bench-gate`。
 - 真实 Highway 对比入口：`zig build bench -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway -- <len> <iterations> <repeats>`。
 
