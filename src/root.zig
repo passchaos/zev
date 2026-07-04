@@ -2027,6 +2027,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total;
         }
 
+        pub inline fn absDiffSliceSumWhereAs(lhs: []const T, rhs: []const T, comptime predicate: fn (T, T) bool, comptime U: type) U {
+            requireLaneType(U);
+            std.debug.assert(rhs.len >= lhs.len);
+            var total: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= lhs.len) : (i += lanes) {
+                const a = load(lhs[i..]);
+                const b = load(rhs[i..]);
+                total += a.absDiffSumWhereAs(b, a.zipMask(b, predicate), U);
+            }
+            while (i < lhs.len) : (i += 1) {
+                if (predicate(lhs[i], rhs[i])) total += absDiffScalarAs(U, lhs[i], rhs[i]);
+            }
+            return total;
+        }
+
         pub inline fn dotSliceCompensatedAs(lhs: []const T, rhs: []const T, comptime U: type) U {
             @setEvalBranchQuota(10_000);
             comptime requireFloatLane(T, "dotSliceCompensatedAs");
@@ -6790,6 +6806,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub inline fn absDiffWhereAs(self: Self, rhs: Self, mask: MaskType, comptime U: type) Vec(U, lanes) {
+            requireLaneType(U);
+            return mask.select(U, self.absDiffAs(rhs, U), Vec(U, lanes).splat(0));
+        }
+
+        pub inline fn absDiffSumWhereAs(self: Self, rhs: Self, mask: MaskType, comptime U: type) U {
+            requireLaneType(U);
+            return self.absDiffWhereAs(rhs, mask, U).reduceAdd();
+        }
+
         pub inline fn sqrt(self: Self) Self {
             comptime requireFloatLane(T, "sqrt");
             return .{ .raw = @sqrt(self.raw) };
@@ -8145,6 +8171,8 @@ test "map helpers" {
     try std.testing.expectEqual(@as(i64, 4), values.reduceAddWhereAs(positive_mask, i64));
     try std.testing.expectEqual(@as(i32, 8), values.dotWhere(rhs, positive_mask));
     try std.testing.expectEqual(@as(i64, 8), values.dotWhereAs(rhs, positive_mask, i64));
+    try std.testing.expectEqual([4]u32{ 0, 0, 2, 0 }, values.absDiffWhereAs(rhs, positive_mask, u32).toArray());
+    try std.testing.expectEqual(@as(u32, 2), values.absDiffSumWhereAs(rhs, positive_mask, u32));
     try std.testing.expectEqual(@as(i32, 4), values.reduceMinWhere(positive_mask, std.math.maxInt(i32)));
     try std.testing.expectEqual(@as(i32, 4), values.reduceMaxWhere(positive_mask, std.math.minInt(i32)));
     try std.testing.expectEqual(@as(i32, 99), values.reduceMinWhere(V.MaskType.allFalse(), 99));
@@ -8214,6 +8242,7 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, 0), V.maxSliceIndexWhere(&[_]i32{ 4, -2, 4, -2, 3 }, isPositiveBoolI32));
     try std.testing.expectEqual(@as(i64, 116), V.dotSliceWhereAs(&input, &rhs, lhsPositiveAndRhsPositiveI32, i64));
     try std.testing.expectEqual(@as(u32, 82), V.absDiffSliceSumAs(&input, &rhs, u32));
+    try std.testing.expectEqual(@as(u32, 9), V.absDiffSliceSumWhereAs(&input, &rhs, lhsPositiveAndRhsPositiveI32, u32));
     var scanned_add = [_]i32{0} ** input.len;
     try std.testing.expectEqual(@as(i32, 21), V.scanSliceAdd(&input, &scanned_add, 1));
     try std.testing.expectEqual([_]i32{ -2, -2, 2, -3, 3, 10, 2, 11, 21 }, scanned_add);
