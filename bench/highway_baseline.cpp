@@ -1043,6 +1043,28 @@ uint64_t hwy_i16_absdiff_sum(const int16_t* a, const int16_t* b, size_t len) {
   return total;
 }
 
+uint64_t hwy_i16_masked_absdiff_sum(const int16_t* a, const int16_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int16_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto mask = hwy::HWY_NAMESPACE::And(hwy::HWY_NAMESPACE::Gt(av, zero), hwy::HWY_NAMESPACE::Gt(bv, zero));
+    const auto diff = hwy::HWY_NAMESPACE::Abs(hwy::HWY_NAMESPACE::Sub(av, bv));
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::IfThenElse(mask, diff, zero));
+  }
+  for (; i < len; ++i) {
+    if (a[i] > 0 && b[i] > 0) {
+      const int32_t diff = static_cast<int32_t>(a[i]) - static_cast<int32_t>(b[i]);
+      total += static_cast<uint32_t>(diff < 0 ? -diff : diff);
+    }
+  }
+  return total;
+}
+
 uint64_t hwy_i16_count_lt(const int16_t* data, size_t len, int16_t threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<int16_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);

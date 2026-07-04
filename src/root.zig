@@ -6813,7 +6813,19 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         pub inline fn absDiffSumWhereAs(self: Self, rhs: Self, mask: MaskType, comptime U: type) U {
             requireLaneType(U);
-            return self.absDiffWhereAs(rhs, mask, U).reduceAdd();
+            return switch (@typeInfo(T)) {
+                .float => blk: {
+                    comptime requireFloatLane(U, "absDiffSumWhereAs");
+                    break :blk self.absDiffWhereAs(rhs, mask, U).reduceAdd();
+                },
+                .int => blk: {
+                    comptime requireAbsDiffIntOutput(T, U, "absDiffSumWhereAs");
+                    const Intermediate = @Int(.unsigned, @bitSizeOf(T));
+                    const diff = self.absDiffAs(rhs, Intermediate);
+                    break :blk mask.select(Intermediate, diff, Vec(Intermediate, lanes).splat(0)).reduceAddAs(U);
+                },
+                else => unreachable,
+            };
         }
 
         pub inline fn sqrt(self: Self) Self {
