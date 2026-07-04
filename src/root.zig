@@ -2537,6 +2537,61 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @as(U, @floatFromInt(mismatches)) / @as(U, @floatFromInt(expected.len));
         }
 
+        pub fn MultilabelJaccard(comptime U: type) type {
+            comptime requireFloatLane(U, "MultilabelJaccard");
+            return struct {
+                sample_average_jaccard: U,
+                micro_jaccard: U,
+                valid_row_count: usize,
+                micro_union_count: usize,
+            };
+        }
+
+        /// Multilabel Jaccard/IoU for row-major binary indicator labels.
+        ///
+        /// Values equal to `positive` are treated as true; every other value is
+        /// false. Per-row Jaccard is skipped for rows whose expected and
+        /// predicted sets are both empty. Micro Jaccard is computed from global
+        /// intersection/union counts. Returns null for invalid dimensions,
+        /// empty input, or no non-empty union.
+        pub inline fn multilabelJaccardRowsSliceAs(expected: []const T, predicted: []const T, label_count: usize, positive: T, comptime U: type) ?MultilabelJaccard(U) {
+            comptime requireFloatLane(U, "multilabelJaccardRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            const row_count = expected.len / label_count;
+
+            var sample_sum: U = 0;
+            var valid_row_count: usize = 0;
+            var micro_intersection_count: usize = 0;
+            var micro_union_count: usize = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                var row_intersection_count: usize = 0;
+                var row_union_count: usize = 0;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = row * label_count + label_index;
+                    const expected_positive = expected[index] == positive;
+                    const predicted_positive = predicted[index] == positive;
+                    if (expected_positive and predicted_positive) row_intersection_count += 1;
+                    if (expected_positive or predicted_positive) row_union_count += 1;
+                }
+                micro_intersection_count += row_intersection_count;
+                micro_union_count += row_union_count;
+                if (row_union_count > 0) {
+                    sample_sum += @as(U, @floatFromInt(row_intersection_count)) / @as(U, @floatFromInt(row_union_count));
+                    valid_row_count += 1;
+                }
+            }
+
+            if (valid_row_count == 0 or micro_union_count == 0) return null;
+            return .{
+                .sample_average_jaccard = sample_sum / @as(U, @floatFromInt(valid_row_count)),
+                .micro_jaccard = @as(U, @floatFromInt(micro_intersection_count)) / @as(U, @floatFromInt(micro_union_count)),
+                .valid_row_count = valid_row_count,
+                .micro_union_count = micro_union_count,
+            };
+        }
+
         /// Multilabel subset accuracy (exact-match ratio) for row-major binary labels.
         ///
         /// A row is correct only when all `label_count` truth values match.
@@ -7763,9 +7818,16 @@ test "slice pipeline helpers" {
         0, 1, 1,
     };
     try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.multilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?, 0.00001);
+    const multilabel_jaccard = B.multilabelJaccardRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multilabel_jaccard.sample_average_jaccard, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 7.0), multilabel_jaccard.micro_jaccard, 0.00001);
+    try std.testing.expectEqual(@as(usize, 4), multilabel_jaccard.valid_row_count);
+    try std.testing.expectEqual(@as(usize, 7), multilabel_jaccard.micro_union_count);
     try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.multilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), B.multilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
     try std.testing.expectEqual(@as(?f64, null), B.multilabelHammingLossRowsSliceAs(multilabel_expected[0..11], &multilabel_predicted, 3, 1, f64));
+    try std.testing.expectEqual(@as(?B.MultilabelJaccard(f64), null), B.multilabelJaccardRowsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 3, 1, f64));
+    try std.testing.expectEqual(@as(?B.MultilabelJaccard(f64), null), B.multilabelJaccardRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
     try std.testing.expectEqual(@as(?f64, null), B.multilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
     const multiclass_expected = [_]u8{ 0, 1, 2, 1, 0, 2, 2, 1 };
     const multiclass_predicted = [_]u8{ 0, 2, 2, 1, 1, 0, 2, 1 };
