@@ -1684,6 +1684,22 @@ int64_t hwy_i64_abs_sum(const int64_t* data, size_t len) {
   return total;
 }
 
+int64_t hwy_i64_masked_abs_sum(const int64_t* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  int64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Lt(v, zero), hwy::HWY_NAMESPACE::Abs(v), zero));
+  }
+  for (; i < len; ++i) {
+    if (data[i] < 0) total += -data[i];
+  }
+  return total;
+}
+
 int64_t hwy_i64_minmax_sum(const int64_t* data, size_t len) {
   if (len == 0) return 0;
 

@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i64 masked abs coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i64_masked_abs_sum`, extending masked absolute-value reduction to signed 64-bit lanes with `sum(abs(x)) where x < 0` against real Google Highway. The zev side uses fixed1024 vectors with an explicit negative mask and blend around the existing integer abs path, matching the explicit-width style of `i64_abs_sum`. In this pinned gate, `i64_masked_abs_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.667` / `1.661` at 1024, `1.674` / `1.668` at 4096, and `1.645` / `1.629` at 16384, extending the corpus to 150 unique kernels / 450 benchmark rows. The full gate still does not prove overall Highway superiority: the lowest best-run ratio was `i32_count_gt=0.979` at size 4096, with additional low-margin/sub-1 entries including `u32_minmax_sum=0.990` best/average at 4096, `f64_count_ne=0.993` best-run at 4096, `f32_cosine_similarity=0.995` best-run at 1024, and `f32_sqrt_store=0.997` best-run / `0.998` average at 4096; low average-run entries also included `u32_gather_stride_sum=0.975` and `u64_gather_stride_sum=0.977`.
+
 ## 2026-07-05 i32 masked abs coverage validation
 
 - Command:
