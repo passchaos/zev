@@ -3240,6 +3240,85 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return row_count;
         }
 
+        /// Writes whether each row's expected label appears in that row's top-k scores.
+        ///
+        /// `scores` contains `row_count * class_count` scores, one row per
+        /// example. `output_hits[row]` is true when `expected_labels[row]` is
+        /// present in the row's largest `min(k, class_count)` scores. Scratch
+        /// buffers must have room for one row of scores and indexes; returns
+        /// null for invalid dimensions, empty inputs, k=0, or out-of-range
+        /// labels.
+        pub inline fn topKHitsRowsSlice(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            k: usize,
+            output_hits: []bool,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+        ) ?usize {
+            comptime requireFloatLane(T, "topKHitsRowsSlice");
+            if (class_count == 0 or k == 0 or scores.len == 0 or scores.len % class_count != 0) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count or output_hits.len < row_count) return null;
+            const top_count = @min(k, class_count);
+            if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < top_count) return null;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, top_count);
+                var hit = false;
+                var top_index: usize = 0;
+                while (top_index < top_count) : (top_index += 1) {
+                    if (scratch_top_indexes[top_index] == expected_label) {
+                        hit = true;
+                        break;
+                    }
+                }
+                output_hits[row] = hit;
+            }
+            return row_count;
+        }
+
+        /// Counts rows whose expected label appears in that row's top-k scores.
+        pub inline fn topKHitCountRowsSlice(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+        ) ?usize {
+            comptime requireFloatLane(T, "topKHitCountRowsSlice");
+            if (class_count == 0 or k == 0 or scores.len == 0 or scores.len % class_count != 0) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count) return null;
+            const top_count = @min(k, class_count);
+            if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < top_count) return null;
+
+            var hits: usize = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, top_count);
+                var top_index: usize = 0;
+                while (top_index < top_count) : (top_index += 1) {
+                    if (scratch_top_indexes[top_index] == expected_label) {
+                        hits += 1;
+                        break;
+                    }
+                }
+            }
+            return hits;
+        }
+
         /// Computes top-k accuracy from row-major class scores.
         ///
         /// `scores` contains `row_count * class_count` scores, one row per
@@ -3266,21 +3345,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             const top_count = @min(k, class_count);
             if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < top_count) return null;
 
-            var hits: usize = 0;
-            var row: usize = 0;
-            while (row < row_count) : (row += 1) {
-                const expected_label = expected_labels[row];
-                if (expected_label >= class_count) return null;
-                const row_scores = scores[row * class_count ..][0..class_count];
-                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, top_count);
-                var top_index: usize = 0;
-                while (top_index < top_count) : (top_index += 1) {
-                    if (scratch_top_indexes[top_index] == expected_label) {
-                        hits += 1;
-                        break;
-                    }
-                }
-            }
+            const hits = topKHitCountRowsSlice(scores, expected_labels, class_count, k, scratch_scores, scratch_indexes, scratch_top_indexes) orelse return null;
             return @as(U, @floatFromInt(hits)) / @as(U, @floatFromInt(row_count));
         }
 
@@ -7688,6 +7753,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(&class_scores, 3, predicted_from_scores[0..3]));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixFromScoreRowsSlice(&class_scores, &[_]usize{3}, 3, &score_confusion_matrix));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixFromScoreRowsSlice(&class_scores, &topk_expected_labels, 3, score_confusion_matrix[0..8]));
+    var topk_hits = [_]bool{false} ** topk_expected_labels.len;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 1, &topk_hits, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
+    try std.testing.expectEqual([_]bool{ true, false, true, false }, topk_hits);
+    try std.testing.expectEqual(@as(?usize, 2), FV.topKHitCountRowsSlice(&class_scores, &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 2, &topk_hits, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
+    try std.testing.expectEqual([_]bool{ true, true, true, true }, topk_hits);
+    try std.testing.expectEqual(@as(?usize, 4), FV.topKHitCountRowsSlice(&class_scores, &topk_expected_labels, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
     var class_probabilities = [_]f32{0} ** class_scores.len;
@@ -7718,6 +7790,10 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 8.0), ovr_average_precision.weighted_average_precision, 0.00001);
     try std.testing.expectEqual(@as(usize, 3), ovr_average_precision.valid_class_count);
     try std.testing.expectEqual(topk_expected_labels.len, ovr_average_precision.weighted_support);
+    try std.testing.expectEqual(@as(?usize, null), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 0, &topk_hits, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
+    try std.testing.expectEqual(@as(?usize, null), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 1, topk_hits[0..3], &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
+    try std.testing.expectEqual(@as(?usize, null), FV.topKHitCountRowsSlice(&class_scores, &[_]usize{3}, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
+    try std.testing.expectEqual(@as(?usize, null), FV.topKHitCountRowsSlice(class_scores[0..11], &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 0, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &[_]usize{3}, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
