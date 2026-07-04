@@ -4,6 +4,62 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f64 cosine-similarity corpus expansion smoke validation
+
+- Commit before recording: `f572613`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `f64_cosine_similarity`, covering double-precision normalized dot-product/vector-search workload against real Google Highway. The zev side uses native-width vectors with a four-chunk unrolled loop and passes all three smoke-gate sizes.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.127 | 16384 |
+| `f32_muladd_store` | 1.001 | 4096 |
+| `f32_sqrt_store` | 0.998 | 4096 |
+| `f32_abs_sum` | 1.191 | 16384 |
+| `f32_dot_sum` | 1.059 | 16384 |
+| `f32_squared_distance_sum` | 1.079 | 16384 |
+| `f32_l1_distance_sum` | 1.094 | 16384 |
+| `f32_cosine_similarity` | 1.003 | 4096 |
+| `f32_complex_mul_abs2_sum` | 1.096 | 1024 |
+| `f64_muladd_sum` | 1.039 | 16384 |
+| `f64_abs_sum` | 1.149 | 1024 |
+| `f64_dot_sum` | 1.022 | 4096 |
+| `f64_squared_distance_sum` | 1.058 | 4096 |
+| `f64_l1_distance_sum` | 1.049 | 16384 |
+| `f64_cosine_similarity` | 1.022 | 1024 |
+| `i16_absdiff_sum` | 2.127 | 16384 |
+| `u16_absdiff_sum` | 1.646 | 16384 |
+| `u16_minmax_sum` | 1.235 | 4096 |
+| `u16_bitmix_sum` | 1.571 | 16384 |
+| `u16_filter_sum` | 2.400 | 1024 |
+| `i32_clamp_sum` | 2.212 | 1024 |
+| `i32_abs_sum` | 2.270 | 16384 |
+| `i32_minmax_sum` | 1.162 | 16384 |
+| `u32_filter_sum` | 1.925 | 16384 |
+| `u32_bitmix_sum` | 1.161 | 16384 |
+| `u64_bitmix_sum` | 1.036 | 16384 |
+| `u32_popcount_sum` | 1.383 | 1024 |
+| `u64_popcount_sum` | 1.892 | 16384 |
+| `u8_count_lt` | 1.433 | 16384 |
+| `u8_count_eq` | 1.230 | 16384 |
+| `u8_count_gt` | 1.120 | 4096 |
+| `u8_count_range` | 1.475 | 16384 |
+| `u32_reverse_checksum` | 1.304 | 16384 |
+| `u32_gather_stride_sum` | 1.026 | 16384 |
+| `u32_scatter_stride_store` | 1.001 | 16384 |
+| `u8_minmax_sum` | 1.140 | 1024 |
+| `u8_satadd_blend_store` | 1.045 | 16384 |
+
 ## 2026-07-04 f32 cosine-similarity corpus expansion smoke validation
 
 - Commit before recording: `0de9f44`
