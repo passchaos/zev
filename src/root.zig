@@ -2680,6 +2680,50 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Mean multiclass log loss from row-major probabilities and labels.
+        ///
+        /// Probabilities must be in `[0, 1]` and are clipped to
+        /// `[epsilon, 1 - epsilon]` before taking logs. `probabilities`
+        /// contains `row_count * class_count` values and labels must be in
+        /// `0..class_count`.
+        pub inline fn multiclassLogLossRowsSliceAs(
+            probabilities: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            comptime U: type,
+            epsilon: U,
+        ) ?U {
+            comptime requireFloatLane(T, "multiclassLogLossRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassLogLossRowsSliceAs");
+            if (class_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            if (epsilon < 0 or epsilon >= 0.5) return null;
+            const row_count = probabilities.len / class_count;
+            if (expected_labels.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_probabilities = probabilities[row * class_count ..][0..class_count];
+                for (row_probabilities) |probability| {
+                    if (probability < 0 or probability > 1) return null;
+                }
+
+                const probability = @min(@max(@as(U, @floatCast(row_probabilities[expected_label])), epsilon), 1 - epsilon);
+                const value = -@log(probability);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(row_count));
+        }
+
         /// One-vs-rest multiclass ROC AUC from row-major class scores.
         ///
         /// For each class, the class score is compared against all other
@@ -7362,6 +7406,7 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[0] + class_probabilities[1] + class_probabilities[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[3] + class_probabilities[4] + class_probabilities[5], 0.00001);
     try std.testing.expectApproxEqAbs(@log(@as(f32, class_probabilities[1])), class_log_probabilities[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64, 0.000001).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, f64).?, 0.00001);
     var ovr_auc_score_scratch = [_]f32{0} ** topk_expected_labels.len;
     var ovr_auc_label_scratch = [_]bool{false} ** topk_expected_labels.len;
@@ -7386,6 +7431,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.MulticlassOvrAveragePrecision(f64), null), FV.multiclassOvrAveragePrecisionRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, &ovr_auc_score_scratch, &ovr_auc_label_scratch, f64));
     try std.testing.expectEqual(@as(?FV.MulticlassOvrAveragePrecision(f64), null), FV.multiclassOvrAveragePrecisionRowsSliceAs(&class_scores, &[_]usize{3}, 3, &ovr_auc_score_scratch, &ovr_auc_label_scratch, f64));
     try std.testing.expectEqual(@as(?FV.MulticlassOvrAveragePrecision(f64), null), FV.multiclassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, 3, ovr_auc_score_scratch[0..3], &ovr_auc_label_scratch, f64));
+    var invalid_class_probabilities = class_probabilities;
+    invalid_class_probabilities[0] = 1.2;
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, 0, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassLogLossRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassLogLossRowsSliceAs(&invalid_class_probabilities, &topk_expected_labels, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64, 0.5));
     try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &[_]usize{3}, 3, f64));
