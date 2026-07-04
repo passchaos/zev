@@ -4303,6 +4303,36 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return indexes.len;
         }
 
+        /// Composes two index maps as `outer[inner[i]]`.
+        ///
+        /// When both inputs are permutations of equal length, the output is
+        /// also a permutation. Returns `inner.len`.
+        pub inline fn composeIndexMaps(outer: []const usize, inner: []const usize, output_indexes: []usize) usize {
+            std.debug.assert(output_indexes.len >= inner.len);
+            for (inner, output_indexes[0..inner.len]) |inner_index, *dest| {
+                std.debug.assert(inner_index < outer.len);
+                dest.* = outer[inner_index];
+            }
+            return inner.len;
+        }
+
+        /// Checked permutation-specialized version of `composeIndexMaps`.
+        ///
+        /// Returns null unless `outer` and `inner` are same-length
+        /// permutations, otherwise writes `outer[inner[i]]` and returns
+        /// `inner.len`.
+        pub inline fn composeIndexPermutationsChecked(
+            outer: []const usize,
+            inner: []const usize,
+            scratch_seen: []bool,
+            output_indexes: []usize,
+        ) ?usize {
+            if (outer.len != inner.len) return null;
+            if (!isIndexPermutation(outer, scratch_seen)) return null;
+            if (!isIndexPermutation(inner, scratch_seen)) return null;
+            return composeIndexMaps(outer, inner, output_indexes);
+        }
+
         /// Writes each element's stable ordinal rank in ascending value order.
         ///
         /// `output_ranks[original_index]` receives the zero-based sorted
@@ -6342,19 +6372,30 @@ test "slice pipeline helpers" {
     const checked_inverse_count = V.invertIndexPermutationChecked(topk_indexes[0..argsort_desc_count], &permutation_seen, &inverse_indexes);
     try std.testing.expectEqual(@as(?usize, histogram_input.len), checked_inverse_count);
     try std.testing.expectEqualSlices(usize, &.{ 3, 8, 4, 6, 9, 5, 7, 0, 1, 2 }, &inverse_indexes);
+    var composed_indexes = [_]usize{0} ** histogram_input.len;
+    const composed_identity_count = V.composeIndexMaps(topk_indexes[0..argsort_desc_count], &inverse_indexes, &composed_indexes);
+    try std.testing.expectEqual(histogram_input.len, composed_identity_count);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, &composed_indexes);
+    const checked_composed_count = V.composeIndexPermutationsChecked(&inverse_indexes, topk_indexes[0..argsort_desc_count], &permutation_seen, &composed_indexes);
+    try std.testing.expectEqual(@as(?usize, histogram_input.len), checked_composed_count);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, &composed_indexes);
     const duplicate_indexes = [_]usize{ 0, 1, 1, 3 };
     var small_seen = [_]bool{false} ** duplicate_indexes.len;
     var small_inverse = [_]usize{0} ** duplicate_indexes.len;
+    var small_composed = [_]usize{0} ** duplicate_indexes.len;
     try std.testing.expect(!V.isIndexPermutation(&duplicate_indexes, &small_seen));
     try std.testing.expectEqual(@as(?usize, null), V.invertIndexPermutationChecked(&duplicate_indexes, &small_seen, &small_inverse));
+    try std.testing.expectEqual(@as(?usize, null), V.composeIndexPermutationsChecked(&duplicate_indexes, &duplicate_indexes, &small_seen, &small_composed));
     const out_of_range_indexes = [_]usize{ 0, 1, 2, 4 };
     try std.testing.expect(!V.isIndexPermutation(&out_of_range_indexes, &small_seen));
     try std.testing.expectEqual(@as(?usize, null), V.invertIndexPermutationChecked(&out_of_range_indexes, &small_seen, &small_inverse));
+    try std.testing.expectEqual(@as(?usize, null), V.composeIndexPermutationsChecked(&out_of_range_indexes, &out_of_range_indexes, &small_seen, &small_composed));
     try std.testing.expectEqual(@as(usize, 0), V.gatherSliceByIndexes(&histogram_input, &[_]usize{}, &reordered_values));
     try std.testing.expectEqual(@as(usize, 0), V.scatterSliceByIndexes(&[_]i32{}, &[_]usize{}, &restored_values));
     try std.testing.expectEqual(@as(usize, 0), V.invertIndexPermutation(&[_]usize{}, &inverse_indexes));
     try std.testing.expect(V.isIndexPermutation(&[_]usize{}, &small_seen));
     try std.testing.expectEqual(@as(?usize, 0), V.invertIndexPermutationChecked(&[_]usize{}, &small_seen, &small_inverse));
+    try std.testing.expectEqual(@as(?usize, 0), V.composeIndexPermutationsChecked(&[_]usize{}, &[_]usize{}, &small_seen, &small_composed));
     var ranks = [_]usize{0} ** histogram_input.len;
     const rank_asc_count = V.rankSliceAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &ranks);
     try std.testing.expectEqual(histogram_input.len, rank_asc_count);
