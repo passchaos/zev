@@ -4048,6 +4048,50 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             std.sort.block(usize, scratch_indexes, IndexSortContext{ .values = scratch_values }, IndexSortContext.lessDesc);
         }
 
+        inline fn shouldUsePartialTopKIndexSort(input_len: usize, count: usize) bool {
+            return count > 0 and count < input_len and count <= 64 and count <= input_len / 3;
+        }
+
+        inline fn partialTopKIndexScratchAsc(scratch_values: []const T, scratch_indexes: []usize, count: usize) void {
+            std.debug.assert(count > 0);
+            std.debug.assert(count < scratch_values.len);
+            std.debug.assert(scratch_indexes.len >= scratch_values.len);
+
+            const top_indexes = scratch_indexes[0..count];
+            sortIndexScratchAsc(scratch_values, top_indexes);
+            var candidate_index: usize = count;
+            while (candidate_index < scratch_values.len) : (candidate_index += 1) {
+                const candidate_value = scratch_values[candidate_index];
+                if (candidate_value < scratch_values[top_indexes[count - 1]]) {
+                    var insert_at = count - 1;
+                    while (insert_at > 0 and candidate_value < scratch_values[top_indexes[insert_at - 1]]) : (insert_at -= 1) {
+                        top_indexes[insert_at] = top_indexes[insert_at - 1];
+                    }
+                    top_indexes[insert_at] = candidate_index;
+                }
+            }
+        }
+
+        inline fn partialTopKIndexScratchDesc(scratch_values: []const T, scratch_indexes: []usize, count: usize) void {
+            std.debug.assert(count > 0);
+            std.debug.assert(count < scratch_values.len);
+            std.debug.assert(scratch_indexes.len >= scratch_values.len);
+
+            const top_indexes = scratch_indexes[0..count];
+            sortIndexScratchDesc(scratch_values, top_indexes);
+            var candidate_index: usize = count;
+            while (candidate_index < scratch_values.len) : (candidate_index += 1) {
+                const candidate_value = scratch_values[candidate_index];
+                if (candidate_value > scratch_values[top_indexes[count - 1]]) {
+                    var insert_at = count - 1;
+                    while (insert_at > 0 and candidate_value > scratch_values[top_indexes[insert_at - 1]]) : (insert_at -= 1) {
+                        top_indexes[insert_at] = top_indexes[insert_at - 1];
+                    }
+                    top_indexes[insert_at] = candidate_index;
+                }
+            }
+        }
+
         /// Writes indexes of the smallest `k` values in ascending value order.
         ///
         /// Ties keep earlier original indexes. `scratch` and `scratch_indexes`
@@ -4057,7 +4101,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             std.debug.assert(output_indexes.len >= count);
             if (count == 0) return 0;
             const sorted_indexes = prepareIndexSort(input, scratch, scratch_indexes);
-            sortIndexScratchAsc(scratch[0..input.len], sorted_indexes);
+            if (shouldUsePartialTopKIndexSort(input.len, count)) {
+                partialTopKIndexScratchAsc(scratch[0..input.len], sorted_indexes, count);
+            } else {
+                sortIndexScratchAsc(scratch[0..input.len], sorted_indexes);
+            }
             @memcpy(output_indexes[0..count], sorted_indexes[0..count]);
             return count;
         }
@@ -4070,7 +4118,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             std.debug.assert(output_indexes.len >= count);
             if (count == 0) return 0;
             const sorted_indexes = prepareIndexSort(input, scratch, scratch_indexes);
-            sortIndexScratchDesc(scratch[0..input.len], sorted_indexes);
+            if (shouldUsePartialTopKIndexSort(input.len, count)) {
+                partialTopKIndexScratchDesc(scratch[0..input.len], sorted_indexes, count);
+            } else {
+                sortIndexScratchDesc(scratch[0..input.len], sorted_indexes);
+            }
             @memcpy(output_indexes[0..count], sorted_indexes[0..count]);
             return count;
         }
@@ -6153,6 +6205,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), top4_desc_indexes_count);
     try std.testing.expectEqualSlices(usize, &.{ 7, 8, 9, 0 }, topk_indexes[0..top4_desc_indexes_count]);
     try std.testing.expectEqual(@as(usize, 0), V.topKSliceIndexesAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &topk_indexes, 0));
+    const partial_desc_input = [_]i32{ 2, 9, 4, 9, -1, 8, 8, 7, 9, 1, 6, 8, 5, 3, 0, 7 };
+    var partial_scratch = [_]i32{0} ** partial_desc_input.len;
+    var partial_index_scratch = [_]usize{0} ** partial_desc_input.len;
+    var partial_indexes = [_]usize{0} ** partial_desc_input.len;
+    const partial_desc_count = V.topKSliceIndexesDesc(&partial_desc_input, &partial_scratch, &partial_index_scratch, &partial_indexes, 3);
+    try std.testing.expectEqual(@as(usize, 3), partial_desc_count);
+    try std.testing.expectEqualSlices(usize, &.{ 1, 3, 8 }, partial_indexes[0..partial_desc_count]);
     const argsort_asc_count = V.argsortSliceAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &topk_indexes);
     try std.testing.expectEqual(histogram_input.len, argsort_asc_count);
     try std.testing.expectEqualSlices(usize, &.{ 1, 4, 3, 6, 0, 2, 5, 7, 8, 9 }, topk_indexes[0..argsort_asc_count]);
