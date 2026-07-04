@@ -16,7 +16,7 @@
 | Saturating/wrapping int | ✅ add/sub wrap/sat plus masked wrap/sat helpers | `integer variants reductions and clamp`、u8 benchmark | wider/narrowing saturating conversions |
 | Bit ops / shifts | ✅ bitwise ops、uniform/per-lane shift left/right、unsigned rotate left/right、popcount/clz/ctz | `integer variants reductions and clamp` | additional specialized bit-manipulation policies |
 | Comparisons / blend | ✅ eq/ne/lt/le/gt/ge/blend | mask tests、bench filter kernels | 更完整 Zig 风格高层谓词/选择 API |
-| Reductions | ✅ add/mul/min/max/and/or/xor/dot plus `reduceAddAs`/`dotAs`, masked add/min/max reductions, masked dot products, compensated float reductions, and slice-level `sumSliceAs`/`sumSliceWhereAs`/`dotSliceAs`/`dotSliceWhereAs` wider accumulators | `map helpers`、reduction tests、`slice pipeline helpers` | 更多 reduction policies |
+| Reductions | ✅ add/mul/min/max/and/or/xor/dot plus `reduceAddAs`/`dotAs`, masked add/min/max reductions, masked dot products, compensated float reductions, and slice-level `sumSliceAs`/`sumSliceWhereAs`/`minSliceWhere`/`maxSliceWhere`/`dotSliceAs`/`dotSliceWhereAs` helpers | `map helpers`、reduction tests、`slice pipeline helpers` | 更多 reduction policies |
 | Prefix scan | ✅ add/min/max/and/or/xor | `partial load store and prefix`、`lane helpers pointer io and prefix extrema` | more specialized prefix operations |
 | Shuffle / rearrange | ✅ reverse/shift/rotate/swizzle/extract/join/halves/interleave/unzip | `shuffle families` | additional high-level rearrange helpers |
 | Table lookup | ✅ single/two/four-vector dynamic lookup plus byte and arbitrary-size typed table lookup | `shuffle families`、`byte table lookup`、`typed table lookup from arbitrary-size table` | more specialized table policies |

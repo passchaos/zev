@@ -1292,6 +1292,44 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total;
         }
 
+        pub inline fn minSliceWhere(input: []const T, comptime predicate: fn (T) bool) ?T {
+            var best: ?T = null;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = v.maskFrom(predicate);
+                if (mask.any()) {
+                    const chunk_min = v.reduceMinWhere(mask, v.extractRuntime(mask.firstTrue().?));
+                    best = if (best) |current| @min(current, chunk_min) else chunk_min;
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) {
+                    best = if (best) |current| @min(current, input[i]) else input[i];
+                }
+            }
+            return best;
+        }
+
+        pub inline fn maxSliceWhere(input: []const T, comptime predicate: fn (T) bool) ?T {
+            var best: ?T = null;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = v.maskFrom(predicate);
+                if (mask.any()) {
+                    const chunk_max = v.reduceMaxWhere(mask, v.extractRuntime(mask.firstTrue().?));
+                    best = if (best) |current| @max(current, chunk_max) else chunk_max;
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) {
+                    best = if (best) |current| @max(current, input[i]) else input[i];
+                }
+            }
+            return best;
+        }
+
         pub inline fn slidingSumSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
             requireLaneType(U);
             if (window == 0 or input.len < window) return 0;
@@ -7822,6 +7860,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(i32, 20), V.foldSlice(&input, i32, 0, addToI32));
     try std.testing.expectEqual(@as(i32, 36), V.foldSliceWhere(&input, isPositiveBoolI32, i32, 0, addToI32));
     try std.testing.expectEqual(@as(i64, 36), V.sumSliceWhereAs(&input, isPositiveBoolI32, i64));
+    try std.testing.expectEqual(@as(?i32, 4), V.minSliceWhere(&input, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?i32, 10), V.maxSliceWhere(&input, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?i32, null), V.minSliceWhere(&input, greaterThan100I32));
+    try std.testing.expectEqual(@as(?i32, null), V.maxSliceWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(i64, 116), V.dotSliceWhereAs(&input, &rhs, lhsPositiveAndRhsPositiveI32, i64));
     try std.testing.expectEqual(@as(u32, 82), V.absDiffSliceSumAs(&input, &rhs, u32));
     var scanned_add = [_]i32{0} ** input.len;
