@@ -123,6 +123,7 @@ u8_satadd_blend_store: 0.932
 - `u64_count_lt`：直接使用 generic fixed1024 mask-count 在 1024/4096/16384 smoke 中低于 Highway。
 - `f64_minmax_sum` / `f32_minmax_sum`：min/max 浮点版本 smoke 明显低于 Highway。
 - `f64_count_gt` / `f64_count_le` / `f64_count_eq`：部分短测可通过，但在完整 gate 或中/大输入规模不稳定，出现 `highway_over_zev < 1.0` 或低于 gate 的情况；不满足“性能超越”。
+- `f32_count_range`：1024 smoke 仅约 `1.04x`，余量过薄，暂不作为“性能超越”证据提交。
 - `u8_filter_sum`：初版 Highway byte-lane reduce 会溢出导致 mismatch；正确的真实 Highway baseline 需要先设计宽化求和，再评估。
 - `u8_bitmix_sum`：初版 zev 侧被优化到近似 0ns/iter、Highway baseline 仅标量循环，结果不可信，不能作为真实性能证据。
 - `f64` predicate count scalar-unroll fast path：对 `f64_count_lt` 的 16-lane scalar unroll 实验使 4096 规模低于 Highway，已回滚。
