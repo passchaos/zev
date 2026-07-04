@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i16 abs coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i16_abs_sum` and `i16_masked_abs_sum`, covering signed 16-bit `sum(abs(x))` and signed 16-bit `sum(abs(x)) where x < 0` against real Google Highway. The zev side uses Zig-style `Fixed(i16, 1024)` abs accumulators with bounded widening flushes; the Highway baseline uses `ScalableTag<int16_t>` with `Abs`, plus `Lt`/`IfThenElse` for the masked path. In this pinned gate, `i16_abs_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `2.933` / `2.941` at 1024, `2.860` / `2.838` at 4096, and `3.653` / `3.653` at 16384; `i16_masked_abs_sum` had `2.618` / `2.624` at 1024, `2.847` / `2.814` at 4096, and `3.098` / `3.124` at 16384. This extends the corpus to 180 unique kernels / 540 benchmark rows. The full gate still does not prove overall Highway superiority: sub-1/low best-run ratios included `u32_minmax_sum=0.995` at size 4096, `f32_sqrt_store=0.996` at size 16384, and `f64_count_ne=0.998` at size 4096; low average-run entries included `f32_sqrt_store=0.992` at size 16384, `u64_gather_stride_sum=0.994` at size 16384, `f32_sqrt_store=0.998` at size 4096, and `f64_sqrt_store=0.999` at sizes 4096 and 16384.
+
 ## 2026-07-05 i8 absdiff coverage validation
 
 - Command:
