@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 u16 masked minmax coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `u16_masked_minmax_sum`, covering unsigned 16-bit `min(x) + max(x) where x < threshold` against real Google Highway. The accepted zev side deliberately uses `Native(u16)` typed-mask sentinel min/max accumulation, replacing the previously rejected `Fixed(u16, 1024)` sentinel prototype that only reached about `0.933` / `0.946` at 1024. In this pinned gate, `u16_masked_minmax_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.177` / `1.118` at 1024, `1.199` / `1.160` at 4096, and `1.186` / `1.193` at 16384; focused smoke checks also remained above Highway (`1.172` / `1.172` at 1024, `1.255` / `1.221` at 4096, and `1.185` best-run at 16384, with a noisy Highway average outlier in that smoke). This extends the corpus to 190 unique kernels / 570 benchmark rows. The full gate still does not prove overall Highway superiority: low/parity rows in the same run included `f64_count_ne=0.986` at size 4096, sqrt rows at parity, and low average-run entries such as `u64_gather_stride_sum=0.960`, `f32_masked_cosine_similarity=0.989`, and `u32_scatter_stride_store=0.995`.
+
 ## 2026-07-05 u64 masked minmax coverage validation
 
 - Command:
