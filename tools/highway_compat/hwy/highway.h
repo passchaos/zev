@@ -47,6 +47,9 @@ struct ScalableTag {
 template <typename D>
 using RebindToSigned = FixedTag<std::make_signed_t<typename D::Lane>, D::lanes>;
 
+template <typename D>
+using RebindToUnsigned = FixedTag<std::make_unsigned_t<typename D::Lane>, D::lanes>;
+
 template <typename T, typename D>
 using Repartition = FixedTag<T, (D::lanes * sizeof(typename D::Lane)) / sizeof(T)>;
 
@@ -94,6 +97,15 @@ HWY_ATTR auto Load(D d, const T* ptr) {
 template <typename D, typename T = typename D::Lane>
 HWY_ATTR auto LoadU(D d, const T* ptr) {
   return Load(d, ptr);
+}
+
+template <typename D, typename T, std::size_t N>
+HWY_ATTR auto BitCast(D, const Vec<T, N>& v) {
+  using ToT = typename D::Lane;
+  static_assert(sizeof(ToT) * D::lanes == sizeof(T) * N, "compat BitCast requires equal total byte size");
+  Vec<ToT, D::lanes> out;
+  std::memcpy(out.raw.data(), v.raw.data(), sizeof(ToT) * D::lanes);
+  return out;
 }
 
 template <typename D, typename T = typename D::Lane>

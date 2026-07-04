@@ -134,6 +134,7 @@ extern fn hwy_i64_masked_abs_sum(data: [*]const i64, len: usize) i64;
 extern fn hwy_i64_filter_sum(data: [*]const i64, len: usize, threshold: i64) i64;
 extern fn hwy_i64_minmax_sum(data: [*]const i64, len: usize) i64;
 extern fn hwy_i64_masked_minmax_sum(data: [*]const i64, len: usize) i64;
+extern fn hwy_i64_popcount_sum(data: [*]const i64, len: usize) u64;
 extern fn hwy_i64_count_eq(data: [*]const i64, len: usize, value: i64) u64;
 extern fn hwy_i64_count_ne(data: [*]const i64, len: usize, value: i64) u64;
 extern fn hwy_i64_count_lt(data: [*]const i64, len: usize, threshold: i64) u64;
@@ -2749,6 +2750,20 @@ noinline fn zevI64MaskedMinmaxSum(data: []const i64) i64 {
     }
     if (min_value == std.math.maxInt(i64)) return 0;
     return min_value + max_value;
+}
+
+inline fn zevI64PopcountSum(data: []const i64) u64 {
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + 8 <= data.len) : (i += 8) {
+        inline for (0..8) |offset| {
+            total += @popCount(@as(u64, @bitCast(data[i + offset])));
+        }
+    }
+    while (i < data.len) : (i += 1) {
+        total += @popCount(@as(u64, @bitCast(data[i])));
+    }
+    return total;
 }
 
 inline fn zevI64CountEq(data: []const i64, value: i64) u64 {
@@ -11143,6 +11158,58 @@ fn benchmarkI64Minmax(io: std.Io, data: []i64, iterations: usize, repeats: usize
     };
 }
 
+fn benchmarkI64Popcount(io: std.Io, data: []const i64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevI64PopcountSum(data);
+    const hwy_ref = hwy_i64_popcount_sum(data.ptr, data.len);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI64PopcountSum(data);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i64_popcount_sum(data.ptr, data.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i64_popcount_sum(data.ptr, data.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI64PopcountSum(data);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkI64CountEq(io: std.Io, data: []const i64, value: i64, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevI64CountEq(data, value);
     const hwy_ref = hwy_i64_count_eq(data.ptr, data.len, value);
@@ -14752,6 +14819,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "i64_filter_sum", try benchmarkI64Filter(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_minmax_sum", try benchmarkI64Minmax(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_masked_minmax_sum", try benchmarkI64MaskedMinmax(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i64_popcount_sum", try benchmarkI64Popcount(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_eq", try benchmarkI64CountEq(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_ne", try benchmarkI64CountNe(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_lt", try benchmarkI64CountLt(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);

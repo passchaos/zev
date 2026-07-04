@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i64 popcount coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i64_popcount_sum`, covering signed 64-bit `sum(popcount(@bitCast(x)))` against real Google Highway. The zev side uses the same idiomatic Zig bit-pattern path as the accepted signed 32-bit version, directly bitcasting each `i64` lane to `u64` and using scalar `@popCount` with a small unroll. The Highway baseline loads `ScalableTag<int64_t>`, then uses `RebindToUnsigned`/`BitCast`, `PopulationCount`, and vector reduction over the same signed input bit patterns; the local compat shim now includes those two APIs so Debug/default builds keep compiling. In this pinned gate, `i64_popcount_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.882` / `1.886` at 1024, `1.850` / `1.877` at 4096, and `1.838` / `1.811` at 16384. This extends the corpus to 196 unique kernels / 588 benchmark rows. The full gate still does not prove overall Highway superiority: low/parity rows in the same run included `f32_sqrt_store=0.998` at 4096 plus sqrt/store/gather/scatter/count rows around parity, and avg-run outliers such as `u64_gather_stride_sum=0.972`, `f32_sqrt_store=0.988`, and `u32_gather_stride_sum=0.989`.
+
 ## 2026-07-05 i32 popcount coverage validation
 
 - Command:
