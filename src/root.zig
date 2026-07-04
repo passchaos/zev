@@ -2592,6 +2592,26 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Micro-averaged multilabel confusion counts for row-major indicators.
+        ///
+        /// Values equal to `positive` are treated as true; every other value is
+        /// false. The returned counts pool all label positions across all rows.
+        pub inline fn multilabelMicroCountsRowsSlice(expected: []const T, predicted: []const T, label_count: usize, positive: T) ?BinaryClassificationCounts {
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            return binaryClassificationCountsSlice(expected, predicted, positive);
+        }
+
+        /// Micro-averaged multilabel accuracy/precision/recall/F1/MCC metrics.
+        ///
+        /// This is equivalent to computing binary classification metrics after
+        /// flattening all row-major label positions, with extra validation for
+        /// `label_count` row shape.
+        pub inline fn multilabelMicroMetricsRowsSliceAs(expected: []const T, predicted: []const T, label_count: usize, positive: T, comptime U: type) ?BinaryClassificationMetrics(U) {
+            comptime requireFloatLane(U, "multilabelMicroMetricsRowsSliceAs");
+            const counts = multilabelMicroCountsRowsSlice(expected, predicted, label_count, positive) orelse return null;
+            return binaryClassificationMetricsFromCountsAs(counts, U);
+        }
+
         /// Multilabel subset accuracy (exact-match ratio) for row-major binary labels.
         ///
         /// A row is correct only when all `label_count` truth values match.
@@ -7823,11 +7843,23 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 7.0), multilabel_jaccard.micro_jaccard, 0.00001);
     try std.testing.expectEqual(@as(usize, 4), multilabel_jaccard.valid_row_count);
     try std.testing.expectEqual(@as(usize, 7), multilabel_jaccard.micro_union_count);
+    const multilabel_micro_counts = B.multilabelMicroCountsRowsSlice(&multilabel_expected, &multilabel_predicted, 3, 1).?;
+    try std.testing.expectEqual(@as(usize, 4), multilabel_micro_counts.true_positive);
+    try std.testing.expectEqual(@as(usize, 1), multilabel_micro_counts.false_positive);
+    try std.testing.expectEqual(@as(usize, 5), multilabel_micro_counts.true_negative);
+    try std.testing.expectEqual(@as(usize, 2), multilabel_micro_counts.false_negative);
+    const multilabel_micro_metrics = B.multilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), multilabel_micro_metrics.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.8), multilabel_micro_metrics.precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), multilabel_micro_metrics.recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 18.0 / @sqrt(@as(f64, 1260.0))), multilabel_micro_metrics.matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.multilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), B.multilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
     try std.testing.expectEqual(@as(?f64, null), B.multilabelHammingLossRowsSliceAs(multilabel_expected[0..11], &multilabel_predicted, 3, 1, f64));
     try std.testing.expectEqual(@as(?B.MultilabelJaccard(f64), null), B.multilabelJaccardRowsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 3, 1, f64));
     try std.testing.expectEqual(@as(?B.MultilabelJaccard(f64), null), B.multilabelJaccardRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
+    try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.multilabelMicroCountsRowsSlice(&multilabel_expected, multilabel_predicted[0..10], 3, 1));
+    try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.multilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
     try std.testing.expectEqual(@as(?f64, null), B.multilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
     const multiclass_expected = [_]u8{ 0, 1, 2, 1, 0, 2, 2, 1 };
     const multiclass_predicted = [_]u8{ 0, 2, 2, 1, 1, 0, 2, 1 };
