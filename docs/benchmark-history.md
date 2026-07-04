@@ -4,6 +4,59 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f32 L1-distance corpus expansion smoke validation
+
+- Commit before recording: `beaa0bf`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `f32_l1_distance_sum`, covering floating-point Manhattan/L1 distance accumulation against real Google Highway. The zev side uses explicit fixed1024 vectors and passes all three smoke-gate sizes.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.127 | 16384 |
+| `f32_muladd_store` | 0.995 | 4096 |
+| `f32_sqrt_store` | 0.997 | 16384 |
+| `f32_abs_sum` | 1.187 | 16384 |
+| `f32_dot_sum` | 1.086 | 16384 |
+| `f32_squared_distance_sum` | 1.086 | 16384 |
+| `f32_l1_distance_sum` | 1.095 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.097 | 1024 |
+| `f64_muladd_sum` | 1.039 | 16384 |
+| `f64_abs_sum` | 1.194 | 16384 |
+| `f64_dot_sum` | 1.045 | 4096 |
+| `f64_squared_distance_sum` | 1.064 | 4096 |
+| `i16_absdiff_sum` | 2.179 | 16384 |
+| `u16_absdiff_sum` | 1.659 | 16384 |
+| `u16_minmax_sum` | 1.233 | 4096 |
+| `u16_bitmix_sum` | 1.576 | 16384 |
+| `u16_filter_sum` | 2.413 | 1024 |
+| `i32_clamp_sum` | 2.257 | 1024 |
+| `i32_abs_sum` | 2.267 | 16384 |
+| `i32_minmax_sum` | 1.156 | 16384 |
+| `u32_filter_sum` | 1.902 | 16384 |
+| `u32_bitmix_sum` | 1.168 | 16384 |
+| `u64_bitmix_sum` | 1.004 | 16384 |
+| `u32_popcount_sum` | 1.369 | 16384 |
+| `u64_popcount_sum` | 1.918 | 16384 |
+| `u8_count_lt` | 1.420 | 4096 |
+| `u8_count_eq` | 1.226 | 16384 |
+| `u8_count_gt` | 1.113 | 4096 |
+| `u8_count_range` | 1.452 | 4096 |
+| `u32_reverse_checksum` | 1.322 | 16384 |
+| `u32_gather_stride_sum` | 1.028 | 16384 |
+| `u32_scatter_stride_store` | 1.004 | 16384 |
+| `u8_minmax_sum` | 1.145 | 1024 |
+| `u8_satadd_blend_store` | 1.066 | 16384 |
+
 ## 2026-07-04 f64 squared-distance corpus expansion smoke validation
 
 - Commit before recording: `c85e813`
