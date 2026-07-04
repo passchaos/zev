@@ -1803,6 +1803,23 @@ int64_t hwy_i64_reverse_checksum(const int64_t* data, size_t len) {
   return total;
 }
 
+uint64_t hwy_i64_absdiff_sum(const int64_t* a, const int64_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::Abs(hwy::HWY_NAMESPACE::Sub(av, bv)));
+  }
+  for (; i < len; ++i) {
+    const int64_t diff = a[i] - b[i];
+    total += static_cast<uint64_t>(diff < 0 ? -diff : diff);
+  }
+  return total;
+}
+
 int64_t hwy_i64_clamp_sum(const int64_t* data, size_t len, int64_t lo, int64_t hi) {
   const hwy::HWY_NAMESPACE::ScalableTag<int64_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
