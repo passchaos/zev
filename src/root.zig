@@ -2841,6 +2841,75 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Expected calibration error (ECE) for row-major multiclass probabilities.
+        ///
+        /// For each row, the predicted label is the argmax probability and the
+        /// confidence is that probability. Rows are assigned to `bin_count`
+        /// equal-width bins over `[0, 1]`, and ECE is
+        /// `sum(bin_size / row_count * abs(avg_confidence - accuracy))`.
+        /// Probabilities must be in `[0, 1]`; labels must be in
+        /// `0..class_count`; `scratch_bin_confidence_sum`,
+        /// `scratch_bin_correct_count`, and `scratch_bin_count` must each have
+        /// room for `bin_count` entries.
+        pub inline fn multiclassExpectedCalibrationErrorRowsSliceAs(
+            probabilities: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            bin_count: usize,
+            comptime U: type,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_correct_count: []usize,
+            scratch_bin_count: []usize,
+        ) ?U {
+            comptime requireFloatLane(T, "multiclassExpectedCalibrationErrorRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassExpectedCalibrationErrorRowsSliceAs");
+            if (class_count == 0 or bin_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            const row_count = probabilities.len / class_count;
+            if (expected_labels.len < row_count) return null;
+            if (scratch_bin_confidence_sum.len < bin_count or scratch_bin_correct_count.len < bin_count or scratch_bin_count.len < bin_count) return null;
+
+            @memset(scratch_bin_confidence_sum[0..bin_count], 0);
+            @memset(scratch_bin_correct_count[0..bin_count], 0);
+            @memset(scratch_bin_count[0..bin_count], 0);
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_probabilities = probabilities[row * class_count ..][0..class_count];
+                var best_label: usize = 0;
+                var best_probability = row_probabilities[0];
+                if (best_probability < 0 or best_probability > 1) return null;
+                var class_index: usize = 1;
+                while (class_index < class_count) : (class_index += 1) {
+                    const probability = row_probabilities[class_index];
+                    if (probability < 0 or probability > 1) return null;
+                    if (probability > best_probability) {
+                        best_probability = probability;
+                        best_label = class_index;
+                    }
+                }
+
+                var bin_index: usize = @intFromFloat(@floor(@as(U, @floatCast(best_probability)) * @as(U, @floatFromInt(bin_count))));
+                if (bin_index >= bin_count) bin_index = bin_count - 1;
+                scratch_bin_confidence_sum[bin_index] += @floatCast(best_probability);
+                scratch_bin_correct_count[bin_index] += @intFromBool(best_label == expected_label);
+                scratch_bin_count[bin_index] += 1;
+            }
+
+            var calibration_error: U = 0;
+            var bin_index: usize = 0;
+            while (bin_index < bin_count) : (bin_index += 1) {
+                const count = scratch_bin_count[bin_index];
+                if (count == 0) continue;
+                const count_float: U = @floatFromInt(count);
+                const average_confidence = scratch_bin_confidence_sum[bin_index] / count_float;
+                const accuracy = @as(U, @floatFromInt(scratch_bin_correct_count[bin_index])) / count_float;
+                calibration_error += (count_float / @as(U, @floatFromInt(row_count))) * @abs(average_confidence - accuracy);
+            }
+            return calibration_error;
+        }
+
         /// Mean multiclass Brier score from row-major probabilities and labels.
         ///
         /// For each row this computes the squared L2 distance between the
@@ -7628,6 +7697,12 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[0] + class_probabilities[1] + class_probabilities[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[3] + class_probabilities[4] + class_probabilities[5], 0.00001);
     try std.testing.expectApproxEqAbs(@log(@as(f32, class_probabilities[1])), class_log_probabilities[1], 0.00001);
+    var calibration_confidence_sum = [_]f64{0} ** 3;
+    var calibration_correct_count = [_]usize{0} ** 3;
+    var calibration_count = [_]usize{0} ** 3;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.09700650656293752), FV.multiclassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count).?, 0.00001);
+    try std.testing.expectEqual([_]usize{ 0, 2, 0 }, calibration_correct_count);
+    try std.testing.expectEqual([_]usize{ 0, 4, 0 }, calibration_count);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5773397107522754), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64, 0.000001).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, f64).?, 0.00001);
@@ -7656,6 +7731,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.MulticlassOvrAveragePrecision(f64), null), FV.multiclassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, 3, ovr_auc_score_scratch[0..3], &ovr_auc_label_scratch, f64));
     var invalid_class_probabilities = class_probabilities;
     invalid_class_probabilities[0] = 1.2;
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, 0, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassExpectedCalibrationErrorRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, 3, f64, calibration_confidence_sum[0..2], &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassExpectedCalibrationErrorRowsSliceAs(&invalid_class_probabilities, &topk_expected_labels, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, f64));
