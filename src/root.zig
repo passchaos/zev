@@ -4089,11 +4089,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 var i: usize = 0;
                 while (i + 32 <= input.len) : (i += 32) {
                     inline for (0..32) |offset| {
-                        total += @intFromBool(input[i + offset] == value);
+                        if (input[i + offset] == value) total += 1;
                     }
                 }
                 while (i < input.len) : (i += 1) {
-                    total += @intFromBool(input[i] == value);
+                    if (input[i] == value) total += 1;
                 }
                 return total;
             }
@@ -8141,6 +8141,15 @@ test "slice pipeline helpers" {
     };
     const W = Fixed(u32, 1024);
     try std.testing.expectEqual(@as(usize, 12), W.countSliceEq(&wide_labels, 17));
+    const signed_wide_labels = [_]i32{
+        -17, 1,   2,  -17, 4,   5,  -17, 7,
+        8,   -17, 10, 11,  -17, 13, 14,  -17,
+        16,  -17, 18, 19,  -17, 21, 22,  23,
+        -17, 25,  26, -17, 28,  29, 30,  31,
+        -17, 33,  34, 35,  -17,
+    };
+    const SW = Fixed(i32, 1024);
+    try std.testing.expectEqual(@as(usize, 12), SW.countSliceEq(&signed_wide_labels, -17));
     try std.testing.expectEqual(@as(usize, 4), B.countSliceNe(&expected_labels, 1));
     try std.testing.expectEqual(@as(usize, 4), B.countSliceLt(&expected_labels, 1));
     try std.testing.expectEqual(@as(usize, 9), B.countSliceLe(&expected_labels, 1));
