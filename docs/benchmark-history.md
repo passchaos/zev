@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i64 filter coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i64_filter_sum`, covering signed 64-bit `sum(x) where x < threshold` against real Google Highway. The zev side uses a Zig-style `Fixed(i64, 1024)` mask/blend accumulator; the Highway baseline uses `ScalableTag<int64_t>` with `Lt` and `IfThenElse`. In this pinned gate, `i64_filter_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.783` / `1.777` at 1024, `1.738` / `1.848` at 4096, and `1.348` / `1.366` at 16384. This extends the corpus to 186 unique kernels / 558 benchmark rows. The full gate still does not prove overall Highway superiority: best-run low/parity rows included `f32_sqrt_store=0.994` at size 1024, `f64_count_ge=0.997` at size 4096, and sqrt/scatter/count rows near 1.0. This run also had noisy average-run outliers unrelated to the new kernel (for example several 4096-size avg ratios below 1 despite best-run ratios above gate), so the average table from this run should not be used as proof of broad superiority.
+
 ## 2026-07-05 i32 filter coverage validation
 
 - Command:
