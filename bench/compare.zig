@@ -676,6 +676,11 @@ inline fn zevI8CountRange(data: []const i8, lo: i8, hi: i8) u64 {
     const width_minus_one_v = U.splat(@intCast(hi -% lo -% 1));
     var total: u64 = 0;
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const a = V.load(data[i..]).addWrap(offset_v).bitCast(u8).le(width_minus_one_v).count();
+        const b = V.load(data[i + V.lane_count ..]).addWrap(offset_v).bitCast(u8).le(width_minus_one_v).count();
+        total += a + b;
+    }
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         total += V.load(data[i..]).addWrap(offset_v).bitCast(u8).le(width_minus_one_v).count();
     }
