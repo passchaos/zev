@@ -4,6 +4,56 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f64 dot-product corpus expansion smoke validation
+
+- Commit before recording: `e25e725`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `f64_dot_sum`, covering double-precision multiply plus reduction without an addend. The zev side uses explicit fixed1024 vectors and passes all three smoke-gate sizes against real Google Highway.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.346 | 16384 |
+| `f32_muladd_store` | 0.992 | 16384 |
+| `f32_sqrt_store` | 0.998 | 4096 |
+| `f32_abs_sum` | 1.367 | 1024 |
+| `f32_dot_sum` | 1.018 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.108 | 1024 |
+| `f64_muladd_sum` | 1.068 | 16384 |
+| `f64_abs_sum` | 1.151 | 16384 |
+| `f64_dot_sum` | 1.014 | 16384 |
+| `i16_absdiff_sum` | 2.118 | 16384 |
+| `u16_absdiff_sum` | 1.752 | 16384 |
+| `u16_minmax_sum` | 1.147 | 1024 |
+| `u16_bitmix_sum` | 1.727 | 16384 |
+| `u16_filter_sum` | 2.409 | 1024 |
+| `i32_clamp_sum` | 2.136 | 1024 |
+| `i32_abs_sum` | 2.449 | 16384 |
+| `i32_minmax_sum` | 1.020 | 16384 |
+| `u32_filter_sum` | 1.757 | 16384 |
+| `u32_bitmix_sum` | 1.494 | 16384 |
+| `u64_bitmix_sum` | 1.068 | 4096 |
+| `u32_popcount_sum` | 1.351 | 16384 |
+| `u64_popcount_sum` | 1.885 | 16384 |
+| `u8_count_lt` | 1.432 | 16384 |
+| `u8_count_eq` | 1.238 | 16384 |
+| `u8_count_gt` | 1.125 | 16384 |
+| `u8_count_range` | 1.476 | 16384 |
+| `u32_reverse_checksum` | 1.332 | 16384 |
+| `u32_gather_stride_sum` | 1.017 | 16384 |
+| `u32_scatter_stride_store` | 1.001 | 16384 |
+| `u8_minmax_sum` | 1.143 | 1024 |
+| `u8_satadd_blend_store` | 0.996 | 16384 |
+
 ## 2026-07-04 f32 dot-product corpus expansion smoke validation
 
 - Commit before recording: `e253994`
