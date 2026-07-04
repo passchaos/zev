@@ -732,6 +732,19 @@ uint64_t hwy_u32_reverse_checksum(const uint32_t* data, size_t len) {
   return total;
 }
 
+uint64_t hwy_u64_reverse_checksum(const uint64_t* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::Reverse(d, hwy::HWY_NAMESPACE::LoadU(d, data + i));
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, v);
+  }
+  for (; i < len; ++i) total += data[i];
+  return total;
+}
+
 uint64_t hwy_u32_gather_stride_sum(const uint32_t* data, size_t rows, size_t stride) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
   using DI = hwy::HWY_NAMESPACE::RebindToSigned<decltype(d)>;
