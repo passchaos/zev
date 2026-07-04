@@ -23,6 +23,7 @@ extern fn hwy_f32_l1_distance_sum(a: [*]const f32, b: [*]const f32, len: usize) 
 extern fn hwy_f32_cosine_similarity(a: [*]const f32, b: [*]const f32, len: usize) f32;
 extern fn hwy_f64_muladd_sum(a: [*]const f64, b: [*]const f64, c: [*]const f64, len: usize) f64;
 extern fn hwy_f64_abs_sum(data: [*]const f64, len: usize) f64;
+extern fn hwy_f64_minmax_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_filter_sum(data: [*]const f64, len: usize, threshold: f64) f64;
 extern fn hwy_f64_count_ne(data: [*]const f64, len: usize, value: f64) u64;
 extern fn hwy_f64_count_lt(data: [*]const f64, len: usize, threshold: f64) u64;
@@ -343,6 +344,27 @@ noinline fn zevF64AbsSum(data: []const f64) f64 {
         total += @abs(data[i]);
     }
     return total;
+}
+
+noinline fn zevF64MinmaxSum(data: []const f64) f64 {
+    if (data.len == 0) return 0.0;
+
+    const V = zev.Fixed(f64, 1024);
+    var min_v = V.splat(data[0]);
+    var max_v = V.splat(data[0]);
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        min_v = V.blend(v.lt(min_v), v, min_v);
+        max_v = V.blend(v.gt(max_v), v, max_v);
+    }
+    var min_value = min_v.reduceMin();
+    var max_value = max_v.reduceMax();
+    while (i < data.len) : (i += 1) {
+        min_value = @min(min_value, data[i]);
+        max_value = @max(max_value, data[i]);
+    }
+    return min_value + max_value;
 }
 
 noinline fn zevF64FilterSum(data: []const f64, threshold: f64) f64 {
@@ -3462,6 +3484,58 @@ fn benchmarkF64Abs(io: std.Io, data: []const f64, iterations: usize, repeats: us
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF64AbsSum(data);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF64Minmax(io: std.Io, data: []const f64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF64MinmaxSum(data);
+    const hwy_ref = hwy_f64_minmax_sum(data.ptr, data.len);
+    if (!approximatelyEqualF64(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f64 = 0;
+    var hwy_acc: f64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64MinmaxSum(data);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_minmax_sum(data.ptr, data.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_minmax_sum(data.ptr, data.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64MinmaxSum(data);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -9106,7 +9180,7 @@ pub fn main(init: std.process.Init) !void {
     const u8_features = zev.dispatchFeaturesFromRuntime(u8, io, 1024);
     const u8_selected = zevU8SataddBlendStoreAlgorithm(u8_features).selected();
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/f64/i16/i32/u32/u64/u8)={}/{}/{}/{}/{}/{}/{} fixed_lanes(f32_abs/f32_minmax/f64_muladd/f64_abs/complex/i16_absdiff/i32_clamp/i32_abs/i32_minmax/u32_bitmix/u64_bitmix/u8_store)={}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/f64/i16/i32/u32/u64/u8)={}/{}/{}/{}/{}/{}/{} fixed_lanes(f32_abs/f32_minmax/f64_muladd/f64_abs/f64_minmax/complex/i16_absdiff/i32_clamp/i32_abs/i32_minmax/u32_bitmix/u64_bitmix/u8_store)={}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}", .{
         bench_options.highway_backend,
         len,
         iterations,
@@ -9123,6 +9197,7 @@ pub fn main(init: std.process.Init) !void {
         zev.Fixed(f32, 1024).lane_count,
         zev.Fixed(f32, 1024).lane_count,
         zev.Fixed(f64, 512).lane_count,
+        zev.Fixed(f64, 1024).lane_count,
         zev.Fixed(f64, 1024).lane_count,
         zev.lanesForBits(f32, 1024),
         zev.Fixed(i16, 1024).lane_count,
@@ -9166,6 +9241,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_complex_mul_abs2_sum", try benchmarkF32ComplexMulAbs2(io, a, b, c, sqrt_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_muladd_sum", try benchmarkF64MulAdd(io, a64, b64, c64, f64_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_abs_sum", try benchmarkF64Abs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f64_minmax_sum", try benchmarkF64Minmax(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_filter_sum", try benchmarkF64Filter(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_count_ne", try benchmarkF64CountNe(io, a64, 17.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_count_lt", try benchmarkF64CountLt(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
