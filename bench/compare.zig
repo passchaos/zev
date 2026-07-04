@@ -79,6 +79,7 @@ extern fn hwy_i64_count_lt(data: [*]const i64, len: usize, threshold: i64) u64;
 extern fn hwy_i64_count_gt(data: [*]const i64, len: usize, threshold: i64) u64;
 extern fn hwy_i64_count_le(data: [*]const i64, len: usize, threshold: i64) u64;
 extern fn hwy_i64_count_ge(data: [*]const i64, len: usize, threshold: i64) u64;
+extern fn hwy_i64_count_range(data: [*]const i64, len: usize, lo: i64, hi: i64) u64;
 extern fn hwy_u32_minmax_sum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_count_eq(data: [*]const u32, len: usize, value: u32) u64;
@@ -1260,10 +1261,67 @@ inline fn zevI64CountGe(data: []const i64, threshold: i64) u64 {
     return zev.Fixed(i64, 1024).countSliceGe(data, threshold);
 }
 
+inline fn zevI64CountRange(data: []const i64, lo: i64, hi: i64) u64 {
+    if (lo == 0 and hi == 1) return zevI64CountEq(data, 0);
+    return zev.Fixed(i64, 1024).countSliceInRange(data, lo, hi);
+}
+
 fn addU32VectorToU64(total: *u64, values: anytype) void {
     const lanes = @typeInfo(@TypeOf(values)).vector.len;
     const array: [lanes]u32 = values;
     inline for (array) |value| total.* += value;
+}
+
+fn benchmarkI64CountRange(io: std.Io, data: []const i64, lo: i64, hi: i64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevI64CountRange(data, lo, hi);
+    const hwy_ref = hwy_i64_count_range(data.ptr, data.len, lo, hi);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI64CountRange(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i64_count_range(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i64_count_range(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI64CountRange(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
 }
 
 fn zevU32MinmaxSum(data: []const u32) u64 {
@@ -8423,6 +8481,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "i64_count_gt", try benchmarkI64CountGt(io, i64_data, -1, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_le", try benchmarkI64CountLe(io, i64_data, -1, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_ge", try benchmarkI64CountGe(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i64_count_range", try benchmarkI64CountRange(io, i64_data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_minmax_sum", try benchmarkU32Minmax(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, filter_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_eq", try benchmarkU32CountEq(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
