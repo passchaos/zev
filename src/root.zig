@@ -401,6 +401,10 @@ pub const TargetFeatures = struct {
     fma: bool = false,
     popcnt: bool = false,
     avx512f: bool = false,
+    avx512bw: bool = false,
+    avx512dq: bool = false,
+    avx512vl: bool = false,
+    avx512vpopcntdq: bool = false,
     neon: bool = false,
     sve: bool = false,
     sve2: bool = false,
@@ -409,12 +413,12 @@ pub const TargetFeatures = struct {
     riscv_zvl256b: bool = false,
 
     pub inline fn anySimd(self: TargetFeatures) bool {
-        return self.sse2 or self.sse4_1 or self.sse4_2 or self.avx or self.avx2 or self.avx512f or
+        return self.sse2 or self.sse4_1 or self.sse4_2 or self.avx or self.avx2 or self.avx512f or self.avx512bw or self.avx512dq or self.avx512vl or self.avx512vpopcntdq or
             self.neon or self.sve or self.sve2 or self.wasm_simd128 or self.riscv_v;
     }
 
     pub inline fn preferWide(self: TargetFeatures) bool {
-        return self.avx2 or self.avx512f or self.sve or self.sve2 or self.wasm_simd128 or self.riscv_v;
+        return self.avx2 or self.avx512f or self.avx512bw or self.avx512dq or self.avx512vl or self.avx512vpopcntdq or self.sve or self.sve2 or self.wasm_simd128 or self.riscv_v;
     }
 
     pub fn parse(text: []const u8) TargetFeatures {
@@ -437,6 +441,14 @@ pub const TargetFeatures = struct {
                 out.popcnt = true;
             } else if (std.mem.eql(u8, feature, "avx512f")) {
                 out.avx512f = true;
+            } else if (std.mem.eql(u8, feature, "avx512bw")) {
+                out.avx512bw = true;
+            } else if (std.mem.eql(u8, feature, "avx512dq")) {
+                out.avx512dq = true;
+            } else if (std.mem.eql(u8, feature, "avx512vl")) {
+                out.avx512vl = true;
+            } else if (std.mem.eql(u8, feature, "avx512vpopcntdq")) {
+                out.avx512vpopcntdq = true;
             } else if (std.mem.eql(u8, feature, "neon")) {
                 out.neon = true;
             } else if (std.mem.eql(u8, feature, "sve")) {
@@ -471,6 +483,10 @@ pub fn targetFeaturesFromCpu(cpu: std.Target.Cpu) TargetFeatures {
             .fma = cpu.has(.x86, .fma),
             .popcnt = cpu.has(.x86, .popcnt),
             .avx512f = cpu.has(.x86, .avx512f),
+            .avx512bw = cpu.has(.x86, .avx512bw),
+            .avx512dq = cpu.has(.x86, .avx512dq),
+            .avx512vl = cpu.has(.x86, .avx512vl),
+            .avx512vpopcntdq = cpu.has(.x86, .avx512vpopcntdq),
         },
         .arm, .armeb, .thumb, .thumbeb => .{
             .neon = cpu.has(.arm, .neon),
@@ -7393,17 +7409,22 @@ test "dispatched algorithm call" {
 test "target and runtime feature snapshots" {
     const features = currentTargetFeatures();
     try std.testing.expectEqual(
-        features.sse2 or features.sse4_1 or features.sse4_2 or features.avx or features.avx2 or features.avx512f or
+        features.sse2 or features.sse4_1 or features.sse4_2 or features.avx or features.avx2 or features.avx512f or features.avx512bw or features.avx512dq or features.avx512vl or features.avx512vpopcntdq or
             features.neon or features.sve or features.sve2 or features.wasm_simd128 or features.riscv_v,
         features.anySimd(),
     );
 
-    const parsed = TargetFeatures.parse("sse2,sse4.2 avx2;fma popcnt simd128;sve2;rvv;zvl256b");
+    const parsed = TargetFeatures.parse("sse2,sse4.2 avx2;fma popcnt avx512f avx512bw avx512dq avx512vl avx512vpopcntdq simd128;sve2;rvv;zvl256b");
     try std.testing.expect(parsed.sse2);
     try std.testing.expect(parsed.sse4_2);
     try std.testing.expect(parsed.avx2);
     try std.testing.expect(parsed.fma);
     try std.testing.expect(parsed.popcnt);
+    try std.testing.expect(parsed.avx512f);
+    try std.testing.expect(parsed.avx512bw);
+    try std.testing.expect(parsed.avx512dq);
+    try std.testing.expect(parsed.avx512vl);
+    try std.testing.expect(parsed.avx512vpopcntdq);
     try std.testing.expect(parsed.wasm_simd128);
     try std.testing.expect(parsed.sve2);
     try std.testing.expect(parsed.riscv_v);
@@ -7418,6 +7439,11 @@ test "target and runtime feature snapshots" {
     avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.avx2));
     avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.fma));
     avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.popcnt));
+    avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.avx512f));
+    avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.avx512bw));
+    avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.avx512dq));
+    avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.avx512vl));
+    avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.avx512vpopcntdq));
     const from_cpu = targetFeaturesFromCpu(avx2_cpu);
     try std.testing.expect(from_cpu.sse2);
     try std.testing.expect(from_cpu.sse4_1);
@@ -7426,6 +7452,11 @@ test "target and runtime feature snapshots" {
     try std.testing.expect(from_cpu.avx2);
     try std.testing.expect(from_cpu.fma);
     try std.testing.expect(from_cpu.popcnt);
+    try std.testing.expect(from_cpu.avx512f);
+    try std.testing.expect(from_cpu.avx512bw);
+    try std.testing.expect(from_cpu.avx512dq);
+    try std.testing.expect(from_cpu.avx512vl);
+    try std.testing.expect(from_cpu.avx512vpopcntdq);
     try std.testing.expect(from_cpu.preferWide());
 
     var sve_cpu = std.Target.Cpu.Model.generic(.aarch64).toCpu(.aarch64);

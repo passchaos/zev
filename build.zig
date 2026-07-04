@@ -187,6 +187,15 @@ pub fn build(b: *std.Build) void {
             },
         },
         .{
+            .name = "x86_64-linux-gnu-avx512-wide",
+            .query = .{
+                .cpu_arch = .x86_64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.x86.featureSet(&.{ .avx512f, .avx512bw, .avx512dq, .avx512vl, .avx512vpopcntdq }),
+            },
+        },
+        .{
             .name = "aarch64-linux-gnu",
             .query = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
         },
