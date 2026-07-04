@@ -685,11 +685,11 @@ pub inline fn Mask(comptime T: type, comptime lanes: usize) type {
         }
 
         pub inline fn bitAnd(self: Self, rhs: Self) Self {
-            return .{ .raw = @select(bool, self.raw, rhs.raw, @as(Raw, @splat(false))) };
+            return .{ .raw = self.raw & rhs.raw };
         }
 
         pub inline fn bitOr(self: Self, rhs: Self) Self {
-            return .{ .raw = @select(bool, self.raw, @as(Raw, @splat(true)), rhs.raw) };
+            return .{ .raw = self.raw | rhs.raw };
         }
 
         pub inline fn bitXor(self: Self, rhs: Self) Self {
@@ -4060,13 +4060,32 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         /// Counts values in the half-open range `[lo, hi)`.
         pub inline fn countSliceInRange(input: []const T, lo: T, hi: T) usize {
-            const lo_v = splat(lo);
             const hi_v = splat(hi);
             var total: usize = 0;
             var i: usize = 0;
-            while (i + lanes <= input.len) : (i += lanes) {
-                const v = load(input[i..]);
-                total += v.ge(lo_v).bitAnd(v.lt(hi_v)).count();
+
+            switch (@typeInfo(T)) {
+                .int => {
+                    if (lo == std.math.minInt(T)) {
+                        while (i + lanes <= input.len) : (i += lanes) {
+                            total += load(input[i..]).lt(hi_v).count();
+                        }
+                    } else {
+                        const lo_minus_one_v = splat(lo -% 1);
+                        while (i + lanes <= input.len) : (i += lanes) {
+                            const v = load(input[i..]);
+                            total += v.gt(lo_minus_one_v).bitAnd(v.lt(hi_v)).count();
+                        }
+                    }
+                },
+                .float => {
+                    const lo_v = splat(lo);
+                    while (i + lanes <= input.len) : (i += lanes) {
+                        const v = load(input[i..]);
+                        total += v.ge(lo_v).bitAnd(v.lt(hi_v)).count();
+                    }
+                },
+                else => unreachable,
             }
             while (i < input.len) : (i += 1) {
                 total += @intFromBool(input[i] >= lo and input[i] < hi);
@@ -8004,6 +8023,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 5), B.countSliceInRange(&expected_labels, 1, 2));
     try std.testing.expectEqual(@as(usize, 4), B.countSliceInClosedRange(&expected_labels, 0, 0));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceInRange(&expected_labels, 2, 1));
+    try std.testing.expectEqual(@as(usize, 0), B.countSliceInRange(&expected_labels, 0, 0));
+    const S8 = Fixed(i8, 128);
+    const signed_range_edges = [_]i8{ -128, -127, -1, 0, 1, 2, 127 };
+    try std.testing.expectEqual(@as(usize, 3), S8.countSliceInRange(&signed_range_edges, std.math.minInt(i8), 0));
+    try std.testing.expectEqual(@as(usize, 0), S8.countSliceInRange(&signed_range_edges, std.math.minInt(i8), std.math.minInt(i8)));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceEq(&[_]u8{}, 1));
     const multilabel_expected = [_]u8{
         1, 0, 1,
