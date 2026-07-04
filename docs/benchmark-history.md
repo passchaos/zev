@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f32 masked cosine coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_masked_cosine_similarity`, extending masked dot/distance coverage to a fused masked cosine kernel against real Google Highway. The accepted zev side uses native-width vectors, first selecting masked `a`/`b` lanes to zero and then accumulating dot/a²/b²; earlier masked product-blend and fixed1024 variants were slower in 1024 smoke. In this pinned gate, `f32_masked_cosine_similarity` had minimum observed best-run `highway_over_zev=1.034` at size 1024 and minimum observed average-run `avg_highway_over_zev=1.038` at size 1024. The full 136-kernel gate still does not prove overall Highway superiority: the lowest best-run ratio was `f64_count_ne=0.984` at size 4096, and the lowest average-run ratio was `f32_masked_squared_distance_sum=0.996` at size 1024.
+
 ## 2026-07-04 f64 masked squared-distance coverage validation
 
 - Command:
