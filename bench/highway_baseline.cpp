@@ -164,6 +164,24 @@ uint64_t hwy_f32_count_ge(const float* data, size_t len, float threshold) {
   return total;
 }
 
+uint64_t hwy_f32_count_closed_range(const float* data, size_t len, float lo, float hi) {
+  const hwy::HWY_NAMESPACE::ScalableTag<float> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto lo_v = hwy::HWY_NAMESPACE::Set(d, lo);
+  const auto hi_v = hwy::HWY_NAMESPACE::Set(d, hi);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    total += hwy::HWY_NAMESPACE::CountTrue(
+        d, hwy::HWY_NAMESPACE::And(hwy::HWY_NAMESPACE::Ge(v, lo_v), hwy::HWY_NAMESPACE::Le(v, hi_v)));
+  }
+  for (; i < len; ++i) {
+    if (data[i] >= lo && data[i] <= hi) ++total;
+  }
+  return total;
+}
+
 float hwy_f32_dot_sum(const float* a, const float* b, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<float> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
