@@ -2513,6 +2513,57 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return binaryClassificationMetricsFromCountsAs(counts, U);
         }
 
+        /// Multilabel Hamming loss for row-major binary indicator labels.
+        ///
+        /// `expected` contains `row_count * label_count` indicators. Values
+        /// equal to `positive` are treated as true; every other value is false.
+        /// Returns the fraction of label positions where expected/predicted
+        /// truth values differ, or null for invalid dimensions/empty input.
+        pub inline fn multilabelHammingLossRowsSliceAs(expected: []const T, predicted: []const T, label_count: usize, positive: T, comptime U: type) ?U {
+            comptime requireFloatLane(U, "multilabelHammingLossRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+
+            const positive_v = splat(positive);
+            var mismatches: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= expected.len) : (i += lanes) {
+                const expected_positive = load(expected[i..]).eq(positive_v);
+                const predicted_positive = load(predicted[i..]).eq(positive_v);
+                mismatches += @as(usize, @intCast(expected_positive.bitXor(predicted_positive).count()));
+            }
+            while (i < expected.len) : (i += 1) {
+                mismatches += @intFromBool((expected[i] == positive) != (predicted[i] == positive));
+            }
+            return @as(U, @floatFromInt(mismatches)) / @as(U, @floatFromInt(expected.len));
+        }
+
+        /// Multilabel subset accuracy (exact-match ratio) for row-major binary labels.
+        ///
+        /// A row is correct only when all `label_count` truth values match.
+        /// Values equal to `positive` are treated as true; every other value is
+        /// false. Returns null for invalid dimensions or empty input.
+        pub inline fn multilabelSubsetAccuracyRowsSliceAs(expected: []const T, predicted: []const T, label_count: usize, positive: T, comptime U: type) ?U {
+            comptime requireFloatLane(U, "multilabelSubsetAccuracyRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            const row_count = expected.len / label_count;
+
+            var exact_matches: usize = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                var row_matches = true;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = row * label_count + label_index;
+                    if ((expected[index] == positive) != (predicted[index] == positive)) {
+                        row_matches = false;
+                        break;
+                    }
+                }
+                exact_matches += @intFromBool(row_matches);
+            }
+            return @as(U, @floatFromInt(exact_matches)) / @as(U, @floatFromInt(row_count));
+        }
+
         inline fn labelIndexForClass(value: T, class_count: usize) ?usize {
             comptime requireIntLane(T, "multiclass label indexes");
             if (comptime @typeInfo(T).int.signedness == .signed) {
@@ -7699,6 +7750,23 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), B.countSliceInClosedRange(&expected_labels, 0, 0));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceInRange(&expected_labels, 2, 1));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceEq(&[_]u8{}, 1));
+    const multilabel_expected = [_]u8{
+        1, 0, 1,
+        0, 1, 0,
+        1, 1, 0,
+        0, 0, 1,
+    };
+    const multilabel_predicted = [_]u8{
+        1, 0, 0,
+        0, 1, 0,
+        1, 0, 0,
+        0, 1, 1,
+    };
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.multilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.multilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), B.multilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
+    try std.testing.expectEqual(@as(?f64, null), B.multilabelHammingLossRowsSliceAs(multilabel_expected[0..11], &multilabel_predicted, 3, 1, f64));
+    try std.testing.expectEqual(@as(?f64, null), B.multilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
     const multiclass_expected = [_]u8{ 0, 1, 2, 1, 0, 2, 2, 1 };
     const multiclass_predicted = [_]u8{ 0, 2, 2, 1, 1, 0, 2, 1 };
     var confusion_matrix = [_]usize{0} ** 9;
