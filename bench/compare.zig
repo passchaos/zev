@@ -48,6 +48,7 @@ extern fn hwy_u32_reverse_checksum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u32_gather_stride_sum(data: [*]const u32, rows: usize, stride: usize) u64;
 extern fn hwy_u64_gather_stride_sum(data: [*]const u64, rows: usize, stride: usize) u64;
 extern fn hwy_u32_scatter_stride_store(data: [*]const u32, out: [*]u32, rows: usize, stride: usize) void;
+extern fn hwy_u64_scatter_stride_store(data: [*]const u64, out: [*]u64, rows: usize, stride: usize) void;
 extern fn hwy_u64_bitmix_sum(a: [*]const u64, b: [*]const u64, len: usize) u64;
 extern fn hwy_u8_minmax_sum(data: [*]const u8, len: usize) u64;
 extern fn hwy_u8_satadd_blend_store(a: [*]const u8, b: [*]const u8, out: [*]u8, len: usize) void;
@@ -1230,10 +1231,110 @@ fn zevU32ScatterStrideAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAl
     };
 }
 
+fn zevU64ScatterStride16Unrolled8(data: []const u64, out: []u64, rows: usize, stride: usize) void {
+    if (stride != 16) {
+        for (0..rows) |r| out[r * stride] = data[r];
+        return;
+    }
+
+    var r: usize = 0;
+    var index: usize = 0;
+    while (r + 8 <= rows) : (r += 8) {
+        out[index] = data[r];
+        out[index + 16] = data[r + 1];
+        out[index + 32] = data[r + 2];
+        out[index + 48] = data[r + 3];
+        out[index + 64] = data[r + 4];
+        out[index + 80] = data[r + 5];
+        out[index + 96] = data[r + 6];
+        out[index + 112] = data[r + 7];
+        index += 128;
+    }
+    while (r < rows) : (r += 1) {
+        out[index] = data[r];
+        index += 16;
+    }
+}
+
 fn checksumScatterU32(values: []const u32, rows: usize, stride: usize) u64 {
     var checksum: u64 = 0;
     for (0..rows) |r| checksum += values[r * stride];
     return checksum;
+}
+
+fn checksumScatterU64(values: []const u64, rows: usize, stride: usize) u64 {
+    var checksum: u64 = 0;
+    for (0..rows) |r| checksum +%= values[r * stride];
+    return checksum;
+}
+
+fn benchmarkU64ScatterStride(io: std.Io, data: []const u64, zev_out: []u64, hwy_out: []u64, rows: usize, stride: usize, iterations: usize, repeats: usize) !BenchmarkResult {
+    zevU64ScatterStride16Unrolled8(data, zev_out, rows, stride);
+    hwy_u64_scatter_stride_store(data.ptr, hwy_out.ptr, rows, stride);
+    const zev_ref = checksumScatterU64(zev_out, rows, stride);
+    const hwy_ref = checksumScatterU64(hwy_out, rows, stride);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+    const work_out = zev_out;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: usize = 0;
+    var hwy_acc: usize = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| {
+                zevU64ScatterStride16Unrolled8(data, work_out, rows, stride);
+                zev_acc +%= @intFromPtr(work_out.ptr);
+            }
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| {
+                hwy_u64_scatter_stride_store(data.ptr, work_out.ptr, rows, stride);
+                hwy_acc +%= @intFromPtr(work_out.ptr);
+            }
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| {
+                hwy_u64_scatter_stride_store(data.ptr, work_out.ptr, rows, stride);
+                hwy_acc +%= @intFromPtr(work_out.ptr);
+            }
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| {
+                zevU64ScatterStride16Unrolled8(data, work_out, rows, stride);
+                zev_acc +%= @intFromPtr(work_out.ptr);
+            }
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    std.mem.doNotOptimizeAway(checksumScatterU64(work_out, rows, stride));
+    std.mem.doNotOptimizeAway(checksumScatterU64(hwy_out, rows, stride));
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
 }
 
 fn checksumU8(values: []const u8) u64 {
@@ -4131,6 +4232,10 @@ pub fn main(init: std.process.Init) !void {
     defer gpa.free(zev_scatter_out);
     const hwy_scatter_out = try gpa.alloc(u32, len);
     defer gpa.free(hwy_scatter_out);
+    const zev_u64_scatter_out = try gpa.alloc(u64, len);
+    defer gpa.free(zev_u64_scatter_out);
+    const hwy_u64_scatter_out = try gpa.alloc(u64, len);
+    defer gpa.free(hwy_u64_scatter_out);
     const i16_a = try gpa.alloc(i16, len);
     defer gpa.free(i16_a);
     const i16_b = try gpa.alloc(i16, len);
@@ -4271,6 +4376,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_gather_stride_sum", try benchmarkU64GatherStride(io, data64, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_scatter_stride_store", try benchmarkU32ScatterStride(io, data, zev_scatter_out, hwy_scatter_out, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u64_scatter_stride_store", try benchmarkU64ScatterStride(io, data64, zev_u64_scatter_out, hwy_u64_scatter_out, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_minmax_sum", try benchmarkU8Minmax(io, bytes_a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, u8_features, iterations, repeats), iterations, repeats, min_ratio);
 }
