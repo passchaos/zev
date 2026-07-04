@@ -602,6 +602,28 @@ int64_t hwy_i64_reverse_checksum(const int64_t* data, size_t len) {
   return total;
 }
 
+int64_t hwy_i64_minmax_sum(const int64_t* data, size_t len) {
+  if (len == 0) return 0;
+
+  const hwy::HWY_NAMESPACE::ScalableTag<int64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  auto min_v = hwy::HWY_NAMESPACE::Set(d, data[0]);
+  auto max_v = hwy::HWY_NAMESPACE::Set(d, data[0]);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    min_v = hwy::HWY_NAMESPACE::Min(min_v, v);
+    max_v = hwy::HWY_NAMESPACE::Max(max_v, v);
+  }
+  int64_t min_value = hwy::HWY_NAMESPACE::ReduceMin(d, min_v);
+  int64_t max_value = hwy::HWY_NAMESPACE::ReduceMax(d, max_v);
+  for (; i < len; ++i) {
+    min_value = data[i] < min_value ? data[i] : min_value;
+    max_value = data[i] > max_value ? data[i] : max_value;
+  }
+  return min_value + max_value;
+}
+
 uint64_t hwy_u32_minmax_sum(const uint32_t* data, size_t len) {
   if (len == 0) return 0;
 
