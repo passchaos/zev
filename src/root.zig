@@ -4626,11 +4626,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             max_index: usize,
         };
 
-        /// Returns both min and max indexes in a single slice pass.
+        pub const Extrema = struct {
+            min_value: T,
+            min_index: usize,
+            max_value: T,
+            max_index: usize,
+        };
+
+        /// Returns min/max values and their earliest indexes in a single slice
+        /// pass.
         ///
-        /// Ties keep the earliest index, matching `minSliceIndex` and
-        /// `maxSliceIndex`.
-        pub inline fn minMaxSliceIndexes(input: []const T) ?MinMaxIndexes {
+        /// This is the Zig-style fused form for callers that otherwise need
+        /// `minSliceIndex`, `maxSliceIndex`, and the values at those indexes.
+        /// Ties keep the earliest index.
+        pub inline fn extremaSlice(input: []const T) ?Extrema {
             if (input.len == 0) return null;
             var min_value = input[0];
             var max_value = input[0];
@@ -4660,7 +4669,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     max_index = i;
                 }
             }
-            return .{ .min_index = min_index, .max_index = max_index };
+            return .{
+                .min_value = min_value,
+                .min_index = min_index,
+                .max_value = max_value,
+                .max_index = max_index,
+            };
+        }
+
+        /// Returns both min and max indexes in a single slice pass.
+        ///
+        /// Ties keep the earliest index, matching `minSliceIndex` and
+        /// `maxSliceIndex`.
+        pub inline fn minMaxSliceIndexes(input: []const T) ?MinMaxIndexes {
+            const extrema = extremaSlice(input) orelse return null;
+            return .{ .min_index = extrema.min_index, .max_index = extrema.max_index };
         }
 
         /// Min-max normalizes a floating-point slice into `output`.
@@ -7601,6 +7624,19 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 6), minmax_indexes.?.min_index);
     try std.testing.expectEqual(@as(usize, 8), minmax_indexes.?.max_index);
     try std.testing.expectEqual(@as(?V.MinMaxIndexes, null), V.minMaxSliceIndexes(&[_]i32{}));
+    const extrema = V.extremaSlice(&input);
+    try std.testing.expect(extrema != null);
+    try std.testing.expectEqual(@as(i32, -8), extrema.?.min_value);
+    try std.testing.expectEqual(@as(usize, 6), extrema.?.min_index);
+    try std.testing.expectEqual(@as(i32, 10), extrema.?.max_value);
+    try std.testing.expectEqual(@as(usize, 8), extrema.?.max_index);
+    const tied_extrema = V.extremaSlice(&[_]i32{ 4, -2, 4, -2, 3 });
+    try std.testing.expect(tied_extrema != null);
+    try std.testing.expectEqual(@as(i32, -2), tied_extrema.?.min_value);
+    try std.testing.expectEqual(@as(usize, 1), tied_extrema.?.min_index);
+    try std.testing.expectEqual(@as(i32, 4), tied_extrema.?.max_value);
+    try std.testing.expectEqual(@as(usize, 0), tied_extrema.?.max_index);
+    try std.testing.expectEqual(@as(?V.Extrema, null), V.extremaSlice(&[_]i32{}));
 
     var filtered = [_]i32{0} ** input.len;
     const count = V.filterSlice(&input, &filtered, isPositiveBoolI32);
