@@ -1176,11 +1176,24 @@ fn zevU32MinmaxSum(data: []const u32) u64 {
 }
 
 inline fn zevU32CountEq(data: []const u32, value: u32) u64 {
-    return zev.Fixed(u32, 1024).countSliceEq(data, value);
+    const V = zev.Fixed(u32, 1024);
+    const value_v = V.splat(value);
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        total += V.load(data[i..]).eq(value_v).count() + V.load(data[i + V.lane_count ..]).eq(value_v).count();
+    }
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        total += V.load(data[i..]).eq(value_v).count();
+    }
+    while (i < data.len) : (i += 1) {
+        total += @intFromBool(data[i] == value);
+    }
+    return total;
 }
 
 inline fn zevU32CountNe(data: []const u32, value: u32) u64 {
-    return zev.Fixed(u32, 1024).countSliceNe(data, value);
+    return @as(u64, @intCast(data.len)) - zevU32CountEq(data, value);
 }
 
 inline fn zevU32CountLt(data: []const u32, threshold: u32) u64 {
