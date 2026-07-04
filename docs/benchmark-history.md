@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i8 absdiff coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i8_absdiff_sum` and `i8_masked_absdiff_sum`, covering signed 8-bit `sum(abs(a - b))` and signed 8-bit `sum(abs(a - b)) where a > 0 and b > 0` against real Google Highway with bounded signed inputs. The zev side uses Zig-style `Fixed(i8, 1024)` abs-diff accumulators with bounded `i16` widening flushes; the Highway baseline uses `ScalableTag<int8_t>` with `Sub` + `Abs`, plus positive-pair `Gt`/`And`/`IfThenElse` for the masked path. In this pinned gate, `i8_absdiff_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `2.346` / `2.405` at 1024, `2.960` / `2.963` at 4096, and `3.018` / `3.031` at 16384; `i8_masked_absdiff_sum` had `2.049` / `2.136` at 1024, `2.309` / `2.285` at 4096, and `2.317` / `2.276` at 16384. This extends the corpus to 178 unique kernels / 534 benchmark rows. The full gate still does not prove overall Highway superiority: sub-1 best-run ratios included `f64_count_ne=0.996` at size 4096; low average-run entries included `u64_scatter_stride_store=0.859` at size 4096, `u64_gather_stride_sum=0.979` at size 16384, `u32_count_le=0.989` at size 1024, `f32_sqrt_store=0.997` at size 1024, `f64_sqrt_store=0.997` at size 4096, and `f64_masked_l1_distance_sum=0.998` at size 1024.
+
 ## 2026-07-05 i8 filter coverage validation
 
 - Command:
