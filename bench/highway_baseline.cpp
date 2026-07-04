@@ -1263,6 +1263,18 @@ int64_t hwy_i64_reverse_checksum(const int64_t* data, size_t len) {
   return total;
 }
 
+int64_t hwy_i64_abs_sum(const int64_t* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  int64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::Abs(hwy::HWY_NAMESPACE::LoadU(d, data + i)));
+  }
+  for (; i < len; ++i) total += data[i] < 0 ? -data[i] : data[i];
+  return total;
+}
+
 int64_t hwy_i64_minmax_sum(const int64_t* data, size_t len) {
   if (len == 0) return 0;
 

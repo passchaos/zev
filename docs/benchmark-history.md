@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 i64 abs coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i64_abs_sum`, extending signed 64-bit abs reduction coverage against real Google Highway. The zev side uses a fixed1024 vector abs accumulator, matching the existing i32 abs reduction style. In this pinned gate, `i64_abs_sum` had minimum observed best-run `highway_over_zev=1.439` and minimum observed average-run `avg_highway_over_zev=1.431`, both at size 16384. The full 129-kernel gate still does not prove overall Highway superiority: the lowest best-run ratio was `u32_minmax_sum=0.945` at size 1024, and the lowest average-run ratio was `u64_gather_stride_sum=0.981` at size 16384.
+
 ## 2026-07-04 f64 sqrt coverage validation
 
 - Command:
