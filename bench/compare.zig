@@ -46,6 +46,7 @@ extern fn hwy_u8_count_gt(data: [*]const u8, len: usize, threshold: u8) u64;
 extern fn hwy_u8_count_range(data: [*]const u8, len: usize, lo: u8, hi: u8) u64;
 extern fn hwy_u32_reverse_checksum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u32_gather_stride_sum(data: [*]const u32, rows: usize, stride: usize) u64;
+extern fn hwy_u64_gather_stride_sum(data: [*]const u64, rows: usize, stride: usize) u64;
 extern fn hwy_u32_scatter_stride_store(data: [*]const u32, out: [*]u32, rows: usize, stride: usize) void;
 extern fn hwy_u64_bitmix_sum(a: [*]const u64, b: [*]const u64, len: usize) u64;
 extern fn hwy_u8_minmax_sum(data: [*]const u8, len: usize) u64;
@@ -1133,6 +1134,34 @@ fn zevU32GatherStrideAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlg
         },
         .features = features,
     };
+}
+
+fn zevU64GatherStride16Unrolled8(data: []const u64, rows: usize, stride: usize) u64 {
+    if (stride != 16) {
+        var fallback_total: u64 = 0;
+        for (0..rows) |r| fallback_total +%= data[r * stride];
+        return fallback_total;
+    }
+
+    var total: u64 = 0;
+    var r: usize = 0;
+    var index: usize = 0;
+    while (r + 8 <= rows) : (r += 8) {
+        total +%= data[index];
+        total +%= data[index + 16];
+        total +%= data[index + 32];
+        total +%= data[index + 48];
+        total +%= data[index + 64];
+        total +%= data[index + 80];
+        total +%= data[index + 96];
+        total +%= data[index + 112];
+        index += 128;
+    }
+    while (r < rows) : (r += 1) {
+        total +%= data[index];
+        index += 16;
+    }
+    return total;
 }
 
 fn zevU32ScatterStrideScalar(data: []const u32, out: []u32, rows: usize, stride: usize) void {
@@ -3758,6 +3787,58 @@ fn benchmarkU32GatherStride(io: std.Io, data: []const u32, rows: usize, stride: 
     };
 }
 
+fn benchmarkU64GatherStride(io: std.Io, data: []const u64, rows: usize, stride: usize, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU64GatherStride16Unrolled8(data, rows, stride);
+    const hwy_ref = hwy_u64_gather_stride_sum(data.ptr, rows, stride);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU64GatherStride16Unrolled8(data, rows, stride);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u64_gather_stride_sum(data.ptr, rows, stride);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u64_gather_stride_sum(data.ptr, rows, stride);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU64GatherStride16Unrolled8(data, rows, stride);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU32ScatterStride(io: std.Io, data: []const u32, zev_out: []u32, hwy_out: []u32, rows: usize, stride: usize, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
     const algorithm = zevU32ScatterStrideAlgorithm(features);
     const selected = algorithm.selected();
@@ -4188,6 +4269,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u8_count_range", try benchmarkU8CountRange(io, bytes_a, 64, 192, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u64_gather_stride_sum", try benchmarkU64GatherStride(io, data64, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_scatter_stride_store", try benchmarkU32ScatterStride(io, data, zev_scatter_out, hwy_scatter_out, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_minmax_sum", try benchmarkU8Minmax(io, bytes_a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, u8_features, iterations, repeats), iterations, repeats, min_ratio);

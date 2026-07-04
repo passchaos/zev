@@ -728,6 +728,24 @@ uint64_t hwy_u32_gather_stride_sum(const uint32_t* data, size_t rows, size_t str
   return total;
 }
 
+uint64_t hwy_u64_gather_stride_sum(const uint64_t* data, size_t rows, size_t stride) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
+  using DI = hwy::HWY_NAMESPACE::RebindToSigned<decltype(d)>;
+  const DI di;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto indexes = hwy::HWY_NAMESPACE::Mul(
+      hwy::HWY_NAMESPACE::Iota(di, static_cast<int64_t>(0)),
+      hwy::HWY_NAMESPACE::Set(di, static_cast<int64_t>(stride)));
+  uint64_t total = 0;
+  size_t r = 0;
+  for (; r + lanes <= rows; r += lanes) {
+    const auto gathered = hwy::HWY_NAMESPACE::GatherIndex(d, data + r * stride, indexes);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, gathered);
+  }
+  for (; r < rows; ++r) total += data[r * stride];
+  return total;
+}
+
 void hwy_u32_scatter_stride_store(const uint32_t* data, uint32_t* out, size_t rows, size_t stride) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
   using DI = hwy::HWY_NAMESPACE::RebindToSigned<decltype(d)>;
