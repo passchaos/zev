@@ -2569,6 +2569,56 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @as(U, @floatFromInt(correct)) / @as(U, @floatFromInt(total));
         }
 
+        /// Computes multiclass Matthews correlation coefficient (MCC) from a
+        /// row-major confusion matrix.
+        ///
+        /// Uses the Gorodkin multiclass generalization:
+        /// `(c*s - sum_k(pred_k * true_k)) /
+        /// sqrt((s^2 - sum_k(pred_k^2)) * (s^2 - sum_k(true_k^2)))`, where
+        /// `c` is trace and `s` is total support. Returns null for invalid
+        /// dimensions, empty matrices, or zero denominator.
+        pub inline fn multiclassMatthewsCorrelationFromConfusionMatrixAs(confusion_matrix: []const usize, class_count: usize, comptime U: type) ?U {
+            comptime requireFloatLane(U, "multiclassMatthewsCorrelationFromConfusionMatrixAs");
+            if (class_count == 0) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len) return null;
+
+            var correct: usize = 0;
+            var total: usize = 0;
+            var expected_predicted_sum: U = 0;
+            var expected_sq_sum: U = 0;
+            var predicted_sq_sum: U = 0;
+            var class_index: usize = 0;
+            while (class_index < class_count) : (class_index += 1) {
+                var expected_total_count: usize = 0;
+                var predicted_total_count: usize = 0;
+                var other_index: usize = 0;
+                while (other_index < class_count) : (other_index += 1) {
+                    const row_count = confusion_matrix[class_index * class_count + other_index];
+                    const column_count = confusion_matrix[other_index * class_count + class_index];
+                    expected_total_count += row_count;
+                    predicted_total_count += column_count;
+                    total += row_count;
+                }
+                correct += confusion_matrix[class_index * class_count + class_index];
+                const expected_total: U = @floatFromInt(expected_total_count);
+                const predicted_total: U = @floatFromInt(predicted_total_count);
+                expected_predicted_sum += expected_total * predicted_total;
+                expected_sq_sum += expected_total * expected_total;
+                predicted_sq_sum += predicted_total * predicted_total;
+            }
+            if (total == 0) return null;
+
+            const total_float: U = @floatFromInt(total);
+            const total_sq = total_float * total_float;
+            const left = total_sq - predicted_sq_sum;
+            const right = total_sq - expected_sq_sum;
+            if (left <= 0 or right <= 0) return null;
+            const denominator = @sqrt(left * right);
+            if (denominator == 0) return null;
+            return (@as(U, @floatFromInt(correct)) * total_float - expected_predicted_sum) / denominator;
+        }
+
         /// Computes Cohen's kappa from a row-major multiclass confusion matrix.
         ///
         /// Returns null for invalid dimensions, empty matrices, or when the
@@ -2619,12 +2669,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 weighted_precision: ?U,
                 weighted_recall: ?U,
                 weighted_f1_score: ?U,
+                matthews_correlation: ?U,
                 cohens_kappa: ?U,
             };
         }
 
-        /// Computes accuracy, macro/support-weighted precision/recall/F1, and
-        /// Cohen's kappa from a row-major multiclass confusion matrix.
+        /// Computes accuracy, macro/support-weighted precision/recall/F1,
+        /// Matthews correlation, and Cohen's kappa from a row-major multiclass
+        /// confusion matrix.
         ///
         /// Per-class precision is skipped when a class has no predictions;
         /// per-class recall is skipped when a class has no expected examples;
@@ -2634,6 +2686,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         pub inline fn multiclassMetricsFromConfusionMatrixAs(confusion_matrix: []const usize, class_count: usize, comptime U: type) ?MulticlassMetrics(U) {
             comptime requireFloatLane(U, "multiclassMetricsFromConfusionMatrixAs");
             const accuracy = multiclassAccuracyFromConfusionMatrixAs(confusion_matrix, class_count, U) orelse return null;
+            const matthews_correlation = multiclassMatthewsCorrelationFromConfusionMatrixAs(confusion_matrix, class_count, U) orelse null;
             const cohens_kappa = multiclassCohensKappaFromConfusionMatrixAs(confusion_matrix, class_count, U) orelse null;
             const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
             if (confusion_matrix.len < matrix_len) return null;
@@ -2709,6 +2762,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / @as(U, @floatFromInt(weighted_precision_support)),
                 .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / @as(U, @floatFromInt(weighted_recall_support)),
                 .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / @as(U, @floatFromInt(weighted_f1_support)),
+                .matthews_correlation = matthews_correlation,
                 .cohens_kappa = cohens_kappa,
             };
         }
@@ -7453,6 +7507,7 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, multiclass_expected.len), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, &confusion_matrix));
     try std.testing.expectEqualSlices(usize, &.{ 1, 1, 0, 0, 2, 1, 1, 0, 2 }, &confusion_matrix);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), B.multiclassAccuracyFromConfusionMatrixAs(&confusion_matrix, 3, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), B.multiclassMatthewsCorrelationFromConfusionMatrixAs(&confusion_matrix, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), B.multiclassCohensKappaFromConfusionMatrixAs(&confusion_matrix, 3, f64).?, 0.00001);
     const multiclass_metrics = B.multiclassMetricsFromConfusionMatrixAs(&confusion_matrix, 3, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.accuracy, 0.00001);
@@ -7462,7 +7517,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), multiclass_metrics.matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), multiclass_metrics.cohens_kappa.?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), B.multiclassMatthewsCorrelationFromConfusionMatrixAs(&[_]usize{ 4, 0, 0, 0 }, 2, f64));
     try std.testing.expectEqual(@as(?f64, null), B.multiclassCohensKappaFromConfusionMatrixAs(&[_]usize{ 4, 0, 0, 0 }, 2, f64));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 0, &confusion_matrix));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, confusion_matrix[0..8]));
