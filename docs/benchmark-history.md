@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i32 masked clamp coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i32_masked_clamp_sum`, covering `sum(clamp(x, lo, hi)) where x < 0` for signed 32-bit lanes against real Google Highway. The zev side uses an explicit fixed1024 vector mask/blend accumulator with bounded periodic widening flushes, preserving the Zig-style explicit-width policy used by adjacent integer reduction kernels rather than mirroring Highway's scalable tag API. In this pinned gate, `i32_masked_clamp_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `2.219` / `2.233` at 1024, `2.247` / `2.270` at 4096, and `2.191` / `2.204` at 16384, extending the corpus to 151 unique kernels / 453 benchmark rows. The full gate still does not prove overall Highway superiority: the lowest best-run ratio was `u32_minmax_sum=0.944` at size 1024, with additional sub-1 best-run entries `u16_minmax_sum=0.968` at size 16384 and `f64_count_ge=0.978` at size 4096; low average-run entries included `f32_muladd_store=0.917` at size 1024, `u64_scatter_stride_store=0.972` at size 4096, `u32_minmax_sum=0.993` at size 4096, and sqrt/gather/scatter parity rows.
+
 ## 2026-07-05 i64 masked abs coverage validation
 
 - Command:
