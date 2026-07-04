@@ -2038,8 +2038,43 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return dot_product / (lhs_norm * rhs_norm);
         }
 
+        pub inline fn cosineSimilaritySliceWhereAs(lhs: []const T, rhs: []const T, comptime predicate: fn (T, T) bool, comptime U: type) ?U {
+            @setEvalBranchQuota(10_000);
+            comptime requireFloatLane(T, "cosineSimilaritySliceWhereAs");
+            comptime requireFloatLane(U, "cosineSimilaritySliceWhereAs");
+            if (lhs.len == 0 or rhs.len < lhs.len) return null;
+            var dot_product: U = 0;
+            var lhs_norm_squared: U = 0;
+            var rhs_norm_squared: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= lhs.len) : (i += lanes) {
+                const a = load(lhs[i..]);
+                const b = load(rhs[i..]);
+                const mask = a.zipMask(b, predicate);
+                dot_product += a.dotWhereAs(b, mask, U);
+                lhs_norm_squared += a.dotWhereAs(a, mask, U);
+                rhs_norm_squared += b.dotWhereAs(b, mask, U);
+            }
+            while (i < lhs.len) : (i += 1) {
+                if (predicate(lhs[i], rhs[i])) {
+                    const a = @as(U, @floatCast(lhs[i]));
+                    const b = @as(U, @floatCast(rhs[i]));
+                    dot_product += a * b;
+                    lhs_norm_squared += a * a;
+                    rhs_norm_squared += b * b;
+                }
+            }
+            if (lhs_norm_squared == 0 or rhs_norm_squared == 0) return null;
+            return dot_product / @sqrt(lhs_norm_squared * rhs_norm_squared);
+        }
+
         pub inline fn cosineDistanceSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
             const similarity = cosineSimilaritySliceAs(lhs, rhs, U) orelse return null;
+            return 1 - similarity;
+        }
+
+        pub inline fn cosineDistanceSliceWhereAs(lhs: []const T, rhs: []const T, comptime predicate: fn (T, T) bool, comptime U: type) ?U {
+            const similarity = cosineSimilaritySliceWhereAs(lhs, rhs, predicate, U) orelse return null;
             return 1 - similarity;
         }
 
@@ -7971,6 +8006,7 @@ test "map helpers" {
 }
 
 test "slice pipeline helpers" {
+    @setEvalBranchQuota(100_000);
     const V = Fixed(i32, 128);
     const input = [_]i32{ -3, 0, 4, -5, 6, 7, -8, 9, 10 };
     const rhs = [_]i32{ 10, 20, -1, 2, 3, 4, 5, -6, 7 };
@@ -8456,6 +8492,8 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.cosineDistanceSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), FV.cosineSimilaritySliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), FV.cosineDistanceSliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 45.0 / @sqrt(@as(f64, 2730.0))), FV.cosineSimilaritySliceWhereAs(&mixed_distance, &mixed_predicted, firstPositiveF32, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 - 45.0 / @sqrt(@as(f64, 2730.0))), FV.cosineDistanceSliceWhereAs(&mixed_distance, &mixed_predicted, firstPositiveF32, f64).?, 0.00001);
     var l2_normalized = [_]f32{0} ** stats_input.len;
     try std.testing.expectEqual(stats_input.len, FV.normalizeL2SliceAs(&stats_input, &l2_normalized, f64, 0.0));
     try std.testing.expectApproxEqAbs(@as(f32, @floatCast(1.0 / @sqrt(@as(f64, 30.0)))), l2_normalized[0], 0.00001);
@@ -8590,6 +8628,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.euclideanDistanceSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.euclideanDistanceSliceWhereAs(&stats_input, &[_]f32{ 1.0, 2.0 }, firstPositiveF32, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.cosineSimilaritySliceAs(&[_]f32{ 0.0, 0.0 }, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.cosineSimilaritySliceWhereAs(&[_]f32{}, &predicted, firstPositiveF32, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.cosineSimilaritySliceWhereAs(&stats_input, &[_]f32{ 1.0, 2.0 }, firstPositiveF32, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.cosineDistanceSliceWhereAs(&[_]f32{ -1.0, -2.0 }, &[_]f32{ 1.0, 2.0 }, firstPositiveF32, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.cosineDistanceSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), FV.covarianceSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.correlationSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
