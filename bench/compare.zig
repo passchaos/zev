@@ -71,6 +71,7 @@ extern fn hwy_i64_count_lt(data: [*]const i64, len: usize, threshold: i64) u64;
 extern fn hwy_u32_minmax_sum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_count_eq(data: [*]const u32, len: usize, value: u32) u64;
+extern fn hwy_u32_count_ne(data: [*]const u32, len: usize, value: u32) u64;
 extern fn hwy_u32_count_lt(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_count_gt(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_count_le(data: [*]const u32, len: usize, threshold: u32) u64;
@@ -1154,6 +1155,10 @@ fn zevU32MinmaxSum(data: []const u32) u64 {
 
 inline fn zevU32CountEq(data: []const u32, value: u32) u64 {
     return zev.Fixed(u32, 1024).countSliceEq(data, value);
+}
+
+inline fn zevU32CountNe(data: []const u32, value: u32) u64 {
+    return zev.Fixed(u32, 1024).countSliceNe(data, value);
 }
 
 inline fn zevU32CountLt(data: []const u32, threshold: u32) u64 {
@@ -5578,6 +5583,58 @@ fn benchmarkU32CountEq(io: std.Io, data: []const u32, value: u32, iterations: us
     };
 }
 
+fn benchmarkU32CountNe(io: std.Io, data: []const u32, value: u32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU32CountNe(data, value);
+    const hwy_ref = hwy_u32_count_ne(data.ptr, data.len, value);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32CountNe(data, value);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_count_ne(data.ptr, data.len, value);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_count_ne(data.ptr, data.len, value);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32CountNe(data, value);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU32CountLt(io: std.Io, data: []const u32, threshold: u32, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU32CountLt(data, threshold);
     const hwy_ref = hwy_u32_count_lt(data.ptr, data.len, threshold);
@@ -7213,6 +7270,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_minmax_sum", try benchmarkU32Minmax(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, filter_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_eq", try benchmarkU32CountEq(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u32_count_ne", try benchmarkU32CountNe(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_lt", try benchmarkU32CountLt(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_gt", try benchmarkU32CountGt(io, data, 0x0007_ffff, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_le", try benchmarkU32CountLe(io, data, 0x0007_ffff, iterations, repeats), iterations, repeats, min_ratio);

@@ -4111,6 +4111,10 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         }
 
         pub inline fn countSliceNe(input: []const T, value: T) usize {
+            if (comptime @typeInfo(T) == .int and @bitSizeOf(T) >= 32) {
+                return input.len - countSliceEq(input, value);
+            }
+
             const value_v = splat(value);
             var total: usize = 0;
             var i: usize = 0;
@@ -8156,6 +8160,7 @@ test "slice pipeline helpers" {
     };
     const W = Fixed(u32, 1024);
     try std.testing.expectEqual(@as(usize, 12), W.countSliceEq(&wide_labels, 17));
+    try std.testing.expectEqual(@as(usize, wide_labels.len - 12), W.countSliceNe(&wide_labels, 17));
     const signed_wide_labels = [_]i32{
         -17, 1,   2,  -17, 4,   5,  -17, 7,
         8,   -17, 10, 11,  -17, 13, 14,  -17,
@@ -8165,6 +8170,7 @@ test "slice pipeline helpers" {
     };
     const SW = Fixed(i32, 1024);
     try std.testing.expectEqual(@as(usize, 12), SW.countSliceEq(&signed_wide_labels, -17));
+    try std.testing.expectEqual(@as(usize, signed_wide_labels.len - 12), SW.countSliceNe(&signed_wide_labels, -17));
     const signed_wide_labels64 = [_]i64{
         -17, 1,   2,  -17, 4,   5,  -17, 7,
         8,   -17, 10, 11,  -17, 13, 14,  -17,
@@ -8174,6 +8180,7 @@ test "slice pipeline helpers" {
     };
     const S64W = Fixed(i64, 1024);
     try std.testing.expectEqual(@as(usize, 12), S64W.countSliceEq(&signed_wide_labels64, -17));
+    try std.testing.expectEqual(@as(usize, signed_wide_labels64.len - 12), S64W.countSliceNe(&signed_wide_labels64, -17));
     try std.testing.expectEqual(@as(usize, 4), B.countSliceNe(&expected_labels, 1));
     try std.testing.expectEqual(@as(usize, 4), B.countSliceLt(&expected_labels, 1));
     try std.testing.expectEqual(@as(usize, 9), B.countSliceLe(&expected_labels, 1));
