@@ -142,6 +142,7 @@ u8_satadd_blend_store: 0.932
 - `i16_minmax_sum` fixed512 四 chunk unroll：1024/16384 单次 smoke 看起来较好，但 4096 稳定性复测只有约 `1.001`-`1.023`，边际太薄且同轮 `i16_count_range` 出现 4096 低于 1.0；已回滚，不作为“性能超越”证据。
 - `f64_count_lt` fixed512 四 chunk vector path：尝试替代 fixed1024 generic mask-count 后，真实 Highway smoke 在 f64 count reference 阶段触发 `BenchmarkMismatch`；已回滚，不提交实现。
 - `i64_count_gt` / `i64_count_le`：与 `i64_count_ge` 同轮尝试时，`i64_count_gt` 在 1024/4096/16384 上只有约 `0.742` / `0.663` / `0.815`，后续用 `count_lt(1)` 派生仍低于 gate；已回滚，不纳入 benchmark 矩阵。
+- `u32_minmax_sum` 双 vector accumulator：把 fixed1024 min/max 改成两路累加后，1024/4096/16384 smoke 分别约 `0.932` / `0.831` / `0.773`，明显低于 gate；已回滚，不提交实现。
 
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
