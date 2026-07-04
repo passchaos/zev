@@ -159,6 +159,8 @@ u8_satadd_blend_store: 0.932
 - `u32_minmax_sum` 双 vector accumulator：把 fixed1024 min/max 改成两路累加后，1024/4096/16384 smoke 分别约 `0.932` / `0.831` / `0.773`，明显低于 gate；已回滚，不提交实现。
 - `u32_minmax_sum` noinline call-isolation：尝试像 `i16_minmax_sum` 一样隔离 benchmark call shape，1024 smoke 一度约 `1.035`，但完整 129-kernel gate 中 `u32_minmax_sum` best-run 仍只有 `0.945`；已回滚，不提交实现。
 - `u32_minmax_sum` compare+blend：借鉴已接受的 f32/f64 minmax 策略，把 fixed1024 `min`/`max` lowering 改成显式 `lt`/`gt` + `blend`。1024 smoke 一度约 `highway_over_zev=1.180` / `avg_highway_over_zev=1.287`，但完整 129-kernel gate 中 `u32_minmax_sum` 在 1024 best-run 仍只有 `0.955`（4096/16384 分别为 `1.020` / `1.223`，avg 分别为 `1.190` / `1.197` / `1.216`）；不足以证明该候选稳定超越 Highway，已回滚，不提交实现。
+- `i16_minmax_sum` / `u16_minmax_sum` compare+blend：尝试把 16-bit fixed1024 min/max 更新改成显式 `lt`/`gt` + `blend`。16384 smoke 中 `i16_minmax_sum` 仅 `highway_over_zev=0.993`，`u16_minmax_sum` 仅 `0.972`；没有修复最新 full gate 的 sub-1.0 低余量，已回滚，不提交实现。
+- `i16_minmax_sum` / `u16_minmax_sum` fixed1024 双 accumulator：尝试用两路 min/max accumulator 降低 loop-carried dependency。16384 smoke 中 `i16_minmax_sum` 退化到 `highway_over_zev=0.892` / `avg_highway_over_zev=0.876` 并触发 gate failure；已回滚，不提交实现。
 - `f32_muladd_store` fixed1024 store path：把 native-width 四 chunk store 改成 fixed1024 单 chunk 后，1024/4096/16384 smoke 分别约 `0.964` / `0.633` / `0.759`，明显低于 gate；已回滚，不提交实现。
 - `f32_sqrt_store` native-width 四 chunk unroll：不同于已拒绝的 fixed-width sqrt，尝试保持 native width 但四 chunk 展开；1024/4096/16384 smoke 仅约 `1.000` / `1.000` / `1.000`，没有提升低边际，已回滚，不作为性能超越证据。
 - `f64_masked_l1_distance_sum` native-width 四 accumulator：借鉴 f32 masked L1 的 native-width 四路 accumulator，1024 smoke 反而只有 `highway_over_zev=0.924` / `avg_highway_over_zev=0.848`；已改用 fixed512 mask/blend accumulator 后通过完整 gate，不要重复 native 四路策略。
