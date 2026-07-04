@@ -2836,6 +2836,35 @@ uint64_t hwy_u64_minmax_sum(const uint64_t* data, size_t len) {
   return min_value + max_value;
 }
 
+uint64_t hwy_u64_masked_minmax_sum(const uint64_t* data, size_t len, uint64_t threshold) {
+  if (len == 0) return 0;
+
+  const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto threshold_v = hwy::HWY_NAMESPACE::Set(d, threshold);
+  const auto min_sentinel = hwy::HWY_NAMESPACE::Set(d, UINT64_MAX);
+  const auto max_sentinel = hwy::HWY_NAMESPACE::Zero(d);
+  auto min_v = min_sentinel;
+  auto max_v = max_sentinel;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    const auto mask = hwy::HWY_NAMESPACE::Lt(v, threshold_v);
+    min_v = hwy::HWY_NAMESPACE::Min(min_v, hwy::HWY_NAMESPACE::IfThenElse(mask, v, min_sentinel));
+    max_v = hwy::HWY_NAMESPACE::Max(max_v, hwy::HWY_NAMESPACE::IfThenElse(mask, v, max_sentinel));
+  }
+  uint64_t min_value = hwy::HWY_NAMESPACE::ReduceMin(d, min_v);
+  uint64_t max_value = hwy::HWY_NAMESPACE::ReduceMax(d, max_v);
+  for (; i < len; ++i) {
+    if (data[i] < threshold) {
+      min_value = data[i] < min_value ? data[i] : min_value;
+      max_value = data[i] > max_value ? data[i] : max_value;
+    }
+  }
+  if (min_value == UINT64_MAX) return 0;
+  return min_value + max_value;
+}
+
 uint64_t hwy_u64_clamp_sum(const uint64_t* data, size_t len, uint64_t lo, uint64_t hi) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
