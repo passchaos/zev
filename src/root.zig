@@ -4255,6 +4255,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Returns true when `indexes` is a permutation of `0..indexes.len`.
+        ///
+        /// `scratch_seen` receives temporary boolean marks and must have room
+        /// for `indexes.len` entries. This provides a safe preflight check for
+        /// permutation pipelines before using assert-based helpers.
+        pub inline fn isIndexPermutation(indexes: []const usize, scratch_seen: []bool) bool {
+            std.debug.assert(scratch_seen.len >= indexes.len);
+            const seen = scratch_seen[0..indexes.len];
+            @memset(seen, false);
+            for (indexes) |index| {
+                if (index >= indexes.len or seen[index]) return false;
+                seen[index] = true;
+            }
+            return true;
+        }
+
         /// Inverts a permutation of indexes.
         ///
         /// For each `rank`, writes `output_inverse_indexes[indexes[rank]] =
@@ -4264,6 +4280,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             std.debug.assert(output_inverse_indexes.len >= indexes.len);
             for (indexes, 0..) |original_index, rank| {
                 std.debug.assert(original_index < indexes.len);
+                output_inverse_indexes[original_index] = rank;
+            }
+            return indexes.len;
+        }
+
+        /// Checked version of `invertIndexPermutation`.
+        ///
+        /// Returns null when `indexes` is not a permutation of
+        /// `0..indexes.len`; otherwise writes the inverse permutation and
+        /// returns `indexes.len`.
+        pub inline fn invertIndexPermutationChecked(indexes: []const usize, scratch_seen: []bool, output_inverse_indexes: []usize) ?usize {
+            std.debug.assert(scratch_seen.len >= indexes.len);
+            std.debug.assert(output_inverse_indexes.len >= indexes.len);
+            const seen = scratch_seen[0..indexes.len];
+            @memset(seen, false);
+            for (indexes, 0..) |original_index, rank| {
+                if (original_index >= indexes.len or seen[original_index]) return null;
+                seen[original_index] = true;
                 output_inverse_indexes[original_index] = rank;
             }
             return indexes.len;
@@ -6303,9 +6337,24 @@ test "slice pipeline helpers" {
     const inverse_count = V.invertIndexPermutation(topk_indexes[0..argsort_desc_count], &inverse_indexes);
     try std.testing.expectEqual(histogram_input.len, inverse_count);
     try std.testing.expectEqualSlices(usize, &.{ 3, 8, 4, 6, 9, 5, 7, 0, 1, 2 }, &inverse_indexes);
+    var permutation_seen = [_]bool{false} ** histogram_input.len;
+    try std.testing.expect(V.isIndexPermutation(topk_indexes[0..argsort_desc_count], &permutation_seen));
+    const checked_inverse_count = V.invertIndexPermutationChecked(topk_indexes[0..argsort_desc_count], &permutation_seen, &inverse_indexes);
+    try std.testing.expectEqual(@as(?usize, histogram_input.len), checked_inverse_count);
+    try std.testing.expectEqualSlices(usize, &.{ 3, 8, 4, 6, 9, 5, 7, 0, 1, 2 }, &inverse_indexes);
+    const duplicate_indexes = [_]usize{ 0, 1, 1, 3 };
+    var small_seen = [_]bool{false} ** duplicate_indexes.len;
+    var small_inverse = [_]usize{0} ** duplicate_indexes.len;
+    try std.testing.expect(!V.isIndexPermutation(&duplicate_indexes, &small_seen));
+    try std.testing.expectEqual(@as(?usize, null), V.invertIndexPermutationChecked(&duplicate_indexes, &small_seen, &small_inverse));
+    const out_of_range_indexes = [_]usize{ 0, 1, 2, 4 };
+    try std.testing.expect(!V.isIndexPermutation(&out_of_range_indexes, &small_seen));
+    try std.testing.expectEqual(@as(?usize, null), V.invertIndexPermutationChecked(&out_of_range_indexes, &small_seen, &small_inverse));
     try std.testing.expectEqual(@as(usize, 0), V.gatherSliceByIndexes(&histogram_input, &[_]usize{}, &reordered_values));
     try std.testing.expectEqual(@as(usize, 0), V.scatterSliceByIndexes(&[_]i32{}, &[_]usize{}, &restored_values));
     try std.testing.expectEqual(@as(usize, 0), V.invertIndexPermutation(&[_]usize{}, &inverse_indexes));
+    try std.testing.expect(V.isIndexPermutation(&[_]usize{}, &small_seen));
+    try std.testing.expectEqual(@as(?usize, 0), V.invertIndexPermutationChecked(&[_]usize{}, &small_seen, &small_inverse));
     var ranks = [_]usize{0} ** histogram_input.len;
     const rank_asc_count = V.rankSliceAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &ranks);
     try std.testing.expectEqual(histogram_input.len, rank_asc_count);
