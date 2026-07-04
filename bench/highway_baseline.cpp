@@ -528,6 +528,19 @@ int64_t hwy_i32_abs_sum(const int32_t* data, size_t len) {
   return total;
 }
 
+int64_t hwy_i32_reverse_checksum(const int32_t* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int32_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  int64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::Reverse(d, hwy::HWY_NAMESPACE::LoadU(d, data + i));
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, v);
+  }
+  for (; i < len; ++i) total += data[i];
+  return total;
+}
+
 int64_t hwy_i32_minmax_sum(const int32_t* data, size_t len) {
   if (len == 0) return 0;
 
