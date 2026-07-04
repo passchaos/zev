@@ -4103,6 +4103,64 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Gathers `input[indexes[i]]` into `output[i]`.
+        ///
+        /// This is the slice-level companion to lane `gather` and composes
+        /// with `argsortSliceAsc`/`argsortSliceDesc` without heap allocation.
+        /// `output` must have room for `indexes.len` values and must not alias
+        /// `input` unless the caller has proven that the order is safe.
+        /// Returns `indexes.len`.
+        pub inline fn gatherSliceByIndexes(input: []const T, indexes: []const usize, output: []T) usize {
+            std.debug.assert(output.len >= indexes.len);
+            var i: usize = 0;
+            while (i + lanes <= indexes.len) : (i += lanes) {
+                var index_values: [lanes]usize = undefined;
+                @memcpy(index_values[0..], indexes[i..][0..lanes]);
+                const index_v: IndexVector = index_values;
+                gather(input, index_v).store(output[i..]);
+            }
+            while (i < indexes.len) : (i += 1) {
+                std.debug.assert(indexes[i] < input.len);
+                output[i] = input[indexes[i]];
+            }
+            return indexes.len;
+        }
+
+        /// Scatters `input[i]` into `output[indexes[i]]`.
+        ///
+        /// This is the slice-level companion to lane `scatter` and can invert
+        /// a gathered argsort order when paired with the same index list.
+        /// `indexes` must have room for every input value. Returns `input.len`.
+        pub inline fn scatterSliceByIndexes(input: []const T, indexes: []const usize, output: []T) usize {
+            std.debug.assert(indexes.len >= input.len);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                var index_values: [lanes]usize = undefined;
+                @memcpy(index_values[0..], indexes[i..][0..lanes]);
+                const index_v: IndexVector = index_values;
+                load(input[i..]).scatter(output, index_v);
+            }
+            while (i < input.len) : (i += 1) {
+                std.debug.assert(indexes[i] < output.len);
+                output[indexes[i]] = input[i];
+            }
+            return input.len;
+        }
+
+        /// Inverts a permutation of indexes.
+        ///
+        /// For each `rank`, writes `output_inverse_indexes[indexes[rank]] =
+        /// rank`. `indexes` must be a permutation of `0..indexes.len`.
+        /// Returns `indexes.len`.
+        pub inline fn invertIndexPermutation(indexes: []const usize, output_inverse_indexes: []usize) usize {
+            std.debug.assert(output_inverse_indexes.len >= indexes.len);
+            for (indexes, 0..) |original_index, rank| {
+                std.debug.assert(original_index < indexes.len);
+                output_inverse_indexes[original_index] = rank;
+            }
+            return indexes.len;
+        }
+
         /// Writes each element's stable ordinal rank in ascending value order.
         ///
         /// `output_ranks[original_index]` receives the zero-based sorted
@@ -6102,6 +6160,21 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(histogram_input.len, argsort_desc_count);
     try std.testing.expectEqualSlices(usize, &.{ 7, 8, 9, 0, 2, 5, 3, 6, 1, 4 }, topk_indexes[0..argsort_desc_count]);
     try std.testing.expectEqual(@as(usize, 0), V.argsortSliceAsc(&[_]i32{}, &topk_scratch, &topk_indexes_scratch, &topk_indexes));
+    var reordered_values = [_]i32{0} ** histogram_input.len;
+    const reordered_count = V.gatherSliceByIndexes(&histogram_input, topk_indexes[0..argsort_desc_count], &reordered_values);
+    try std.testing.expectEqual(histogram_input.len, reordered_count);
+    try std.testing.expectEqualSlices(i32, &.{ 7, 7, 7, 4, 4, 4, 2, 2, -1, -1 }, &reordered_values);
+    var restored_values = [_]i32{0} ** histogram_input.len;
+    const scattered_count = V.scatterSliceByIndexes(&reordered_values, topk_indexes[0..argsort_desc_count], &restored_values);
+    try std.testing.expectEqual(histogram_input.len, scattered_count);
+    try std.testing.expectEqualSlices(i32, &histogram_input, &restored_values);
+    var inverse_indexes = [_]usize{0} ** histogram_input.len;
+    const inverse_count = V.invertIndexPermutation(topk_indexes[0..argsort_desc_count], &inverse_indexes);
+    try std.testing.expectEqual(histogram_input.len, inverse_count);
+    try std.testing.expectEqualSlices(usize, &.{ 3, 8, 4, 6, 9, 5, 7, 0, 1, 2 }, &inverse_indexes);
+    try std.testing.expectEqual(@as(usize, 0), V.gatherSliceByIndexes(&histogram_input, &[_]usize{}, &reordered_values));
+    try std.testing.expectEqual(@as(usize, 0), V.scatterSliceByIndexes(&[_]i32{}, &[_]usize{}, &restored_values));
+    try std.testing.expectEqual(@as(usize, 0), V.invertIndexPermutation(&[_]usize{}, &inverse_indexes));
     var ranks = [_]usize{0} ** histogram_input.len;
     const rank_asc_count = V.rankSliceAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &ranks);
     try std.testing.expectEqual(histogram_input.len, rank_asc_count);
