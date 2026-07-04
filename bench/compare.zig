@@ -419,20 +419,44 @@ noinline fn zevF64L1DistanceSum(a: []const f64, b: []const f64) f64 {
 
 noinline fn zevF64CosineSimilarity(a: []const f64, b: []const f64) f64 {
     const V = zev.Native(f64);
-    var dot_acc = V.zero();
-    var a2_acc = V.zero();
-    var b2_acc = V.zero();
+    var dot_acc0 = V.zero();
+    var dot_acc1 = V.zero();
+    var dot_acc2 = V.zero();
+    var dot_acc3 = V.zero();
+    var a2_acc0 = V.zero();
+    var a2_acc1 = V.zero();
+    var a2_acc2 = V.zero();
+    var a2_acc3 = V.zero();
+    var b2_acc0 = V.zero();
+    var b2_acc1 = V.zero();
+    var b2_acc2 = V.zero();
+    var b2_acc3 = V.zero();
     var i: usize = 0;
     while (i + V.lane_count * 4 <= a.len) : (i += V.lane_count * 4) {
-        inline for (0..4) |chunk| {
-            const j = i + chunk * V.lane_count;
-            const av = V.load(a[j..]);
-            const bv = V.load(b[j..]);
-            dot_acc = dot_acc.add(av.mul(bv));
-            a2_acc = a2_acc.add(av.mul(av));
-            b2_acc = b2_acc.add(bv.mul(bv));
-        }
+        const a0 = V.load(a[i..]);
+        const b0 = V.load(b[i..]);
+        const a1 = V.load(a[i + V.lane_count ..]);
+        const b1 = V.load(b[i + V.lane_count ..]);
+        const a2 = V.load(a[i + V.lane_count * 2 ..]);
+        const b2 = V.load(b[i + V.lane_count * 2 ..]);
+        const a3 = V.load(a[i + V.lane_count * 3 ..]);
+        const b3 = V.load(b[i + V.lane_count * 3 ..]);
+        dot_acc0 = dot_acc0.add(a0.mul(b0));
+        a2_acc0 = a2_acc0.add(a0.mul(a0));
+        b2_acc0 = b2_acc0.add(b0.mul(b0));
+        dot_acc1 = dot_acc1.add(a1.mul(b1));
+        a2_acc1 = a2_acc1.add(a1.mul(a1));
+        b2_acc1 = b2_acc1.add(b1.mul(b1));
+        dot_acc2 = dot_acc2.add(a2.mul(b2));
+        a2_acc2 = a2_acc2.add(a2.mul(a2));
+        b2_acc2 = b2_acc2.add(b2.mul(b2));
+        dot_acc3 = dot_acc3.add(a3.mul(b3));
+        a2_acc3 = a2_acc3.add(a3.mul(a3));
+        b2_acc3 = b2_acc3.add(b3.mul(b3));
     }
+    var dot_acc = dot_acc0.add(dot_acc1).add(dot_acc2).add(dot_acc3);
+    var a2_acc = a2_acc0.add(a2_acc1).add(a2_acc2).add(a2_acc3);
+    var b2_acc = b2_acc0.add(b2_acc1).add(b2_acc2).add(b2_acc3);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]);
         const bv = V.load(b[i..]);
