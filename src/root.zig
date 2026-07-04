@@ -1929,6 +1929,46 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total;
         }
 
+        pub inline fn squaredNormSliceAs(input: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "squaredNormSliceAs");
+            comptime requireFloatLane(U, "squaredNormSliceAs");
+            if (input.len == 0) return null;
+            var total: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                total += load(input[i..]).squaredNormAs(U);
+            }
+            while (i < input.len) : (i += 1) {
+                const value: U = @floatCast(input[i]);
+                total += value * value;
+            }
+            return total;
+        }
+
+        pub inline fn squaredNormSliceWhereAs(input: []const T, comptime predicate: fn (T) bool, comptime U: type) ?U {
+            comptime requireFloatLane(T, "squaredNormSliceWhereAs");
+            comptime requireFloatLane(U, "squaredNormSliceWhereAs");
+            if (input.len == 0) return null;
+            var total: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                total += v.squaredNormWhereAs(v.maskFrom(predicate), U);
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) {
+                    const value: U = @floatCast(input[i]);
+                    total += value * value;
+                }
+            }
+            return total;
+        }
+
+        pub inline fn normL2SliceWhereAs(input: []const T, comptime predicate: fn (T) bool, comptime U: type) ?U {
+            const squared = squaredNormSliceWhereAs(input, predicate, U) orelse return null;
+            return @sqrt(squared);
+        }
+
         pub inline fn squaredDistanceSliceWhereAs(lhs: []const T, rhs: []const T, comptime predicate: fn (T, T) bool, comptime U: type) ?U {
             comptime requireFloatLane(T, "squaredDistanceSliceWhereAs");
             comptime requireFloatLane(U, "squaredDistanceSliceWhereAs");
@@ -7138,6 +7178,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return mask.select(U, product, Vec(U, lanes).splat(0)).reduceAdd();
         }
 
+        pub inline fn squaredNormAs(self: Self, comptime U: type) U {
+            @setEvalBranchQuota(10_000);
+            comptime requireFloatLane(T, "squaredNormAs");
+            comptime requireFloatLane(U, "squaredNormAs");
+            const values = self.cast(U);
+            return values.mul(values).reduceAdd();
+        }
+
+        pub inline fn squaredNormWhereAs(self: Self, mask: MaskType, comptime U: type) U {
+            @setEvalBranchQuota(10_000);
+            comptime requireFloatLane(T, "squaredNormWhereAs");
+            comptime requireFloatLane(U, "squaredNormWhereAs");
+            const values = self.cast(U);
+            const squared = values.mul(values);
+            return mask.select(U, squared, Vec(U, lanes).splat(0)).reduceAdd();
+        }
+
         pub inline fn squaredDistanceAs(self: Self, rhs: Self, comptime U: type) U {
             @setEvalBranchQuota(10_000);
             comptime requireFloatLane(T, "squaredDistanceAs");
@@ -7766,6 +7823,10 @@ fn firstPositiveF32(a: f32, _: f32) bool {
     return a > 0;
 }
 
+fn positiveF32(value: f32) bool {
+    return value > 0;
+}
+
 fn addI32(a: i32, b: i32) i32 {
     return a + b;
 }
@@ -8104,6 +8165,8 @@ test "map helpers" {
     const fa = F.fromArray(.{ 1.0, -2.0, 3.0, 4.0 });
     const fb = F.fromArray(.{ 2.0, 1.0, 1.0, 10.0 });
     const fmask = fa.gt(F.zero());
+    try std.testing.expectApproxEqAbs(@as(f64, 30.0), fa.squaredNormAs(f64), 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 26.0), fa.squaredNormWhereAs(fmask, f64), 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 50.0), fa.squaredDistanceAs(fb, f64), 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 41.0), fa.squaredDistanceWhereAs(fb, fmask, f64), 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 12.0), fa.manhattanDistanceAs(fb, f64), 0.00001);
@@ -8591,8 +8654,11 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 41.0), FV.squaredDistanceSliceWhereAs(&mixed_distance, &mixed_predicted, firstPositiveF32, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 41.0)), FV.euclideanDistanceSliceWhereAs(&mixed_distance, &mixed_predicted, firstPositiveF32, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 9.0), FV.manhattanDistanceSliceWhereAs(&mixed_distance, &mixed_predicted, firstPositiveF32, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 30.0), FV.squaredNormSliceAs(&stats_input, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 26.0), FV.squaredNormSliceWhereAs(&mixed_distance, positiveF32, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), FV.normL1SliceAs(&stats_input, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 30.0)), FV.normL2SliceAs(&stats_input, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 26.0)), FV.normL2SliceWhereAs(&mixed_distance, positiveF32, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.cosineSimilaritySliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.cosineDistanceSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), FV.cosineSimilaritySliceAs(&stats_input, &stats_inverse, f64).?, 0.00001);
@@ -8727,6 +8793,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 0), FV.nearestSquaredDistanceMatrixSliceAs(&l2_queries, l2_candidates[0 .. l2_candidates.len - 1], 2, f64, &l2_batch_nearest));
     try std.testing.expectEqual(@as(usize, 0), FV.topKNearestSquaredDistanceMatrixSliceAs(&l2_queries, &l2_candidates, 2, f64, 0, &l2_batch_topk, &l2_batch_counts));
     try std.testing.expectEqual(@as(?f64, null), FV.squaredDistanceSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.squaredNormSliceAs(&[_]f32{}, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.squaredNormSliceWhereAs(&[_]f32{}, positiveF32, f64));
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.squaredNormSliceWhereAs(&[_]f32{ -1.0, -2.0 }, positiveF32, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.normL2SliceWhereAs(&[_]f32{ -1.0, -2.0 }, positiveF32, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.squaredDistanceSliceWhereAs(&[_]f32{}, &predicted, firstPositiveF32, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.manhattanDistanceSliceWhereAs(&stats_input, &[_]f32{ 1.0, 2.0 }, firstPositiveF32, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.normL1SliceAs(&[_]f32{}, f64));
