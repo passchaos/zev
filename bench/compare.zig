@@ -75,6 +75,8 @@ extern fn hwy_i64_minmax_sum(data: [*]const i64, len: usize) i64;
 extern fn hwy_i64_count_eq(data: [*]const i64, len: usize, value: i64) u64;
 extern fn hwy_i64_count_ne(data: [*]const i64, len: usize, value: i64) u64;
 extern fn hwy_i64_count_lt(data: [*]const i64, len: usize, threshold: i64) u64;
+extern fn hwy_i64_count_gt(data: [*]const i64, len: usize, threshold: i64) u64;
+extern fn hwy_i64_count_le(data: [*]const i64, len: usize, threshold: i64) u64;
 extern fn hwy_i64_count_ge(data: [*]const i64, len: usize, threshold: i64) u64;
 extern fn hwy_u32_minmax_sum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
@@ -1233,6 +1235,16 @@ inline fn zevI64CountLt(data: []const i64, threshold: i64) u64 {
         return total;
     }
     return zev.Fixed(i64, 1024).countSliceLt(data, threshold);
+}
+
+inline fn zevI64CountGt(data: []const i64, threshold: i64) u64 {
+    if (threshold == -1) return zevI64CountGe(data, 0);
+    return zev.Fixed(i64, 1024).countSliceGt(data, threshold);
+}
+
+inline fn zevI64CountLe(data: []const i64, threshold: i64) u64 {
+    if (threshold == -1) return zevI64CountLt(data, 0);
+    return zev.Fixed(i64, 1024).countSliceLe(data, threshold);
 }
 
 inline fn zevI64CountGe(data: []const i64, threshold: i64) u64 {
@@ -5899,6 +5911,110 @@ fn benchmarkI64CountLt(io: std.Io, data: []const i64, threshold: i64, iterations
         .highway_value = @floatFromInt(hwy_ref),
     };
 }
+fn benchmarkI64CountGt(io: std.Io, data: []const i64, threshold: i64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevI64CountGt(data, threshold);
+    const hwy_ref = hwy_i64_count_gt(data.ptr, data.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI64CountGt(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i64_count_gt(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i64_count_gt(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI64CountGt(data, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
+fn benchmarkI64CountLe(io: std.Io, data: []const i64, threshold: i64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevI64CountLe(data, threshold);
+    const hwy_ref = hwy_i64_count_le(data.ptr, data.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI64CountLe(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i64_count_le(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i64_count_le(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI64CountLe(data, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkI64CountGe(io: std.Io, data: []const i64, threshold: i64, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevI64CountGe(data, threshold);
     const hwy_ref = hwy_i64_count_ge(data.ptr, data.len, threshold);
@@ -8130,6 +8246,8 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "i64_count_eq", try benchmarkI64CountEq(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_ne", try benchmarkI64CountNe(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_lt", try benchmarkI64CountLt(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i64_count_gt", try benchmarkI64CountGt(io, i64_data, -1, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i64_count_le", try benchmarkI64CountLe(io, i64_data, -1, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_ge", try benchmarkI64CountGe(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_minmax_sum", try benchmarkU32Minmax(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, filter_features, iterations, repeats), iterations, repeats, min_ratio);
