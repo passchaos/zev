@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i64 masked absdiff coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i64_masked_absdiff_sum`, covering signed 64-bit `sum(abs(a - b)) where a > 0 and b > 0` against real Google Highway with bounded signed inputs. The zev side uses the Zig-style explicit result type path, `Fixed(i64, 1024)`, a positive-pair typed mask, and `absDiffAs(..., u64)` with wrapping `u64` accumulation. In this pinned gate, `i64_masked_absdiff_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.171` / `1.177` at 1024, `1.165` / `1.159` at 4096, and `1.114` / `1.131` at 16384, extending the corpus to 167 unique kernels / 501 benchmark rows. The full gate still does not prove overall Highway superiority: sub-1 best-run ratios included `u32_minmax_sum=0.976` at size 1024, `f64_cosine_similarity=0.989` at size 1024, and `f32_sqrt_store=0.998` at size 4096; low average-run entries included `f64_cosine_similarity=0.983` at size 1024, `u32_scatter_stride_store=0.987` at size 4096, `f32_sqrt_store=0.987` at size 16384, `u64_scatter_stride_store=0.996` at size 4096, `f32_sqrt_store=0.998` at sizes 1024 and 4096, `f32_cosine_similarity=0.998` at size 1024, `u64_gather_stride_sum=0.998` at size 16384, and `u32_scatter_stride_store=0.999` at size 16384.
+
 ## 2026-07-05 i64 absdiff coverage validation
 
 - Command:
