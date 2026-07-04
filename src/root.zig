@@ -99,6 +99,18 @@ inline fn requireSignedOrFloat(comptime T: type, comptime op_name: []const u8) v
     }
 }
 
+inline fn requireAbsDiffIntOutput(comptime Source: type, comptime U: type, comptime op_name: []const u8) void {
+    requireIntLane(Source, op_name);
+    requireIntLane(U, op_name);
+    const info = @typeInfo(U).int;
+    if (info.signedness != .unsigned) {
+        @compileError(op_name ++ " for integer lanes requires an unsigned integer output type, got " ++ @typeName(U));
+    }
+    if (@bitSizeOf(U) < @bitSizeOf(Source)) {
+        @compileError(op_name ++ " output type " ++ @typeName(U) ++ " is too narrow for exact absolute differences of " ++ @typeName(Source));
+    }
+}
+
 inline fn zeroScalar(comptime T: type) T {
     requireLaneType(T);
     return @as(T, 0);
@@ -132,6 +144,34 @@ inline fn castScalar(comptime U: type, value: anytype) U {
             .int => @as(U, @intFromFloat(value)),
             .float => @as(U, @floatCast(value)),
             else => unreachable,
+        },
+        else => unreachable,
+    };
+}
+
+inline fn absDiffScalarAs(comptime U: type, a: anytype, b: anytype) U {
+    requireLaneType(U);
+    const S = @TypeOf(a);
+    if (@TypeOf(b) != S) {
+        @compileError("absDiffScalarAs requires matching input types, got " ++ @typeName(S) ++ " and " ++ @typeName(@TypeOf(b)));
+    }
+    requireLaneType(S);
+
+    return switch (@typeInfo(S)) {
+        .float => blk: {
+            comptime requireFloatLane(U, "absDiffScalarAs");
+            break :blk @abs(castScalar(U, a) - castScalar(U, b));
+        },
+        .int => |info| blk: {
+            comptime requireAbsDiffIntOutput(S, U, "absDiffScalarAs");
+            if (info.signedness == .unsigned) {
+                break :blk if (a >= b) @as(U, @intCast(a - b)) else @as(U, @intCast(b - a));
+            }
+
+            const WideSigned = @Int(.signed, @bitSizeOf(S) + 1);
+            const diff = @as(WideSigned, a) - @as(WideSigned, b);
+            const magnitude: @Int(.unsigned, @bitSizeOf(S)) = @intCast(if (diff < 0) -diff else diff);
+            break :blk @intCast(magnitude);
         },
         else => unreachable,
     };
@@ -1684,6 +1724,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             }
             while (i < lhs.len) : (i += 1) {
                 total += castScalar(U, lhs[i]) * castScalar(U, rhs[i]);
+            }
+            return total;
+        }
+
+        pub inline fn absDiffSliceSumAs(lhs: []const T, rhs: []const T, comptime U: type) U {
+            requireLaneType(U);
+            std.debug.assert(rhs.len >= lhs.len);
+            var total: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= lhs.len) : (i += lanes) {
+                total += load(lhs[i..]).absDiffAs(load(rhs[i..]), U).reduceAdd();
+            }
+            while (i < lhs.len) : (i += 1) {
+                total += absDiffScalarAs(U, lhs[i], rhs[i]);
             }
             return total;
         }
@@ -6387,6 +6441,35 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Per-lane absolute difference with an explicit result lane type.
+        ///
+        /// Floating-point inputs require a floating-point `U`. Integer inputs
+        /// require an unsigned `U` at least as wide as `T`, avoiding the
+        /// ambiguity of same-width signed abs-diff overflow.
+        pub inline fn absDiffAs(self: Self, rhs: Self, comptime U: type) Vec(U, lanes) {
+            requireLaneType(U);
+            return switch (@typeInfo(T)) {
+                .float => blk: {
+                    comptime requireFloatLane(U, "absDiffAs");
+                    break :blk self.cast(U).sub(rhs.cast(U)).abs();
+                },
+                .int => |info| blk: {
+                    comptime requireAbsDiffIntOutput(T, U, "absDiffAs");
+                    if (info.signedness == .unsigned) {
+                        const lhs = self.cast(U);
+                        const rhs_wide = rhs.cast(U);
+                        break :blk lhs.max(rhs_wide).sub(lhs.min(rhs_wide));
+                    }
+
+                    const Unsigned = @Int(.unsigned, @bitSizeOf(T));
+                    const lhs_minus_rhs = self.subWrap(rhs).bitCast(Unsigned);
+                    const rhs_minus_lhs = rhs.subWrap(self).bitCast(Unsigned);
+                    break :blk self.ge(rhs).select(Unsigned, lhs_minus_rhs, rhs_minus_lhs).cast(U);
+                },
+                else => unreachable,
+            };
+        }
+
         pub inline fn sqrt(self: Self) Self {
             comptime requireFloatLane(T, "sqrt");
             return .{ .raw = @sqrt(self.raw) };
@@ -7550,6 +7633,7 @@ test "load arithmetic reduce and store" {
     const signed = V.fromArray(.{ -3, 0, 4, std.math.minInt(i32) });
     try std.testing.expectEqual([4]i32{ 3, 0, 4, std.math.minInt(i32) }, signed.abs().toArray());
     try std.testing.expectEqual([4]i32{ 3, 0, -4, 12 }, V.fromArray(.{ -3, 0, 4, -12 }).neg().toArray());
+    try std.testing.expectEqual([4]u32{ 4_294_967_295, 9, 11, 0 }, V.fromArray(.{ std.math.minInt(i32), -7, 9, 0 }).absDiffAs(V.fromArray(.{ std.math.maxInt(i32), 2, -2, 0 }), u32).toArray());
 
     const F = Fixed(f32, 128);
     const fa = F.fromArray(.{ 1.5, -2.0, 4.0, -8.0 });
@@ -7559,6 +7643,7 @@ test "load arithmetic reduce and store" {
     try std.testing.expectEqual([4]f32{ 2.5, -4.5, 7.5, -16.5 }, fa.mulSub(fb, fc).toArray());
     try std.testing.expectEqual([4]f32{ -2.5, 4.5, -7.5, 16.5 }, fa.negMulAdd(fb, fc).toArray());
     try std.testing.expectEqual([4]f32{ -3.5, 3.5, -8.5, 15.5 }, fa.negMulSub(fb, fc).toArray());
+    try std.testing.expectEqual([4]f32{ 0.5, 4.0, 2.0, 10.0 }, fa.absDiffAs(fb, f32).toArray());
     const cancellation = F.fromArray(.{ 1.0e20, 1.0, -1.0e20, 3.0 });
     try std.testing.expectApproxEqAbs(@as(f64, 4.0), cancellation.reduceAddCompensatedAs(f64), 0.00001);
 
@@ -7653,6 +7738,7 @@ test "slice pipeline helpers" {
 
     try std.testing.expectEqual(@as(i32, 20), V.foldSlice(&input, i32, 0, addToI32));
     try std.testing.expectEqual(@as(i32, 36), V.foldSliceWhere(&input, isPositiveBoolI32, i32, 0, addToI32));
+    try std.testing.expectEqual(@as(u32, 82), V.absDiffSliceSumAs(&input, &rhs, u32));
     var scanned_add = [_]i32{0} ** input.len;
     try std.testing.expectEqual(@as(i32, 21), V.scanSliceAdd(&input, &scanned_add, 1));
     try std.testing.expectEqual([_]i32{ -2, -2, 2, -3, 3, 10, 2, 11, 21 }, scanned_add);
@@ -8805,6 +8891,10 @@ test "integer variants reductions and clamp" {
     try std.testing.expectEqual(@as(u32, 0), lhs.reduceAnd());
     try std.testing.expectEqual(@as(u32, 0b1111), lhs.reduceOr());
     try std.testing.expectEqual(@as(u32, 0b1001), lhs.reduceXor());
+
+    const u8_lhs = U8.fromArray(.{ 0, 255, 10, 200, 1, 2, 3, 4, 250, 100, 50, 30, 90, 80, 70, 60 });
+    const u8_rhs = U8.fromArray(.{ 255, 0, 20, 100, 4, 3, 2, 1, 10, 100, 60, 20, 80, 90, 40, 90 });
+    try std.testing.expectEqual([16]u16{ 255, 255, 10, 100, 3, 1, 1, 3, 240, 0, 10, 10, 10, 10, 30, 30 }, u8_lhs.absDiffAs(u8_rhs, u16).toArray());
 }
 
 test "shuffle families" {
