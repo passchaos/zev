@@ -40,6 +40,7 @@ extern fn hwy_f64_masked_squared_distance_sum(a: [*]const f64, b: [*]const f64, 
 extern fn hwy_f64_l1_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_f64_masked_l1_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_f64_cosine_similarity(a: [*]const f64, b: [*]const f64, len: usize) f64;
+extern fn hwy_f64_masked_cosine_similarity(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_i8_reverse_checksum(data: [*]const i8, len: usize) i64;
 extern fn hwy_i8_minmax_sum(data: [*]const i8, len: usize) i64;
 extern fn hwy_i8_count_eq(data: [*]const i8, len: usize, value: i8) u64;
@@ -558,6 +559,36 @@ noinline fn zevF64CosineSimilarity(a: []const f64, b: []const f64) f64 {
         dot_total += a[i] * b[i];
         a2_total += a[i] * a[i];
         b2_total += b[i] * b[i];
+    }
+    return dot_total / @sqrt(a2_total * b2_total);
+}
+
+noinline fn zevF64MaskedCosineSimilarity(a: []const f64, b: []const f64) f64 {
+    const V = zev.Fixed(f64, 512);
+    const zero = V.zero();
+    var dot_acc = zero;
+    var a2_acc = zero;
+    var b2_acc = zero;
+    var i: usize = 0;
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const mask = av.gt(zero);
+        const selected_a = V.blend(mask, av, zero);
+        const selected_b = V.blend(mask, bv, zero);
+        dot_acc = dot_acc.add(selected_a.mul(selected_b));
+        a2_acc = a2_acc.add(selected_a.mul(selected_a));
+        b2_acc = b2_acc.add(selected_b.mul(selected_b));
+    }
+    var dot_total = dot_acc.reduceAdd();
+    var a2_total = a2_acc.reduceAdd();
+    var b2_total = b2_acc.reduceAdd();
+    while (i < a.len) : (i += 1) {
+        if (a[i] > 0.0) {
+            dot_total += a[i] * b[i];
+            a2_total += a[i] * a[i];
+            b2_total += b[i] * b[i];
+        }
     }
     return dot_total / @sqrt(a2_total * b2_total);
 }
@@ -4583,6 +4614,58 @@ fn benchmarkF64CosineSimilarity(io: std.Io, a: []const f64, b: []const f64, iter
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF64CosineSimilarity(a, b);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF64MaskedCosineSimilarity(io: std.Io, a: []const f64, b: []const f64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF64MaskedCosineSimilarity(a, b);
+    const hwy_ref = hwy_f64_masked_cosine_similarity(a.ptr, b.ptr, a.len);
+    if (!approximatelyEqualF64(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f64 = 0;
+    var hwy_acc: f64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64MaskedCosineSimilarity(a, b);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_masked_cosine_similarity(a.ptr, b.ptr, a.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_masked_cosine_similarity(a.ptr, b.ptr, a.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64MaskedCosineSimilarity(a, b);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -9951,6 +10034,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f64_l1_distance_sum", try benchmarkF64L1Distance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_masked_l1_distance_sum", try benchmarkF64MaskedL1Distance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_cosine_similarity", try benchmarkF64CosineSimilarity(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f64_masked_cosine_similarity", try benchmarkF64MaskedCosineSimilarity(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_reverse_checksum", try benchmarkI8Reverse(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_minmax_sum", try benchmarkI8Minmax(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_count_eq", try benchmarkI8CountEq(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);

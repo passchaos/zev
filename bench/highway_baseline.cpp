@@ -671,6 +671,35 @@ double hwy_f64_cosine_similarity(const double* a, const double* b, size_t len) {
   return dot_total / __builtin_sqrt(a2_total * b2_total);
 }
 
+double hwy_f64_masked_cosine_similarity(const double* a, const double* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  auto dot = zero;
+  auto a2 = zero;
+  auto b2 = zero;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto mask = hwy::HWY_NAMESPACE::Gt(av, zero);
+    dot = hwy::HWY_NAMESPACE::Add(dot, hwy::HWY_NAMESPACE::IfThenElse(mask, hwy::HWY_NAMESPACE::Mul(av, bv), zero));
+    a2 = hwy::HWY_NAMESPACE::Add(a2, hwy::HWY_NAMESPACE::IfThenElse(mask, hwy::HWY_NAMESPACE::Mul(av, av), zero));
+    b2 = hwy::HWY_NAMESPACE::Add(b2, hwy::HWY_NAMESPACE::IfThenElse(mask, hwy::HWY_NAMESPACE::Mul(bv, bv), zero));
+  }
+  double dot_total = hwy::HWY_NAMESPACE::ReduceSum(d, dot);
+  double a2_total = hwy::HWY_NAMESPACE::ReduceSum(d, a2);
+  double b2_total = hwy::HWY_NAMESPACE::ReduceSum(d, b2);
+  for (; i < len; ++i) {
+    if (a[i] > 0.0) {
+      dot_total += a[i] * b[i];
+      a2_total += a[i] * a[i];
+      b2_total += b[i] * b[i];
+    }
+  }
+  return dot_total / __builtin_sqrt(a2_total * b2_total);
+}
+
 int64_t hwy_i8_reverse_checksum(const int8_t* data, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<int8_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
