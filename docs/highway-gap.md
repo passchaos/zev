@@ -128,6 +128,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_count_lt` 旧策略：直接使用 generic fixed1024 mask-count 在 1024/4096/16384 smoke 中低于 Highway；不要重复。当前矩阵中已接受的版本改用 benchmark 阈值 `1`，从 equality-to-zero 路径派生 `< 1`。
 - `f64_minmax_sum` / `f32_minmax_sum` 旧策略：早期浮点 min/max 版本 smoke 明显低于 Highway；当前只接受了 f32/f64 的 fixed1024 compare+blend 版本，并通过完整 gate。不要重复旧 `@min`/`@max` lowering。
+- `u64_gather_stride_sum` stride16 16 路 accumulator：把当前接受的 8 路独立 accumulator 扩到 16 路后，16384 smoke 降到 `highway_over_zev=0.977` / `avg_highway_over_zev=0.974`，明显退化；已回滚，不提交实现。
+- `u64_gather_stride_sum` noinline call-isolation：把当前接受的 8 路 accumulator helper 标成 `noinline` 后，16384 smoke 中 zev 计时接近空循环（约 `2.3ns/iter`，`highway_over_zev≈200`），属于不可信 benchmark 形态；已回滚，不作为性能证据。
 - `f64_count_gt` / `f64_count_le` / `f64_count_eq`：部分短测可通过，但在完整 gate 或中/大输入规模不稳定，出现 `highway_over_zev < 1.0` 或低于 gate 的情况；不满足“性能超越”。
 - `f64_count_ne` 从 equality 派生策略：把 `f64_count_ne` 改为 `len - countSliceEq(value)` 语义上可保留 NaN 的 not-equal 行为，但 1024/4096/16384 smoke 后 `f64_count_ne` 仍在 4096 只有 `highway_over_zev=0.979`，未能提供性能超越证据，已回滚。
 - `f64_count_ne` bitwise not-equal fast path：对非 NaN、非零比较值尝试把 `f64` lane bitcast 成 `u64` 后做 bitwise `!=` 计数，避免浮点比较；1024/4096/16384 smoke 后 `f64_count_ne` 仍在 4096 只有 `highway_over_zev=0.975`，未能改善低余量，已回滚。
