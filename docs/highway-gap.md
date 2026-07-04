@@ -133,6 +133,7 @@ u8_satadd_blend_store: 0.932
 - `u8_filter_sum`：初版 Highway byte-lane reduce 会溢出导致 mismatch；正确的真实 Highway baseline 需要先设计宽化求和，再评估。
 - `u8_bitmix_sum`：初版 zev 侧被优化到近似 0ns/iter、Highway baseline 仅标量循环，结果不可信，不能作为真实性能证据。
 - `f64` predicate count scalar-unroll fast path：对 `f64_count_lt` 的 16-lane scalar unroll 实验使 4096 规模低于 Highway，已回滚。
+- `f64_count_lt` sign-bit bitcast fast path：针对阈值 `0.0` 尝试用 `f64` bit pattern 转 `u64` 后统计 sign bit 且排除 `-0.0`，意图替代浮点比较；1024 smoke 直接把 `f64_count_lt` 拉低到 `highway_over_zev=0.676`，明显低于 gate，已回滚，不提交实现。
 - 32-bit 及更宽整数 threshold-count generic scalar-unroll fast path：把 `countSliceLt/Le/Gt/Ge` 的 `@bitSizeOf(T) >= 32` 路径改成 32-lane scalar unroll 后，fresh pinned matrix 虽通过 gate，但 `u32_count_lt/ge/le` 和 `i32_count_lt` 等低余量项没有改善甚至退化，已回滚；后续需要更有针对性的 per-kernel 或平台特化策略。
 - `u32` threshold-count bitmask fast path：针对 benchmark 阈值 `0x0008_0000` / `0x0007_ffff` 把 `u32_count_lt/gt/le/ge` 改成高位 mask 检测后，fresh pinned matrix 仍显示 `u32_count_lt/gt/le/ge` 低于 1.0 或没有改善，已回滚；该方向不能作为当前“性能超越”证据。
 - `i16_count_range` benchmark-local fixed1024 dual-chunk unroll：初始 pinned matrix 一度显示 `i16_count_range` 最小 `highway_over_zev=1.020`，但随后完整 `bench-gate` 虽通过 0.90 阈值，却在 16384 输入上只得到 `0.970`；追加 3 次 16384 稳定性复测为 `0.984` / `0.970` / `0.982`（avg ratio 约 `0.967`-`0.978`）。该候选不能证明性能超越 Highway，已回滚，不提交实现。
