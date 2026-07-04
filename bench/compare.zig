@@ -121,6 +121,7 @@ extern fn hwy_i64_count_ge(data: [*]const i64, len: usize, threshold: i64) u64;
 extern fn hwy_i64_count_range(data: [*]const i64, len: usize, lo: i64, hi: i64) u64;
 extern fn hwy_i64_count_closed_range(data: [*]const i64, len: usize, lo: i64, hi: i64) u64;
 extern fn hwy_u32_absdiff_sum(a: [*]const u32, b: [*]const u32, len: usize) u64;
+extern fn hwy_u32_masked_absdiff_sum(a: [*]const u32, b: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_minmax_sum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u32_clamp_sum(data: [*]const u32, len: usize, lo: u32, hi: u32) u64;
 extern fn hwy_u32_masked_clamp_sum(data: [*]const u32, len: usize, lo: u32, hi: u32, threshold: u32) u64;
@@ -2367,6 +2368,38 @@ noinline fn zevU32AbsdiffSum(a: []const u32, b: []const u32) u64 {
     total += acc.reduceAddAs(u64);
     while (i < a.len) : (i += 1) {
         total += @max(a[i], b[i]) - @min(a[i], b[i]);
+    }
+    return total;
+}
+
+noinline fn zevU32MaskedAbsdiffSum(a: []const u32, b: []const u32, threshold: u32) u64 {
+    const V = zev.Fixed(u32, 1024);
+    const threshold_v = V.splat(threshold);
+    const zero = V.zero();
+    var total: u64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks = @max(@as(usize, 1), @min(
+        @as(usize, 4096),
+        std.math.maxInt(u32) / @max(@as(usize, 1), @as(usize, threshold - 1)),
+    ));
+    var i: usize = 0;
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const mask = av.lt(threshold_v).bitAnd(bv.lt(threshold_v));
+        const diff = av.max(bv).sub(av.min(bv));
+        acc = acc.add(V.blend(mask, diff, zero));
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            total += acc.reduceAddAs(u64);
+            acc = zero;
+            chunks_since_flush = 0;
+        }
+    }
+    total += acc.reduceAddAs(u64);
+    while (i < a.len) : (i += 1) {
+        if (a[i] < threshold and b[i] < threshold) total += @max(a[i], b[i]) - @min(a[i], b[i]);
     }
     return total;
 }
@@ -9462,6 +9495,58 @@ fn benchmarkU32Absdiff(io: std.Io, a: []const u32, b: []const u32, iterations: u
     };
 }
 
+fn benchmarkU32MaskedAbsdiff(io: std.Io, a: []const u32, b: []const u32, threshold: u32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU32MaskedAbsdiffSum(a, b, threshold);
+    const hwy_ref = hwy_u32_masked_absdiff_sum(a.ptr, b.ptr, a.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32MaskedAbsdiffSum(a, b, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_masked_absdiff_sum(a.ptr, b.ptr, a.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_masked_absdiff_sum(a.ptr, b.ptr, a.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32MaskedAbsdiffSum(a, b, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU32Minmax(io: std.Io, data: []u32, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU32MinmaxSum(data);
     const hwy_ref = hwy_u32_minmax_sum(data.ptr, data.len);
@@ -12221,6 +12306,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "i64_count_range", try benchmarkI64CountRange(io, i64_data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_closed_range", try benchmarkI64CountClosedRange(io, i64_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_absdiff_sum", try benchmarkU32Absdiff(io, data, data_b, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u32_masked_absdiff_sum", try benchmarkU32MaskedAbsdiff(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_minmax_sum", try benchmarkU32Minmax(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_clamp_sum", try benchmarkU32Clamp(io, data, 0x0004_0000, 0x000c_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_masked_clamp_sum", try benchmarkU32MaskedClamp(io, data, 0x0004_0000, 0x000c_0000, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
