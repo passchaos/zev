@@ -4,6 +4,55 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f32 dot-product corpus expansion smoke validation
+
+- Commit before recording: `e253994`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `f32_dot_sum`, covering floating-point multiply plus reduction without an addend. The zev side uses explicit fixed1024 vectors and passes all three smoke-gate sizes against real Google Highway.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.060 | 16384 |
+| `f32_muladd_store` | 0.992 | 16384 |
+| `f32_sqrt_store` | 0.998 | 4096 |
+| `f32_abs_sum` | 1.118 | 16384 |
+| `f32_dot_sum` | 1.047 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.101 | 1024 |
+| `f64_muladd_sum` | 1.069 | 16384 |
+| `f64_abs_sum` | 1.150 | 16384 |
+| `i16_absdiff_sum` | 2.114 | 16384 |
+| `u16_absdiff_sum` | 1.756 | 16384 |
+| `u16_minmax_sum` | 1.200 | 4096 |
+| `u16_bitmix_sum` | 1.729 | 16384 |
+| `u16_filter_sum` | 2.411 | 1024 |
+| `i32_clamp_sum` | 2.225 | 16384 |
+| `i32_abs_sum` | 2.449 | 16384 |
+| `i32_minmax_sum` | 0.993 | 16384 |
+| `u32_filter_sum` | 1.763 | 16384 |
+| `u32_bitmix_sum` | 1.412 | 16384 |
+| `u64_bitmix_sum` | 1.333 | 4096 |
+| `u32_popcount_sum` | 1.365 | 16384 |
+| `u64_popcount_sum` | 1.845 | 16384 |
+| `u8_count_lt` | 1.422 | 16384 |
+| `u8_count_eq` | 1.210 | 16384 |
+| `u8_count_gt` | 1.126 | 4096 |
+| `u8_count_range` | 1.510 | 16384 |
+| `u32_reverse_checksum` | 1.307 | 16384 |
+| `u32_gather_stride_sum` | 1.016 | 16384 |
+| `u32_scatter_stride_store` | 1.002 | 16384 |
+| `u8_minmax_sum` | 1.138 | 1024 |
+| `u8_satadd_blend_store` | 0.961 | 16384 |
+
 ## 2026-07-04 u8 range-count corpus expansion smoke validation
 
 - Commit before recording: `69fb794`
