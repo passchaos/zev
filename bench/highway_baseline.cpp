@@ -288,6 +288,21 @@ int64_t hwy_i8_minmax_sum(const int8_t* data, size_t len) {
   return static_cast<int64_t>(min_value) + static_cast<int64_t>(max_value);
 }
 
+uint64_t hwy_i8_count_eq(const int8_t* data, size_t len, int8_t value) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int8_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto value_v = hwy::HWY_NAMESPACE::Set(d, value);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    total += hwy::HWY_NAMESPACE::CountTrue(d, hwy::HWY_NAMESPACE::Eq(hwy::HWY_NAMESPACE::LoadU(d, data + i), value_v));
+  }
+  for (; i < len; ++i) {
+    if (data[i] == value) ++total;
+  }
+  return total;
+}
+
 uint64_t hwy_i16_absdiff_sum(const int16_t* a, const int16_t* b, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<int16_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
