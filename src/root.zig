@@ -3723,6 +3723,65 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return sum + correction;
         }
 
+        /// Mean sparse softmax cross entropy from row-major logits and labels.
+        ///
+        /// `logits` contains `row_count * class_count` scores, one row per
+        /// example. `expected_labels[row]` must be in `0..class_count`. The
+        /// computation uses a stable log-sum-exp pass and never materializes
+        /// probabilities, making it a Zig-style ML pipeline helper rather than
+        /// a sequence of primitive vector operations.
+        pub inline fn sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(
+            logits: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs");
+            if (class_count == 0 or logits.len == 0 or logits.len % class_count != 0) return null;
+            const row_count = logits.len / class_count;
+            if (expected_labels.len < row_count) return null;
+
+            var total_loss: U = 0;
+            var correction: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+
+                const row_logits = logits[row * class_count ..][0..class_count];
+                var max_value: U = @floatCast(row_logits[0]);
+                var i: usize = 0;
+                while (i + lanes <= class_count) : (i += lanes) {
+                    max_value = @max(max_value, load(row_logits[i..]).cast(U).reduceMax());
+                }
+                while (i < class_count) : (i += 1) {
+                    max_value = @max(max_value, @as(U, @floatCast(row_logits[i])));
+                }
+
+                var exp_sum: U = 0;
+                i = 0;
+                while (i + lanes <= class_count) : (i += lanes) {
+                    exp_sum += load(row_logits[i..]).cast(U).sub(Vec(U, lanes).splat(max_value)).exp().reduceAdd();
+                }
+                while (i < class_count) : (i += 1) {
+                    exp_sum += @exp(@as(U, @floatCast(row_logits[i])) - max_value);
+                }
+
+                const log_sum_exp = max_value + @log(exp_sum);
+                const loss = log_sum_exp - @as(U, @floatCast(row_logits[expected_label]));
+                const next = total_loss + loss;
+                if (@abs(total_loss) >= @abs(loss)) {
+                    correction += (total_loss - next) + loss;
+                } else {
+                    correction += (loss - next) + total_loss;
+                }
+                total_loss = next;
+            }
+
+            return (total_loss + correction) / @as(U, @floatFromInt(row_count));
+        }
+
         /// Kullback-Leibler divergence `sum(p * log(p / q))`.
         ///
         /// Zero `p` values contribute zero. Returns null for empty input,
@@ -6968,9 +7027,13 @@ test "slice pipeline helpers" {
     var topk_label_indexes = [_]usize{0} ** 3;
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 0, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &[_]usize{3}, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 0, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &[_]usize{3}, 3, f64));
     try std.testing.expectEqual(@as(usize, 3), label_metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.true_negative);
