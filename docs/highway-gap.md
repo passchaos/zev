@@ -140,6 +140,7 @@ u8_satadd_blend_store: 0.932
 - `i8_count_range` fixed2048 四 chunk unroll：在 1024 输入上能运行并显示 `highway_over_zev=1.058`，但 4096/16384 smoke 在 `i8_count_range` 处出现 `BenchmarkMismatch`；已回滚，不提交实现。
 - `i16_count_range` fixed512 四/八 chunk unroll：fixed512 四 chunk 在 pinned matrix 中 `i16_count_range` 最低约 `1.010`，且追加 4096/16384 稳定性复测显示 4096 仅约 `1.010`-`1.013`、完整 `bench-gate` 16384 只到 `0.998`；继续加到八 chunk 后直接触发 `BenchmarkMismatch`。该方向证据不够稳，已回滚，不提交实现。
 - `i16_minmax_sum` fixed512 四 chunk unroll：1024/16384 单次 smoke 看起来较好，但 4096 稳定性复测只有约 `1.001`-`1.023`，边际太薄且同轮 `i16_count_range` 出现 4096 低于 1.0；已回滚，不作为“性能超越”证据。
+- `f64_count_lt` fixed512 四 chunk vector path：尝试替代 fixed1024 generic mask-count 后，真实 Highway smoke 在 f64 count reference 阶段触发 `BenchmarkMismatch`；已回滚，不提交实现。
 
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
