@@ -246,6 +246,25 @@ float hwy_f32_dot_sum(const float* a, const float* b, size_t len) {
   return total;
 }
 
+float hwy_f32_masked_dot_sum(const float* a, const float* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<float> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  auto acc = zero;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto product = hwy::HWY_NAMESPACE::Mul(av, bv);
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Gt(av, zero), product, zero));
+  }
+  float total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) {
+    if (a[i] > 0.0f) total += a[i] * b[i];
+  }
+  return total;
+}
+
 float hwy_f32_squared_distance_sum(const float* a, const float* b, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<float> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
