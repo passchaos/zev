@@ -512,6 +512,82 @@ pub const TargetFeatures = struct {
     }
 };
 
+pub const PlatformClass = enum {
+    scalar,
+    x86_sse,
+    x86_avx,
+    x86_avx512,
+    arm_neon,
+    arm_sve,
+    wasm_simd128,
+    riscv_v,
+};
+
+pub const PlatformStrategy = struct {
+    class: PlatformClass,
+    recommended_vector_bits: usize,
+    prefer_fma: bool = false,
+    prefer_popcount: bool = false,
+    prefer_gather_scatter: bool = false,
+    prefer_predication: bool = false,
+};
+
+/// Maps the stable feature vocabulary into an explicit platform strategy.
+///
+/// This is intentionally policy-only: algorithms can inspect this value and
+/// choose Zig-style `Native`/`Fixed` widths or specialized code paths without
+/// exposing Highway-compatible descriptor tags.
+pub fn platformStrategyFromFeatures(features: TargetFeatures) PlatformStrategy {
+    if (features.avx512f or features.avx512bw or features.avx512dq or features.avx512vl) return .{
+        .class = .x86_avx512,
+        .recommended_vector_bits = 512,
+        .prefer_fma = features.fma,
+        .prefer_popcount = features.popcnt or features.avx512vpopcntdq,
+        .prefer_gather_scatter = true,
+        .prefer_predication = true,
+    };
+    if (features.avx2 or features.avx) return .{
+        .class = .x86_avx,
+        .recommended_vector_bits = 256,
+        .prefer_fma = features.fma,
+        .prefer_popcount = features.popcnt,
+        .prefer_gather_scatter = features.avx2,
+    };
+    if (features.sse2 or features.sse4_1 or features.sse4_2) return .{
+        .class = .x86_sse,
+        .recommended_vector_bits = 128,
+        .prefer_popcount = features.popcnt,
+    };
+    if (features.sve or features.sve2) return .{
+        .class = .arm_sve,
+        .recommended_vector_bits = if (features.sve2) 512 else 256,
+        .prefer_gather_scatter = true,
+        .prefer_predication = true,
+    };
+    if (features.neon) return .{
+        .class = .arm_neon,
+        .recommended_vector_bits = 128,
+    };
+    if (features.wasm_simd128) return .{
+        .class = .wasm_simd128,
+        .recommended_vector_bits = 128,
+    };
+    if (features.riscv_v) return .{
+        .class = .riscv_v,
+        .recommended_vector_bits = if (features.riscv_zvl256b) 256 else 128,
+        .prefer_gather_scatter = true,
+        .prefer_predication = true,
+    };
+    return .{
+        .class = .scalar,
+        .recommended_vector_bits = 0,
+    };
+}
+
+pub inline fn currentPlatformStrategy() PlatformStrategy {
+    return platformStrategyFromFeatures(currentTargetFeatures());
+}
+
 /// Maps a Zig CPU feature set into zev's stable SIMD feature vocabulary.
 pub fn targetFeaturesFromCpu(cpu: std.Target.Cpu) TargetFeatures {
     return switch (cpu.arch) {
@@ -7788,6 +7864,13 @@ test "target and runtime feature snapshots" {
     try std.testing.expect(parsed.riscv_v);
     try std.testing.expect(parsed.riscv_zvl256b);
     try std.testing.expect(parsed.preferWide());
+    const parsed_strategy = platformStrategyFromFeatures(parsed);
+    try std.testing.expectEqual(PlatformClass.x86_avx512, parsed_strategy.class);
+    try std.testing.expectEqual(@as(usize, 512), parsed_strategy.recommended_vector_bits);
+    try std.testing.expect(parsed_strategy.prefer_fma);
+    try std.testing.expect(parsed_strategy.prefer_popcount);
+    try std.testing.expect(parsed_strategy.prefer_gather_scatter);
+    try std.testing.expect(parsed_strategy.prefer_predication);
 
     var avx2_cpu = std.Target.Cpu.Model.generic(.x86_64).toCpu(.x86_64);
     avx2_cpu.features.addFeature(@intFromEnum(std.Target.x86.Feature.sse2));
@@ -7817,6 +7900,19 @@ test "target and runtime feature snapshots" {
     try std.testing.expect(from_cpu.avx512vpopcntdq);
     try std.testing.expect(from_cpu.preferWide());
 
+    const avx2_strategy = platformStrategyFromFeatures(TargetFeatures.parse("sse2,avx2,fma,popcnt"));
+    try std.testing.expectEqual(PlatformClass.x86_avx, avx2_strategy.class);
+    try std.testing.expectEqual(@as(usize, 256), avx2_strategy.recommended_vector_bits);
+    try std.testing.expect(avx2_strategy.prefer_fma);
+    try std.testing.expect(avx2_strategy.prefer_popcount);
+    try std.testing.expect(avx2_strategy.prefer_gather_scatter);
+
+    const sse_strategy = platformStrategyFromFeatures(TargetFeatures.parse("sse2,sse4.2,popcnt"));
+    try std.testing.expectEqual(PlatformClass.x86_sse, sse_strategy.class);
+    try std.testing.expectEqual(@as(usize, 128), sse_strategy.recommended_vector_bits);
+    try std.testing.expect(sse_strategy.prefer_popcount);
+    try std.testing.expect(!sse_strategy.prefer_gather_scatter);
+
     var sve_cpu = std.Target.Cpu.Model.generic(.aarch64).toCpu(.aarch64);
     sve_cpu.features.addFeature(@intFromEnum(std.Target.aarch64.Feature.neon));
     sve_cpu.features.addFeature(@intFromEnum(std.Target.aarch64.Feature.sve));
@@ -7826,12 +7922,17 @@ test "target and runtime feature snapshots" {
     try std.testing.expect(from_sve_cpu.sve);
     try std.testing.expect(from_sve_cpu.sve2);
     try std.testing.expect(from_sve_cpu.preferWide());
+    const sve_strategy = platformStrategyFromFeatures(from_sve_cpu);
+    try std.testing.expectEqual(PlatformClass.arm_sve, sve_strategy.class);
+    try std.testing.expectEqual(@as(usize, 512), sve_strategy.recommended_vector_bits);
+    try std.testing.expect(sve_strategy.prefer_predication);
 
     var wasm_cpu = std.Target.Cpu.Model.generic(.wasm32).toCpu(.wasm32);
     wasm_cpu.features.addFeature(@intFromEnum(std.Target.wasm.Feature.simd128));
     const from_wasm_cpu = targetFeaturesFromCpu(wasm_cpu);
     try std.testing.expect(from_wasm_cpu.wasm_simd128);
     try std.testing.expect(from_wasm_cpu.preferWide());
+    try std.testing.expectEqual(PlatformClass.wasm_simd128, platformStrategyFromFeatures(from_wasm_cpu).class);
 
     var rvv_cpu = std.Target.Cpu.Model.generic(.riscv64).toCpu(.riscv64);
     rvv_cpu.features.addFeature(@intFromEnum(std.Target.riscv.Feature.v));
@@ -7840,6 +7941,10 @@ test "target and runtime feature snapshots" {
     try std.testing.expect(from_rvv_cpu.riscv_v);
     try std.testing.expect(from_rvv_cpu.riscv_zvl256b);
     try std.testing.expect(from_rvv_cpu.preferWide());
+    const rvv_strategy = platformStrategyFromFeatures(from_rvv_cpu);
+    try std.testing.expectEqual(PlatformClass.riscv_v, rvv_strategy.class);
+    try std.testing.expectEqual(@as(usize, 256), rvv_strategy.recommended_vector_bits);
+    try std.testing.expect(rvv_strategy.prefer_predication);
 
     const dispatch = dispatchFeaturesFromTarget(u32, parsed, 256);
     try std.testing.expect(dispatch.native_lanes >= 1);
