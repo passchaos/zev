@@ -1055,6 +1055,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return Vec(U, lanes).fromArray(out);
         }
 
+        pub inline fn zipMask(self: Self, rhs: Self, comptime predicate: fn (T, T) bool) MaskType {
+            const a = self.toArray();
+            const b = rhs.toArray();
+            var out: [lanes]bool = undefined;
+            inline for (0..lanes) |i| out[i] = predicate(a[i], b[i]);
+            return MaskType.fromArray(out);
+        }
+
         pub inline fn fold(self: Self, comptime Acc: type, initial: Acc, comptime f: fn (Acc, T) Acc) Acc {
             const values = self.toArray();
             var acc = initial;
@@ -1738,6 +1746,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             }
             while (i < lhs.len) : (i += 1) {
                 total += castScalar(U, lhs[i]) * castScalar(U, rhs[i]);
+            }
+            return total;
+        }
+
+        pub inline fn dotSliceWhereAs(lhs: []const T, rhs: []const T, comptime predicate: fn (T, T) bool, comptime U: type) U {
+            requireLaneType(U);
+            std.debug.assert(rhs.len >= lhs.len);
+            var total: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= lhs.len) : (i += lanes) {
+                const a = load(lhs[i..]);
+                const b = load(rhs[i..]);
+                total += a.dotWhereAs(b, a.zipMask(b, predicate), U);
+            }
+            while (i < lhs.len) : (i += 1) {
+                if (predicate(lhs[i], rhs[i])) total += castScalar(U, lhs[i]) * castScalar(U, rhs[i]);
             }
             return total;
         }
@@ -6862,6 +6886,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return self.cast(U).mul(rhs.cast(U)).reduceAdd();
         }
 
+        pub inline fn dotWhere(self: Self, rhs: Self, mask: MaskType) T {
+            return self.mul(rhs).reduceAddWhere(mask);
+        }
+
+        pub inline fn dotWhereAs(self: Self, rhs: Self, mask: MaskType, comptime U: type) U {
+            requireLaneType(U);
+            const product = self.cast(U).mul(rhs.cast(U));
+            return mask.select(U, product, Vec(U, lanes).splat(0)).reduceAdd();
+        }
+
         pub inline fn prefixAdd(self: Self) Self {
             return .{ .raw = simd.prefixScan(.Add, 1, self.raw) };
         }
@@ -7450,6 +7484,10 @@ fn lessThanI32(a: i32, b: i32) u32 {
     return @intFromBool(a < b);
 }
 
+fn lhsPositiveAndRhsPositiveI32(a: i32, b: i32) bool {
+    return a > 0 and b > 0;
+}
+
 fn addI32(a: i32, b: i32) i32 {
     return a + b;
 }
@@ -7734,8 +7772,11 @@ test "map helpers" {
     try std.testing.expect(values.anyWhere(isPositiveBoolI32));
     try std.testing.expect(!values.allWhere(isPositiveBoolI32));
     const positive_mask = values.maskFrom(isPositiveBoolI32);
+    try std.testing.expectEqual([4]bool{ false, false, true, false }, values.zipMask(rhs, lhsPositiveAndRhsPositiveI32).toArray());
     try std.testing.expectEqual(@as(i32, 4), values.reduceAddWhere(positive_mask));
     try std.testing.expectEqual(@as(i64, 4), values.reduceAddWhereAs(positive_mask, i64));
+    try std.testing.expectEqual(@as(i32, 8), values.dotWhere(rhs, positive_mask));
+    try std.testing.expectEqual(@as(i64, 8), values.dotWhereAs(rhs, positive_mask, i64));
     try std.testing.expectEqual(@as(i32, 4), values.reduceMinWhere(positive_mask, std.math.maxInt(i32)));
     try std.testing.expectEqual(@as(i32, 4), values.reduceMaxWhere(positive_mask, std.math.minInt(i32)));
     try std.testing.expectEqual(@as(i32, 99), values.reduceMinWhere(V.MaskType.allFalse(), 99));
@@ -7781,6 +7822,7 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(i32, 20), V.foldSlice(&input, i32, 0, addToI32));
     try std.testing.expectEqual(@as(i32, 36), V.foldSliceWhere(&input, isPositiveBoolI32, i32, 0, addToI32));
     try std.testing.expectEqual(@as(i64, 36), V.sumSliceWhereAs(&input, isPositiveBoolI32, i64));
+    try std.testing.expectEqual(@as(i64, 116), V.dotSliceWhereAs(&input, &rhs, lhsPositiveAndRhsPositiveI32, i64));
     try std.testing.expectEqual(@as(u32, 82), V.absDiffSliceSumAs(&input, &rhs, u32));
     var scanned_add = [_]i32{0} ** input.len;
     try std.testing.expectEqual(@as(i32, 21), V.scanSliceAdd(&input, &scanned_add, 1));
