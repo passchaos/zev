@@ -119,6 +119,7 @@ extern fn hwy_i64_count_ge(data: [*]const i64, len: usize, threshold: i64) u64;
 extern fn hwy_i64_count_range(data: [*]const i64, len: usize, lo: i64, hi: i64) u64;
 extern fn hwy_i64_count_closed_range(data: [*]const i64, len: usize, lo: i64, hi: i64) u64;
 extern fn hwy_u32_minmax_sum(data: [*]const u32, len: usize) u64;
+extern fn hwy_u32_clamp_sum(data: [*]const u32, len: usize, lo: u32, hi: u32) u64;
 extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_count_eq(data: [*]const u32, len: usize, value: u32) u64;
 extern fn hwy_u32_count_ne(data: [*]const u32, len: usize, value: u32) u64;
@@ -2269,6 +2270,31 @@ fn zevU32MinmaxSum(data: []const u32) u64 {
         max_value = @max(max_value, data[i]);
     }
     return @as(u64, min_value) + @as(u64, max_value);
+}
+
+noinline fn zevU32ClampSum(data: []const u32, lo: u32, hi: u32) u64 {
+    const V = zev.Fixed(u32, 1024);
+    const lo_v = V.splat(lo);
+    const hi_v = V.splat(hi);
+    var total: u64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks = @max(@as(usize, 1), std.math.maxInt(u32) / @max(@as(usize, 1), @as(usize, hi)));
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        acc = acc.add(V.load(data[i..]).clamp(lo_v, hi_v));
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            total += acc.reduceAddAs(u64);
+            acc = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    total += acc.reduceAddAs(u64);
+    while (i < data.len) : (i += 1) {
+        total += @min(@max(data[i], lo), hi);
+    }
+    return total;
 }
 
 inline fn zevU32CountEq(data: []const u32, value: u32) u64 {
@@ -9188,6 +9214,58 @@ fn benchmarkU32Minmax(io: std.Io, data: []u32, iterations: usize, repeats: usize
     };
 }
 
+fn benchmarkU32Clamp(io: std.Io, data: []const u32, lo: u32, hi: u32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU32ClampSum(data, lo, hi);
+    const hwy_ref = hwy_u32_clamp_sum(data.ptr, data.len, lo, hi);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32ClampSum(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_clamp_sum(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_clamp_sum(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32ClampSum(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU32Filter(io: std.Io, data: []const u32, threshold: u32, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
     const algorithm = zevU32FilterAlgorithm(features);
     const selected = algorithm.selected();
@@ -11664,6 +11742,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "i64_count_range", try benchmarkI64CountRange(io, i64_data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_closed_range", try benchmarkI64CountClosedRange(io, i64_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_minmax_sum", try benchmarkU32Minmax(io, data, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u32_clamp_sum", try benchmarkU32Clamp(io, data, 0x0004_0000, 0x000c_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, filter_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_eq", try benchmarkU32CountEq(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_ne", try benchmarkU32CountNe(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
