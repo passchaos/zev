@@ -1241,6 +1241,26 @@ uint64_t hwy_u16_absdiff_sum(const uint16_t* a, const uint16_t* b, size_t len) {
   return total;
 }
 
+uint64_t hwy_u16_masked_absdiff_sum(const uint16_t* a, const uint16_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint16_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto threshold = hwy::HWY_NAMESPACE::Set(d, static_cast<uint16_t>(1024));
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto mask = hwy::HWY_NAMESPACE::And(hwy::HWY_NAMESPACE::Lt(av, threshold), hwy::HWY_NAMESPACE::Lt(bv, threshold));
+    const auto diff = hwy::HWY_NAMESPACE::Sub(hwy::HWY_NAMESPACE::Max(av, bv), hwy::HWY_NAMESPACE::Min(av, bv));
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::IfThenElse(mask, diff, zero));
+  }
+  for (; i < len; ++i) {
+    if (a[i] < 1024 && b[i] < 1024) total += a[i] > b[i] ? a[i] - b[i] : b[i] - a[i];
+  }
+  return total;
+}
+
 uint64_t hwy_u16_minmax_sum(const uint16_t* data, size_t len) {
   if (len == 0) return 0;
 
