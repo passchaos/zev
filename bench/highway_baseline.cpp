@@ -2015,6 +2015,21 @@ uint64_t hwy_u32_minmax_sum(const uint32_t* data, size_t len) {
   return static_cast<uint64_t>(min_value) + static_cast<uint64_t>(max_value);
 }
 
+uint64_t hwy_u32_absdiff_sum(const uint32_t* a, const uint32_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto diff = hwy::HWY_NAMESPACE::Sub(hwy::HWY_NAMESPACE::Max(av, bv), hwy::HWY_NAMESPACE::Min(av, bv));
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, diff);
+  }
+  for (; i < len; ++i) total += a[i] > b[i] ? a[i] - b[i] : b[i] - a[i];
+  return total;
+}
+
 uint64_t hwy_u32_clamp_sum(const uint32_t* data, size_t len, uint32_t lo, uint32_t hi) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
