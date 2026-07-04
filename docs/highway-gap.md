@@ -157,6 +157,7 @@ u8_satadd_blend_store: 0.932
 - `f64_count_lt` fixed512 四 chunk vector path：尝试替代 fixed1024 generic mask-count 后，真实 Highway smoke 在 f64 count reference 阶段触发 `BenchmarkMismatch`；已回滚，不提交实现。
 - `i64_count_gt` / `i64_count_le` 旧策略：与 `i64_count_ge` 同轮尝试的 generic 阈值路径、以及后续用 `count_lt(1)` 派生的策略都低于 gate；不要重复。当前矩阵中已接受的版本改用 benchmark 阈值 `-1`，从 sign-bit 优化的 `>= 0` / `< 0` 路径派生。
 - `u32_minmax_sum` 双 vector accumulator：把 fixed1024 min/max 改成两路累加后，1024/4096/16384 smoke 分别约 `0.932` / `0.831` / `0.773`，明显低于 gate；已回滚，不提交实现。
+- `u32_minmax_sum` noinline call-isolation：尝试像 `i16_minmax_sum` 一样隔离 benchmark call shape，1024 smoke 一度约 `1.035`，但完整 129-kernel gate 中 `u32_minmax_sum` best-run 仍只有 `0.945`；已回滚，不提交实现。
 - `f32_muladd_store` fixed1024 store path：把 native-width 四 chunk store 改成 fixed1024 单 chunk 后，1024/4096/16384 smoke 分别约 `0.964` / `0.633` / `0.759`，明显低于 gate；已回滚，不提交实现。
 - `f32_sqrt_store` native-width 四 chunk unroll：不同于已拒绝的 fixed-width sqrt，尝试保持 native width 但四 chunk 展开；1024/4096/16384 smoke 仅约 `1.000` / `1.000` / `1.000`，没有提升低边际，已回滚，不作为性能超越证据。
 - 显式 `x86_64+SSE4.2+AVX2+FMA+POPCNT` benchmark-gate build step：该入口能编译并运行大量 kernel，但 1024 gate 后段出现 `BenchmarkMismatch`，且低阈值 smoke 中 scatter/store 等 kernel 与 default native 运行形态差异较大；已回滚，不作为正式 target-matrix 入口。后续需要更细的 target/CPU feature selection；当前仅新增了 `x86_64-linux-gnu-avx2-fma-popcnt` compile-only/diagnostic cross target，不能视为性能 gate 或超越证据。
