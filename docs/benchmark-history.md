@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i8 abs coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i8_abs_sum` and `i8_masked_abs_sum`, covering signed 8-bit `sum(abs(x))` and signed 8-bit `sum(abs(x)) where x < 0` against real Google Highway. The zev side uses Zig-style `Fixed(i8, 1024)` abs accumulators with bounded `i16` widening flushes; the Highway baseline uses `ScalableTag<int8_t>` with `Abs`, plus `Lt`/`IfThenElse` for the masked path. In this pinned gate, `i8_abs_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `3.398` / `3.536` at 1024, `3.737` / `3.787` at 4096, and `4.806` / `4.758` at 16384; `i8_masked_abs_sum` had `3.092` / `3.065` at 1024, `3.429` / `3.390` at 4096, and `3.752` / `3.799` at 16384. This extends the corpus to 175 unique kernels / 525 benchmark rows. The full gate still does not prove overall Highway superiority: sub-1 best-run ratios included `u8_satadd_blend_store=0.936` at size 16384, `f64_clamp_sum=0.966` at size 16384, `u64_scatter_stride_store=0.971` at size 4096, `f64_count_ne=0.988` at size 4096, `f64_masked_squared_distance_sum=0.993` at size 16384, `u32_minmax_sum=0.994` at size 4096, `u32_scatter_stride_store=0.995` at size 16384, and `u32_gather_stride_sum=0.997` at size 4096; low average-run entries included `u32_gather_stride_sum=0.907` at size 4096, `f32_masked_cosine_similarity=0.915` at size 16384, `u8_satadd_blend_store=0.936` at size 16384, and `f32_sqrt_store=0.984` at size 16384.
+
 ## 2026-07-05 i8 clamp coverage validation
 
 - Command:
