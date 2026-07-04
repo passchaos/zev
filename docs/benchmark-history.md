@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 u64 scatter unroll validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes the benchmark-local `u64_scatter_stride_store` stride16 path from 8 stores per loop to 16 stores per loop, lowering loop overhead while writing the same strided output locations. In this pinned gate, `u64_scatter_stride_store` had minimum observed best-run `highway_over_zev=1.012` and minimum observed average-run `avg_highway_over_zev=1.015`, repairing the prior u64-gather gate's `u64_scatter_stride_store` average-ratio dip (`0.964`). The full 126-kernel gate still does not prove overall Highway superiority: the lowest best-run ratio was `f64_count_ne=0.985` at size 4096, and the lowest average-run ratio was `u64_gather_stride_sum=0.984` at size 16384.
+
 ## 2026-07-04 u64 gather accumulator validation
 
 - Command:

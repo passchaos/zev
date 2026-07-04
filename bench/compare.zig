@@ -2153,7 +2153,7 @@ fn zevU32ScatterStrideAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAl
     };
 }
 
-fn zevU64ScatterStride16Unrolled8(data: []const u64, out: []u64, rows: usize, stride: usize) void {
+fn zevU64ScatterStride16Unrolled16(data: []const u64, out: []u64, rows: usize, stride: usize) void {
     if (stride != 16) {
         for (0..rows) |r| out[r * stride] = data[r];
         return;
@@ -2161,7 +2161,7 @@ fn zevU64ScatterStride16Unrolled8(data: []const u64, out: []u64, rows: usize, st
 
     var r: usize = 0;
     var index: usize = 0;
-    while (r + 8 <= rows) : (r += 8) {
+    while (r + 16 <= rows) : (r += 16) {
         out[index] = data[r];
         out[index + 16] = data[r + 1];
         out[index + 32] = data[r + 2];
@@ -2170,7 +2170,15 @@ fn zevU64ScatterStride16Unrolled8(data: []const u64, out: []u64, rows: usize, st
         out[index + 80] = data[r + 5];
         out[index + 96] = data[r + 6];
         out[index + 112] = data[r + 7];
-        index += 128;
+        out[index + 128] = data[r + 8];
+        out[index + 144] = data[r + 9];
+        out[index + 160] = data[r + 10];
+        out[index + 176] = data[r + 11];
+        out[index + 192] = data[r + 12];
+        out[index + 208] = data[r + 13];
+        out[index + 224] = data[r + 14];
+        out[index + 240] = data[r + 15];
+        index += 256;
     }
     while (r < rows) : (r += 1) {
         out[index] = data[r];
@@ -2191,7 +2199,7 @@ fn checksumScatterU64(values: []const u64, rows: usize, stride: usize) u64 {
 }
 
 fn benchmarkU64ScatterStride(io: std.Io, data: []const u64, zev_out: []u64, hwy_out: []u64, rows: usize, stride: usize, iterations: usize, repeats: usize) !BenchmarkResult {
-    zevU64ScatterStride16Unrolled8(data, zev_out, rows, stride);
+    zevU64ScatterStride16Unrolled16(data, zev_out, rows, stride);
     hwy_u64_scatter_stride_store(data.ptr, hwy_out.ptr, rows, stride);
     const zev_ref = checksumScatterU64(zev_out, rows, stride);
     const hwy_ref = checksumScatterU64(hwy_out, rows, stride);
@@ -2209,7 +2217,7 @@ fn benchmarkU64ScatterStride(io: std.Io, data: []const u64, zev_out: []u64, hwy_
         if (repeat % 2 == 0) {
             var start = nowNs(io);
             for (0..iterations) |_| {
-                zevU64ScatterStride16Unrolled8(data, work_out, rows, stride);
+                zevU64ScatterStride16Unrolled16(data, work_out, rows, stride);
                 zev_acc +%= @intFromPtr(work_out.ptr);
             }
             var elapsed = nowNs(io) - start;
@@ -2236,7 +2244,7 @@ fn benchmarkU64ScatterStride(io: std.Io, data: []const u64, zev_out: []u64, hwy_
 
             start = nowNs(io);
             for (0..iterations) |_| {
-                zevU64ScatterStride16Unrolled8(data, work_out, rows, stride);
+                zevU64ScatterStride16Unrolled16(data, work_out, rows, stride);
                 zev_acc +%= @intFromPtr(work_out.ptr);
             }
             elapsed = nowNs(io) - start;
