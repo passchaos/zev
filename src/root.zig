@@ -2513,6 +2513,62 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return binaryClassificationMetricsFromCountsAs(counts, U);
         }
 
+        inline fn labelIndexForClass(value: T, class_count: usize) ?usize {
+            comptime requireIntLane(T, "multiclass label indexes");
+            if (comptime @typeInfo(T).int.signedness == .signed) {
+                if (value < 0) return null;
+            }
+            const index: usize = @intCast(value);
+            if (index >= class_count) return null;
+            return index;
+        }
+
+        /// Builds a row-major multiclass confusion matrix.
+        ///
+        /// Rows are expected labels, columns are predicted labels, and every
+        /// label must be in `0..class_count`. Returns the number of examples
+        /// counted, or null for empty input, mismatched lengths, invalid class
+        /// counts, insufficient output, or out-of-range labels.
+        pub inline fn multiclassConfusionMatrixSlice(
+            expected: []const T,
+            predicted: []const T,
+            class_count: usize,
+            output_counts: []usize,
+        ) ?usize {
+            comptime requireIntLane(T, "multiclassConfusionMatrixSlice");
+            if (expected.len == 0 or predicted.len < expected.len or class_count == 0) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (output_counts.len < matrix_len) return null;
+            @memset(output_counts[0..matrix_len], 0);
+            for (expected, predicted[0..expected.len]) |expected_label, predicted_label| {
+                const expected_index = labelIndexForClass(expected_label, class_count) orelse return null;
+                const predicted_index = labelIndexForClass(predicted_label, class_count) orelse return null;
+                output_counts[expected_index * class_count + predicted_index] += 1;
+            }
+            return expected.len;
+        }
+
+        /// Computes accuracy from a row-major multiclass confusion matrix.
+        pub inline fn multiclassAccuracyFromConfusionMatrixAs(confusion_matrix: []const usize, class_count: usize, comptime U: type) ?U {
+            comptime requireFloatLane(U, "multiclassAccuracyFromConfusionMatrixAs");
+            if (class_count == 0) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len) return null;
+            var correct: usize = 0;
+            var total: usize = 0;
+            var row: usize = 0;
+            while (row < class_count) : (row += 1) {
+                var column: usize = 0;
+                while (column < class_count) : (column += 1) {
+                    const count = confusion_matrix[row * class_count + column];
+                    total += count;
+                    if (row == column) correct += count;
+                }
+            }
+            if (total == 0) return null;
+            return @as(U, @floatFromInt(correct)) / @as(U, @floatFromInt(total));
+        }
+
         /// Fused binary classification confusion-count pass from continuous
         /// prediction scores and boolean ground-truth labels.
         ///
@@ -6768,6 +6824,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), B.countSliceInClosedRange(&expected_labels, 0, 0));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceInRange(&expected_labels, 2, 1));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceEq(&[_]u8{}, 1));
+    const multiclass_expected = [_]u8{ 0, 1, 2, 1, 0, 2, 2, 1 };
+    const multiclass_predicted = [_]u8{ 0, 2, 2, 1, 1, 0, 2, 1 };
+    var confusion_matrix = [_]usize{0} ** 9;
+    try std.testing.expectEqual(@as(?usize, multiclass_expected.len), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, &confusion_matrix));
+    try std.testing.expectEqualSlices(usize, &.{ 1, 1, 0, 0, 2, 1, 1, 0, 2 }, &confusion_matrix);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), B.multiclassAccuracyFromConfusionMatrixAs(&confusion_matrix, 3, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 0, &confusion_matrix));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, confusion_matrix[0..8]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&[_]u8{3}, &[_]u8{0}, 3, &confusion_matrix));
     try std.testing.expectEqual(@as(usize, 3), label_metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.true_negative);
