@@ -104,6 +104,31 @@ float hwy_f32_l1_distance_sum(const float* a, const float* b, size_t len) {
   return total;
 }
 
+float hwy_f32_cosine_similarity(const float* a, const float* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<float> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  auto dot = hwy::HWY_NAMESPACE::Zero(d);
+  auto a2 = hwy::HWY_NAMESPACE::Zero(d);
+  auto b2 = hwy::HWY_NAMESPACE::Zero(d);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    dot = hwy::HWY_NAMESPACE::Add(dot, hwy::HWY_NAMESPACE::Mul(av, bv));
+    a2 = hwy::HWY_NAMESPACE::Add(a2, hwy::HWY_NAMESPACE::Mul(av, av));
+    b2 = hwy::HWY_NAMESPACE::Add(b2, hwy::HWY_NAMESPACE::Mul(bv, bv));
+  }
+  float dot_total = hwy::HWY_NAMESPACE::ReduceSum(d, dot);
+  float a2_total = hwy::HWY_NAMESPACE::ReduceSum(d, a2);
+  float b2_total = hwy::HWY_NAMESPACE::ReduceSum(d, b2);
+  for (; i < len; ++i) {
+    dot_total += a[i] * b[i];
+    a2_total += a[i] * a[i];
+    b2_total += b[i] * b[i];
+  }
+  return dot_total / __builtin_sqrtf(a2_total * b2_total);
+}
+
 float hwy_f32_complex_mul_abs2_sum(const float* ar, const float* ai, const float* br, const float* bi, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<float> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
