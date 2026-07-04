@@ -1270,6 +1270,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total;
         }
 
+        pub inline fn sumSliceWhereAs(input: []const T, comptime predicate: fn (T) bool, comptime U: type) U {
+            requireLaneType(U);
+            var total: U = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                total += v.reduceAddWhereAs(v.maskFrom(predicate), U);
+            }
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) total += castScalar(U, input[i]);
+            }
+            return total;
+        }
+
         pub inline fn slidingSumSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
             requireLaneType(U);
             if (window == 0 or input.len < window) return 0;
@@ -6783,6 +6797,15 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return self.cast(U).reduceAdd();
         }
 
+        pub inline fn reduceAddWhere(self: Self, mask: MaskType) T {
+            return blend(mask, self, zero()).reduceAdd();
+        }
+
+        pub inline fn reduceAddWhereAs(self: Self, mask: MaskType, comptime U: type) U {
+            requireLaneType(U);
+            return mask.select(U, self.cast(U), Vec(U, lanes).splat(0)).reduceAdd();
+        }
+
         pub inline fn reduceMul(self: Self) T {
             return @reduce(.Mul, self.raw);
         }
@@ -6791,8 +6814,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @reduce(.Min, self.raw);
         }
 
+        /// Reduce the selected lanes by minimum. `empty_fill` is used for
+        /// inactive lanes and is returned when `mask` has no true lanes.
+        pub inline fn reduceMinWhere(self: Self, mask: MaskType, empty_fill: T) T {
+            return blend(mask, self, splat(empty_fill)).reduceMin();
+        }
+
         pub inline fn reduceMax(self: Self) T {
             return @reduce(.Max, self.raw);
+        }
+
+        /// Reduce the selected lanes by maximum. `empty_fill` is used for
+        /// inactive lanes and is returned when `mask` has no true lanes.
+        pub inline fn reduceMaxWhere(self: Self, mask: MaskType, empty_fill: T) T {
+            return blend(mask, self, splat(empty_fill)).reduceMax();
         }
 
         pub inline fn indexOfMin(self: Self) Index {
@@ -7698,6 +7733,13 @@ test "map helpers" {
     try std.testing.expectEqual(@as(V.MaskType.Count, 1), values.countWhere(isPositiveBoolI32));
     try std.testing.expect(values.anyWhere(isPositiveBoolI32));
     try std.testing.expect(!values.allWhere(isPositiveBoolI32));
+    const positive_mask = values.maskFrom(isPositiveBoolI32);
+    try std.testing.expectEqual(@as(i32, 4), values.reduceAddWhere(positive_mask));
+    try std.testing.expectEqual(@as(i64, 4), values.reduceAddWhereAs(positive_mask, i64));
+    try std.testing.expectEqual(@as(i32, 4), values.reduceMinWhere(positive_mask, std.math.maxInt(i32)));
+    try std.testing.expectEqual(@as(i32, 4), values.reduceMaxWhere(positive_mask, std.math.minInt(i32)));
+    try std.testing.expectEqual(@as(i32, 99), values.reduceMinWhere(V.MaskType.allFalse(), 99));
+    try std.testing.expectEqual(@as(i32, -99), values.reduceMaxWhere(V.MaskType.allFalse(), -99));
     try std.testing.expectEqual(@as(i32, 50), values.mapReduce(i32, squareI32, .Add));
     try std.testing.expectEqual(@as(i32, 16), values.mapWhereReduce(values.gt(V.zero()), i32, squareI32, 0, .Add));
     try std.testing.expectEqual([4]i32{ -3, 1, 4, -5 }, values.zipWith(rhs, maxI32).toArray());
@@ -7738,6 +7780,7 @@ test "slice pipeline helpers" {
 
     try std.testing.expectEqual(@as(i32, 20), V.foldSlice(&input, i32, 0, addToI32));
     try std.testing.expectEqual(@as(i32, 36), V.foldSliceWhere(&input, isPositiveBoolI32, i32, 0, addToI32));
+    try std.testing.expectEqual(@as(i64, 36), V.sumSliceWhereAs(&input, isPositiveBoolI32, i64));
     try std.testing.expectEqual(@as(u32, 82), V.absDiffSliceSumAs(&input, &rhs, u32));
     var scanned_add = [_]i32{0} ** input.len;
     try std.testing.expectEqual(@as(i32, 21), V.scanSliceAdd(&input, &scanned_add, 1));
