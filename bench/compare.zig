@@ -160,6 +160,7 @@ extern fn hwy_u32_bitmix_sum(a: [*]const u32, b: [*]const u32, len: usize) u64;
 extern fn hwy_u32_masked_bitmix_sum(a: [*]const u32, b: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_popcount_sum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u64_popcount_sum(data: [*]const u64, len: usize) u64;
+extern fn hwy_u64_masked_popcount_sum(data: [*]const u64, len: usize, threshold: u64) u64;
 extern fn hwy_u64_count_eq(data: [*]const u64, len: usize, value: u64) u64;
 extern fn hwy_u64_count_ne(data: [*]const u64, len: usize, value: u64) u64;
 extern fn hwy_u64_count_lt(data: [*]const u64, len: usize, threshold: u64) u64;
@@ -3492,6 +3493,22 @@ inline fn zevU64PopcountSum(data: []const u64) u64 {
     }
     return total;
 }
+inline fn zevU64MaskedPopcountSum(data: []const u64, threshold: u64) u64 {
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + 8 <= data.len) : (i += 8) {
+        inline for (0..8) |offset| {
+            const value = data[i + offset];
+            total += @popCount(value & (0 -% @as(u64, @intFromBool(value < threshold))));
+        }
+    }
+    while (i < data.len) : (i += 1) {
+        const value = data[i];
+        total += @popCount(value & (0 -% @as(u64, @intFromBool(value < threshold))));
+    }
+    return total;
+}
+
 fn zevU64MinmaxSum(data: []const u64) u64 {
     if (data.len == 0) return 0;
 
@@ -12809,6 +12826,58 @@ fn benchmarkU64Filter(io: std.Io, data: []const u64, threshold: u64, iterations:
     };
 }
 
+fn benchmarkU64MaskedPopcount(io: std.Io, data: []const u64, threshold: u64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU64MaskedPopcountSum(data, threshold);
+    const hwy_ref = hwy_u64_masked_popcount_sum(data.ptr, data.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU64MaskedPopcountSum(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u64_masked_popcount_sum(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u64_masked_popcount_sum(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU64MaskedPopcountSum(data, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU8Filter(io: std.Io, data: []const u8, threshold: u8, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU8FilterSum(data, threshold);
     const hwy_ref = hwy_u8_filter_sum(data.ptr, data.len, threshold);
@@ -14647,6 +14716,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u64_count_closed_range", try benchmarkU64CountClosedRange(io, data64, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_filter_sum", try benchmarkU64Filter(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_popcount_sum", try benchmarkU64Popcount(io, data64, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u64_masked_popcount_sum", try benchmarkU64MaskedPopcount(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_filter_sum", try benchmarkU8Filter(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_masked_clamp_sum", try benchmarkU8MaskedClamp(io, bytes_a, 64, 191, 128, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_count_lt", try benchmarkU8CountLt(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);

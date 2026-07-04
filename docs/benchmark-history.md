@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 u64 masked popcount coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `u64_masked_popcount_sum`, covering unsigned 64-bit `sum(popcount(x)) where x < threshold` against real Google Highway. The zev side uses the same scalar `@popCount` style that already wins for `u64_popcount_sum`, with a branchless threshold mask and wrapping-safe `u64` accumulation; the Highway baseline uses `ScalableTag<uint64_t>`, `PopulationCount`, threshold `IfThenElse`, and vector reduction. In this pinned gate, `u64_masked_popcount_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.876` / `1.929` at 1024, `1.875` / `1.868` at 4096, and `1.834` / `1.841` at 16384. This extends the corpus to 194 unique kernels / 582 benchmark rows. The full gate still does not prove overall Highway superiority: low/parity rows in the same run included `u32_minmax_sum=0.931` at 1024 and `0.955` at 4096 plus `f64_cosine_similarity=0.997` at 1024, and the same run had severe unrelated average-time outliers, so average rows from this run should not be used as broad superiority proof.
+
 ## 2026-07-05 u64 masked bitmix coverage validation
 
 - Command:
