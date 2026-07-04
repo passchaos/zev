@@ -1996,6 +1996,19 @@ int64_t hwy_i32_masked_minmax_sum(const int32_t* data, size_t len) {
   return static_cast<int64_t>(min_value) + static_cast<int64_t>(max_value);
 }
 
+uint64_t hwy_i32_popcount_sum(const int32_t* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto* unsigned_data = reinterpret_cast<const uint32_t*>(data);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::PopulationCount(hwy::HWY_NAMESPACE::LoadU(d, unsigned_data + i)));
+  }
+  for (; i < len; ++i) total += static_cast<uint32_t>(__builtin_popcount(static_cast<uint32_t>(data[i])));
+  return total;
+}
+
 uint64_t hwy_i32_count_eq(const int32_t* data, size_t len, int32_t value) {
   const hwy::HWY_NAMESPACE::ScalableTag<int32_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
