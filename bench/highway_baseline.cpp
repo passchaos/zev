@@ -306,6 +306,21 @@ double hwy_f64_filter_sum(const double* data, size_t len, double threshold) {
   return total;
 }
 
+uint64_t hwy_f64_count_ne(const double* data, size_t len, double value) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto value_v = hwy::HWY_NAMESPACE::Set(d, value);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    total += hwy::HWY_NAMESPACE::CountTrue(d, hwy::HWY_NAMESPACE::Ne(hwy::HWY_NAMESPACE::LoadU(d, data + i), value_v));
+  }
+  for (; i < len; ++i) {
+    if (data[i] != value) ++total;
+  }
+  return total;
+}
+
 uint64_t hwy_f64_count_lt(const double* data, size_t len, double threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<double> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);

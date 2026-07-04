@@ -4,6 +4,133 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f64 not-equal count validation
+
+- Commit before recording: `ac96011`
+- Commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 1024 2000 11 0.90
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 4096 1000 9 0.90
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -- 16384 300 9 0.90
+```
+
+- Gate threshold: fourth benchmark argument `min_ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`) for the same mixed-core/noise reason recorded in previous entries.
+- Benchmark note: this validation adds `f64_count_ne`, extending f64 predicate-count coverage with not-equal counting against real Google Highway. The zev path uses the Zig-style `countSliceNe` helper on fixed1024 vectors. The new kernel remains above the default gate threshold with a minimum observed `highway_over_zev` of 1.019; the full 105-kernel pinned matrix has a minimum observed ratio of 0.942 (`f32_muladd_store`). This expands coverage evidence but still does not prove full Highway superiority.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.203 | 16384 |
+| `f32_muladd_store` | 0.942 | 1024 |
+| `f32_sqrt_store` | 1.000 | 1024 |
+| `f32_abs_sum` | 1.777 | 16384 |
+| `f32_filter_sum` | 1.468 | 1024 |
+| `f32_count_eq` | 1.118 | 16384 |
+| `f32_count_ne` | 1.131 | 16384 |
+| `f32_count_lt` | 1.179 | 16384 |
+| `f32_count_gt` | 1.123 | 16384 |
+| `f32_count_le` | 1.170 | 16384 |
+| `f32_count_ge` | 1.199 | 16384 |
+| `f32_dot_sum` | 1.090 | 16384 |
+| `f32_squared_distance_sum` | 1.084 | 16384 |
+| `f32_l1_distance_sum` | 1.100 | 16384 |
+| `f32_cosine_similarity` | 1.027 | 1024 |
+| `f32_complex_mul_abs2_sum` | 1.098 | 1024 |
+| `f64_muladd_sum` | 1.043 | 16384 |
+| `f64_abs_sum` | 1.172 | 16384 |
+| `f64_filter_sum` | 1.125 | 16384 |
+| `f64_count_ne` | 1.019 | 4096 |
+| `f64_count_lt` | 1.026 | 4096 |
+| `f64_dot_sum` | 1.097 | 4096 |
+| `f64_squared_distance_sum` | 1.102 | 4096 |
+| `f64_l1_distance_sum` | 1.115 | 4096 |
+| `f64_cosine_similarity` | 1.005 | 1024 |
+| `i8_reverse_checksum` | 1.964 | 4096 |
+| `i8_minmax_sum` | 0.997 | 16384 |
+| `i8_count_eq` | 1.255 | 16384 |
+| `i8_count_ne` | 1.171 | 1024 |
+| `i8_count_lt` | 1.107 | 1024 |
+| `i8_count_gt` | 1.150 | 16384 |
+| `i8_count_le` | 1.189 | 1024 |
+| `i8_count_ge` | 1.471 | 1024 |
+| `i8_count_range` | 0.951 | 16384 |
+| `i16_absdiff_sum` | 1.739 | 16384 |
+| `i16_count_lt` | 1.082 | 4096 |
+| `i16_count_eq` | 1.162 | 4096 |
+| `i16_count_ne` | 1.131 | 4096 |
+| `i16_count_gt` | 1.162 | 4096 |
+| `i16_count_le` | 1.168 | 4096 |
+| `i16_count_ge` | 1.146 | 4096 |
+| `i16_count_range` | 0.962 | 4096 |
+| `i16_reverse_checksum` | 2.351 | 1024 |
+| `i16_minmax_sum` | 0.982 | 4096 |
+| `u16_absdiff_sum` | 1.612 | 16384 |
+| `u16_minmax_sum` | 1.040 | 4096 |
+| `u16_bitmix_sum` | 1.580 | 16384 |
+| `u16_filter_sum` | 2.396 | 1024 |
+| `u16_count_lt` | 1.026 | 4096 |
+| `u16_count_eq` | 1.170 | 4096 |
+| `u16_count_ne` | 1.165 | 4096 |
+| `u16_count_gt` | 1.027 | 4096 |
+| `u16_count_le` | 1.186 | 4096 |
+| `u16_count_ge` | 1.215 | 4096 |
+| `u16_count_range` | 1.085 | 4096 |
+| `u16_count_closed_range` | 1.057 | 4096 |
+| `u16_reverse_checksum` | 2.439 | 4096 |
+| `i32_clamp_sum` | 2.246 | 1024 |
+| `i32_abs_sum` | 2.259 | 16384 |
+| `i32_reverse_checksum` | 2.272 | 4096 |
+| `i32_minmax_sum` | 1.100 | 4096 |
+| `i32_count_eq` | 1.149 | 4096 |
+| `i32_count_ne` | 1.147 | 4096 |
+| `i32_count_lt` | 1.214 | 4096 |
+| `i32_count_gt` | 0.985 | 4096 |
+| `i32_count_le` | 1.148 | 4096 |
+| `i32_count_ge` | 1.127 | 4096 |
+| `i64_reverse_checksum` | 1.237 | 16384 |
+| `i64_minmax_sum` | 2.063 | 16384 |
+| `i64_count_eq` | 1.089 | 16384 |
+| `i64_count_ne` | 1.054 | 16384 |
+| `i64_count_lt` | 1.106 | 16384 |
+| `i64_count_ge` | 1.030 | 16384 |
+| `u32_minmax_sum` | 0.985 | 1024 |
+| `u32_filter_sum` | 1.853 | 1024 |
+| `u32_count_eq` | 1.153 | 4096 |
+| `u32_count_ne` | 1.120 | 1024 |
+| `u32_count_lt` | 1.014 | 1024 |
+| `u32_count_gt` | 1.025 | 4096 |
+| `u32_count_le` | 1.023 | 4096 |
+| `u32_count_ge` | 1.031 | 4096 |
+| `u32_bitmix_sum` | 1.272 | 16384 |
+| `u64_bitmix_sum` | 1.021 | 16384 |
+| `u32_popcount_sum` | 1.282 | 1024 |
+| `u64_minmax_sum` | 1.811 | 1024 |
+| `u64_count_eq` | 1.142 | 16384 |
+| `u64_count_ne` | 1.144 | 4096 |
+| `u64_filter_sum` | 1.954 | 1024 |
+| `u64_popcount_sum` | 1.900 | 1024 |
+| `u8_count_lt` | 1.430 | 16384 |
+| `u8_count_eq` | 1.235 | 16384 |
+| `u8_count_ne` | 1.173 | 16384 |
+| `u8_count_gt` | 1.137 | 16384 |
+| `u8_count_le` | 1.432 | 16384 |
+| `u8_count_ge` | 1.141 | 16384 |
+| `u8_count_range` | 1.541 | 16384 |
+| `u8_reverse_checksum` | 1.926 | 4096 |
+| `u32_reverse_checksum` | 1.677 | 16384 |
+| `u64_reverse_checksum` | 1.677 | 1024 |
+| `u32_gather_stride_sum` | 1.025 | 16384 |
+| `u64_gather_stride_sum` | 1.030 | 16384 |
+| `u32_scatter_stride_store` | 1.007 | 16384 |
+| `u64_scatter_stride_store` | 1.011 | 16384 |
+| `u8_minmax_sum` | 1.147 | 1024 |
+| `u8_satadd_blend_store` | 1.071 | 16384 |
+
 ## 2026-07-04 i16/u16 not-equal count validation
 
 - Commit before recording: `775ae7d`

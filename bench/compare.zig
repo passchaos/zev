@@ -21,6 +21,7 @@ extern fn hwy_f32_cosine_similarity(a: [*]const f32, b: [*]const f32, len: usize
 extern fn hwy_f64_muladd_sum(a: [*]const f64, b: [*]const f64, c: [*]const f64, len: usize) f64;
 extern fn hwy_f64_abs_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_filter_sum(data: [*]const f64, len: usize, threshold: f64) f64;
+extern fn hwy_f64_count_ne(data: [*]const f64, len: usize, value: f64) u64;
 extern fn hwy_f64_count_lt(data: [*]const f64, len: usize, threshold: f64) u64;
 extern fn hwy_f64_dot_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_f64_squared_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
@@ -337,6 +338,10 @@ noinline fn zevF64FilterSum(data: []const f64, threshold: f64) f64 {
         if (data[i] < threshold) total += data[i];
     }
     return total;
+}
+
+inline fn zevF64CountNe(data: []const f64, value: f64) u64 {
+    return zev.Fixed(f64, 1024).countSliceNe(data, value);
 }
 
 inline fn zevF64CountLt(data: []const f64, threshold: f64) u64 {
@@ -3037,6 +3042,58 @@ fn benchmarkF64Filter(io: std.Io, data: []const f64, threshold: f64, iterations:
         .highway_total_ns = total_hwy,
         .zev_value = zev_ref,
         .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF64CountNe(io: std.Io, data: []const f64, value: f64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF64CountNe(data, value);
+    const hwy_ref = hwy_f64_count_ne(data.ptr, data.len, value);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevF64CountNe(data, value);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_f64_count_ne(data.ptr, data.len, value);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_f64_count_ne(data.ptr, data.len, value);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevF64CountNe(data, value);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
     };
 }
 
@@ -7789,6 +7846,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f64_muladd_sum", try benchmarkF64MulAdd(io, a64, b64, c64, f64_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_abs_sum", try benchmarkF64Abs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_filter_sum", try benchmarkF64Filter(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f64_count_ne", try benchmarkF64CountNe(io, a64, 17.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_count_lt", try benchmarkF64CountLt(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_dot_sum", try benchmarkF64Dot(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_squared_distance_sum", try benchmarkF64SquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
