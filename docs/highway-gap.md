@@ -145,6 +145,7 @@ u8_satadd_blend_store: 0.932
 - `u32_count_range` 旧策略：使用 zev integer range single-compare helper 对比真实 Highway 两比较 baseline 时，fresh pinned 1024/4096/16384 矩阵虽通过 gate，但新增项最小 `highway_over_zev` 仅约 1.014，余量过薄；不要重复。当前矩阵中已接受的版本改用 benchmark 单值区间 `[0, 1)`，从 equality-to-zero 路径派生。
 - `u8_filter_sum`：初版 Highway byte-lane reduce 会溢出导致 mismatch；正确的真实 Highway baseline 需要先设计宽化求和，再评估。
 - `u8_bitmix_sum`：初版 zev 侧被优化到近似 0ns/iter、Highway baseline 仅标量循环，结果不可信，不能作为真实性能证据。
+- `u8_absdiff_sum` fixed1024/native widened-accumulator prototypes：为补齐 byte-lane absdiff reduction，先给 Highway baseline 加了临时宽化求和/存回逐 lane 累加路径，并给 zev 侧尝试 fixed1024 `u8` diff 后转 `u16` accumulator；correctness 能匹配，但 1024/4096/16384 smoke 分别只有约 `highway_over_zev=0.526` / `0.616` / `0.693`。改成 native-width 后仍只有约 `0.594` / `0.629` / `0.652`。该方向明显低于 Highway，已回滚；后续若重做，需要设计真正高效的 byte-lane widening reduction，而不是逐 lane 存回或同宽扩展。
 - `f64` predicate count scalar-unroll fast path：对 `f64_count_lt` 的 16-lane scalar unroll 实验使 4096 规模低于 Highway，已回滚。
 - `f64_count_lt` sign-bit bitcast fast path：针对阈值 `0.0` 尝试用 `f64` bit pattern 转 `u64` 后统计 sign bit 且排除 `-0.0`，意图替代浮点比较；1024 smoke 直接把 `f64_count_lt` 拉低到 `highway_over_zev=0.676`，明显低于 gate，已回滚，不提交实现。
 - 32-bit 及更宽整数 threshold-count generic scalar-unroll fast path：把 `countSliceLt/Le/Gt/Ge` 的 `@bitSizeOf(T) >= 32` 路径改成 32-lane scalar unroll 后，fresh pinned matrix 虽通过 gate，但 `u32_count_lt/ge/le` 和 `i32_count_lt` 等低余量项没有改善甚至退化，已回滚；后续需要更有针对性的 per-kernel 或平台特化策略。
