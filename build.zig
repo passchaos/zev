@@ -169,6 +169,15 @@ pub fn build(b: *std.Build) void {
             },
         },
         .{
+            .name = "x86_64-linux-gnu-avx2-fma-popcnt",
+            .query = .{
+                .cpu_arch = .x86_64,
+                .os_tag = .linux,
+                .abi = .gnu,
+                .cpu_features_add = std.Target.x86.featureSet(&.{ .sse4_1, .sse4_2, .avx2, .fma, .popcnt }),
+            },
+        },
+        .{
             .name = "x86_64-linux-gnu-avx512f",
             .query = .{
                 .cpu_arch = .x86_64,
