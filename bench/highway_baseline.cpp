@@ -70,6 +70,23 @@ float hwy_f32_dot_sum(const float* a, const float* b, size_t len) {
   return total;
 }
 
+float hwy_f32_squared_distance_sum(const float* a, const float* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<float> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  auto acc = hwy::HWY_NAMESPACE::Zero(d);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto diff = hwy::HWY_NAMESPACE::Sub(hwy::HWY_NAMESPACE::LoadU(d, a + i), hwy::HWY_NAMESPACE::LoadU(d, b + i));
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::Mul(diff, diff));
+  }
+  float total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) {
+    const float diff = a[i] - b[i];
+    total += diff * diff;
+  }
+  return total;
+}
+
 float hwy_f32_complex_mul_abs2_sum(const float* ar, const float* ai, const float* br, const float* bi, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<float> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
