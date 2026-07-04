@@ -2642,6 +2642,56 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Writes argmax class indexes for row-major score/logit rows.
+        ///
+        /// `scores` contains `row_count * class_count` scores. Ties keep the
+        /// earliest class index, matching `maxSliceIndex`. Returns the number
+        /// of labels written, or null for invalid dimensions or insufficient
+        /// output space.
+        pub inline fn argmaxRowsSlice(scores: []const T, class_count: usize, output_labels: []usize) ?usize {
+            comptime requireFloatLane(T, "argmaxRowsSlice");
+            if (class_count == 0 or scores.len == 0 or scores.len % class_count != 0) return null;
+            const row_count = scores.len / class_count;
+            if (output_labels.len < row_count) return null;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_scores = scores[row * class_count ..][0..class_count];
+                output_labels[row] = maxSliceIndex(row_scores).?;
+            }
+            return row_count;
+        }
+
+        /// Builds a multiclass confusion matrix directly from row-major scores.
+        ///
+        /// Predicted labels are the row-wise argmax of `scores`; expected
+        /// labels must be in `0..class_count`. This fuses a common logits →
+        /// predicted-labels → confusion-matrix pipeline without requiring the
+        /// caller to materialize intermediate label storage.
+        pub inline fn multiclassConfusionMatrixFromScoreRowsSlice(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            output_counts: []usize,
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassConfusionMatrixFromScoreRowsSlice");
+            if (class_count == 0 or scores.len == 0 or scores.len % class_count != 0) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (output_counts.len < matrix_len) return null;
+
+            @memset(output_counts[0..matrix_len], 0);
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const predicted_label = maxSliceIndex(scores[row * class_count ..][0..class_count]).?;
+                output_counts[expected_label * class_count + predicted_label] += 1;
+            }
+            return row_count;
+        }
+
         /// Computes top-k accuracy from row-major class scores.
         ///
         /// `scores` contains `row_count * class_count` scores, one row per
@@ -7061,6 +7111,18 @@ test "slice pipeline helpers" {
     var topk_score_scratch = [_]f32{0} ** 3;
     var topk_index_scratch = [_]usize{0} ** 3;
     var topk_label_indexes = [_]usize{0} ** 3;
+    var predicted_from_scores = [_]usize{0} ** topk_expected_labels.len;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.argmaxRowsSlice(&class_scores, 3, &predicted_from_scores));
+    try std.testing.expectEqualSlices(usize, &.{ 1, 0, 0, 1 }, &predicted_from_scores);
+    var score_confusion_matrix = [_]usize{0} ** 9;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassConfusionMatrixFromScoreRowsSlice(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix));
+    try std.testing.expectEqualSlices(usize, &.{ 1, 0, 0, 0, 1, 0, 1, 1, 0 }, &score_confusion_matrix);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), B.multiclassAccuracyFromConfusionMatrixAs(&score_confusion_matrix, 3, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(&class_scores, 0, &predicted_from_scores));
+    try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(class_scores[0..11], 3, &predicted_from_scores));
+    try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(&class_scores, 3, predicted_from_scores[0..3]));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixFromScoreRowsSlice(&class_scores, &[_]usize{3}, 3, &score_confusion_matrix));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixFromScoreRowsSlice(&class_scores, &topk_expected_labels, 3, score_confusion_matrix[0..8]));
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
     var class_probabilities = [_]f32{0} ** class_scores.len;
