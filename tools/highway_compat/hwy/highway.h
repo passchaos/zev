@@ -47,6 +47,9 @@ struct ScalableTag {
 template <typename D>
 using RebindToSigned = FixedTag<std::make_signed_t<typename D::Lane>, D::lanes>;
 
+template <typename T, typename D>
+using Repartition = FixedTag<T, (D::lanes * sizeof(typename D::Lane)) / sizeof(T)>;
+
 template <typename T, std::size_t N>
 HWY_ATTR constexpr std::size_t Lanes(FixedTag<T, N>) {
   return N;
@@ -205,6 +208,34 @@ HWY_ATTR Vec<T, N> SaturatedAdd(const Vec<T, N>& a, const Vec<T, N>& b) {
       const long long hi = static_cast<long long>(std::numeric_limits<T>::max());
       out.raw[i] = static_cast<T>(std::max(lo, std::min(hi, sum)));
     }
+  }
+  return out;
+}
+
+template <std::size_t N>
+HWY_ATTR Vec<uint64_t, N / 8> SumsOf8(const Vec<uint8_t, N>& v) {
+  static_assert(N % 8 == 0, "compat SumsOf8 expects a multiple of eight lanes");
+  Vec<uint64_t, N / 8> out;
+  for (std::size_t block = 0; block < N / 8; ++block) {
+    uint64_t sum = 0;
+    for (std::size_t lane = 0; lane < 8; ++lane) {
+      sum += static_cast<uint64_t>(v.raw[block * 8 + lane]);
+    }
+    out.raw[block] = sum;
+  }
+  return out;
+}
+
+template <std::size_t N>
+HWY_ATTR Vec<int64_t, N / 8> SumsOf8(const Vec<int8_t, N>& v) {
+  static_assert(N % 8 == 0, "compat SumsOf8 expects a multiple of eight lanes");
+  Vec<int64_t, N / 8> out;
+  for (std::size_t block = 0; block < N / 8; ++block) {
+    int64_t sum = 0;
+    for (std::size_t lane = 0; lane < 8; ++lane) {
+      sum += static_cast<int64_t>(v.raw[block * 8 + lane]);
+    }
+    out.raw[block] = sum;
   }
   return out;
 }
