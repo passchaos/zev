@@ -2642,6 +2642,50 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Computes top-k accuracy from row-major class scores.
+        ///
+        /// `scores` contains `row_count * class_count` scores, one row per
+        /// example. `expected_labels[row]` must be in `0..class_count`.
+        /// Scratch buffers must have room for one row of scores and indexes;
+        /// `scratch_top_indexes` must have room for `min(k, class_count)`
+        /// indexes. Returns null for invalid dimensions, empty inputs, k=0, or
+        /// out-of-range labels.
+        pub inline fn topKAccuracyRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "topKAccuracyRowsSliceAs");
+            comptime requireFloatLane(U, "topKAccuracyRowsSliceAs");
+            if (class_count == 0 or k == 0 or scores.len == 0 or scores.len % class_count != 0) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count) return null;
+            const top_count = @min(k, class_count);
+            if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < top_count) return null;
+
+            var hits: usize = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, top_count);
+                var top_index: usize = 0;
+                while (top_index < top_count) : (top_index += 1) {
+                    if (scratch_top_indexes[top_index] == expected_label) {
+                        hits += 1;
+                        break;
+                    }
+                }
+            }
+            return @as(U, @floatFromInt(hits)) / @as(U, @floatFromInt(row_count));
+        }
+
         /// Fused binary classification confusion-count pass from continuous
         /// prediction scores and boolean ground-truth labels.
         ///
@@ -6912,6 +6956,21 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, confusion_matrix[0..8]));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&[_]u8{3}, &[_]u8{0}, 3, &confusion_matrix));
     try std.testing.expectEqual(@as(?B.MulticlassMetrics(f64), null), B.multiclassMetricsFromConfusionMatrixAs(&[_]usize{0} ** 4, 2, f64));
+    const class_scores = [_]f32{
+        0.1, 0.8, 0.1,
+        0.6, 0.2, 0.5,
+        0.4, 0.4, 0.2,
+        0.3, 0.5, 0.4,
+    };
+    const topk_expected_labels = [_]usize{ 1, 2, 0, 2 };
+    var topk_score_scratch = [_]f32{0} ** 3;
+    var topk_index_scratch = [_]usize{0} ** 3;
+    var topk_label_indexes = [_]usize{0} ** 3;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 0, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &[_]usize{3}, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(usize, 3), label_metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.true_negative);
