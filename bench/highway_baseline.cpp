@@ -594,6 +594,28 @@ uint64_t hwy_u64_popcount_sum(const uint64_t* data, size_t len) {
   return total;
 }
 
+uint64_t hwy_u64_minmax_sum(const uint64_t* data, size_t len) {
+  if (len == 0) return 0;
+
+  const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  auto min_v = hwy::HWY_NAMESPACE::Set(d, data[0]);
+  auto max_v = hwy::HWY_NAMESPACE::Set(d, data[0]);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    min_v = hwy::HWY_NAMESPACE::Min(min_v, v);
+    max_v = hwy::HWY_NAMESPACE::Max(max_v, v);
+  }
+  uint64_t min_value = hwy::HWY_NAMESPACE::ReduceMin(d, min_v);
+  uint64_t max_value = hwy::HWY_NAMESPACE::ReduceMax(d, max_v);
+  for (; i < len; ++i) {
+    min_value = data[i] < min_value ? data[i] : min_value;
+    max_value = data[i] > max_value ? data[i] : max_value;
+  }
+  return min_value + max_value;
+}
+
 uint64_t hwy_u8_count_lt(const uint8_t* data, size_t len, uint8_t threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint8_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);

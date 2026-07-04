@@ -38,6 +38,7 @@ extern fn hwy_u32_filter_sum(data: [*]const u32, len: usize, threshold: u32) u64
 extern fn hwy_u32_bitmix_sum(a: [*]const u32, b: [*]const u32, len: usize) u64;
 extern fn hwy_u32_popcount_sum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u64_popcount_sum(data: [*]const u64, len: usize) u64;
+extern fn hwy_u64_minmax_sum(data: [*]const u64, len: usize) u64;
 extern fn hwy_u8_count_lt(data: [*]const u8, len: usize, threshold: u8) u64;
 extern fn hwy_u8_count_eq(data: [*]const u8, len: usize, value: u8) u64;
 extern fn hwy_u8_count_gt(data: [*]const u8, len: usize, threshold: u8) u64;
@@ -979,6 +980,26 @@ inline fn zevU64PopcountSum(data: []const u64) u64 {
         total += @popCount(data[i]);
     }
     return total;
+}
+fn zevU64MinmaxSum(data: []const u64) u64 {
+    if (data.len == 0) return 0;
+
+    const V = zev.Fixed(u64, 1024);
+    var min_v = V.splat(data[0]);
+    var max_v = V.splat(data[0]);
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        min_v = min_v.min(v);
+        max_v = max_v.max(v);
+    }
+    var min_value = min_v.reduceMin();
+    var max_value = max_v.reduceMax();
+    while (i < data.len) : (i += 1) {
+        min_value = @min(min_value, data[i]);
+        max_value = @max(max_value, data[i]);
+    }
+    return min_value +% max_value;
 }
 
 inline fn zevU8CountLt(data: []const u8, threshold: u8) u64 {
@@ -3179,6 +3200,76 @@ fn benchmarkU64Bitmix(io: std.Io, a: []const u64, b: []const u64, features: zev.
     };
 }
 
+fn benchmarkU64Minmax(io: std.Io, data: []u64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU64MinmaxSum(data);
+    const hwy_ref = hwy_u64_minmax_sum(data.ptr, data.len);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+    var salt: u64 = 0;
+    const mutation_index = data.len - 1;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| {
+                data[mutation_index] = salt & 1;
+                salt +%= 1;
+                zev_acc +%= zevU64MinmaxSum(data);
+            }
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| {
+                data[mutation_index] = salt & 1;
+                salt +%= 1;
+                hwy_acc +%= hwy_u64_minmax_sum(data.ptr, data.len);
+            }
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| {
+                data[mutation_index] = salt & 1;
+                salt +%= 1;
+                hwy_acc +%= hwy_u64_minmax_sum(data.ptr, data.len);
+            }
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| {
+                data[mutation_index] = salt & 1;
+                salt +%= 1;
+                zev_acc +%= zevU64MinmaxSum(data);
+            }
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU32Popcount(io: std.Io, data: []const u32, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU32PopcountSum(data);
     const hwy_ref = hwy_u32_popcount_sum(data.ptr, data.len);
@@ -4019,6 +4110,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_bitmix_sum", try benchmarkU64Bitmix(io, data64, data64_b, u64_bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u64_minmax_sum", try benchmarkU64Minmax(io, data64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_popcount_sum", try benchmarkU64Popcount(io, data64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_count_lt", try benchmarkU8CountLt(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_count_eq", try benchmarkU8CountEq(io, bytes_a, 17, iterations, repeats), iterations, repeats, min_ratio);
