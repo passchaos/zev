@@ -584,6 +584,21 @@ uint64_t hwy_i16_count_eq(const int16_t* data, size_t len, int16_t value) {
   return total;
 }
 
+uint64_t hwy_i16_count_ne(const int16_t* data, size_t len, int16_t value) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int16_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto value_v = hwy::HWY_NAMESPACE::Set(d, value);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    total += hwy::HWY_NAMESPACE::CountTrue(d, hwy::HWY_NAMESPACE::Ne(hwy::HWY_NAMESPACE::LoadU(d, data + i), value_v));
+  }
+  for (; i < len; ++i) {
+    if (data[i] != value) ++total;
+  }
+  return total;
+}
+
 uint64_t hwy_i16_count_gt(const int16_t* data, size_t len, int16_t threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<int16_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
@@ -778,6 +793,21 @@ uint64_t hwy_u16_count_eq(const uint16_t* data, size_t len, uint16_t value) {
   }
   for (; i < len; ++i) {
     if (data[i] == value) ++total;
+  }
+  return total;
+}
+
+uint64_t hwy_u16_count_ne(const uint16_t* data, size_t len, uint16_t value) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint16_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto value_v = hwy::HWY_NAMESPACE::Set(d, value);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    total += hwy::HWY_NAMESPACE::CountTrue(d, hwy::HWY_NAMESPACE::Ne(hwy::HWY_NAMESPACE::LoadU(d, data + i), value_v));
+  }
+  for (; i < len; ++i) {
+    if (data[i] != value) ++total;
   }
   return total;
 }
