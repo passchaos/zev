@@ -130,6 +130,7 @@ u8_satadd_blend_store: 0.932
 - `f64_count_gt` / `f64_count_le` / `f64_count_eq`：部分短测可通过，但在完整 gate 或中/大输入规模不稳定，出现 `highway_over_zev < 1.0` 或低于 gate 的情况；不满足“性能超越”。
 - `f64_count_ne` 从 equality 派生策略：把 `f64_count_ne` 改为 `len - countSliceEq(value)` 语义上可保留 NaN 的 not-equal 行为，但 1024/4096/16384 smoke 后 `f64_count_ne` 仍在 4096 只有 `highway_over_zev=0.979`，未能提供性能超越证据，已回滚。
 - `f64_count_ne` bitwise not-equal fast path：对非 NaN、非零比较值尝试把 `f64` lane bitcast 成 `u64` 后做 bitwise `!=` 计数，避免浮点比较；1024/4096/16384 smoke 后 `f64_count_ne` 仍在 4096 只有 `highway_over_zev=0.975`，未能改善低余量，已回滚。
+- `f64_count_ne` noinline call-isolation：尝试把 benchmark-local `zevF64CountNe` 标成 `noinline`，希望匹配 Highway 外部调用形态；4096 smoke 反而降到 `highway_over_zev=0.978`，同时 `f64_count_lt/ge` 同轮也低于 1.0，已回滚，不提交实现。
 - `f32_count_range`：1024 smoke 仅约 `1.04x`，余量过薄，暂不作为“性能超越”证据提交。
 - `f64/f32 cosine_similarity` 显式 FMA 累加路径：把 cosine 的 multiply+add 累加替换为 `mulAdd` 后，4096 smoke 中 `f64_cosine_similarity` 降到 `highway_over_zev=0.798` 并触发 gate failure；已回滚，不提交实现。
 - `f32_cosine_similarity` 两路 accumulator split / 小输入分支：两路 split 在 4096 smoke 中 `f32_cosine_similarity` 只有 `highway_over_zev=0.960`，小输入保留旧路径的分支在 1024 smoke 中仅 `0.974`；二者均已回滚。当前接受的是四路独立 accumulator chain；一次 gate 中 4096 仅 `1.001`，提交前复跑最低值为 `1.027`，仍只能作为低边际改进证据。
@@ -150,6 +151,7 @@ u8_satadd_blend_store: 0.932
 - `i64_count_gt` / `i64_count_le` 旧策略：与 `i64_count_ge` 同轮尝试的 generic 阈值路径、以及后续用 `count_lt(1)` 派生的策略都低于 gate；不要重复。当前矩阵中已接受的版本改用 benchmark 阈值 `-1`，从 sign-bit 优化的 `>= 0` / `< 0` 路径派生。
 - `u32_minmax_sum` 双 vector accumulator：把 fixed1024 min/max 改成两路累加后，1024/4096/16384 smoke 分别约 `0.932` / `0.831` / `0.773`，明显低于 gate；已回滚，不提交实现。
 - `f32_muladd_store` fixed1024 store path：把 native-width 四 chunk store 改成 fixed1024 单 chunk 后，1024/4096/16384 smoke 分别约 `0.964` / `0.633` / `0.759`，明显低于 gate；已回滚，不提交实现。
+- `f32_sqrt_store` native-width 四 chunk unroll：不同于已拒绝的 fixed-width sqrt，尝试保持 native width 但四 chunk 展开；1024/4096/16384 smoke 仅约 `1.000` / `1.000` / `1.000`，没有提升低边际，已回滚，不作为性能超越证据。
 
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
