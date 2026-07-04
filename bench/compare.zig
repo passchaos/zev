@@ -861,7 +861,7 @@ noinline fn zevI16ReverseChecksum(data: []const i16) i64 {
     return total;
 }
 
-fn zevI16MinmaxSum(data: []const i16) i64 {
+noinline fn zevI16MinmaxSum(data: []const i16) i64 {
     if (data.len == 0) return 0;
 
     const V = zev.Fixed(i16, 1024);
