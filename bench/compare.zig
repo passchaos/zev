@@ -53,6 +53,8 @@ extern fn hwy_f64_complex_mul_abs2_sum(ar: [*]const f64, ai: [*]const f64, br: [
 extern fn hwy_i8_reverse_checksum(data: [*]const i8, len: usize) i64;
 extern fn hwy_i8_minmax_sum(data: [*]const i8, len: usize) i64;
 extern fn hwy_i8_masked_minmax_sum(data: [*]const i8, len: usize) i64;
+extern fn hwy_i8_clamp_sum(data: [*]const i8, len: usize, lo: i8, hi: i8) i64;
+extern fn hwy_i8_masked_clamp_sum(data: [*]const i8, len: usize, lo: i8, hi: i8) i64;
 extern fn hwy_i8_count_eq(data: [*]const i8, len: usize, value: i8) u64;
 extern fn hwy_i8_count_ne(data: [*]const i8, len: usize, value: i8) u64;
 extern fn hwy_i8_count_lt(data: [*]const i8, len: usize, threshold: i8) u64;
@@ -1292,6 +1294,62 @@ noinline fn zevI8MaskedMinmaxSum(data: []const i8) i64 {
     }
     if (min_value == std.math.maxInt(i8)) return 0;
     return @as(i64, min_value) + @as(i64, max_value);
+}
+
+noinline fn zevI8ClampSum(data: []const i8, lo: i8, hi: i8) i64 {
+    @setEvalBranchQuota(4096);
+    const V = zev.Fixed(i8, 1024);
+    const lo_v = V.splat(lo);
+    const hi_v = V.splat(hi);
+    var total: i64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const max_abs: usize = @intCast(@max(@abs(lo), @abs(hi)));
+    const flush_chunks = @max(@as(usize, 1), std.math.maxInt(i8) / @max(@as(usize, 1), max_abs));
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        acc = acc.add(V.load(data[i..]).clamp(lo_v, hi_v));
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            total += @as(i64, acc.reduceAddAs(i16));
+            acc = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    total += @as(i64, acc.reduceAddAs(i16));
+    while (i < data.len) : (i += 1) {
+        total += @min(@max(data[i], lo), hi);
+    }
+    return total;
+}
+
+noinline fn zevI8MaskedClampSum(data: []const i8, lo: i8, hi: i8) i64 {
+    @setEvalBranchQuota(4096);
+    const V = zev.Fixed(i8, 1024);
+    const lo_v = V.splat(lo);
+    const hi_v = V.splat(hi);
+    const zero = V.zero();
+    var total: i64 = 0;
+    var acc = zero;
+    var chunks_since_flush: usize = 0;
+    const max_abs: usize = @intCast(@max(@abs(lo), @abs(hi)));
+    const flush_chunks = @max(@as(usize, 1), std.math.maxInt(i8) / @max(@as(usize, 1), max_abs));
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.lt(zero), v.clamp(lo_v, hi_v), zero));
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            total += @as(i64, acc.reduceAddAs(i16));
+            acc = zero;
+            chunks_since_flush = 0;
+        }
+    }
+    total += @as(i64, acc.reduceAddAs(i16));
+    while (i < data.len) : (i += 1) {
+        if (data[i] < 0) total += @min(@max(data[i], lo), hi);
+    }
+    return total;
 }
 
 inline fn zevI8CountEq(data: []const i8, value: i8) u64 {
@@ -6187,6 +6245,110 @@ fn benchmarkI8MaskedMinmax(io: std.Io, data: []const i8, iterations: usize, repe
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc +%= zevI8MaskedMinmaxSum(data);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
+fn benchmarkI8Clamp(io: std.Io, data: []const i8, lo: i8, hi: i8, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevI8ClampSum(data, lo, hi);
+    const hwy_ref = hwy_i8_clamp_sum(data.ptr, data.len, lo, hi);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: i64 = 0;
+    var hwy_acc: i64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI8ClampSum(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i8_clamp_sum(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i8_clamp_sum(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI8ClampSum(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
+fn benchmarkI8MaskedClamp(io: std.Io, data: []const i8, lo: i8, hi: i8, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevI8MaskedClampSum(data, lo, hi);
+    const hwy_ref = hwy_i8_masked_clamp_sum(data.ptr, data.len, lo, hi);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: i64 = 0;
+    var hwy_acc: i64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI8MaskedClampSum(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i8_masked_clamp_sum(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i8_masked_clamp_sum(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI8MaskedClampSum(data, lo, hi);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -12754,6 +12916,8 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "i8_reverse_checksum", try benchmarkI8Reverse(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_minmax_sum", try benchmarkI8Minmax(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_masked_minmax_sum", try benchmarkI8MaskedMinmax(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i8_clamp_sum", try benchmarkI8Clamp(io, i8_data, -2, 3, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i8_masked_clamp_sum", try benchmarkI8MaskedClamp(io, i8_data, -2, 3, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_count_eq", try benchmarkI8CountEq(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_count_ne", try benchmarkI8CountNe(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_count_lt", try benchmarkI8CountLt(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
