@@ -4,6 +4,96 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 u16 less-or-equal-count corpus expansion smoke validation
+
+- Commit before recording: `c4ab348`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `u16_count_le`, extending the unsigned 16-bit predicate-count suite with less-or-equal counting against real Google Highway. This run also keeps an `i8_count_range` benchmark-local fixed2048 offset-count implementation because the earlier fixed1024 range-count path was too close to the default gate threshold on the 4096-size run. The real Highway gate passes all three smoke sizes and the new kernel remains above the default gate threshold. This expands coverage evidence but still does not prove full Highway superiority.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.060 | 16384 |
+| `f32_muladd_store` | 0.996 | 16384 |
+| `f32_sqrt_store` | 0.996 | 4096 |
+| `f32_abs_sum` | 1.136 | 16384 |
+| `f32_dot_sum` | 1.041 | 16384 |
+| `f32_squared_distance_sum` | 1.042 | 16384 |
+| `f32_l1_distance_sum` | 1.058 | 16384 |
+| `f32_cosine_similarity` | 1.000 | 4096 |
+| `f32_complex_mul_abs2_sum` | 1.101 | 1024 |
+| `f64_muladd_sum` | 1.070 | 16384 |
+| `f64_abs_sum` | 1.128 | 16384 |
+| `f64_dot_sum` | 1.013 | 16384 |
+| `f64_squared_distance_sum` | 1.041 | 16384 |
+| `f64_l1_distance_sum` | 1.053 | 16384 |
+| `f64_cosine_similarity` | 0.990 | 1024 |
+| `i8_reverse_checksum` | 2.182 | 16384 |
+| `i8_minmax_sum` | 1.096 | 4096 |
+| `i8_count_eq` | 1.342 | 4096 |
+| `i8_count_lt` | 1.084 | 4096 |
+| `i8_count_gt` | 1.324 | 4096 |
+| `i8_count_le` | 1.200 | 4096 |
+| `i8_count_ge` | 1.582 | 4096 |
+| `i8_count_range` | 1.001 | 4096 |
+| `i16_absdiff_sum` | 1.695 | 16384 |
+| `i16_count_lt` | 1.066 | 1024 |
+| `i16_count_eq` | 1.137 | 16384 |
+| `i16_count_gt` | 1.134 | 1024 |
+| `i16_count_le` | 1.145 | 16384 |
+| `i16_count_ge` | 1.120 | 1024 |
+| `i16_count_range` | 0.906 | 16384 |
+| `i16_reverse_checksum` | 2.179 | 1024 |
+| `i16_minmax_sum` | 0.979 | 16384 |
+| `u16_absdiff_sum` | 1.765 | 16384 |
+| `u16_minmax_sum` | 1.052 | 16384 |
+| `u16_bitmix_sum` | 1.749 | 16384 |
+| `u16_filter_sum` | 2.267 | 1024 |
+| `u16_count_lt` | 1.012 | 16384 |
+| `u16_count_eq` | 1.120 | 1024 |
+| `u16_count_gt` | 1.010 | 1024 |
+| `u16_count_le` | 1.151 | 1024 |
+| `u16_count_range` | 1.113 | 16384 |
+| `u16_reverse_checksum` | 2.294 | 1024 |
+| `i32_clamp_sum` | 1.919 | 16384 |
+| `i32_abs_sum` | 1.855 | 16384 |
+| `i32_reverse_checksum` | 1.653 | 16384 |
+| `i32_minmax_sum` | 1.010 | 16384 |
+| `i64_reverse_checksum` | 1.357 | 16384 |
+| `i64_minmax_sum` | 1.741 | 16384 |
+| `u32_minmax_sum` | 0.953 | 16384 |
+| `u32_filter_sum` | 1.756 | 16384 |
+| `u32_bitmix_sum` | 1.439 | 16384 |
+| `u64_bitmix_sum` | 1.072 | 4096 |
+| `u32_popcount_sum` | 1.352 | 16384 |
+| `u64_minmax_sum` | 1.658 | 16384 |
+| `u64_filter_sum` | 1.686 | 16384 |
+| `u64_popcount_sum` | 1.907 | 16384 |
+| `u8_count_lt` | 1.621 | 4096 |
+| `u8_count_eq` | 1.166 | 4096 |
+| `u8_count_gt` | 1.126 | 4096 |
+| `u8_count_le` | 1.594 | 4096 |
+| `u8_count_ge` | 1.115 | 4096 |
+| `u8_count_range` | 1.545 | 4096 |
+| `u8_reverse_checksum` | 1.994 | 16384 |
+| `u32_reverse_checksum` | 1.316 | 16384 |
+| `u64_reverse_checksum` | 1.735 | 16384 |
+| `u32_gather_stride_sum` | 1.017 | 16384 |
+| `u64_gather_stride_sum` | 1.032 | 16384 |
+| `u32_scatter_stride_store` | 1.002 | 16384 |
+| `u64_scatter_stride_store` | 1.001 | 16384 |
+| `u8_minmax_sum` | 1.145 | 1024 |
+| `u8_satadd_blend_store` | 1.113 | 4096 |
+
 ## 2026-07-04 i16 greater-or-equal-count corpus expansion smoke validation
 
 - Commit before recording: `e3397ca`
