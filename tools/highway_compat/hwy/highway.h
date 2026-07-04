@@ -251,6 +251,20 @@ HWY_ATTR T ReduceMax(ScalableTag<T>, const Vec<T, N>& v) {
   return out;
 }
 
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Min(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = std::min(a.raw[i], b.raw[i]);
+  return out;
+}
+
+template <typename T, std::size_t N>
+HWY_ATTR Vec<T, N> Max(const Vec<T, N>& a, const Vec<T, N>& b) {
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = std::max(a.raw[i], b.raw[i]);
+  return out;
+}
+
 template <typename D, typename T = typename D::Lane, typename IndexVec>
 HWY_ATTR auto GatherIndex(D d, const T* base, const IndexVec& indexes) {
   Vec<T, D::lanes> out;
@@ -330,20 +344,6 @@ template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> Reverse(ScalableTag<T>, const Vec<T, N>& v) {
   Vec<T, N> out;
   for (std::size_t i = 0; i < N; ++i) out.raw[i] = v.raw[N - 1 - i];
-  return out;
-}
-
-template <typename T, std::size_t N>
-HWY_ATTR Vec<T, N> Min(const Vec<T, N>& a, const Vec<T, N>& b) {
-  Vec<T, N> out;
-  for (std::size_t i = 0; i < N; ++i) out.raw[i] = std::min(a.raw[i], b.raw[i]);
-  return out;
-}
-
-template <typename T, std::size_t N>
-HWY_ATTR Vec<T, N> Max(const Vec<T, N>& a, const Vec<T, N>& b) {
-  Vec<T, N> out;
-  for (std::size_t i = 0; i < N; ++i) out.raw[i] = std::max(a.raw[i], b.raw[i]);
   return out;
 }
 

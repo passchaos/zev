@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f32 minmax coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_minmax_sum`, extending real Highway coverage for f32 min/max reduction. The accepted zev side uses a fixed1024 vector min/max accumulator with explicit compare+blend, after the simpler `@min`/`@max` lowering proved slow in smoke runs. In this pinned gate, `f32_minmax_sum` had minimum observed best-run `highway_over_zev=1.836` and minimum observed average-run `avg_highway_over_zev=1.855`, both at size 1024. The full 126-kernel gate still does not prove overall Highway superiority: the lowest best-run ratio was `i16_minmax_sum=0.978` at size 16384, and the lowest average-run ratio was `u64_gather_stride_sum=0.968` at size 16384.
+
 ## 2026-07-04 u64 bitmix accumulator validation
 
 - Commit before recording: `c477b5a`
