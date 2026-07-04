@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 u8 masked minmax coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `u8_masked_minmax_sum`, covering unsigned 8-bit `min(x) + max(x) where x < threshold` against real Google Highway. Both sides use typed-mask sentinel min/max semantics; the zev side keeps the reduction in Zig-style `Fixed(u8, 1024)` vectors while the Highway baseline uses `ScalableTag<uint8_t>` with `Lt` and `IfThenElse`. In this pinned gate, `u8_masked_minmax_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.802` / `1.855` at 1024, `1.903` / `1.935` at 4096, and `1.882` / `1.869` at 16384. This extends the corpus to 184 unique kernels / 552 benchmark rows. The full gate still does not prove overall Highway superiority: sub-1/low best-run ratios included `i8_count_ne=0.972` at size 4096 and sqrt parity rows; low average-run entries included `f64_count_ge=0.789` at size 16384, `f32_muladd_store=0.802` at size 16384, `f64_muladd_sum=0.932` at size 16384, `f64_complex_mul_abs2_sum=0.936` at size 4096, and `f64_dot_sum=0.941` at size 4096.
+
 ## 2026-07-05 u8 masked clamp coverage validation
 
 - Command:

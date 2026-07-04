@@ -184,6 +184,7 @@ extern fn hwy_u32_scatter_stride_store(data: [*]const u32, out: [*]u32, rows: us
 extern fn hwy_u64_scatter_stride_store(data: [*]const u64, out: [*]u64, rows: usize, stride: usize) void;
 extern fn hwy_u64_bitmix_sum(a: [*]const u64, b: [*]const u64, len: usize) u64;
 extern fn hwy_u8_minmax_sum(data: [*]const u8, len: usize) u64;
+extern fn hwy_u8_masked_minmax_sum(data: [*]const u8, len: usize, threshold: u8) u64;
 extern fn hwy_u8_satadd_blend_store(a: [*]const u8, b: [*]const u8, out: [*]u8, len: usize) void;
 
 const F64MuladdFn = *const fn ([]const f64, []const f64, []const f64) f64;
@@ -3804,6 +3805,34 @@ noinline fn zevU8MinmaxSum(data: []const u8) u64 {
         min_value = @min(min_value, data[i]);
         max_value = @max(max_value, data[i]);
     }
+    return @as(u64, min_value) + @as(u64, max_value);
+}
+
+noinline fn zevU8MaskedMinmaxSum(data: []const u8, threshold: u8) u64 {
+    if (data.len == 0) return 0;
+
+    const V = zev.Fixed(u8, 1024);
+    const threshold_v = V.splat(threshold);
+    const min_sentinel = V.splat(std.math.maxInt(u8));
+    const max_sentinel = V.zero();
+    var min_v = min_sentinel;
+    var max_v = max_sentinel;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        const mask = v.lt(threshold_v);
+        min_v = min_v.min(V.blend(mask, v, min_sentinel));
+        max_v = max_v.max(V.blend(mask, v, max_sentinel));
+    }
+    var min_value = min_v.reduceMin();
+    var max_value = max_v.reduceMax();
+    while (i < data.len) : (i += 1) {
+        if (data[i] < threshold) {
+            min_value = @min(min_value, data[i]);
+            max_value = @max(max_value, data[i]);
+        }
+    }
+    if (min_value == std.math.maxInt(u8)) return 0;
     return @as(u64, min_value) + @as(u64, max_value);
 }
 
@@ -13376,6 +13405,58 @@ fn benchmarkU8Minmax(io: std.Io, data: []u8, iterations: usize, repeats: usize) 
     };
 }
 
+fn benchmarkU8MaskedMinmax(io: std.Io, data: []const u8, threshold: u8, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU8MaskedMinmaxSum(data, threshold);
+    const hwy_ref = hwy_u8_masked_minmax_sum(data.ptr, data.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU8MaskedMinmaxSum(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u8_masked_minmax_sum(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u8_masked_minmax_sum(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU8MaskedMinmaxSum(data, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out: []u8, hwy_out: []u8, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
     const algorithm = zevU8SataddBlendStoreAlgorithm(features);
     const selected = algorithm.selected();
@@ -13831,5 +13912,6 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_scatter_stride_store", try benchmarkU32ScatterStride(io, data, zev_scatter_out, hwy_scatter_out, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_scatter_stride_store", try benchmarkU64ScatterStride(io, data64, zev_u64_scatter_out, hwy_u64_scatter_out, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_minmax_sum", try benchmarkU8Minmax(io, bytes_a, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u8_masked_minmax_sum", try benchmarkU8MaskedMinmax(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, u8_features, iterations, repeats), iterations, repeats, min_ratio);
 }
