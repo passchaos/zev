@@ -1691,19 +1691,40 @@ fn zevU64BitmixScalar(a: []const u64, b: []const u64) u64 {
 inline fn zevU64BitmixVectorSum(comptime V: type, a: []const u64, b: []const u64) u64 {
     const mask = V.splat(0x0000_ffff_ffff_ffff);
     var total: u64 = 0;
-    var acc = V.zero();
+    var acc0 = V.zero();
+    var acc1 = V.zero();
+    var acc2 = V.zero();
+    var acc3 = V.zero();
     var chunks_since_flush: usize = 0;
     const flush_chunks: usize = 4096;
     var i: usize = 0;
+    while (i + 4 * V.lane_count <= a.len) : (i += 4 * V.lane_count) {
+        const a0 = V.load(a[i..]);
+        const b0 = V.load(b[i..]);
+        const a1 = V.load(a[i + V.lane_count ..]);
+        const b1 = V.load(b[i + V.lane_count ..]);
+        const a2 = V.load(a[i + 2 * V.lane_count ..]);
+        const b2 = V.load(b[i + 2 * V.lane_count ..]);
+        const a3 = V.load(a[i + 3 * V.lane_count ..]);
+        const b3 = V.load(b[i + 3 * V.lane_count ..]);
+        acc0 = acc0.addWrap(a0.bitXor(b0).bitAnd(mask));
+        acc1 = acc1.addWrap(a1.bitXor(b1).bitAnd(mask));
+        acc2 = acc2.addWrap(a2.bitXor(b2).bitAnd(mask));
+        acc3 = acc3.addWrap(a3.bitXor(b3).bitAnd(mask));
+        chunks_since_flush += 4;
+        if (chunks_since_flush == flush_chunks) {
+            total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).reduceAdd();
+            acc0 = V.zero();
+            acc1 = V.zero();
+            acc2 = V.zero();
+            acc3 = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    var acc = acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const mixed = V.load(a[i..]).bitXor(V.load(b[i..])).bitAnd(mask);
         acc = acc.addWrap(mixed);
-        chunks_since_flush += 1;
-        if (chunks_since_flush == flush_chunks) {
-            total +%= acc.reduceAdd();
-            acc = V.zero();
-            chunks_since_flush = 0;
-        }
     }
     total +%= acc.reduceAdd();
     while (i < a.len) : (i += 1) {
