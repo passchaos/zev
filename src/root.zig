@@ -4103,6 +4103,84 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Writes each element's stable ordinal rank in ascending value order.
+        ///
+        /// `output_ranks[original_index]` receives the zero-based sorted
+        /// position. Equal values keep earlier original indexes first.
+        /// Returns `input.len`.
+        pub inline fn rankSliceAsc(input: []const T, scratch: []T, scratch_indexes: []usize, output_ranks: []usize) usize {
+            std.debug.assert(output_ranks.len >= input.len);
+            if (input.len == 0) return 0;
+            const sorted_indexes = prepareIndexSort(input, scratch, scratch_indexes);
+            sortIndexScratchAsc(scratch[0..input.len], sorted_indexes);
+            for (sorted_indexes, 0..) |original_index, rank| {
+                output_ranks[original_index] = rank;
+            }
+            return input.len;
+        }
+
+        /// Writes each element's stable ordinal rank in descending value order.
+        ///
+        /// `output_ranks[original_index]` receives the zero-based sorted
+        /// position. Equal values keep earlier original indexes first.
+        /// Returns `input.len`.
+        pub inline fn rankSliceDesc(input: []const T, scratch: []T, scratch_indexes: []usize, output_ranks: []usize) usize {
+            std.debug.assert(output_ranks.len >= input.len);
+            if (input.len == 0) return 0;
+            const sorted_indexes = prepareIndexSort(input, scratch, scratch_indexes);
+            sortIndexScratchDesc(scratch[0..input.len], sorted_indexes);
+            for (sorted_indexes, 0..) |original_index, rank| {
+                output_ranks[original_index] = rank;
+            }
+            return input.len;
+        }
+
+        /// Writes dense ascending ranks by value.
+        ///
+        /// Equal values share the same zero-based rank; the rank increases only
+        /// when the sorted value changes. Returns `input.len`.
+        pub inline fn denseRankSliceAsc(input: []const T, scratch: []T, scratch_indexes: []usize, output_ranks: []usize) usize {
+            std.debug.assert(output_ranks.len >= input.len);
+            if (input.len == 0) return 0;
+            const sorted_indexes = prepareIndexSort(input, scratch, scratch_indexes);
+            sortIndexScratchAsc(scratch[0..input.len], sorted_indexes);
+            var dense_rank: usize = 0;
+            var previous = scratch[sorted_indexes[0]];
+            output_ranks[sorted_indexes[0]] = dense_rank;
+            for (sorted_indexes[1..]) |original_index| {
+                const value = scratch[original_index];
+                if (value != previous) {
+                    dense_rank += 1;
+                    previous = value;
+                }
+                output_ranks[original_index] = dense_rank;
+            }
+            return input.len;
+        }
+
+        /// Writes dense descending ranks by value.
+        ///
+        /// Equal values share the same zero-based rank; the rank increases only
+        /// when the sorted value changes. Returns `input.len`.
+        pub inline fn denseRankSliceDesc(input: []const T, scratch: []T, scratch_indexes: []usize, output_ranks: []usize) usize {
+            std.debug.assert(output_ranks.len >= input.len);
+            if (input.len == 0) return 0;
+            const sorted_indexes = prepareIndexSort(input, scratch, scratch_indexes);
+            sortIndexScratchDesc(scratch[0..input.len], sorted_indexes);
+            var dense_rank: usize = 0;
+            var previous = scratch[sorted_indexes[0]];
+            output_ranks[sorted_indexes[0]] = dense_rank;
+            for (sorted_indexes[1..]) |original_index| {
+                const value = scratch[original_index];
+                if (value != previous) {
+                    dense_rank += 1;
+                    previous = value;
+                }
+                output_ranks[original_index] = dense_rank;
+            }
+            return input.len;
+        }
+
         pub const Mode = struct {
             value: T,
             count: usize,
@@ -6024,6 +6102,21 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(histogram_input.len, argsort_desc_count);
     try std.testing.expectEqualSlices(usize, &.{ 7, 8, 9, 0, 2, 5, 3, 6, 1, 4 }, topk_indexes[0..argsort_desc_count]);
     try std.testing.expectEqual(@as(usize, 0), V.argsortSliceAsc(&[_]i32{}, &topk_scratch, &topk_indexes_scratch, &topk_indexes));
+    var ranks = [_]usize{0} ** histogram_input.len;
+    const rank_asc_count = V.rankSliceAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &ranks);
+    try std.testing.expectEqual(histogram_input.len, rank_asc_count);
+    try std.testing.expectEqualSlices(usize, &.{ 4, 0, 5, 2, 1, 6, 3, 7, 8, 9 }, &ranks);
+    const rank_desc_count = V.rankSliceDesc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &ranks);
+    try std.testing.expectEqual(histogram_input.len, rank_desc_count);
+    try std.testing.expectEqualSlices(usize, &.{ 3, 8, 4, 6, 9, 5, 7, 0, 1, 2 }, &ranks);
+    const dense_rank_asc_count = V.denseRankSliceAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &ranks);
+    try std.testing.expectEqual(histogram_input.len, dense_rank_asc_count);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 0, 2, 1, 0, 2, 1, 3, 3, 3 }, &ranks);
+    const dense_rank_desc_count = V.denseRankSliceDesc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &ranks);
+    try std.testing.expectEqual(histogram_input.len, dense_rank_desc_count);
+    try std.testing.expectEqualSlices(usize, &.{ 1, 3, 1, 2, 3, 1, 2, 0, 0, 0 }, &ranks);
+    try std.testing.expectEqual(@as(usize, 0), V.rankSliceAsc(&[_]i32{}, &topk_scratch, &topk_indexes_scratch, &ranks));
+    try std.testing.expectEqual(@as(usize, 0), V.denseRankSliceAsc(&[_]i32{}, &topk_scratch, &topk_indexes_scratch, &ranks));
     const overlarge_top_count = V.topKSliceDesc(&histogram_input, &topk_scratch, &topk_values, histogram_input.len + 4);
     try std.testing.expectEqual(histogram_input.len, overlarge_top_count);
     try std.testing.expectEqual(@as(?i32, -1), V.selectSliceRank(&histogram_input, &topk_scratch, 0));
