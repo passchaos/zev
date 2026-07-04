@@ -4020,6 +4020,53 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return count;
         }
 
+        /// Writes indexes of the smallest `k` values in ascending value order.
+        ///
+        /// Ties keep earlier original indexes. `scratch` and `scratch_indexes`
+        /// receive sortable copies of values and original indexes.
+        pub inline fn topKSliceIndexesAsc(input: []const T, scratch: []T, scratch_indexes: []usize, output_indexes: []usize, k: usize) usize {
+            std.debug.assert(scratch.len >= input.len);
+            std.debug.assert(scratch_indexes.len >= input.len);
+            const count = @min(k, input.len);
+            std.debug.assert(output_indexes.len >= count);
+            if (count == 0) return 0;
+            @memcpy(scratch[0..input.len], input);
+            for (scratch_indexes[0..input.len], 0..) |*index, i| index.* = i;
+            var i: usize = 1;
+            while (i < input.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch[j] < scratch[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch[j], &scratch[j - 1]);
+                    std.mem.swap(usize, &scratch_indexes[j], &scratch_indexes[j - 1]);
+                }
+            }
+            @memcpy(output_indexes[0..count], scratch_indexes[0..count]);
+            return count;
+        }
+
+        /// Writes indexes of the largest `k` values in descending value order.
+        ///
+        /// Ties keep earlier original indexes.
+        pub inline fn topKSliceIndexesDesc(input: []const T, scratch: []T, scratch_indexes: []usize, output_indexes: []usize, k: usize) usize {
+            std.debug.assert(scratch.len >= input.len);
+            std.debug.assert(scratch_indexes.len >= input.len);
+            const count = @min(k, input.len);
+            std.debug.assert(output_indexes.len >= count);
+            if (count == 0) return 0;
+            @memcpy(scratch[0..input.len], input);
+            for (scratch_indexes[0..input.len], 0..) |*index, i| index.* = i;
+            var i: usize = 1;
+            while (i < input.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch[j] > scratch[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch[j], &scratch[j - 1]);
+                    std.mem.swap(usize, &scratch_indexes[j], &scratch_indexes[j - 1]);
+                }
+            }
+            @memcpy(output_indexes[0..count], scratch_indexes[0..count]);
+            return count;
+        }
+
         pub const Mode = struct {
             value: T,
             count: usize,
@@ -5925,6 +5972,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), top4_desc_count);
     try std.testing.expectEqualSlices(i32, &.{ 7, 7, 7, 4 }, topk_values[0..top4_desc_count]);
     try std.testing.expectEqual(@as(usize, 0), V.topKSliceAsc(&histogram_input, &topk_scratch, &topk_values, 0));
+    var topk_indexes_scratch = [_]usize{0} ** histogram_input.len;
+    var topk_indexes = [_]usize{0} ** histogram_input.len;
+    const top3_asc_indexes_count = V.topKSliceIndexesAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &topk_indexes, 3);
+    try std.testing.expectEqual(@as(usize, 3), top3_asc_indexes_count);
+    try std.testing.expectEqualSlices(usize, &.{ 1, 4, 3 }, topk_indexes[0..top3_asc_indexes_count]);
+    const top4_desc_indexes_count = V.topKSliceIndexesDesc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &topk_indexes, 4);
+    try std.testing.expectEqual(@as(usize, 4), top4_desc_indexes_count);
+    try std.testing.expectEqualSlices(usize, &.{ 7, 8, 9, 0 }, topk_indexes[0..top4_desc_indexes_count]);
+    try std.testing.expectEqual(@as(usize, 0), V.topKSliceIndexesAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &topk_indexes, 0));
     const overlarge_top_count = V.topKSliceDesc(&histogram_input, &topk_scratch, &topk_values, histogram_input.len + 4);
     try std.testing.expectEqual(histogram_input.len, overlarge_top_count);
     try std.testing.expectEqual(@as(?i32, -1), V.selectSliceRank(&histogram_input, &topk_scratch, 0));
