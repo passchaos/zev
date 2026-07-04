@@ -157,6 +157,7 @@ u8_satadd_blend_store: 0.932
 - `u32_minmax_sum` 双 vector accumulator：把 fixed1024 min/max 改成两路累加后，1024/4096/16384 smoke 分别约 `0.932` / `0.831` / `0.773`，明显低于 gate；已回滚，不提交实现。
 - `f32_muladd_store` fixed1024 store path：把 native-width 四 chunk store 改成 fixed1024 单 chunk 后，1024/4096/16384 smoke 分别约 `0.964` / `0.633` / `0.759`，明显低于 gate；已回滚，不提交实现。
 - `f32_sqrt_store` native-width 四 chunk unroll：不同于已拒绝的 fixed-width sqrt，尝试保持 native width 但四 chunk 展开；1024/4096/16384 smoke 仅约 `1.000` / `1.000` / `1.000`，没有提升低边际，已回滚，不作为性能超越证据。
+- 显式 `x86_64+SSE4.2+AVX2+FMA+POPCNT` benchmark-gate build step：该入口能编译并运行大量 kernel，但 1024 gate 后段出现 `BenchmarkMismatch`，且低阈值 smoke 中 scatter/store 等 kernel 与 default native 运行形态差异较大；已回滚，不作为正式 target-matrix 入口。后续需要更细的 target/CPU feature selection 或先做 compile-only/diagnostic step。
 
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
