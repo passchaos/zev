@@ -4,6 +4,101 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 i64 equality-count corpus expansion smoke validation
+
+- Commit before recording: `4e5dfe3`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `i64_count_eq`, extending the signed 64-bit predicate-count corpus with equality counting against real Google Highway. The zev side uses the Zig-style `countSliceEq` helper on explicit fixed1024 vectors; the real Highway gate passes all three smoke sizes and the new kernel remains above the default gate threshold. This expands coverage evidence but still does not prove full Highway superiority.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.347 | 16384 |
+| `f32_muladd_store` | 1.029 | 16384 |
+| `f32_sqrt_store` | 1.000 | 16384 |
+| `f32_abs_sum` | 1.191 | 16384 |
+| `f32_dot_sum` | 1.084 | 16384 |
+| `f32_squared_distance_sum` | 1.079 | 16384 |
+| `f32_l1_distance_sum` | 1.046 | 16384 |
+| `f32_cosine_similarity` | 0.970 | 1024 |
+| `f32_complex_mul_abs2_sum` | 1.102 | 1024 |
+| `f64_muladd_sum` | 1.049 | 16384 |
+| `f64_abs_sum` | 1.195 | 16384 |
+| `f64_dot_sum` | 1.082 | 4096 |
+| `f64_squared_distance_sum` | 1.056 | 4096 |
+| `f64_l1_distance_sum` | 1.069 | 4096 |
+| `f64_cosine_similarity` | 1.002 | 1024 |
+| `i8_reverse_checksum` | 2.187 | 16384 |
+| `i8_minmax_sum` | 1.096 | 4096 |
+| `i8_count_eq` | 1.386 | 4096 |
+| `i8_count_lt` | 1.084 | 4096 |
+| `i8_count_gt` | 1.227 | 4096 |
+| `i8_count_le` | 1.192 | 4096 |
+| `i8_count_ge` | 1.652 | 4096 |
+| `i8_count_range` | 0.992 | 4096 |
+| `i16_absdiff_sum` | 1.752 | 16384 |
+| `i16_count_lt` | 1.057 | 1024 |
+| `i16_count_eq` | 1.129 | 16384 |
+| `i16_count_gt` | 1.126 | 1024 |
+| `i16_count_le` | 1.116 | 1024 |
+| `i16_count_ge` | 1.110 | 1024 |
+| `i16_count_range` | 0.913 | 16384 |
+| `i16_reverse_checksum` | 2.179 | 1024 |
+| `i16_minmax_sum` | 0.946 | 16384 |
+| `u16_absdiff_sum` | 1.643 | 16384 |
+| `u16_minmax_sum` | 0.977 | 16384 |
+| `u16_bitmix_sum` | 1.587 | 16384 |
+| `u16_filter_sum` | 2.265 | 1024 |
+| `u16_count_lt` | 1.010 | 16384 |
+| `u16_count_eq` | 1.115 | 1024 |
+| `u16_count_gt` | 1.013 | 1024 |
+| `u16_count_le` | 1.153 | 1024 |
+| `u16_count_ge` | 1.203 | 16384 |
+| `u16_count_range` | 1.097 | 16384 |
+| `u16_reverse_checksum` | 2.290 | 1024 |
+| `i32_clamp_sum` | 1.713 | 16384 |
+| `i32_abs_sum` | 1.638 | 16384 |
+| `i32_reverse_checksum` | 1.586 | 16384 |
+| `i32_minmax_sum` | 1.055 | 16384 |
+| `i32_count_eq` | 0.978 | 16384 |
+| `i64_reverse_checksum` | 1.237 | 16384 |
+| `i64_minmax_sum` | 2.075 | 1024 |
+| `i64_count_eq` | 1.095 | 16384 |
+| `u32_minmax_sum` | 1.212 | 4096 |
+| `u32_filter_sum` | 1.925 | 16384 |
+| `u32_count_eq` | 0.992 | 16384 |
+| `u32_bitmix_sum` | 1.162 | 16384 |
+| `u64_bitmix_sum` | 1.007 | 16384 |
+| `u32_popcount_sum` | 1.341 | 16384 |
+| `u64_minmax_sum` | 1.880 | 16384 |
+| `u64_count_eq` | 1.088 | 16384 |
+| `u64_filter_sum` | 1.571 | 16384 |
+| `u64_popcount_sum` | 1.845 | 16384 |
+| `u8_count_lt` | 1.464 | 4096 |
+| `u8_count_eq` | 1.307 | 4096 |
+| `u8_count_gt` | 1.208 | 4096 |
+| `u8_count_le` | 1.456 | 4096 |
+| `u8_count_ge` | 1.222 | 4096 |
+| `u8_count_range` | 1.516 | 4096 |
+| `u8_reverse_checksum` | 2.015 | 16384 |
+| `u32_reverse_checksum` | 1.310 | 16384 |
+| `u64_reverse_checksum` | 1.564 | 16384 |
+| `u32_gather_stride_sum` | 1.025 | 16384 |
+| `u64_gather_stride_sum` | 1.033 | 16384 |
+| `u32_scatter_stride_store` | 1.004 | 16384 |
+| `u64_scatter_stride_store` | 1.012 | 4096 |
+| `u8_minmax_sum` | 1.144 | 1024 |
+| `u8_satadd_blend_store` | 1.104 | 4096 |
+
 ## 2026-07-04 i32 equality-count corpus expansion smoke validation
 
 - Commit before recording: `10a223d`
