@@ -2569,6 +2569,79 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @as(U, @floatFromInt(correct)) / @as(U, @floatFromInt(total));
         }
 
+        pub fn MulticlassMetrics(comptime U: type) type {
+            comptime requireFloatLane(U, "MulticlassMetrics");
+            return struct {
+                accuracy: U,
+                macro_precision: ?U,
+                macro_recall: ?U,
+                macro_f1_score: ?U,
+            };
+        }
+
+        /// Computes accuracy plus macro precision/recall/F1 from a row-major
+        /// multiclass confusion matrix.
+        ///
+        /// Per-class precision is skipped when a class has no predictions;
+        /// per-class recall is skipped when a class has no expected examples;
+        /// per-class F1 is skipped when precision or recall is undefined.
+        pub inline fn multiclassMetricsFromConfusionMatrixAs(confusion_matrix: []const usize, class_count: usize, comptime U: type) ?MulticlassMetrics(U) {
+            comptime requireFloatLane(U, "multiclassMetricsFromConfusionMatrixAs");
+            const accuracy = multiclassAccuracyFromConfusionMatrixAs(confusion_matrix, class_count, U) orelse return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len) return null;
+
+            var precision_sum: U = 0;
+            var precision_count: usize = 0;
+            var recall_sum: U = 0;
+            var recall_count: usize = 0;
+            var f1_sum: U = 0;
+            var f1_count: usize = 0;
+
+            var class_index: usize = 0;
+            while (class_index < class_count) : (class_index += 1) {
+                const true_positive: U = @floatFromInt(confusion_matrix[class_index * class_count + class_index]);
+                var predicted_total_count: usize = 0;
+                var expected_total_count: usize = 0;
+                var other_index: usize = 0;
+                while (other_index < class_count) : (other_index += 1) {
+                    expected_total_count += confusion_matrix[class_index * class_count + other_index];
+                    predicted_total_count += confusion_matrix[other_index * class_count + class_index];
+                }
+
+                const precision: ?U = if (predicted_total_count == 0)
+                    null
+                else
+                    true_positive / @as(U, @floatFromInt(predicted_total_count));
+                const recall: ?U = if (expected_total_count == 0)
+                    null
+                else
+                    true_positive / @as(U, @floatFromInt(expected_total_count));
+
+                if (precision) |precision_value| {
+                    precision_sum += precision_value;
+                    precision_count += 1;
+                    if (recall) |recall_value| {
+                        if (precision_value + recall_value != 0) {
+                            f1_sum += (2 * precision_value * recall_value) / (precision_value + recall_value);
+                            f1_count += 1;
+                        }
+                    }
+                }
+                if (recall) |recall_value| {
+                    recall_sum += recall_value;
+                    recall_count += 1;
+                }
+            }
+
+            return .{
+                .accuracy = accuracy,
+                .macro_precision = if (precision_count == 0) null else precision_sum / @as(U, @floatFromInt(precision_count)),
+                .macro_recall = if (recall_count == 0) null else recall_sum / @as(U, @floatFromInt(recall_count)),
+                .macro_f1_score = if (f1_count == 0) null else f1_sum / @as(U, @floatFromInt(f1_count)),
+            };
+        }
+
         /// Fused binary classification confusion-count pass from continuous
         /// prediction scores and boolean ground-truth labels.
         ///
@@ -6830,9 +6903,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, multiclass_expected.len), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, &confusion_matrix));
     try std.testing.expectEqualSlices(usize, &.{ 1, 1, 0, 0, 2, 1, 1, 0, 2 }, &confusion_matrix);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), B.multiclassAccuracyFromConfusionMatrixAs(&confusion_matrix, 3, f64).?, 0.00001);
+    const multiclass_metrics = B.multiclassMetricsFromConfusionMatrixAs(&confusion_matrix, 3, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_f1_score.?, 0.00001);
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 0, &confusion_matrix));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, confusion_matrix[0..8]));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&[_]u8{3}, &[_]u8{0}, 3, &confusion_matrix));
+    try std.testing.expectEqual(@as(?B.MulticlassMetrics(f64), null), B.multiclassMetricsFromConfusionMatrixAs(&[_]usize{0} ** 4, 2, f64));
     try std.testing.expectEqual(@as(usize, 3), label_metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.true_negative);
