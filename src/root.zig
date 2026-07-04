@@ -2411,6 +2411,19 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryCalibrationSummary(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryCalibrationSummary");
+            return struct {
+                expected_calibration_error: U,
+                maximum_calibration_error: U,
+                brier_score: U,
+                average_confidence: U,
+                positive_rate: U,
+                row_count: usize,
+                populated_bin_count: usize,
+            };
+        }
+
         pub inline fn binaryClassificationMetricsFromCountsAs(counts: BinaryClassificationCounts, comptime U: type) ?BinaryClassificationMetrics(U) {
             comptime requireFloatLane(U, "binaryClassificationMetricsFromCountsAs");
             if (counts.total() == 0) return null;
@@ -3860,6 +3873,96 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 i = end;
             }
             return average_precision;
+        }
+
+        /// Binary reliability/calibration summary for probabilistic scores.
+        ///
+        /// Probabilities represent confidence in the positive class and must be
+        /// in `[0, 1]`. Equal-width bins over `[0, 1]` receive per-bin confidence
+        /// sums, positive-label counts, and sample counts via the scratch slices.
+        /// Returns ECE, MCE, Brier score, average confidence, and base positive
+        /// rate in a single Zig-style helper.
+        pub inline fn binaryCalibrationSummarySliceAs(
+            probabilities: []const T,
+            expected_positive: []const bool,
+            bin_count: usize,
+            comptime U: type,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_positive_count: []usize,
+            scratch_bin_count: []usize,
+        ) ?BinaryCalibrationSummary(U) {
+            comptime requireFloatLane(T, "binaryCalibrationSummarySliceAs");
+            comptime requireFloatLane(U, "binaryCalibrationSummarySliceAs");
+            if (probabilities.len == 0 or expected_positive.len < probabilities.len or bin_count == 0) return null;
+            if (scratch_bin_confidence_sum.len < bin_count or scratch_bin_positive_count.len < bin_count or scratch_bin_count.len < bin_count) return null;
+
+            @memset(scratch_bin_confidence_sum[0..bin_count], 0);
+            @memset(scratch_bin_positive_count[0..bin_count], 0);
+            @memset(scratch_bin_count[0..bin_count], 0);
+
+            var confidence_sum: U = 0;
+            var confidence_correction: U = 0;
+            var brier_sum: U = 0;
+            var brier_correction: U = 0;
+            var positive_count: usize = 0;
+
+            for (probabilities, expected_positive[0..probabilities.len]) |probability, expected| {
+                if (!(probability >= 0 and probability <= 1)) return null;
+                const probability_wide: U = @floatCast(probability);
+                const target: U = if (expected) 1 else 0;
+                const diff = probability_wide - target;
+                const brier_value = diff * diff;
+
+                const confidence_next = confidence_sum + probability_wide;
+                if (@abs(confidence_sum) >= @abs(probability_wide)) {
+                    confidence_correction += (confidence_sum - confidence_next) + probability_wide;
+                } else {
+                    confidence_correction += (probability_wide - confidence_next) + confidence_sum;
+                }
+                confidence_sum = confidence_next;
+
+                const brier_next = brier_sum + brier_value;
+                if (@abs(brier_sum) >= @abs(brier_value)) {
+                    brier_correction += (brier_sum - brier_next) + brier_value;
+                } else {
+                    brier_correction += (brier_value - brier_next) + brier_sum;
+                }
+                brier_sum = brier_next;
+
+                var bin_index: usize = @intFromFloat(@floor(probability_wide * @as(U, @floatFromInt(bin_count))));
+                if (bin_index >= bin_count) bin_index = bin_count - 1;
+                scratch_bin_confidence_sum[bin_index] += probability_wide;
+                scratch_bin_positive_count[bin_index] += @intFromBool(expected);
+                scratch_bin_count[bin_index] += 1;
+                positive_count += @intFromBool(expected);
+            }
+
+            const n: U = @floatFromInt(probabilities.len);
+            var expected_calibration_error: U = 0;
+            var maximum_calibration_error: U = 0;
+            var populated_bin_count: usize = 0;
+            var bin_index: usize = 0;
+            while (bin_index < bin_count) : (bin_index += 1) {
+                const count = scratch_bin_count[bin_index];
+                if (count == 0) continue;
+                populated_bin_count += 1;
+                const count_float: U = @floatFromInt(count);
+                const average_confidence = scratch_bin_confidence_sum[bin_index] / count_float;
+                const observed_positive_rate = @as(U, @floatFromInt(scratch_bin_positive_count[bin_index])) / count_float;
+                const gap = @abs(average_confidence - observed_positive_rate);
+                expected_calibration_error += (count_float / n) * gap;
+                maximum_calibration_error = @max(maximum_calibration_error, gap);
+            }
+
+            return .{
+                .expected_calibration_error = expected_calibration_error,
+                .maximum_calibration_error = maximum_calibration_error,
+                .brier_score = (brier_sum + brier_correction) / n,
+                .average_confidence = (confidence_sum + confidence_correction) / n,
+                .positive_rate = @as(U, @floatFromInt(positive_count)) / n,
+                .row_count = probabilities.len,
+                .populated_bin_count = populated_bin_count,
+            };
         }
 
         /// Brier score for probabilistic binary predictions.
@@ -8270,10 +8373,40 @@ test "slice pipeline helpers" {
     var tie_auc_labels = [_]bool{false} ** 2;
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.rocAucScoreSliceAs(&[_]f32{ 0.5, 0.5 }, &[_]bool{ true, false }, &tie_auc_scores, &tie_auc_labels, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.averagePrecisionScoreSliceAs(&[_]f32{ 0.5, 0.5 }, &[_]bool{ true, false }, &tie_auc_scores, &tie_auc_labels, f64).?, 0.00001);
+    var binary_calibration_confidence_sum = [_]f64{0} ** 4;
+    var binary_calibration_positive_count = [_]usize{0} ** 4;
+    var binary_calibration_count = [_]usize{0} ** 4;
+    const binary_calibration = FV.binaryCalibrationSummarySliceAs(
+        &threshold_scores,
+        &expected_positive_flags,
+        4,
+        f64,
+        &binary_calibration_confidence_sum,
+        &binary_calibration_positive_count,
+        &binary_calibration_count,
+    ).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.3111111111111111), binary_calibration.expected_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.65), binary_calibration.maximum_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.22944444444444445), binary_calibration.brier_score, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.6 / 9.0), binary_calibration.average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 9.0), binary_calibration.positive_rate, 0.00001);
+    try std.testing.expectEqual(threshold_scores.len, binary_calibration.row_count);
+    try std.testing.expectEqual(@as(usize, 4), binary_calibration.populated_bin_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.3), binary_calibration_confidence_sum[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7), binary_calibration_confidence_sum[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.9), binary_calibration_confidence_sum[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.7), binary_calibration_confidence_sum[3], 0.00001);
+    try std.testing.expectEqual([_]usize{ 0, 2, 1, 2 }, binary_calibration_positive_count);
+    try std.testing.expectEqual([_]usize{ 2, 2, 3, 2 }, binary_calibration_count);
     try std.testing.expectApproxEqAbs(@as(f64, 0.22944444444444445), FV.brierScoreSliceAs(&threshold_scores, &expected_positive_flags, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.6254337333027108), FV.binaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, f64, 0.000001).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.brierScoreSliceAs(&[_]f32{}, &expected_positive_flags, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.brierScoreSliceAs(&[_]f32{1.2}, &[_]bool{true}, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryCalibrationSummary(f64), null), FV.binaryCalibrationSummarySliceAs(&[_]f32{}, &expected_positive_flags, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count));
+    try std.testing.expectEqual(@as(?FV.BinaryCalibrationSummary(f64), null), FV.binaryCalibrationSummarySliceAs(&threshold_scores, &expected_positive_flags, 0, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count));
+    try std.testing.expectEqual(@as(?FV.BinaryCalibrationSummary(f64), null), FV.binaryCalibrationSummarySliceAs(&threshold_scores, &[_]bool{ true, false }, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count));
+    try std.testing.expectEqual(@as(?FV.BinaryCalibrationSummary(f64), null), FV.binaryCalibrationSummarySliceAs(&[_]f32{1.2}, &[_]bool{true}, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count));
+    try std.testing.expectEqual(@as(?FV.BinaryCalibrationSummary(f64), null), FV.binaryCalibrationSummarySliceAs(&threshold_scores, &expected_positive_flags, 4, f64, binary_calibration_confidence_sum[0..3], &binary_calibration_positive_count, &binary_calibration_count));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossSliceAs(&threshold_scores, &[_]bool{ true, false }, f64, 0.000001));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, f64, 0.5));
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64));
