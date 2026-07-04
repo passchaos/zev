@@ -2835,6 +2835,28 @@ uint64_t hwy_u8_filter_sum(const uint8_t* data, size_t len, uint8_t threshold) {
   return total;
 }
 
+uint64_t hwy_u8_masked_clamp_sum(const uint8_t* data, size_t len, uint8_t lo, uint8_t hi, uint8_t threshold) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint8_t> d;
+  const hwy::HWY_NAMESPACE::Repartition<uint64_t, decltype(d)> d64;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto lo_v = hwy::HWY_NAMESPACE::Set(d, lo);
+  const auto hi_v = hwy::HWY_NAMESPACE::Set(d, hi);
+  const auto threshold_v = hwy::HWY_NAMESPACE::Set(d, threshold);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    const auto clamped = hwy::HWY_NAMESPACE::Min(hwy::HWY_NAMESPACE::Max(v, lo_v), hi_v);
+    const auto selected = hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Lt(v, threshold_v), clamped, zero);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d64, hwy::HWY_NAMESPACE::SumsOf8(selected));
+  }
+  for (; i < len; ++i) {
+    if (data[i] < threshold) total += data[i] < lo ? lo : (data[i] > hi ? hi : data[i]);
+  }
+  return total;
+}
+
 uint64_t hwy_u8_count_lt(const uint8_t* data, size_t len, uint8_t threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint8_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);

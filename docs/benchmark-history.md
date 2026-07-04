@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 u8 masked clamp coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `u8_masked_clamp_sum`, covering unsigned 8-bit `sum(clamp(x, lo, hi)) where x < threshold` against real Google Highway. The Highway baseline uses `ScalableTag<uint8_t>` plus `SumsOf8` so selected byte lanes are widened before reduction; the zev side uses Zig-style `Native(u8)` threshold mask/blend with `reduceAddAs(u64)`. In this pinned gate, `u8_masked_clamp_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.160` / `1.197` at 1024, `1.119` / `1.111` at 4096, and `1.100` / `1.079` at 16384. This extends the corpus to 183 unique kernels / 549 benchmark rows. The same experiment initially tried unmasked `u8_clamp_sum`, but 1024 smoke fell below Highway (`highway_over_zev` around `0.713` best/avg), so that candidate was rejected and not added to the matrix. The full gate still does not prove overall Highway superiority: sub-1/low best-run ratios included `f64_count_ne=0.978` at size 4096 and `f64_count_ge=0.992` at size 4096; low average-run entries included `f32_masked_cosine_similarity=0.987` at size 1024 plus sqrt/scatter/count parity rows near 1.0.
+
 ## 2026-07-05 u8 filter coverage validation
 
 - Command:
