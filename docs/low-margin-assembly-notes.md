@@ -126,8 +126,11 @@ and rejected:
 Implication: future `f64_count_ne` work should not repeat those paths. A more
 promising direction is a semantically careful Zig vector-count primitive that
 mirrors Highway's vector-accumulator comparison-mask counting without changing
-NaN `!=` semantics. That likely belongs as a targeted helper or as a narrowly
-benchmarked prototype before any generic API change.
+NaN `!=` semantics. A benchmark-local fixed1024 prototype based on selecting
+0/1 into a `u64` vector accumulator looked promising in one full gate but
+failed the submit-time rerun at 16384 (`highway_over_zev=0.988`), so any future
+version needs a materially more stable lowering and additional target coverage
+before it can be accepted.
 
 ## Current completion impact
 
