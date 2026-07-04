@@ -3661,6 +3661,42 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Stable row-wise softmax over row-major logits.
+        ///
+        /// `logits` contains `row_count * class_count` values and `output`
+        /// receives the same number of probabilities. Returns null for invalid
+        /// dimensions or insufficient output space.
+        pub inline fn softmaxRowsSlice(logits: []const T, class_count: usize, output: []T) ?usize {
+            comptime requireFloatLane(T, "softmaxRowsSlice");
+            if (class_count == 0 or logits.len == 0 or logits.len % class_count != 0) return null;
+            if (output.len < logits.len) return null;
+            const row_count = logits.len / class_count;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const offset = row * class_count;
+                _ = softmaxSlice(logits[offset..][0..class_count], output[offset..][0..class_count]);
+            }
+            return logits.len;
+        }
+
+        /// Stable row-wise log-softmax over row-major logits.
+        ///
+        /// `logits` contains `row_count * class_count` values and `output`
+        /// receives the same number of log-probabilities. Returns null for
+        /// invalid dimensions or insufficient output space.
+        pub inline fn logSoftmaxRowsSlice(logits: []const T, class_count: usize, output: []T) ?usize {
+            comptime requireFloatLane(T, "logSoftmaxRowsSlice");
+            if (class_count == 0 or logits.len == 0 or logits.len % class_count != 0) return null;
+            if (output.len < logits.len) return null;
+            const row_count = logits.len / class_count;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const offset = row * class_count;
+                _ = logSoftmaxSlice(logits[offset..][0..class_count], output[offset..][0..class_count]);
+            }
+            return logits.len;
+        }
+
         /// Cross entropy between target probabilities and predicted
         /// probabilities: `-sum(target * log(predicted))`.
         ///
@@ -7027,6 +7063,13 @@ test "slice pipeline helpers" {
     var topk_label_indexes = [_]usize{0} ** 3;
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
+    var class_probabilities = [_]f32{0} ** class_scores.len;
+    var class_log_probabilities = [_]f32{0} ** class_scores.len;
+    try std.testing.expectEqual(@as(?usize, class_scores.len), FV.softmaxRowsSlice(&class_scores, 3, &class_probabilities));
+    try std.testing.expectEqual(@as(?usize, class_scores.len), FV.logSoftmaxRowsSlice(&class_scores, 3, &class_log_probabilities));
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[0] + class_probabilities[1] + class_probabilities[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[3] + class_probabilities[4] + class_probabilities[5], 0.00001);
+    try std.testing.expectApproxEqAbs(@log(@as(f32, class_probabilities[1])), class_log_probabilities[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 0, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
