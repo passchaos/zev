@@ -2576,15 +2576,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 macro_precision: ?U,
                 macro_recall: ?U,
                 macro_f1_score: ?U,
+                weighted_precision: ?U,
+                weighted_recall: ?U,
+                weighted_f1_score: ?U,
             };
         }
 
-        /// Computes accuracy plus macro precision/recall/F1 from a row-major
-        /// multiclass confusion matrix.
+        /// Computes accuracy plus macro and support-weighted precision/recall/F1
+        /// from a row-major multiclass confusion matrix.
         ///
         /// Per-class precision is skipped when a class has no predictions;
         /// per-class recall is skipped when a class has no expected examples;
         /// per-class F1 is skipped when precision or recall is undefined.
+        /// Weighted averages use each expected class count as support and only
+        /// include classes whose corresponding per-class metric is defined.
         pub inline fn multiclassMetricsFromConfusionMatrixAs(confusion_matrix: []const usize, class_count: usize, comptime U: type) ?MulticlassMetrics(U) {
             comptime requireFloatLane(U, "multiclassMetricsFromConfusionMatrixAs");
             const accuracy = multiclassAccuracyFromConfusionMatrixAs(confusion_matrix, class_count, U) orelse return null;
@@ -2597,6 +2602,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             var recall_count: usize = 0;
             var f1_sum: U = 0;
             var f1_count: usize = 0;
+            var weighted_precision_sum: U = 0;
+            var weighted_precision_support: usize = 0;
+            var weighted_recall_sum: U = 0;
+            var weighted_recall_support: usize = 0;
+            var weighted_f1_sum: U = 0;
+            var weighted_f1_support: usize = 0;
 
             var class_index: usize = 0;
             while (class_index < class_count) : (class_index += 1) {
@@ -2618,19 +2629,33 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 else
                     true_positive / @as(U, @floatFromInt(expected_total_count));
 
+                const support: U = @floatFromInt(expected_total_count);
                 if (precision) |precision_value| {
                     precision_sum += precision_value;
                     precision_count += 1;
+                    if (expected_total_count > 0) {
+                        weighted_precision_sum += precision_value * support;
+                        weighted_precision_support += expected_total_count;
+                    }
                     if (recall) |recall_value| {
                         if (precision_value + recall_value != 0) {
-                            f1_sum += (2 * precision_value * recall_value) / (precision_value + recall_value);
+                            const f1_value = (2 * precision_value * recall_value) / (precision_value + recall_value);
+                            f1_sum += f1_value;
                             f1_count += 1;
+                            if (expected_total_count > 0) {
+                                weighted_f1_sum += f1_value * support;
+                                weighted_f1_support += expected_total_count;
+                            }
                         }
                     }
                 }
                 if (recall) |recall_value| {
                     recall_sum += recall_value;
                     recall_count += 1;
+                    if (expected_total_count > 0) {
+                        weighted_recall_sum += recall_value * support;
+                        weighted_recall_support += expected_total_count;
+                    }
                 }
             }
 
@@ -2639,6 +2664,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .macro_precision = if (precision_count == 0) null else precision_sum / @as(U, @floatFromInt(precision_count)),
                 .macro_recall = if (recall_count == 0) null else recall_sum / @as(U, @floatFromInt(recall_count)),
                 .macro_f1_score = if (f1_count == 0) null else f1_sum / @as(U, @floatFromInt(f1_count)),
+                .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / @as(U, @floatFromInt(weighted_precision_support)),
+                .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / @as(U, @floatFromInt(weighted_recall_support)),
+                .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / @as(U, @floatFromInt(weighted_f1_support)),
             };
         }
 
@@ -7097,6 +7125,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_f1_score.?, 0.00001);
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 0, &confusion_matrix));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, confusion_matrix[0..8]));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&[_]u8{3}, &[_]u8{0}, 3, &confusion_matrix));
