@@ -253,6 +253,19 @@ double hwy_f64_cosine_similarity(const double* a, const double* b, size_t len) {
   return dot_total / __builtin_sqrt(a2_total * b2_total);
 }
 
+int64_t hwy_i8_reverse_checksum(const int8_t* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int8_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  int64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::Reverse(d, hwy::HWY_NAMESPACE::LoadU(d, data + i));
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, v);
+  }
+  for (; i < len; ++i) total += data[i];
+  return total;
+}
+
 uint64_t hwy_i16_absdiff_sum(const int16_t* a, const int16_t* b, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<int16_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);

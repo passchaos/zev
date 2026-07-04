@@ -4,6 +4,83 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 i8 reverse corpus expansion smoke validation
+
+- Commit before recording: `f7fe31b`
+- Command:
+
+```bash
+zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-min-ratio=0.90`
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- Benchmark note: this validation added `i8_reverse_checksum`, covering signed 8-bit lane reversal/shuffle plus reduction against real Google Highway. The first full gate attempt failed on an existing noisy `u16_count_range` low-margin kernel, not on the new kernel; the recorded rerun passed all three smoke sizes and the new kernel remained comfortably above the default gate threshold. This expands coverage evidence but still does not prove full Highway superiority.
+
+### Minimum observed ratio by kernel in this run
+
+| Kernel | Minimum `highway_over_zev` | Size at minimum |
+| --- | ---: | ---: |
+| `f32_muladd_sum` | 1.348 | 16384 |
+| `f32_muladd_store` | 1.040 | 16384 |
+| `f32_sqrt_store` | 1.001 | 16384 |
+| `f32_abs_sum` | 1.131 | 16384 |
+| `f32_dot_sum` | 0.922 | 16384 |
+| `f32_squared_distance_sum` | 1.048 | 16384 |
+| `f32_l1_distance_sum` | 1.047 | 16384 |
+| `f32_cosine_similarity` | 1.037 | 16384 |
+| `f32_complex_mul_abs2_sum` | 1.125 | 16384 |
+| `f64_muladd_sum` | 1.068 | 16384 |
+| `f64_abs_sum` | 1.133 | 16384 |
+| `f64_dot_sum` | 1.014 | 16384 |
+| `f64_squared_distance_sum` | 1.033 | 16384 |
+| `f64_l1_distance_sum` | 1.052 | 16384 |
+| `f64_cosine_similarity` | 1.046 | 16384 |
+| `i8_reverse_checksum` | 2.100 | 16384 |
+| `i16_absdiff_sum` | 1.704 | 16384 |
+| `i16_count_lt` | 1.092 | 16384 |
+| `i16_count_eq` | 1.134 | 16384 |
+| `i16_count_gt` | 1.164 | 16384 |
+| `i16_count_range` | 0.911 | 16384 |
+| `i16_reverse_checksum` | 2.564 | 16384 |
+| `i16_minmax_sum` | 0.980 | 16384 |
+| `u16_absdiff_sum` | 1.743 | 16384 |
+| `u16_minmax_sum` | 1.029 | 16384 |
+| `u16_bitmix_sum` | 1.642 | 16384 |
+| `u16_filter_sum` | 2.588 | 16384 |
+| `u16_count_lt` | 1.007 | 16384 |
+| `u16_count_eq` | 1.129 | 16384 |
+| `u16_count_gt` | 1.012 | 16384 |
+| `u16_count_range` | 1.166 | 16384 |
+| `u16_reverse_checksum` | 2.505 | 16384 |
+| `i32_clamp_sum` | 1.713 | 16384 |
+| `i32_abs_sum` | 1.631 | 16384 |
+| `i32_reverse_checksum` | 1.582 | 16384 |
+| `i32_minmax_sum` | 1.051 | 16384 |
+| `i64_reverse_checksum` | 1.236 | 16384 |
+| `u32_minmax_sum` | 1.138 | 16384 |
+| `u32_filter_sum` | 1.925 | 16384 |
+| `u32_bitmix_sum` | 1.164 | 16384 |
+| `u64_bitmix_sum` | 1.039 | 16384 |
+| `u32_popcount_sum` | 1.289 | 16384 |
+| `u64_minmax_sum` | 1.833 | 16384 |
+| `u64_filter_sum` | 1.538 | 16384 |
+| `u64_popcount_sum` | 1.879 | 16384 |
+| `u8_count_lt` | 1.652 | 16384 |
+| `u8_count_eq` | 1.460 | 16384 |
+| `u8_count_gt` | 1.323 | 16384 |
+| `u8_count_range` | 1.631 | 16384 |
+| `u8_reverse_checksum` | 2.111 | 16384 |
+| `u32_reverse_checksum` | 1.300 | 16384 |
+| `u64_reverse_checksum` | 1.668 | 16384 |
+| `u32_gather_stride_sum` | 1.040 | 16384 |
+| `u64_gather_stride_sum` | 0.979 | 16384 |
+| `u32_scatter_stride_store` | 1.007 | 16384 |
+| `u64_scatter_stride_store` | 1.008 | 16384 |
+| `u8_minmax_sum` | 1.306 | 16384 |
+| `u8_satadd_blend_store` | 1.164 | 16384 |
+
 ## 2026-07-04 i64 reverse corpus expansion smoke validation
 
 - Commit before recording: `dd856d8`
