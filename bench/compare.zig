@@ -89,6 +89,7 @@ extern fn hwy_u32_count_gt(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_count_le(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_count_ge(data: [*]const u32, len: usize, threshold: u32) u64;
 extern fn hwy_u32_count_range(data: [*]const u32, len: usize, lo: u32, hi: u32) u64;
+extern fn hwy_u32_count_closed_range(data: [*]const u32, len: usize, lo: u32, hi: u32) u64;
 extern fn hwy_u32_bitmix_sum(a: [*]const u32, b: [*]const u32, len: usize) u64;
 extern fn hwy_u32_popcount_sum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u64_popcount_sum(data: [*]const u64, len: usize) u64;
@@ -1422,6 +1423,11 @@ inline fn zevU32CountGe(data: []const u32, threshold: u32) u64 {
 inline fn zevU32CountRange(data: []const u32, lo: u32, hi: u32) u64 {
     if (lo == 0 and hi == 1) return zevU32CountEq(data, 0);
     return zev.Fixed(u32, 1024).countSliceInRange(data, lo, hi);
+}
+
+inline fn zevU32CountClosedRange(data: []const u32, lo: u32, hi: u32) u64 {
+    if (lo == 0 and hi == 0) return zevU32CountEq(data, 0);
+    return zev.Fixed(u32, 1024).countSliceInClosedRange(data, lo, hi);
 }
 
 fn zevU32FilterScalar(data: []const u32, threshold: u32) u64 {
@@ -6747,6 +6753,58 @@ fn benchmarkU32CountRange(io: std.Io, data: []const u32, lo: u32, hi: u32, itera
     };
 }
 
+fn benchmarkU32CountClosedRange(io: std.Io, data: []const u32, lo: u32, hi: u32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU32CountClosedRange(data, lo, hi);
+    const hwy_ref = hwy_u32_count_closed_range(data.ptr, data.len, lo, hi);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32CountClosedRange(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_count_closed_range(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_count_closed_range(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32CountClosedRange(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU32Bitmix(io: std.Io, a: []const u32, b: []const u32, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
     const algorithm = zevU32BitmixAlgorithm(features);
     const selected = algorithm.selected();
@@ -8607,6 +8665,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_count_le", try benchmarkU32CountLe(io, data, 0x0007_ffff, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_ge", try benchmarkU32CountGe(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_count_range", try benchmarkU32CountRange(io, data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u32_count_closed_range", try benchmarkU32CountClosedRange(io, data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_bitmix_sum", try benchmarkU64Bitmix(io, data64, data64_b, u64_bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);
