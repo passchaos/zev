@@ -116,6 +116,19 @@ u8_satadd_blend_store: 0.932
 小于 1 表示 Highway 更快。当前 `bench-gate` 默认阈值 0.90 在 1024/4096/16384 三种输入规模上通过，`bench-gate` 可用 `-Dbench-min-ratio` 自动失败低于阈值的 kernel，并对较小输入使用更多 iterations/repeats 以降低噪声；benchmark 在每个 repeat 中交替 zev/Highway 测量顺序以降低顺序偏差。`f32_abs_sum` 已从 target-native width 调整为 `Fixed(f32, 1024)`，`f32_muladd_store` 也新增四个 native-width chunk 的 unrolled path；但 `f32_muladd_sum`、`f32_muladd_store`、`f32_sqrt_store`、`i32_minmax_sum`、`u32_gather_stride_sum`、`u32_scatter_stride_store` 和 `u8_satadd_blend_store` 余量仍较小，仍需更多重复、target 和 kernel 覆盖。
 其中 `f64_muladd_sum`、`i16_absdiff_sum`、`i32_clamp_sum`、`u32_filter_sum`、`u32_bitmix_sum`、`u64_bitmix_sum` 和 `u8_satadd_blend_store` 通过 `DispatchRegistry`/`DispatchedAlgorithm` 在 scalar/native/wide 版本间显式选择，本机运行选择 `wide`、`fixed512` 或 `fixed1024`；`u32_gather_stride_sum`/`u32_scatter_stride_store` 在本 benchmark 的固定 stride 下选择 stride-specialized unrolled 版本，其中 gather/scatter 均使用 stride16 专门化路径。这体现 Zig fixed-width vectors 与显式策略分派可以表达比 Highway 当前 full tag 更专门的 kernel；这仍不能单独证明整体性能超越。
 
+## 最近失败或暂不可信的候选
+
+以下候选已在真实 Highway 或 smoke 测试中暴露问题，短期内不要重复提交；除非先改变实现策略、基准方法或 Highway baseline，并重新通过完整 gate：
+
+- `u64_count_lt`：直接使用 generic fixed1024 mask-count 在 1024/4096/16384 smoke 中低于 Highway。
+- `f64_minmax_sum` / `f32_minmax_sum`：min/max 浮点版本 smoke 明显低于 Highway。
+- `f64_count_gt` / `f64_count_le` / `f64_count_eq`：部分短测可通过，但在完整 gate 或中/大输入规模不稳定，出现 `highway_over_zev < 1.0` 或低于 gate 的情况；不满足“性能超越”。
+- `u8_filter_sum`：初版 Highway byte-lane reduce 会溢出导致 mismatch；正确的真实 Highway baseline 需要先设计宽化求和，再评估。
+- `u8_bitmix_sum`：初版 zev 侧被优化到近似 0ns/iter、Highway baseline 仅标量循环，结果不可信，不能作为真实性能证据。
+- `f64` predicate count scalar-unroll fast path：对 `f64_count_lt` 的 16-lane scalar unroll 实验使 4096 规模低于 Highway，已回滚。
+
+这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
+
 ## 下一步优先级
 
 1. 把 benchmark 扩展到更多 kernel 和 target，并记录各 kernel 的 lane-width 选择；当前 `bench-matrix`/`bench-gate` 覆盖 1024/4096/16384 三种输入规模。
