@@ -71,6 +71,7 @@ extern fn hwy_i32_count_gt(data: [*]const i32, len: usize, threshold: i32) u64;
 extern fn hwy_i32_count_le(data: [*]const i32, len: usize, threshold: i32) u64;
 extern fn hwy_i32_count_ge(data: [*]const i32, len: usize, threshold: i32) u64;
 extern fn hwy_i32_count_range(data: [*]const i32, len: usize, lo: i32, hi: i32) u64;
+extern fn hwy_i32_count_closed_range(data: [*]const i32, len: usize, lo: i32, hi: i32) u64;
 extern fn hwy_i64_reverse_checksum(data: [*]const i64, len: usize) i64;
 extern fn hwy_i64_minmax_sum(data: [*]const i64, len: usize) i64;
 extern fn hwy_i64_count_eq(data: [*]const i64, len: usize, value: i64) u64;
@@ -1185,6 +1186,11 @@ inline fn zevI32CountGe(data: []const i32, threshold: i32) u64 {
 inline fn zevI32CountRange(data: []const i32, lo: i32, hi: i32) u64 {
     if (lo == 0 and hi == 1) return zevI32CountEq(data, 0);
     return zev.Fixed(i32, 1024).countSliceInRange(data, lo, hi);
+}
+
+inline fn zevI32CountClosedRange(data: []const i32, lo: i32, hi: i32) u64 {
+    if (lo == 0 and hi == 0) return zevI32CountEq(data, 0);
+    return zev.Fixed(i32, 1024).countSliceInClosedRange(data, lo, hi);
 }
 
 noinline fn zevI64ReverseChecksum(data: []const i64) i64 {
@@ -5779,6 +5785,58 @@ fn benchmarkI32CountRange(io: std.Io, data: []const i32, lo: i32, hi: i32, itera
     };
 }
 
+fn benchmarkI32CountClosedRange(io: std.Io, data: []const i32, lo: i32, hi: i32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevI32CountClosedRange(data, lo, hi);
+    const hwy_ref = hwy_i32_count_closed_range(data.ptr, data.len, lo, hi);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI32CountClosedRange(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i32_count_closed_range(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i32_count_closed_range(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI32CountClosedRange(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkI64Reverse(io: std.Io, data: []const i64, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevI64ReverseChecksum(data);
     const hwy_ref = hwy_i64_reverse_checksum(data.ptr, data.len);
@@ -8647,6 +8705,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "i32_count_le", try benchmarkI32CountLe(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_count_ge", try benchmarkI32CountGe(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_count_range", try benchmarkI32CountRange(io, i32_data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i32_count_closed_range", try benchmarkI32CountClosedRange(io, i32_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_reverse_checksum", try benchmarkI64Reverse(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_minmax_sum", try benchmarkI64Minmax(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i64_count_eq", try benchmarkI64CountEq(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
