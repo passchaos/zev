@@ -191,6 +191,7 @@ extern fn hwy_u64_gather_stride_sum(data: [*]const u64, rows: usize, stride: usi
 extern fn hwy_u32_scatter_stride_store(data: [*]const u32, out: [*]u32, rows: usize, stride: usize) void;
 extern fn hwy_u64_scatter_stride_store(data: [*]const u64, out: [*]u64, rows: usize, stride: usize) void;
 extern fn hwy_u64_bitmix_sum(a: [*]const u64, b: [*]const u64, len: usize) u64;
+extern fn hwy_u64_masked_bitmix_sum(a: [*]const u64, b: [*]const u64, len: usize, threshold: u64) u64;
 extern fn hwy_u8_minmax_sum(data: [*]const u8, len: usize) u64;
 extern fn hwy_u8_masked_minmax_sum(data: [*]const u8, len: usize, threshold: u8) u64;
 extern fn hwy_u8_satadd_blend_store(a: [*]const u8, b: [*]const u8, out: [*]u8, len: usize) void;
@@ -3347,6 +3348,55 @@ inline fn zevU64BitmixVectorSum(comptime V: type, a: []const u64, b: []const u64
     total +%= acc.reduceAdd();
     while (i < a.len) : (i += 1) {
         total +%= (a[i] ^ b[i]) & 0x0000_ffff_ffff_ffff;
+    }
+    return total;
+}
+
+noinline fn zevU64MaskedBitmixSum(a: []const u64, b: []const u64, threshold: u64) u64 {
+    const V = zev.Fixed(u64, 1024);
+    const bit_mask = V.splat(0x0000_ffff_ffff_ffff);
+    const threshold_v = V.splat(threshold);
+    const zero = V.zero();
+    var total: u64 = 0;
+    var acc0 = V.zero();
+    var acc1 = V.zero();
+    var acc2 = V.zero();
+    var acc3 = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks: usize = 4096;
+    var i: usize = 0;
+    while (i + 4 * V.lane_count <= a.len) : (i += 4 * V.lane_count) {
+        const a0 = V.load(a[i..]);
+        const b0 = V.load(b[i..]);
+        const a1 = V.load(a[i + V.lane_count ..]);
+        const b1 = V.load(b[i + V.lane_count ..]);
+        const a2 = V.load(a[i + 2 * V.lane_count ..]);
+        const b2 = V.load(b[i + 2 * V.lane_count ..]);
+        const a3 = V.load(a[i + 3 * V.lane_count ..]);
+        const b3 = V.load(b[i + 3 * V.lane_count ..]);
+        acc0 = acc0.addWrap(V.blend(a0.lt(threshold_v).bitAnd(b0.lt(threshold_v)), a0.bitXor(b0).bitAnd(bit_mask), zero));
+        acc1 = acc1.addWrap(V.blend(a1.lt(threshold_v).bitAnd(b1.lt(threshold_v)), a1.bitXor(b1).bitAnd(bit_mask), zero));
+        acc2 = acc2.addWrap(V.blend(a2.lt(threshold_v).bitAnd(b2.lt(threshold_v)), a2.bitXor(b2).bitAnd(bit_mask), zero));
+        acc3 = acc3.addWrap(V.blend(a3.lt(threshold_v).bitAnd(b3.lt(threshold_v)), a3.bitXor(b3).bitAnd(bit_mask), zero));
+        chunks_since_flush += 4;
+        if (chunks_since_flush == flush_chunks) {
+            total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).reduceAdd();
+            acc0 = V.zero();
+            acc1 = V.zero();
+            acc2 = V.zero();
+            acc3 = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).reduceAdd();
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const selected = av.lt(threshold_v).bitAnd(bv.lt(threshold_v));
+        total +%= V.blend(selected, av.bitXor(bv).bitAnd(bit_mask), zero).reduceAdd();
+    }
+    while (i < a.len) : (i += 1) {
+        if (a[i] < threshold and b[i] < threshold) total +%= (a[i] ^ b[i]) & 0x0000_ffff_ffff_ffff;
     }
     return total;
 }
@@ -12395,6 +12445,58 @@ fn benchmarkU64Minmax(io: std.Io, data: []u64, iterations: usize, repeats: usize
     };
 }
 
+fn benchmarkU64MaskedBitmix(io: std.Io, a: []const u64, b: []const u64, threshold: u64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU64MaskedBitmixSum(a, b, threshold);
+    const hwy_ref = hwy_u64_masked_bitmix_sum(a.ptr, b.ptr, a.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU64MaskedBitmixSum(a, b, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u64_masked_bitmix_sum(a.ptr, b.ptr, a.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u64_masked_bitmix_sum(a.ptr, b.ptr, a.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU64MaskedBitmixSum(a, b, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU64MaskedMinmax(io: std.Io, data: []const u64, threshold: u64, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU64MaskedMinmaxSum(data, threshold);
     const hwy_ref = hwy_u64_masked_minmax_sum(data.ptr, data.len, threshold);
@@ -14529,6 +14631,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_masked_bitmix_sum", try benchmarkU32MaskedBitmix(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_bitmix_sum", try benchmarkU64Bitmix(io, data64, data64_b, u64_bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u64_masked_bitmix_sum", try benchmarkU64MaskedBitmix(io, data64, data64_b, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_minmax_sum", try benchmarkU64Minmax(io, data64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_masked_minmax_sum", try benchmarkU64MaskedMinmax(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
