@@ -41,6 +41,7 @@ extern fn hwy_f64_l1_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) 
 extern fn hwy_f64_masked_l1_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_f64_cosine_similarity(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_f64_masked_cosine_similarity(a: [*]const f64, b: [*]const f64, len: usize) f64;
+extern fn hwy_f64_complex_mul_abs2_sum(ar: [*]const f64, ai: [*]const f64, br: [*]const f64, bi: [*]const f64, len: usize) f64;
 extern fn hwy_i8_reverse_checksum(data: [*]const i8, len: usize) i64;
 extern fn hwy_i8_minmax_sum(data: [*]const i8, len: usize) i64;
 extern fn hwy_i8_count_eq(data: [*]const i8, len: usize, value: i8) u64;
@@ -945,6 +946,24 @@ noinline fn zevF32MaskedCosineSimilarity(a: []const f32, b: []const f32) f32 {
 
 inline fn zevF32ComplexMulAbs2Sum(ar: []const f32, ai: []const f32, br: []const f32, bi: []const f32) f32 {
     const C = zev.ComplexVec(f32, zev.lanesForBits(f32, 1024));
+    var acc = C.Part.zero();
+    var i: usize = 0;
+    while (i + C.lane_count <= ar.len) : (i += C.lane_count) {
+        const a = C.init(C.Part.load(ar[i..]), C.Part.load(ai[i..]));
+        const b = C.init(C.Part.load(br[i..]), C.Part.load(bi[i..]));
+        acc = acc.add(a.mul(b).abs2());
+    }
+    var total = acc.reduceAdd();
+    while (i < ar.len) : (i += 1) {
+        const re = ar[i] * br[i] - ai[i] * bi[i];
+        const im = ar[i] * bi[i] + ai[i] * br[i];
+        total += re * re + im * im;
+    }
+    return total;
+}
+
+inline fn zevF64ComplexMulAbs2Sum(ar: []const f64, ai: []const f64, br: []const f64, bi: []const f64) f64 {
+    const C = zev.ComplexVec(f64, 8);
     var acc = C.Part.zero();
     var i: usize = 0;
     while (i + C.lane_count <= ar.len) : (i += C.lane_count) {
@@ -3878,6 +3897,58 @@ fn benchmarkF32ComplexMulAbs2(io: std.Io, ar: []const f32, ai: []const f32, br: 
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF32ComplexMulAbs2Sum(ar, ai, br, bi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF64ComplexMulAbs2(io: std.Io, ar: []const f64, ai: []const f64, br: []const f64, bi: []const f64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF64ComplexMulAbs2Sum(ar, ai, br, bi);
+    const hwy_ref = hwy_f64_complex_mul_abs2_sum(ar.ptr, ai.ptr, br.ptr, bi.ptr, ar.len);
+    if (!approximatelyEqualF64(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f64 = 0;
+    var hwy_acc: f64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64ComplexMulAbs2Sum(ar, ai, br, bi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_complex_mul_abs2_sum(ar.ptr, ai.ptr, br.ptr, bi.ptr, ar.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_complex_mul_abs2_sum(ar.ptr, ai.ptr, br.ptr, bi.ptr, ar.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64ComplexMulAbs2Sum(ar, ai, br, bi);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -10035,6 +10106,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f64_masked_l1_distance_sum", try benchmarkF64MaskedL1Distance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_cosine_similarity", try benchmarkF64CosineSimilarity(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_masked_cosine_similarity", try benchmarkF64MaskedCosineSimilarity(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f64_complex_mul_abs2_sum", try benchmarkF64ComplexMulAbs2(io, a64, b64, c64, sqrt_data64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_reverse_checksum", try benchmarkI8Reverse(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_minmax_sum", try benchmarkI8Minmax(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i8_count_eq", try benchmarkI8CountEq(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
