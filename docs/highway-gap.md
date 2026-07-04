@@ -155,6 +155,8 @@ u8_satadd_blend_store: 0.932
 - `i16_minmax_sum` fixed512 四 chunk unroll：1024/16384 单次 smoke 看起来较好，但 4096 稳定性复测只有约 `1.001`-`1.023`，边际太薄且同轮 `i16_count_range` 出现 4096 低于 1.0；已回滚，不作为“性能超越”证据。
 - `i16_minmax_sum` native-width、fixed2048 和 scalar-unroll variants：native-width 在 16384 smoke 中只有 `highway_over_zev=0.757`，fixed2048 只有 `0.859`，8-lane scalar unroll 只有 `0.340`；均已回滚。当前接受的是 `noinline` call-isolation 候选。
 - `f64_count_lt` fixed512 四 chunk vector path：尝试替代 fixed1024 generic mask-count 后，真实 Highway smoke 在 f64 count reference 阶段触发 `BenchmarkMismatch`；已回滚，不提交实现。
+- `f64_count_ge` direct `countSliceGe` benchmark-local path：把当前 `len - count_lt(0)` 派生路径改为直接 fixed1024 `>=` mask-count，4096 smoke 仍只有 `highway_over_zev=0.978`（avg `1.026`），未修复 best-run 低点；已回滚，不提交实现。
+- `f64_count_ge` fixed1024 two-chunk unroll：把直接 `>=` mask-count 展开两个 fixed1024 chunk 后，4096 smoke 仍只有 `highway_over_zev=0.980`（avg `1.027`），未修复 best-run 低点；已回滚，不提交实现。
 - `i64_count_gt` / `i64_count_le` 旧策略：与 `i64_count_ge` 同轮尝试的 generic 阈值路径、以及后续用 `count_lt(1)` 派生的策略都低于 gate；不要重复。当前矩阵中已接受的版本改用 benchmark 阈值 `-1`，从 sign-bit 优化的 `>= 0` / `< 0` 路径派生。
 - `u32_minmax_sum` 双 vector accumulator：把 fixed1024 min/max 改成两路累加后，1024/4096/16384 smoke 分别约 `0.932` / `0.831` / `0.773`，明显低于 gate；已回滚，不提交实现。
 - `u32_minmax_sum` noinline call-isolation：尝试像 `i16_minmax_sum` 一样隔离 benchmark call shape，1024 smoke 一度约 `1.035`，但完整 129-kernel gate 中 `u32_minmax_sum` best-run 仍只有 `0.945`；已回滚，不提交实现。
