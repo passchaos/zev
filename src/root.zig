@@ -3990,34 +3990,90 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         /// Writes the smallest `k` values in ascending order.
         ///
-        /// `scratch` receives a sortable copy of `input`; `output` receives at
-        /// most `k` values. Returns the number of values written.
+        /// `scratch` receives temporary storage; `output` receives at most `k`
+        /// values. Returns the number of values written.
         pub inline fn topKSliceAsc(input: []const T, scratch: []T, output: []T, k: usize) usize {
             std.debug.assert(scratch.len >= input.len);
             const count = @min(k, input.len);
             std.debug.assert(output.len >= count);
             if (count == 0) return 0;
-            @memcpy(scratch[0..input.len], input);
-            const sorted = scratch[0..input.len];
-            sortSliceAsc(sorted);
+            const sorted = if (shouldUsePartialTopKSort(input.len, count)) sorted: {
+                partialTopKScratchAsc(input, scratch, count);
+                break :sorted scratch[0..count];
+            } else sorted: {
+                @memcpy(scratch[0..input.len], input);
+                const full_sorted = scratch[0..input.len];
+                sortSliceAsc(full_sorted);
+                break :sorted full_sorted;
+            };
             @memcpy(output[0..count], sorted[0..count]);
             return count;
         }
 
         /// Writes the largest `k` values in descending order.
         ///
-        /// `scratch` receives a sortable copy of `input`; `output` receives at
-        /// most `k` values. Returns the number of values written.
+        /// `scratch` receives temporary storage; `output` receives at most `k`
+        /// values. Returns the number of values written.
         pub inline fn topKSliceDesc(input: []const T, scratch: []T, output: []T, k: usize) usize {
             std.debug.assert(scratch.len >= input.len);
             const count = @min(k, input.len);
             std.debug.assert(output.len >= count);
             if (count == 0) return 0;
-            @memcpy(scratch[0..input.len], input);
-            const sorted = scratch[0..input.len];
-            sortSliceDesc(sorted);
+            const sorted = if (shouldUsePartialTopKSort(input.len, count)) sorted: {
+                partialTopKScratchDesc(input, scratch, count);
+                break :sorted scratch[0..count];
+            } else sorted: {
+                @memcpy(scratch[0..input.len], input);
+                const full_sorted = scratch[0..input.len];
+                sortSliceDesc(full_sorted);
+                break :sorted full_sorted;
+            };
             @memcpy(output[0..count], sorted[0..count]);
             return count;
+        }
+
+        inline fn shouldUsePartialTopKSort(input_len: usize, count: usize) bool {
+            return count > 0 and count < input_len and count <= 64 and count <= input_len / 3;
+        }
+
+        inline fn partialTopKScratchAsc(input: []const T, scratch: []T, count: usize) void {
+            std.debug.assert(count > 0);
+            std.debug.assert(count < input.len);
+            std.debug.assert(scratch.len >= count);
+            @memcpy(scratch[0..count], input[0..count]);
+            const top_values = scratch[0..count];
+            sortSliceAsc(top_values);
+            var candidate_index: usize = count;
+            while (candidate_index < input.len) : (candidate_index += 1) {
+                const candidate_value = input[candidate_index];
+                if (candidate_value < top_values[count - 1]) {
+                    var insert_at = count - 1;
+                    while (insert_at > 0 and candidate_value < top_values[insert_at - 1]) : (insert_at -= 1) {
+                        top_values[insert_at] = top_values[insert_at - 1];
+                    }
+                    top_values[insert_at] = candidate_value;
+                }
+            }
+        }
+
+        inline fn partialTopKScratchDesc(input: []const T, scratch: []T, count: usize) void {
+            std.debug.assert(count > 0);
+            std.debug.assert(count < input.len);
+            std.debug.assert(scratch.len >= count);
+            @memcpy(scratch[0..count], input[0..count]);
+            const top_values = scratch[0..count];
+            sortSliceDesc(top_values);
+            var candidate_index: usize = count;
+            while (candidate_index < input.len) : (candidate_index += 1) {
+                const candidate_value = input[candidate_index];
+                if (candidate_value > top_values[count - 1]) {
+                    var insert_at = count - 1;
+                    while (insert_at > 0 and candidate_value > top_values[insert_at - 1]) : (insert_at -= 1) {
+                        top_values[insert_at] = top_values[insert_at - 1];
+                    }
+                    top_values[insert_at] = candidate_value;
+                }
+            }
         }
 
         const IndexSortContext = struct {
@@ -6196,6 +6252,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), top4_desc_count);
     try std.testing.expectEqualSlices(i32, &.{ 7, 7, 7, 4 }, topk_values[0..top4_desc_count]);
     try std.testing.expectEqual(@as(usize, 0), V.topKSliceAsc(&histogram_input, &topk_scratch, &topk_values, 0));
+    const partial_value_input = [_]i32{ 2, 9, 4, 9, -1, 8, 8, 7, 9, 1, 6, 8, 5, 3, 0, 7 };
+    var partial_value_scratch = [_]i32{0} ** partial_value_input.len;
+    var partial_values = [_]i32{0} ** partial_value_input.len;
+    const partial_desc_value_count = V.topKSliceDesc(&partial_value_input, &partial_value_scratch, &partial_values, 3);
+    try std.testing.expectEqual(@as(usize, 3), partial_desc_value_count);
+    try std.testing.expectEqualSlices(i32, &.{ 9, 9, 9 }, partial_values[0..partial_desc_value_count]);
     var topk_indexes_scratch = [_]usize{0} ** histogram_input.len;
     var topk_indexes = [_]usize{0} ** histogram_input.len;
     const top3_asc_indexes_count = V.topKSliceIndexesAsc(&histogram_input, &topk_scratch, &topk_indexes_scratch, &topk_indexes, 3);
