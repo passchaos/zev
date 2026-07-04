@@ -2569,6 +2569,46 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @as(U, @floatFromInt(correct)) / @as(U, @floatFromInt(total));
         }
 
+        /// Computes Cohen's kappa from a row-major multiclass confusion matrix.
+        ///
+        /// Returns null for invalid dimensions, empty matrices, or when the
+        /// expected-agreement denominator is zero (for example no class
+        /// variability). The result uses the unweighted multiclass kappa:
+        /// `(observed_accuracy - expected_accuracy) / (1 - expected_accuracy)`.
+        pub inline fn multiclassCohensKappaFromConfusionMatrixAs(confusion_matrix: []const usize, class_count: usize, comptime U: type) ?U {
+            comptime requireFloatLane(U, "multiclassCohensKappaFromConfusionMatrixAs");
+            if (class_count == 0) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len) return null;
+
+            var correct: usize = 0;
+            var total: usize = 0;
+            var expected_agreement_numer: U = 0;
+            var class_index: usize = 0;
+            while (class_index < class_count) : (class_index += 1) {
+                var expected_total_count: usize = 0;
+                var predicted_total_count: usize = 0;
+                var other_index: usize = 0;
+                while (other_index < class_count) : (other_index += 1) {
+                    const row_count = confusion_matrix[class_index * class_count + other_index];
+                    const column_count = confusion_matrix[other_index * class_count + class_index];
+                    expected_total_count += row_count;
+                    predicted_total_count += column_count;
+                    total += row_count;
+                }
+                correct += confusion_matrix[class_index * class_count + class_index];
+                expected_agreement_numer += @as(U, @floatFromInt(expected_total_count)) * @as(U, @floatFromInt(predicted_total_count));
+            }
+            if (total == 0) return null;
+
+            const total_float: U = @floatFromInt(total);
+            const observed_agreement = @as(U, @floatFromInt(correct)) / total_float;
+            const expected_agreement = expected_agreement_numer / (total_float * total_float);
+            const denominator = 1 - expected_agreement;
+            if (denominator == 0) return null;
+            return (observed_agreement - expected_agreement) / denominator;
+        }
+
         pub fn MulticlassMetrics(comptime U: type) type {
             comptime requireFloatLane(U, "MulticlassMetrics");
             return struct {
@@ -2579,11 +2619,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 weighted_precision: ?U,
                 weighted_recall: ?U,
                 weighted_f1_score: ?U,
+                cohens_kappa: ?U,
             };
         }
 
-        /// Computes accuracy plus macro and support-weighted precision/recall/F1
-        /// from a row-major multiclass confusion matrix.
+        /// Computes accuracy, macro/support-weighted precision/recall/F1, and
+        /// Cohen's kappa from a row-major multiclass confusion matrix.
         ///
         /// Per-class precision is skipped when a class has no predictions;
         /// per-class recall is skipped when a class has no expected examples;
@@ -2593,6 +2634,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         pub inline fn multiclassMetricsFromConfusionMatrixAs(confusion_matrix: []const usize, class_count: usize, comptime U: type) ?MulticlassMetrics(U) {
             comptime requireFloatLane(U, "multiclassMetricsFromConfusionMatrixAs");
             const accuracy = multiclassAccuracyFromConfusionMatrixAs(confusion_matrix, class_count, U) orelse return null;
+            const cohens_kappa = multiclassCohensKappaFromConfusionMatrixAs(confusion_matrix, class_count, U) orelse null;
             const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
             if (confusion_matrix.len < matrix_len) return null;
 
@@ -2667,6 +2709,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / @as(U, @floatFromInt(weighted_precision_support)),
                 .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / @as(U, @floatFromInt(weighted_recall_support)),
                 .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / @as(U, @floatFromInt(weighted_f1_support)),
+                .cohens_kappa = cohens_kappa,
             };
         }
 
@@ -7410,6 +7453,7 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, multiclass_expected.len), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, &confusion_matrix));
     try std.testing.expectEqualSlices(usize, &.{ 1, 1, 0, 0, 2, 1, 1, 0, 2 }, &confusion_matrix);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), B.multiclassAccuracyFromConfusionMatrixAs(&confusion_matrix, 3, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), B.multiclassCohensKappaFromConfusionMatrixAs(&confusion_matrix, 3, f64).?, 0.00001);
     const multiclass_metrics = B.multiclassMetricsFromConfusionMatrixAs(&confusion_matrix, 3, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.accuracy, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_precision.?, 0.00001);
@@ -7418,6 +7462,8 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), multiclass_metrics.cohens_kappa.?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), B.multiclassCohensKappaFromConfusionMatrixAs(&[_]usize{ 4, 0, 0, 0 }, 2, f64));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 0, &confusion_matrix));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, confusion_matrix[0..8]));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&[_]u8{3}, &[_]u8{0}, 3, &confusion_matrix));
