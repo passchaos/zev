@@ -53,6 +53,7 @@ extern fn hwy_u16_count_gt(data: [*]const u16, len: usize, threshold: u16) u64;
 extern fn hwy_u16_count_le(data: [*]const u16, len: usize, threshold: u16) u64;
 extern fn hwy_u16_count_ge(data: [*]const u16, len: usize, threshold: u16) u64;
 extern fn hwy_u16_count_range(data: [*]const u16, len: usize, lo: u16, hi: u16) u64;
+extern fn hwy_u16_count_closed_range(data: [*]const u16, len: usize, lo: u16, hi: u16) u64;
 extern fn hwy_u16_reverse_checksum(data: [*]const u16, len: usize) u64;
 extern fn hwy_i32_clamp_sum(data: [*]const i32, len: usize, lo: i32, hi: i32) i64;
 extern fn hwy_i32_abs_sum(data: [*]const i32, len: usize) i64;
@@ -879,6 +880,10 @@ inline fn zevU16CountGe(data: []const u16, threshold: u16) u64 {
 
 inline fn zevU16CountRange(data: []const u16, lo: u16, hi: u16) u64 {
     return zev.Fixed(u16, 1024).countSliceInRange(data, lo, hi);
+}
+
+inline fn zevU16CountClosedRange(data: []const u16, lo: u16, hi: u16) u64 {
+    return zev.Fixed(u16, 1024).countSliceInClosedRange(data, lo, hi);
 }
 
 noinline fn zevU16ReverseChecksum(data: []const u16) u64 {
@@ -4577,6 +4582,58 @@ fn benchmarkU16CountRange(io: std.Io, data: []const u16, lo: u16, hi: u16, itera
     };
 }
 
+fn benchmarkU16CountClosedRange(io: std.Io, data: []const u16, lo: u16, hi: u16, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU16CountClosedRange(data, lo, hi);
+    const hwy_ref = hwy_u16_count_closed_range(data.ptr, data.len, lo, hi);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU16CountClosedRange(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u16_count_closed_range(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u16_count_closed_range(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU16CountClosedRange(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU16Reverse(io: std.Io, data: []const u16, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU16ReverseChecksum(data);
     const hwy_ref = hwy_u16_reverse_checksum(data.ptr, data.len);
@@ -7138,6 +7195,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u16_count_le", try benchmarkU16CountLe(io, u16_a, 1023, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u16_count_ge", try benchmarkU16CountGe(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u16_count_range", try benchmarkU16CountRange(io, u16_a, 512, 1536, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u16_count_closed_range", try benchmarkU16CountClosedRange(io, u16_a, 512, 1535, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u16_reverse_checksum", try benchmarkU16Reverse(io, u16_a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_clamp_sum", try benchmarkI32Clamp(io, i32_data, -512, 768, i32_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_abs_sum", try benchmarkI32Abs(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
