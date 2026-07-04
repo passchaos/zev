@@ -11,6 +11,7 @@ extern fn hwy_f32_abs_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_masked_abs_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_minmax_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_clamp_sum(data: [*]const f32, len: usize, lo: f32, hi: f32) f32;
+extern fn hwy_f32_masked_clamp_sum(data: [*]const f32, len: usize, lo: f32, hi: f32) f32;
 extern fn hwy_f32_filter_sum(data: [*]const f32, len: usize, threshold: f32) f32;
 extern fn hwy_f32_count_eq(data: [*]const f32, len: usize, value: f32) u64;
 extern fn hwy_f32_count_ne(data: [*]const f32, len: usize, value: f32) u64;
@@ -770,6 +771,42 @@ noinline fn zevF32ClampSum(data: []const f32, lo: f32, hi: f32) f32 {
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
         total += @min(@max(data[i], lo), hi);
+    }
+    return total;
+}
+
+noinline fn zevF32MaskedClampSum(data: []const f32, lo: f32, hi: f32) f32 {
+    const V = zev.Native(f32);
+    const lo_v = V.splat(lo);
+    const hi_v = V.splat(hi);
+    const zero = V.zero();
+    var acc0 = zero;
+    var acc1 = zero;
+    var acc2 = zero;
+    var acc3 = zero;
+    var i: usize = 0;
+    while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
+        inline for (0..4) |chunk| {
+            const j = i + chunk * V.lane_count;
+            const v = V.load(data[j..]);
+            const selected = V.blend(v.lt(zero), v.clamp(lo_v, hi_v), zero);
+            switch (chunk) {
+                0 => acc0 = acc0.add(selected),
+                1 => acc1 = acc1.add(selected),
+                2 => acc2 = acc2.add(selected),
+                3 => acc3 = acc3.add(selected),
+                else => unreachable,
+            }
+        }
+    }
+    var acc = acc0.add(acc1).add(acc2).add(acc3);
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.lt(zero), v.clamp(lo_v, hi_v), zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        if (data[i] < 0.0) total += @min(@max(data[i], lo), hi);
     }
     return total;
 }
@@ -3168,6 +3205,58 @@ fn benchmarkF32ClampSum(io: std.Io, data: []const f32, lo: f32, hi: f32, iterati
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF32ClampSum(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF32MaskedClampSum(io: std.Io, data: []const f32, lo: f32, hi: f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32MaskedClampSum(data, lo, hi);
+    const hwy_ref = hwy_f32_masked_clamp_sum(data.ptr, data.len, lo, hi);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f32 = 0;
+    var hwy_acc: f32 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32MaskedClampSum(data, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_masked_clamp_sum(data.ptr, data.len, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_masked_clamp_sum(data.ptr, data.len, lo, hi);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32MaskedClampSum(data, lo, hi);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -10385,6 +10474,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_masked_abs_sum", try benchmarkF32MaskedAbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_minmax_sum", try benchmarkF32Minmax(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_clamp_sum", try benchmarkF32ClampSum(io, a, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_masked_clamp_sum", try benchmarkF32MaskedClampSum(io, a, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_filter_sum", try benchmarkF32FilterSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_eq", try benchmarkF32CountEq(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_ne", try benchmarkF32CountNe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
