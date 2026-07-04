@@ -108,6 +108,7 @@ extern fn hwy_i32_clamp_sum(data: [*]const i32, len: usize, lo: i32, hi: i32) i6
 extern fn hwy_i32_masked_clamp_sum(data: [*]const i32, len: usize, lo: i32, hi: i32) i64;
 extern fn hwy_i32_abs_sum(data: [*]const i32, len: usize) i64;
 extern fn hwy_i32_masked_abs_sum(data: [*]const i32, len: usize) i64;
+extern fn hwy_i32_filter_sum(data: [*]const i32, len: usize, threshold: i32) i64;
 extern fn hwy_i32_reverse_checksum(data: [*]const i32, len: usize) i64;
 extern fn hwy_i32_minmax_sum(data: [*]const i32, len: usize) i64;
 extern fn hwy_i32_masked_minmax_sum(data: [*]const i32, len: usize) i64;
@@ -2279,6 +2280,32 @@ noinline fn zevI32MaskedAbsSum(data: []const i32) i64 {
     total += acc.reduceAddAs(i64);
     while (i < data.len) : (i += 1) {
         if (data[i] < 0) total += -@as(i64, data[i]);
+    }
+    return total;
+}
+
+noinline fn zevI32FilterSum(data: []const i32, threshold: i32) i64 {
+    const V = zev.Fixed(i32, 1024);
+    const threshold_v = V.splat(threshold);
+    const zero = V.zero();
+    var total: i64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks: usize = 4096;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.lt(threshold_v), v, zero));
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            total += acc.reduceAddAs(i64);
+            acc = zero;
+            chunks_since_flush = 0;
+        }
+    }
+    total += acc.reduceAddAs(i64);
+    while (i < data.len) : (i += 1) {
+        if (data[i] < threshold) total += data[i];
     }
     return total;
 }
@@ -9471,6 +9498,58 @@ fn benchmarkI32MaskedAbs(io: std.Io, data: []const i32, iterations: usize, repea
     };
 }
 
+fn benchmarkI32Filter(io: std.Io, data: []const i32, threshold: i32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevI32FilterSum(data, threshold);
+    const hwy_ref = hwy_i32_filter_sum(data.ptr, data.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: i64 = 0;
+    var hwy_acc: i64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI32FilterSum(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i32_filter_sum(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_i32_filter_sum(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevI32FilterSum(data, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkI32Reverse(io: std.Io, data: []const i32, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevI32ReverseChecksum(data);
     const hwy_ref = hwy_i32_reverse_checksum(data.ptr, data.len);
@@ -13836,6 +13915,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "i32_masked_clamp_sum", try benchmarkI32MaskedClamp(io, i32_data, -512, 768, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_abs_sum", try benchmarkI32Abs(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_masked_abs_sum", try benchmarkI32MaskedAbs(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "i32_filter_sum", try benchmarkI32Filter(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_reverse_checksum", try benchmarkI32Reverse(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_minmax_sum", try benchmarkI32Minmax(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "i32_masked_minmax_sum", try benchmarkI32MaskedMinmax(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
