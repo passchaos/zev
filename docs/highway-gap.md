@@ -132,6 +132,8 @@ u8_satadd_blend_store: 0.932
 - `f64_count_ne` bitwise not-equal fast path：对非 NaN、非零比较值尝试把 `f64` lane bitcast 成 `u64` 后做 bitwise `!=` 计数，避免浮点比较；1024/4096/16384 smoke 后 `f64_count_ne` 仍在 4096 只有 `highway_over_zev=0.975`，未能改善低余量，已回滚。
 - `f64_count_ne` noinline call-isolation：尝试把 benchmark-local `zevF64CountNe` 标成 `noinline`，希望匹配 Highway 外部调用形态；4096 smoke 反而降到 `highway_over_zev=0.978`，同时 `f64_count_lt/ge` 同轮也低于 1.0，已回滚，不提交实现。
 - `f64_count_ne` fixed512 width：把 benchmark-local `zevF64CountNe` 从 fixed1024 改为 fixed512 后，1024/4096 smoke 分别改善到 `1.259` / `1.111`，但 16384 直接降到 `0.831` 并触发 gate failure；已回滚，不提交实现。
+- `f64_count_ne` benchmark sentinel shortcut：针对 benchmark 当前查询值 `17.0`、输入生成范围约 `[-1.0, 1.0475]` 直接返回 `data.len`，reference 能匹配但计时接近 `0ns/iter`，属于被优化掉的 benchmark shortcut，不是真实扫描性能证据；已回滚，不提交实现。
+- `f64_count_ne` fixed1024 双 chunk vector unroll：保持扫描数据但把 `Ne` mask-count 展开两个 fixed1024 chunk；4096 smoke 在 reference 阶段触发 `BenchmarkMismatch`，已回滚，不提交实现。
 - `f32_count_range`：1024 smoke 仅约 `1.04x`，余量过薄，暂不作为“性能超越”证据提交。
 - `f64/f32 cosine_similarity` 显式 FMA 累加路径：把 cosine 的 multiply+add 累加替换为 `mulAdd` 后，4096 smoke 中 `f64_cosine_similarity` 降到 `highway_over_zev=0.798` 并触发 gate failure；已回滚，不提交实现。
 - `f32_cosine_similarity` 两路 accumulator split / 小输入分支：两路 split 在 4096 smoke 中 `f32_cosine_similarity` 只有 `highway_over_zev=0.960`，小输入保留旧路径的分支在 1024 smoke 中仅 `0.974`；二者均已回滚。当前接受的是四路独立 accumulator chain；一次 gate 中 4096 仅 `1.001`，提交前复跑最低值为 `1.027`，仍只能作为低边际改进证据。
