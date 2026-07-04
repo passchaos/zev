@@ -1196,20 +1196,55 @@ inline fn zevU32CountNe(data: []const u32, value: u32) u64 {
     return @as(u64, @intCast(data.len)) - zevU32CountEq(data, value);
 }
 
+inline fn countU32Predicate(data: []const u32, threshold: u32, comptime op: enum { lt, gt, le, ge }) u64 {
+    const V = zev.Fixed(u32, 1024);
+    const threshold_v = V.splat(threshold);
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const a = V.load(data[i..]);
+        const b = V.load(data[i + V.lane_count ..]);
+        total += switch (op) {
+            .lt => a.lt(threshold_v).count() + b.lt(threshold_v).count(),
+            .gt => a.gt(threshold_v).count() + b.gt(threshold_v).count(),
+            .le => a.le(threshold_v).count() + b.le(threshold_v).count(),
+            .ge => a.ge(threshold_v).count() + b.ge(threshold_v).count(),
+        };
+    }
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        total += switch (op) {
+            .lt => v.lt(threshold_v).count(),
+            .gt => v.gt(threshold_v).count(),
+            .le => v.le(threshold_v).count(),
+            .ge => v.ge(threshold_v).count(),
+        };
+    }
+    while (i < data.len) : (i += 1) {
+        total += switch (op) {
+            .lt => @intFromBool(data[i] < threshold),
+            .gt => @intFromBool(data[i] > threshold),
+            .le => @intFromBool(data[i] <= threshold),
+            .ge => @intFromBool(data[i] >= threshold),
+        };
+    }
+    return total;
+}
+
 inline fn zevU32CountLt(data: []const u32, threshold: u32) u64 {
-    return zev.Fixed(u32, 1024).countSliceLt(data, threshold);
+    return countU32Predicate(data, threshold, .lt);
 }
 
 inline fn zevU32CountGt(data: []const u32, threshold: u32) u64 {
-    return zev.Fixed(u32, 1024).countSliceGt(data, threshold);
+    return countU32Predicate(data, threshold, .gt);
 }
 
 inline fn zevU32CountLe(data: []const u32, threshold: u32) u64 {
-    return zev.Fixed(u32, 1024).countSliceLe(data, threshold);
+    return countU32Predicate(data, threshold, .le);
 }
 
 inline fn zevU32CountGe(data: []const u32, threshold: u32) u64 {
-    return zev.Fixed(u32, 1024).countSliceGe(data, threshold);
+    return countU32Predicate(data, threshold, .ge);
 }
 
 fn zevU32FilterScalar(data: []const u32, threshold: u32) u64 {
