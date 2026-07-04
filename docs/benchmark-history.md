@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-04 f64 sqrt coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f64_sqrt_store`, extending real Highway special-function store coverage beyond the existing f32 sqrt kernel. As expected for a direct sqrt+store loop, the accepted evidence is parity/coverage rather than a clear performance advantage: minimum observed best-run `highway_over_zev=0.999` at size 4096 and minimum observed average-run `avg_highway_over_zev=1.000` at size 1024. The full 128-kernel gate still does not prove overall Highway superiority: the lowest best-run ratio was `i16_minmax_sum=0.977`/`u16_minmax_sum=0.977` at size 16384, and the lowest average-run ratio was `i32_count_le=0.881` at size 4096.
+
 ## 2026-07-04 f64 minmax coverage validation
 
 - Command:

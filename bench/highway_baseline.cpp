@@ -43,6 +43,16 @@ void hwy_f32_sqrt_store(const float* data, float* out, size_t len) {
   for (; i < len; ++i) out[i] = __builtin_sqrtf(data[i]);
 }
 
+void hwy_f64_sqrt_store(const double* data, double* out, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    hwy::HWY_NAMESPACE::StoreU(hwy::HWY_NAMESPACE::Sqrt(hwy::HWY_NAMESPACE::LoadU(d, data + i)), d, out + i);
+  }
+  for (; i < len; ++i) out[i] = __builtin_sqrt(data[i]);
+}
+
 float hwy_f32_abs_sum(const float* data, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<float> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
