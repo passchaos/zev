@@ -2592,6 +2592,114 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn MultilabelMacroMetrics(comptime U: type) type {
+            comptime requireFloatLane(U, "MultilabelMacroMetrics");
+            return struct {
+                macro_precision: ?U,
+                macro_recall: ?U,
+                macro_f1_score: ?U,
+                weighted_precision: ?U,
+                weighted_recall: ?U,
+                weighted_f1_score: ?U,
+                valid_label_count: usize,
+                weighted_support: usize,
+            };
+        }
+
+        /// Macro and support-weighted multilabel precision/recall/F1 by label.
+        ///
+        /// Each label column is treated as a one-vs-rest binary problem.
+        /// Undefined per-label precision/recall/F1 values are skipped for their
+        /// corresponding macro and weighted averages; weighted averages use each
+        /// label's positive support. Values equal to `positive` are true.
+        pub inline fn multilabelMacroMetricsRowsSliceAs(expected: []const T, predicted: []const T, label_count: usize, positive: T, comptime U: type) ?MultilabelMacroMetrics(U) {
+            comptime requireFloatLane(U, "multilabelMacroMetricsRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            const row_count = expected.len / label_count;
+
+            var precision_sum: U = 0;
+            var precision_count: usize = 0;
+            var recall_sum: U = 0;
+            var recall_count: usize = 0;
+            var f1_sum: U = 0;
+            var f1_count: usize = 0;
+            var weighted_precision_sum: U = 0;
+            var weighted_precision_support: usize = 0;
+            var weighted_recall_sum: U = 0;
+            var weighted_recall_support: usize = 0;
+            var weighted_f1_sum: U = 0;
+            var weighted_f1_support: usize = 0;
+            var valid_label_count: usize = 0;
+
+            var label_index: usize = 0;
+            while (label_index < label_count) : (label_index += 1) {
+                var true_positive_count: usize = 0;
+                var false_positive_count: usize = 0;
+                var false_negative_count: usize = 0;
+                var row: usize = 0;
+                while (row < row_count) : (row += 1) {
+                    const index = row * label_count + label_index;
+                    const expected_positive = expected[index] == positive;
+                    const predicted_positive = predicted[index] == positive;
+                    if (expected_positive and predicted_positive) {
+                        true_positive_count += 1;
+                    } else if (!expected_positive and predicted_positive) {
+                        false_positive_count += 1;
+                    } else if (expected_positive and !predicted_positive) {
+                        false_negative_count += 1;
+                    }
+                }
+
+                const expected_support = true_positive_count + false_negative_count;
+                if (expected_support > 0) valid_label_count += 1;
+                const support: U = @floatFromInt(expected_support);
+                const precision_den = true_positive_count + false_positive_count;
+                const recall_den = expected_support;
+                const precision: ?U = if (precision_den == 0) null else @as(U, @floatFromInt(true_positive_count)) / @as(U, @floatFromInt(precision_den));
+                const recall: ?U = if (recall_den == 0) null else @as(U, @floatFromInt(true_positive_count)) / @as(U, @floatFromInt(recall_den));
+
+                if (precision) |precision_value| {
+                    precision_sum += precision_value;
+                    precision_count += 1;
+                    if (expected_support > 0) {
+                        weighted_precision_sum += precision_value * support;
+                        weighted_precision_support += expected_support;
+                    }
+                    if (recall) |recall_value| {
+                        if (precision_value + recall_value != 0) {
+                            const f1_value = (2 * precision_value * recall_value) / (precision_value + recall_value);
+                            f1_sum += f1_value;
+                            f1_count += 1;
+                            if (expected_support > 0) {
+                                weighted_f1_sum += f1_value * support;
+                                weighted_f1_support += expected_support;
+                            }
+                        }
+                    }
+                }
+                if (recall) |recall_value| {
+                    recall_sum += recall_value;
+                    recall_count += 1;
+                    if (expected_support > 0) {
+                        weighted_recall_sum += recall_value * support;
+                        weighted_recall_support += expected_support;
+                    }
+                }
+            }
+
+            if (valid_label_count == 0) return null;
+            return .{
+                .macro_precision = if (precision_count == 0) null else precision_sum / @as(U, @floatFromInt(precision_count)),
+                .macro_recall = if (recall_count == 0) null else recall_sum / @as(U, @floatFromInt(recall_count)),
+                .macro_f1_score = if (f1_count == 0) null else f1_sum / @as(U, @floatFromInt(f1_count)),
+                .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / @as(U, @floatFromInt(weighted_precision_support)),
+                .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / @as(U, @floatFromInt(weighted_recall_support)),
+                .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / @as(U, @floatFromInt(weighted_f1_support)),
+                .valid_label_count = valid_label_count,
+                .weighted_support = weighted_recall_support,
+            };
+        }
+
         /// Micro-averaged multilabel confusion counts for row-major indicators.
         ///
         /// Values equal to `positive` are treated as true; every other value is
@@ -7843,6 +7951,15 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 7.0), multilabel_jaccard.micro_jaccard, 0.00001);
     try std.testing.expectEqual(@as(usize, 4), multilabel_jaccard.valid_row_count);
     try std.testing.expectEqual(@as(usize, 7), multilabel_jaccard.micro_union_count);
+    const multilabel_macro_metrics = B.multilabelMacroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), multilabel_macro_metrics.macro_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), multilabel_macro_metrics.macro_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 18.0), multilabel_macro_metrics.macro_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), multilabel_macro_metrics.weighted_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), multilabel_macro_metrics.weighted_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 18.0), multilabel_macro_metrics.weighted_f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), multilabel_macro_metrics.valid_label_count);
+    try std.testing.expectEqual(@as(usize, 6), multilabel_macro_metrics.weighted_support);
     const multilabel_micro_counts = B.multilabelMicroCountsRowsSlice(&multilabel_expected, &multilabel_predicted, 3, 1).?;
     try std.testing.expectEqual(@as(usize, 4), multilabel_micro_counts.true_positive);
     try std.testing.expectEqual(@as(usize, 1), multilabel_micro_counts.false_positive);
@@ -7858,6 +7975,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), B.multilabelHammingLossRowsSliceAs(multilabel_expected[0..11], &multilabel_predicted, 3, 1, f64));
     try std.testing.expectEqual(@as(?B.MultilabelJaccard(f64), null), B.multilabelJaccardRowsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 3, 1, f64));
     try std.testing.expectEqual(@as(?B.MultilabelJaccard(f64), null), B.multilabelJaccardRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
+    try std.testing.expectEqual(@as(?B.MultilabelMacroMetrics(f64), null), B.multilabelMacroMetricsRowsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 3, 1, f64));
+    try std.testing.expectEqual(@as(?B.MultilabelMacroMetrics(f64), null), B.multilabelMacroMetricsRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
     try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.multilabelMicroCountsRowsSlice(&multilabel_expected, multilabel_predicted[0..10], 3, 1));
     try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.multilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
     try std.testing.expectEqual(@as(?f64, null), B.multilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
