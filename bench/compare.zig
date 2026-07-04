@@ -9,6 +9,7 @@ extern fn hwy_f32_complex_mul_abs2_sum(ar: [*]const f32, ai: [*]const f32, br: [
 extern fn hwy_f32_abs_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_filter_sum(data: [*]const f32, len: usize, threshold: f32) f32;
 extern fn hwy_f32_count_eq(data: [*]const f32, len: usize, value: f32) u64;
+extern fn hwy_f32_count_ne(data: [*]const f32, len: usize, value: f32) u64;
 extern fn hwy_f32_count_lt(data: [*]const f32, len: usize, threshold: f32) u64;
 extern fn hwy_f32_count_gt(data: [*]const f32, len: usize, threshold: f32) u64;
 extern fn hwy_f32_count_le(data: [*]const f32, len: usize, threshold: f32) u64;
@@ -485,6 +486,10 @@ noinline fn zevF32FilterSum(data: []const f32, threshold: f32) f32 {
 
 inline fn zevF32CountEq(data: []const f32, value: f32) u64 {
     return zev.Fixed(f32, 1024).countSliceEq(data, value);
+}
+
+inline fn zevF32CountNe(data: []const f32, value: f32) u64 {
+    return zev.Fixed(f32, 1024).countSliceNe(data, value);
 }
 
 inline fn zevF32CountLt(data: []const f32, threshold: f32) u64 {
@@ -2166,6 +2171,58 @@ fn benchmarkF32CountEq(io: std.Io, data: []const f32, value: f32, iterations: us
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc +%= zevF32CountEq(data, value);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
+fn benchmarkF32CountNe(io: std.Io, data: []const f32, value: f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32CountNe(data, value);
+    const hwy_ref = hwy_f32_count_ne(data.ptr, data.len, value);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevF32CountNe(data, value);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_f32_count_ne(data.ptr, data.len, value);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_f32_count_ne(data.ptr, data.len, value);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevF32CountNe(data, value);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -7036,6 +7093,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_abs_sum", try benchmarkF32AbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_filter_sum", try benchmarkF32FilterSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_eq", try benchmarkF32CountEq(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_count_ne", try benchmarkF32CountNe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_lt", try benchmarkF32CountLt(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_gt", try benchmarkF32CountGt(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_le", try benchmarkF32CountLe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);

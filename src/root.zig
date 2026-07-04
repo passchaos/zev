@@ -4177,25 +4177,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
 
         /// Counts values in the half-open range `[lo, hi)`.
         pub inline fn countSliceInRange(input: []const T, lo: T, hi: T) usize {
-            const hi_v = splat(hi);
             var total: usize = 0;
             var i: usize = 0;
 
             switch (@typeInfo(T)) {
                 .int => {
-                    if (lo == std.math.minInt(T)) {
-                        while (i + lanes <= input.len) : (i += lanes) {
-                            total += load(input[i..]).lt(hi_v).count();
-                        }
-                    } else {
-                        const lo_minus_one_v = splat(lo -% 1);
-                        while (i + lanes <= input.len) : (i += lanes) {
-                            const v = load(input[i..]);
-                            total += v.gt(lo_minus_one_v).bitAnd(v.lt(hi_v)).count();
-                        }
+                    if (hi <= lo) return 0;
+
+                    const U = @Int(.unsigned, @bitSizeOf(T));
+                    const UVec = Vec(U, lanes);
+                    const offset_v = splat(@as(T, 0) -% lo);
+                    const width_minus_one_v = UVec.splat(@as(U, @bitCast(hi)) -% @as(U, @bitCast(lo)) -% 1);
+                    while (i + lanes <= input.len) : (i += lanes) {
+                        total += load(input[i..]).addWrap(offset_v).bitCast(U).le(width_minus_one_v).count();
                     }
                 },
                 .float => {
+                    const hi_v = splat(hi);
                     const lo_v = splat(lo);
                     while (i + lanes <= input.len) : (i += lanes) {
                         const v = load(input[i..]);
@@ -8171,7 +8169,13 @@ test "slice pipeline helpers" {
     const S8 = Fixed(i8, 128);
     const signed_range_edges = [_]i8{ -128, -127, -1, 0, 1, 2, 127 };
     try std.testing.expectEqual(@as(usize, 3), S8.countSliceInRange(&signed_range_edges, std.math.minInt(i8), 0));
+    try std.testing.expectEqual(@as(usize, 3), S8.countSliceInRange(&signed_range_edges, -1, 2));
     try std.testing.expectEqual(@as(usize, 0), S8.countSliceInRange(&signed_range_edges, std.math.minInt(i8), std.math.minInt(i8)));
+    const U16Range = Fixed(u16, 1024);
+    const unsigned_range_edges = [_]u16{ 0, 1, 511, 512, 1535, 1536, 65535 };
+    try std.testing.expectEqual(@as(usize, 2), U16Range.countSliceInRange(&unsigned_range_edges, 512, 1536));
+    try std.testing.expectEqual(@as(usize, 6), U16Range.countSliceInRange(&unsigned_range_edges, 0, std.math.maxInt(u16)));
+    try std.testing.expectEqual(@as(usize, 0), U16Range.countSliceInRange(&unsigned_range_edges, 1536, 512));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceEq(&[_]u8{}, 1));
     const multilabel_expected = [_]u8{
         1, 0, 1,
