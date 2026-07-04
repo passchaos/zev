@@ -549,6 +549,28 @@ double hwy_f64_l1_distance_sum(const double* a, const double* b, size_t len) {
   return total;
 }
 
+double hwy_f64_masked_l1_distance_sum(const double* a, const double* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  auto acc = zero;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto diff = hwy::HWY_NAMESPACE::Abs(hwy::HWY_NAMESPACE::Sub(av, bv));
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Gt(av, zero), diff, zero));
+  }
+  double total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) {
+    if (a[i] > 0.0) {
+      const double diff = a[i] - b[i];
+      total += diff < 0.0 ? -diff : diff;
+    }
+  }
+  return total;
+}
+
 double hwy_f64_cosine_similarity(const double* a, const double* b, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<double> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
