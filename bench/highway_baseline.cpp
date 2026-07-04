@@ -2383,6 +2383,26 @@ uint64_t hwy_u64_clamp_sum(const uint64_t* data, size_t len, uint64_t lo, uint64
   return total;
 }
 
+uint64_t hwy_u64_masked_clamp_sum(const uint64_t* data, size_t len, uint64_t lo, uint64_t hi, uint64_t threshold) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto lo_v = hwy::HWY_NAMESPACE::Set(d, lo);
+  const auto hi_v = hwy::HWY_NAMESPACE::Set(d, hi);
+  const auto threshold_v = hwy::HWY_NAMESPACE::Set(d, threshold);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    const auto clamped = hwy::HWY_NAMESPACE::Min(hwy::HWY_NAMESPACE::Max(v, lo_v), hi_v);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Lt(v, threshold_v), clamped, zero));
+  }
+  for (; i < len; ++i) {
+    if (data[i] < threshold) total += data[i] < lo ? lo : (data[i] > hi ? hi : data[i]);
+  }
+  return total;
+}
+
 uint64_t hwy_u64_filter_sum(const uint64_t* data, size_t len, uint64_t threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
