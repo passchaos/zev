@@ -487,6 +487,22 @@ double hwy_f64_minmax_sum(const double* data, size_t len) {
   return min_value + max_value;
 }
 
+double hwy_f64_clamp_sum(const double* data, size_t len, double lo, double hi) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto lo_v = hwy::HWY_NAMESPACE::Set(d, lo);
+  const auto hi_v = hwy::HWY_NAMESPACE::Set(d, hi);
+  auto acc = hwy::HWY_NAMESPACE::Zero(d);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::Min(hwy::HWY_NAMESPACE::Max(v, lo_v), hi_v));
+  }
+  double total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) total += data[i] < lo ? lo : (data[i] > hi ? hi : data[i]);
+  return total;
+}
+
 double hwy_f64_filter_sum(const double* data, size_t len, double threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<double> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);

@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f64 clamp coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f64_clamp_sum`, extending floating clamp reduction coverage from f32 to f64 against real Google Highway. The zev side uses fixed512 vectors, matching the f64-wide strategy that has worked well for several masked f64 reductions. In this pinned gate, `f64_clamp_sum` had minimum observed best-run `highway_over_zev=1.029` at size 16384 and minimum observed average-run `avg_highway_over_zev=1.061` at size 16384. The full 140-kernel gate still does not prove overall Highway superiority: the lowest best-run ratio was `i16_minmax_sum=0.974` at size 16384, and the lowest average-run ratio was `u16_count_lt=0.972` at size 16384.
+
 ## 2026-07-05 f32 clamp coverage validation
 
 - Command:
