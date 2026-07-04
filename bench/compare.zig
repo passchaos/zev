@@ -7,6 +7,7 @@ extern fn hwy_f32_muladd_store(a: [*]const f32, b: [*]const f32, c: [*]const f32
 extern fn hwy_f32_sqrt_store(data: [*]const f32, out: [*]f32, len: usize) void;
 extern fn hwy_f32_complex_mul_abs2_sum(ar: [*]const f32, ai: [*]const f32, br: [*]const f32, bi: [*]const f32, len: usize) f32;
 extern fn hwy_f32_abs_sum(data: [*]const f32, len: usize) f32;
+extern fn hwy_f32_filter_sum(data: [*]const f32, len: usize, threshold: f32) f32;
 extern fn hwy_f32_dot_sum(a: [*]const f32, b: [*]const f32, len: usize) f32;
 extern fn hwy_f32_squared_distance_sum(a: [*]const f32, b: [*]const f32, len: usize) f32;
 extern fn hwy_f32_l1_distance_sum(a: [*]const f32, b: [*]const f32, len: usize) f32;
@@ -452,6 +453,22 @@ noinline fn zevF32AbsSum(data: []const f32) f32 {
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
         total += @abs(data[i]);
+    }
+    return total;
+}
+
+noinline fn zevF32FilterSum(data: []const f32, threshold: f32) f32 {
+    const V = zev.Fixed(f32, 1024);
+    const threshold_v = V.splat(threshold);
+    var acc = V.zero();
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.lt(threshold_v), v, V.zero()));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        if (data[i] < threshold) total += data[i];
     }
     return total;
 }
@@ -2015,6 +2032,58 @@ fn benchmarkF32AbsSum(io: std.Io, data: []const f32, iterations: usize, repeats:
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF32AbsSum(data);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF32FilterSum(io: std.Io, data: []const f32, threshold: f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32FilterSum(data, threshold);
+    const hwy_ref = hwy_f32_filter_sum(data.ptr, data.len, threshold);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f32 = 0;
+    var hwy_acc: f32 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32FilterSum(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_filter_sum(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_filter_sum(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32FilterSum(data, threshold);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -6623,6 +6692,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_sqrt_store", try benchmarkF32SqrtStore(io, sqrt_data, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_abs_sum", try benchmarkF32AbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_filter_sum", try benchmarkF32FilterSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_dot_sum", try benchmarkF32DotSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_squared_distance_sum", try benchmarkF32SquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_l1_distance_sum", try benchmarkF32L1DistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
