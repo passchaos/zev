@@ -4084,6 +4084,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         }
 
         pub inline fn countSliceEq(input: []const T, value: T) usize {
+            if (comptime @typeInfo(T) == .int and @bitSizeOf(T) >= 32) {
+                var total: usize = 0;
+                var i: usize = 0;
+                while (i + 32 <= input.len) : (i += 32) {
+                    inline for (0..32) |offset| {
+                        total += @intFromBool(input[i + offset] == value);
+                    }
+                }
+                while (i < input.len) : (i += 1) {
+                    total += @intFromBool(input[i] == value);
+                }
+                return total;
+            }
+
             const value_v = splat(value);
             var total: usize = 0;
             var i: usize = 0;
@@ -8118,6 +8132,15 @@ test "slice pipeline helpers" {
     const predicted_labels = [_]u8{ 1, 1, 0, 0, 1, 0, 1, 1, 0 };
     const label_metrics = B.binaryClassificationMetricsSliceAs(&expected_labels, &predicted_labels, 1, f64).?;
     try std.testing.expectEqual(@as(usize, 5), B.countSliceEq(&expected_labels, 1));
+    const wide_labels = [_]u32{
+        17, 1,  2,  17, 4,  5,  17, 7,
+        8,  17, 10, 11, 17, 13, 14, 17,
+        16, 17, 18, 19, 17, 21, 22, 23,
+        17, 25, 26, 17, 28, 29, 30, 31,
+        17, 33, 34, 35, 17,
+    };
+    const W = Fixed(u32, 1024);
+    try std.testing.expectEqual(@as(usize, 12), W.countSliceEq(&wide_labels, 17));
     try std.testing.expectEqual(@as(usize, 4), B.countSliceNe(&expected_labels, 1));
     try std.testing.expectEqual(@as(usize, 4), B.countSliceLt(&expected_labels, 1));
     try std.testing.expectEqual(@as(usize, 9), B.countSliceLe(&expected_labels, 1));
