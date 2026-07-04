@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 u16 popcount coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `u16_popcount_sum`, covering unsigned 16-bit population count plus reduction against real Google Highway. The zev side packs four u16 lanes into a u64 scalar and uses `@popCount`, matching the successful wider-lane popcount strategy; the Highway baseline uses `ScalableTag<uint16_t>` with `PopulationCount` and `ReduceSum`. In this pinned gate, `u16_popcount_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.201` / `1.208` at 1024, `1.222` / `1.223` at 4096, and `1.178` / `1.187` at 16384. This extends the corpus to 188 unique kernels / 564 benchmark rows. The full gate still does not prove overall Highway superiority: low/parity rows in the same run included `f32_sqrt_store=0.984` at size 1024, `f64_count_lt=0.978` at size 4096, and several sqrt/scatter/count rows near 1.0.
+
 ## 2026-07-05 u32 masked minmax coverage validation
 
 - Command:
@@ -17,7 +32,7 @@ taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/hig
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
 - CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
-- Benchmark note: this validation adds `u32_masked_minmax_sum`, covering unsigned 32-bit `min(x) + max(x) where x < threshold` against real Google Highway. The accepted zev side uses `Native(u32)` typed-mask sentinel min/max accumulation; an initial `Fixed(u32, 1024)` prototype only reached about `0.912` / `0.947` at 1024 and was not kept. In the pinned full gate, best-run ratios for `u32_masked_minmax_sum` were `1.181` at 1024, `1.208` at 4096, and `1.262` at 16384; the same run had noisy average outliers across many unrelated kernels, so focused follow-up smoke was used for stability evidence. Three focused runs per size produced best/average ratios of about `1.128`-`1.202` / `1.171`-`1.202` at 1024, `1.178`-`1.200` / `1.162`-`1.205` at 4096, and `1.095`-`1.148` / `1.152`-`1.172` at 16384. This extends the corpus to 187 unique kernels / 561 benchmark rows. The full gate still does not prove overall Highway superiority: low/parity rows in the same run included sqrt/scatter/count rows near 1.0 and several noisy average outliers.
+- Benchmark note: this validation adds `u32_masked_minmax_sum`, covering unsigned 32-bit `min(x) + max(x) where x < threshold` against real Google Highway. The accepted zev side uses `Native(u32)` typed-mask sentinel min/max accumulation; an initial `Fixed(u32, 1024)` prototype only reached about `0.912` / `0.947` at 1024 and was not kept. In the canonical pinned full-gate retry, `u32_masked_minmax_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.181` / `1.174` at 1024, `1.183` / `1.180` at 4096, and `1.095` / `1.145` at 16384; focused smoke runs also remained above Highway (`1.197` / `1.197` at 1024, `1.092` / `1.179` at 4096, and `1.090` / `1.134` at 16384). This extends the corpus to 187 unique kernels / 561 benchmark rows. The full gate still does not prove overall Highway superiority: low/parity rows in the same run included `u32_minmax_sum=0.962` at size 1024 and `0.970` at size 4096, sqrt/scatter/count rows near 1.0, and low average-run entries such as `u64_scatter_stride_store=0.983`, `u32_gather_stride_sum=0.984`, and `u32_count_lt=0.989`.
 
 ## 2026-07-05 i64 filter coverage validation
 

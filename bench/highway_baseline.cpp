@@ -1595,6 +1595,18 @@ uint64_t hwy_u16_bitmix_sum(const uint16_t* a, const uint16_t* b, size_t len) {
   return total;
 }
 
+uint64_t hwy_u16_popcount_sum(const uint16_t* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint16_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::PopulationCount(hwy::HWY_NAMESPACE::LoadU(d, data + i)));
+  }
+  for (; i < len; ++i) total += static_cast<uint32_t>(__builtin_popcount(static_cast<unsigned int>(data[i])));
+  return total;
+}
+
 uint64_t hwy_u16_filter_sum(const uint16_t* data, size_t len, uint16_t threshold) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint16_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
