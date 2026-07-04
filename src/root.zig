@@ -2680,6 +2680,53 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Mean multiclass Brier score from row-major probabilities and labels.
+        ///
+        /// For each row this computes the squared L2 distance between the
+        /// probability vector and the one-hot expected label, then averages
+        /// over rows. Probabilities must be in `[0, 1]`; labels must be in
+        /// `0..class_count`.
+        pub inline fn multiclassBrierScoreRowsSliceAs(
+            probabilities: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "multiclassBrierScoreRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassBrierScoreRowsSliceAs");
+            if (class_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            const row_count = probabilities.len / class_count;
+            if (expected_labels.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+
+                var row_loss: U = 0;
+                var class_index: usize = 0;
+                while (class_index < class_count) : (class_index += 1) {
+                    const probability = probabilities[row * class_count + class_index];
+                    if (probability < 0 or probability > 1) return null;
+                    const target: U = if (class_index == expected_label) 1 else 0;
+                    const diff = @as(U, @floatCast(probability)) - target;
+                    row_loss += diff * diff;
+                }
+
+                const next = sum + row_loss;
+                if (@abs(sum) >= @abs(row_loss)) {
+                    correction += (sum - next) + row_loss;
+                } else {
+                    correction += (row_loss - next) + sum;
+                }
+                sum = next;
+            }
+
+            return (sum + correction) / @as(U, @floatFromInt(row_count));
+        }
+
         /// Mean multiclass log loss from row-major probabilities and labels.
         ///
         /// Probabilities must be in `[0, 1]` and are clipped to
@@ -7406,6 +7453,7 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[0] + class_probabilities[1] + class_probabilities[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[3] + class_probabilities[4] + class_probabilities[5], 0.00001);
     try std.testing.expectApproxEqAbs(@log(@as(f32, class_probabilities[1])), class_log_probabilities[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5773397107522754), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64, 0.000001).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, f64).?, 0.00001);
     var ovr_auc_score_scratch = [_]f32{0} ** topk_expected_labels.len;
@@ -7433,6 +7481,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.MulticlassOvrAveragePrecision(f64), null), FV.multiclassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, 3, ovr_auc_score_scratch[0..3], &ovr_auc_label_scratch, f64));
     var invalid_class_probabilities = class_probabilities;
     invalid_class_probabilities[0] = 1.2;
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 0, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&invalid_class_probabilities, &topk_expected_labels, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, 0, f64, 0.000001));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassLogLossRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, f64, 0.000001));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, f64, 0.000001));
