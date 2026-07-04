@@ -58,6 +58,7 @@ extern fn hwy_u8_count_lt(data: [*]const u8, len: usize, threshold: u8) u64;
 extern fn hwy_u8_count_eq(data: [*]const u8, len: usize, value: u8) u64;
 extern fn hwy_u8_count_gt(data: [*]const u8, len: usize, threshold: u8) u64;
 extern fn hwy_u8_count_le(data: [*]const u8, len: usize, threshold: u8) u64;
+extern fn hwy_u8_count_ge(data: [*]const u8, len: usize, threshold: u8) u64;
 extern fn hwy_u8_count_range(data: [*]const u8, len: usize, lo: u8, hi: u8) u64;
 extern fn hwy_u8_reverse_checksum(data: [*]const u8, len: usize) u64;
 extern fn hwy_u32_reverse_checksum(data: [*]const u32, len: usize) u64;
@@ -1252,6 +1253,10 @@ inline fn zevU8CountGt(data: []const u8, threshold: u8) u64 {
 
 inline fn zevU8CountLe(data: []const u8, threshold: u8) u64 {
     return zev.Fixed(u8, 1024).countSliceLe(data, threshold);
+}
+
+inline fn zevU8CountGe(data: []const u8, threshold: u8) u64 {
+    return zev.Fixed(u8, 1024).countSliceGe(data, threshold);
 }
 
 inline fn zevU8CountRange(data: []const u8, lo: u8, hi: u8) u64 {
@@ -4802,6 +4807,58 @@ fn benchmarkU8CountLe(io: std.Io, data: []const u8, threshold: u8, iterations: u
     };
 }
 
+fn benchmarkU8CountGe(io: std.Io, data: []const u8, threshold: u8, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU8CountGe(data, threshold);
+    const hwy_ref = hwy_u8_count_ge(data.ptr, data.len, threshold);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU8CountGe(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u8_count_ge(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u8_count_ge(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU8CountGe(data, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU8CountRange(io: std.Io, data: []const u8, lo: u8, hi: u8, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU8CountRange(data, lo, hi);
     const hwy_ref = hwy_u8_count_range(data.ptr, data.len, lo, hi);
@@ -5569,6 +5626,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u8_count_eq", try benchmarkU8CountEq(io, bytes_a, 17, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_count_gt", try benchmarkU8CountGt(io, bytes_a, 127, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_count_le", try benchmarkU8CountLe(io, bytes_a, 127, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u8_count_ge", try benchmarkU8CountGe(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_count_range", try benchmarkU8CountRange(io, bytes_a, 64, 192, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u8_reverse_checksum", try benchmarkU8Reverse(io, bytes_a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, repeats, min_ratio);
