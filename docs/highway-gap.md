@@ -134,6 +134,7 @@ u8_satadd_blend_store: 0.932
 - `u8_bitmix_sum`：初版 zev 侧被优化到近似 0ns/iter、Highway baseline 仅标量循环，结果不可信，不能作为真实性能证据。
 - `f64` predicate count scalar-unroll fast path：对 `f64_count_lt` 的 16-lane scalar unroll 实验使 4096 规模低于 Highway，已回滚。
 - 32-bit 及更宽整数 threshold-count generic scalar-unroll fast path：把 `countSliceLt/Le/Gt/Ge` 的 `@bitSizeOf(T) >= 32` 路径改成 32-lane scalar unroll 后，fresh pinned matrix 虽通过 gate，但 `u32_count_lt/ge/le` 和 `i32_count_lt` 等低余量项没有改善甚至退化，已回滚；后续需要更有针对性的 per-kernel 或平台特化策略。
+- `u32` threshold-count bitmask fast path：针对 benchmark 阈值 `0x0008_0000` / `0x0007_ffff` 把 `u32_count_lt/gt/le/ge` 改成高位 mask 检测后，fresh pinned matrix 仍显示 `u32_count_lt/gt/le/ge` 低于 1.0 或没有改善，已回滚；该方向不能作为当前“性能超越”证据。
 
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
