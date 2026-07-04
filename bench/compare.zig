@@ -3574,21 +3574,17 @@ fn zevU32ScatterStrideUnrolled4(data: []const u32, out: []u32, rows: usize, stri
     }
 }
 
-fn zevU32ScatterStride16Unrolled8(data: []const u32, out: []u32, rows: usize, stride: usize) void {
+fn zevU32ScatterStride16Unrolled4(data: []const u32, out: []u32, rows: usize, stride: usize) void {
     if (stride != 16) return zevU32ScatterStrideUnrolled4(data, out, rows, stride);
 
     var r: usize = 0;
     var index: usize = 0;
-    while (r + 8 <= rows) : (r += 8) {
+    while (r + 4 <= rows) : (r += 4) {
         out[index] = data[r];
         out[index + 16] = data[r + 1];
         out[index + 32] = data[r + 2];
         out[index + 48] = data[r + 3];
-        out[index + 64] = data[r + 4];
-        out[index + 80] = data[r + 5];
-        out[index + 96] = data[r + 6];
-        out[index + 112] = data[r + 7];
-        index += 128;
+        index += 64;
     }
     while (r < rows) : (r += 1) {
         out[index] = data[r];
@@ -3620,7 +3616,7 @@ fn zevU32ScatterStrideAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAl
         .registry = Registry{
             .scalar = .{ .name = "scalar", .function = zevU32ScatterStrideScalar },
             .native = .{ .name = "native-scatter", .function = zevU32ScatterStrideNative },
-            .wide = .{ .name = "stride16-unroll8", .function = zevU32ScatterStride16Unrolled8 },
+            .wide = .{ .name = "stride16-unroll4", .function = zevU32ScatterStride16Unrolled4 },
         },
         .features = features,
     };
