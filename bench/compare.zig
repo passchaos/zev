@@ -27,6 +27,7 @@ extern fn hwy_f32_masked_dot_sum(a: [*]const f32, b: [*]const f32, len: usize) f
 extern fn hwy_f32_square_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_cube_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_quartic_sum(data: [*]const f32, len: usize) f32;
+extern fn hwy_f32_quintic_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_masked_square_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_squared_distance_sum(a: [*]const f32, b: [*]const f32, len: usize) f32;
 extern fn hwy_f32_masked_squared_distance_sum(a: [*]const f32, b: [*]const f32, len: usize) f32;
@@ -49,6 +50,7 @@ extern fn hwy_f64_masked_dot_sum(a: [*]const f64, b: [*]const f64, len: usize) f
 extern fn hwy_f64_square_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_cube_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_quartic_sum(data: [*]const f64, len: usize) f64;
+extern fn hwy_f64_quintic_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_masked_square_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_squared_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_f64_masked_squared_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
@@ -658,6 +660,23 @@ noinline fn zevF64QuarticSum(data: []const f64) f64 {
     return total;
 }
 
+noinline fn zevF64QuinticSum(data: []const f64) f64 {
+    const V = zev.Fixed(f64, 1024);
+    var acc = V.zero();
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        const squared = v.mul(v);
+        acc = acc.add(squared.mul(squared).mul(v));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        const squared = data[i] * data[i];
+        total += squared * squared * data[i];
+    }
+    return total;
+}
+
 noinline fn zevF64MaskedSquareSum(data: []const f64) f64 {
     const V = zev.Fixed(f64, 1024);
     const zero = V.zero();
@@ -1134,6 +1153,23 @@ noinline fn zevF32QuarticSum(data: []const f32) f32 {
     while (i < data.len) : (i += 1) {
         const squared = data[i] * data[i];
         total += squared * squared;
+    }
+    return total;
+}
+
+noinline fn zevF32QuinticSum(data: []const f32) f32 {
+    const V = zev.Fixed(f32, 1024);
+    var acc = V.zero();
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        const squared = v.mul(v);
+        acc = acc.add(squared.mul(squared).mul(v));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        const squared = data[i] * data[i];
+        total += squared * squared * data[i];
     }
     return total;
 }
@@ -6803,6 +6839,58 @@ fn benchmarkF32QuarticSum(io: std.Io, data: []const f32, iterations: usize, repe
     };
 }
 
+fn benchmarkF32QuinticSum(io: std.Io, data: []const f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32QuinticSum(data);
+    const hwy_ref = hwy_f32_quintic_sum(data.ptr, data.len);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f32 = 0;
+    var hwy_acc: f32 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32QuinticSum(data);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_quintic_sum(data.ptr, data.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_quintic_sum(data.ptr, data.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32QuinticSum(data);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
 fn benchmarkF32MaskedSquareSum(io: std.Io, data: []const f32, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevF32MaskedSquareSum(data);
     const hwy_ref = hwy_f32_masked_square_sum(data.ptr, data.len);
@@ -8145,6 +8233,58 @@ fn benchmarkF64Quartic(io: std.Io, data: []const f64, iterations: usize, repeats
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF64QuarticSum(data);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF64Quintic(io: std.Io, data: []const f64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF64QuinticSum(data);
+    const hwy_ref = hwy_f64_quintic_sum(data.ptr, data.len);
+    if (!approximatelyEqualF64(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f64 = 0;
+    var hwy_acc: f64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64QuinticSum(data);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_quintic_sum(data.ptr, data.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_quintic_sum(data.ptr, data.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64QuinticSum(data);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -18222,6 +18362,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_square_sum", try benchmarkF32SquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_cube_sum", try benchmarkF32CubeSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_quartic_sum", try benchmarkF32QuarticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_quintic_sum", try benchmarkF32QuinticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_masked_square_sum", try benchmarkF32MaskedSquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_squared_distance_sum", try benchmarkF32SquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_masked_squared_distance_sum", try benchmarkF32MaskedSquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
@@ -18247,6 +18388,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f64_square_sum", try benchmarkF64Square(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_cube_sum", try benchmarkF64Cube(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_quartic_sum", try benchmarkF64Quartic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f64_quintic_sum", try benchmarkF64Quintic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_masked_square_sum", try benchmarkF64MaskedSquare(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_squared_distance_sum", try benchmarkF64SquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_masked_squared_distance_sum", try benchmarkF64MaskedSquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);

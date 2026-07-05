@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 quintic polynomial coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_quintic_sum` and `f64_quintic_sum`, extending real Highway polynomial-reduction coverage from square/cube/quartic to quintic `sum((x * x) * (x * x) * x)` for both float widths. The zev side uses Zig-style `Fixed(_, 1024)` loads, computes a square once, multiplies the square-of-square by the original lane, and reduces with a fixed-width accumulator; the Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Mul`, `Add`, and `ReduceSum`. Focused smoke runs showed strong best-run ratios but some scheduler/noise average outliers, so acceptance relies on the final clean full gate: `f32_quintic_sum` had `highway_over_zev` / `avg_highway_over_zev` of `1.314` / `1.294`, and `f64_quintic_sum` had `1.307` / `1.299` at the 16384-size gate row; the same full `bench-gate` invocation exited successfully. This extends the corpus to 239 unique kernels / 717 benchmark rows. The full gate still does not prove overall zev superiority over Highway: sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 quartic polynomial coverage validation
 
 - Command:
