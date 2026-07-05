@@ -4851,6 +4851,53 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Z-score standardizes only lanes selected by `predicate`.
+        ///
+        /// Selected values are mapped to `(value - mean) / stddev`, where mean
+        /// and stddev are computed over selected lanes only. Predicate-false
+        /// lanes write `otherwise`. If no lane matches, nothing is written and
+        /// 0 is returned. If selected lanes have zero variance, selected outputs
+        /// receive `constant_fill`.
+        pub inline fn standardizeZScoreSliceWhereAs(
+            input: []const T,
+            output: []T,
+            comptime predicate: fn (T) bool,
+            comptime U: type,
+            constant_fill: T,
+            otherwise: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeZScoreSliceWhereAs");
+            comptime requireFloatLane(U, "standardizeZScoreSliceWhereAs");
+            std.debug.assert(output.len >= input.len);
+
+            const summary = summaryStatsSliceWhereAs(input, predicate, U) orelse return 0;
+            if (summary.variance == 0) {
+                var i: usize = 0;
+                while (i + lanes <= input.len) : (i += lanes) {
+                    const v = load(input[i..]);
+                    blend(v.maskFrom(predicate), splat(constant_fill), splat(otherwise)).store(output[i..]);
+                }
+                while (i < input.len) : (i += 1) {
+                    output[i] = if (predicate(input[i])) constant_fill else otherwise;
+                }
+                return summary.count;
+            }
+
+            const mean_v = splat(@as(T, @floatCast(summary.mean)));
+            const stddev_v = splat(@as(T, @floatCast(summary.stddev)));
+            const otherwise_v = splat(otherwise);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const standardized = v.sub(mean_v).div(stddev_v);
+                blend(v.maskFrom(predicate), standardized, otherwise_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = if (predicate(input[i])) @as(T, @floatCast((@as(U, @floatCast(input[i])) - summary.mean) / summary.stddev)) else otherwise;
+            }
+            return summary.count;
+        }
+
         pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
             var total: usize = 0;
             var i: usize = 0;
@@ -9722,6 +9769,18 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(constant_norm.len, FV.standardizeZScoreSliceAs(&constant_norm, &constant_zscores, f64, 0.0));
     try std.testing.expectEqual([_]f32{ 0.0, 0.0, 0.0 }, constant_zscores);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeZScoreSliceAs(&[_]f32{}, &constant_zscores, f64, 0.0));
+    const masked_zscore_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0 };
+    var masked_zscores = [_]f32{0} ** masked_zscore_input.len;
+    try std.testing.expectEqual(@as(usize, 3), FV.standardizeZScoreSliceWhereAs(&masked_zscore_input, &masked_zscores, positiveF32, f64, 0.25, -9.0));
+    try std.testing.expectEqual(@as(f32, -9.0), masked_zscores[0]);
+    try std.testing.expectApproxEqAbs(@as(f32, -1.2247449), masked_zscores[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), masked_zscores[2], 0.00001);
+    try std.testing.expectEqual(@as(f32, -9.0), masked_zscores[3]);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.2247449), masked_zscores[4], 0.00001);
+    var masked_constant_zscores = [_]f32{0} ** constant_norm.len;
+    try std.testing.expectEqual(constant_norm.len, FV.standardizeZScoreSliceWhereAs(&constant_norm, &masked_constant_zscores, positiveF32, f64, 0.25, -9.0));
+    try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, masked_constant_zscores);
+    try std.testing.expectEqual(@as(usize, 0), FV.standardizeZScoreSliceWhereAs(&[_]f32{ -3.0, -1.0 }, &masked_zscores, positiveF32, f64, 0.25, -9.0));
     const norm_input = [_]f32{ 2.0, 4.0, 6.0, 10.0, 14.0 };
     var normalized = [_]f32{0} ** norm_input.len;
     try std.testing.expectEqual(norm_input.len, FV.normalizeMinMaxSlice(&norm_input, &normalized, 0.5));
