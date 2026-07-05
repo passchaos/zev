@@ -7164,6 +7164,19 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return uniqueSortedSlice(input, output);
         }
 
+        /// Writes unique values from an already-descending sorted slice.
+        ///
+        /// This preserves descending order and supports in-place dedupe just
+        /// like `uniqueSortedSlice`.
+        pub inline fn uniqueSortedSliceDesc(input: []const T, output: []T) usize {
+            return uniqueSortedSlice(input, output);
+        }
+
+        pub inline fn uniqueSortedSliceDescChecked(input: []const T, output: []T) ?usize {
+            if (!isSortedSliceDesc(input)) return null;
+            return uniqueSortedSliceDesc(input, output);
+        }
+
         /// Sorts a copy of `input` in `scratch` and writes unique values.
         ///
         /// Returns the number of unique values written to `output`. This favors
@@ -7208,6 +7221,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         pub inline fn distinctCountSortedSliceChecked(input: []const T) ?usize {
             if (!isSortedSliceAsc(input)) return null;
             return distinctCountSortedSlice(input);
+        }
+
+        /// Counts distinct values in an already-descending sorted slice.
+        pub inline fn distinctCountSortedSliceDesc(input: []const T) usize {
+            return distinctCountSortedSlice(input);
+        }
+
+        pub inline fn distinctCountSortedSliceDescChecked(input: []const T) ?usize {
+            if (!isSortedSliceDesc(input)) return null;
+            return distinctCountSortedSliceDesc(input);
         }
 
         /// Sorts a copy of `input` in `scratch` and returns the number of
@@ -9996,6 +10019,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, 5), V.distinctCountSortedSliceChecked(&sorted_dupes));
     try std.testing.expectEqual(@as(?usize, null), V.distinctCountSortedSliceChecked(&[_]i32{ -3, 4, 0 }));
     try std.testing.expectEqual(@as(usize, 0), V.distinctCountSortedSlice(&[_]i32{}));
+    var unique_sorted_desc = [_]i32{0} ** sorted_desc_dupes.len;
+    const unique_sorted_desc_count = V.uniqueSortedSliceDesc(&sorted_desc_dupes, &unique_sorted_desc);
+    try std.testing.expectEqual(@as(usize, 5), unique_sorted_desc_count);
+    try std.testing.expectEqualSlices(i32, &.{ 9, 7, 4, 0, -3 }, unique_sorted_desc[0..unique_sorted_desc_count]);
+    try std.testing.expectEqual(@as(?usize, 5), V.uniqueSortedSliceDescChecked(&sorted_desc_dupes, &unique_sorted_desc));
+    try std.testing.expectEqual(@as(?usize, null), V.uniqueSortedSliceDescChecked(&[_]i32{ 9, 4, 7 }, &unique_sorted_desc));
+    try std.testing.expectEqual(@as(usize, 5), V.distinctCountSortedSliceDesc(&sorted_desc_dupes));
+    try std.testing.expectEqual(@as(?usize, 5), V.distinctCountSortedSliceDescChecked(&sorted_desc_dupes));
+    try std.testing.expectEqual(@as(?usize, null), V.distinctCountSortedSliceDescChecked(&[_]i32{ 9, 4, 7 }));
     var in_place_unique = sorted_dupes;
     const in_place_unique_count = V.uniqueSortedSlice(&in_place_unique, &in_place_unique);
     try std.testing.expectEqual(@as(usize, 5), in_place_unique_count);
