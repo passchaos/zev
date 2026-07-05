@@ -5757,6 +5757,78 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (positive_rank_sum - positives * (positives + 1) / 2) / (positives * negatives);
         }
 
+        /// Sample-weighted ROC AUC for continuous scores and boolean labels.
+        ///
+        /// Tied scores receive half credit. Negative weights are rejected; zero
+        /// weights do not contribute.
+        pub inline fn weightedRocAucScoreSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            comptime U: type,
+            scratch_scores: []T,
+            scratch_positive: []bool,
+            scratch_weights: []U,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedRocAucScoreSliceAs");
+            comptime requireFloatLane(U, "weightedRocAucScoreSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or weights.len < scores.len) return null;
+            std.debug.assert(scratch_scores.len >= scores.len);
+            std.debug.assert(scratch_positive.len >= scores.len);
+            std.debug.assert(scratch_weights.len >= scores.len);
+
+            @memcpy(scratch_scores[0..scores.len], scores);
+            @memcpy(scratch_positive[0..scores.len], expected_positive[0..scores.len]);
+            for (weights[0..scores.len], scratch_weights[0..scores.len]) |weight, *dest| {
+                dest.* = @floatCast(weight);
+                if (dest.* < 0) return null;
+            }
+
+            var i: usize = 1;
+            while (i < scores.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch_scores[j] < scratch_scores[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch_scores[j], &scratch_scores[j - 1]);
+                    std.mem.swap(bool, &scratch_positive[j], &scratch_positive[j - 1]);
+                    std.mem.swap(U, &scratch_weights[j], &scratch_weights[j - 1]);
+                }
+            }
+
+            var positive_weight: U = 0;
+            var negative_weight: U = 0;
+            for (scratch_positive[0..scores.len], scratch_weights[0..scores.len]) |is_positive, weight| {
+                if (is_positive) {
+                    positive_weight += weight;
+                } else {
+                    negative_weight += weight;
+                }
+            }
+            if (positive_weight == 0 or negative_weight == 0) return null;
+
+            var negative_weight_before: U = 0;
+            var weighted_pair_sum: U = 0;
+            i = 0;
+            while (i < scores.len) {
+                var end = i + 1;
+                while (end < scores.len and scratch_scores[end] == scratch_scores[i]) : (end += 1) {}
+
+                var tied_positive_weight: U = 0;
+                var tied_negative_weight: U = 0;
+                var j = i;
+                while (j < end) : (j += 1) {
+                    if (scratch_positive[j]) {
+                        tied_positive_weight += scratch_weights[j];
+                    } else {
+                        tied_negative_weight += scratch_weights[j];
+                    }
+                }
+                weighted_pair_sum += tied_positive_weight * (negative_weight_before + tied_negative_weight / 2);
+                negative_weight_before += tied_negative_weight;
+                i = end;
+            }
+            return weighted_pair_sum / (positive_weight * negative_weight);
+        }
+
         /// Average precision for continuous scores and boolean ground-truth
         /// labels.
         ///
@@ -13153,6 +13225,9 @@ test "slice pipeline helpers" {
     var auc_scratch_scores = [_]f32{0} ** threshold_scores.len;
     var auc_scratch_labels = [_]bool{false} ** threshold_scores.len;
     try std.testing.expectApproxEqAbs(@as(f64, 0.7), FV.rocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64).?, 0.00001);
+    var weighted_auc_scratch = [_]f64{0} ** threshold_scores.len;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7), FV.weightedRocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_auc_scratch).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 31.0 / 55.0), FV.weightedRocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_auc_scratch).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 418.0 / 525.0), FV.averagePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64).?, 0.00001);
     var weighted_ap_scratch = [_]f64{0} ** threshold_scores.len;
     try std.testing.expectApproxEqAbs(@as(f64, 418.0 / 525.0), FV.weightedAveragePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch).?, 0.00001);
@@ -13212,6 +13287,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ true, true }, &tie_auc_scores, &tie_auc_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.rocAucScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ false, false }, &tie_auc_scores, &tie_auc_labels, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedRocAucScoreSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_auc_scratch));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedRocAucScoreSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_auc_scratch));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedRocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_auc_scratch));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedRocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_auc_scratch));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedRocAucScoreSliceAs(&threshold_scores, &[_]bool{true} ** threshold_scores.len, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_auc_scratch));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedRocAucScoreSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_auc_scratch));
     try std.testing.expectEqual(@as(?f64, null), FV.averagePrecisionScoreSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.averagePrecisionScoreSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ false, false }, &tie_auc_scores, &tie_auc_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedAveragePrecisionScoreSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch));
