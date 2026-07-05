@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 septic polynomial coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_septic_sum` and `f64_septic_sum`, extending real Highway polynomial-reduction coverage from square/cube/quartic/quintic/sextic to septic `sum((x * x) * (x * x) * (x * x) * x)` for both float widths. The zev side uses Zig-style `Fixed(_, 1024)` loads, computes a square once, multiplies three square terms by the original lane, and reduces with a fixed-width accumulator; the Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Mul`, `Add`, and `ReduceSum`. The final full `bench-gate` invocation exited successfully; at the 16384-size gate row, `f32_septic_sum` had `highway_over_zev` / `avg_highway_over_zev` of `1.036` / `1.060`, and `f64_septic_sum` had `1.036` / `1.041`. This extends the corpus to 243 unique kernels / 729 benchmark rows. The new rows are intentionally documented as low-margin coverage rather than broad superiority proof; sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 sextic polynomial coverage validation
 
 - Command:
