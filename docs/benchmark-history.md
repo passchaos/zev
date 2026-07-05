@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 negative square coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_negative_square_sum` and `f64_negative_square_sum`, covering `sum(x * x) where x < 0` for floating lanes against real Google Highway. The zev side uses Zig-style typed masks, `blend`, and fixed-width accumulators (`Native(f32)` four-way accumulation for f32 and `Fixed(f64, 1024)` for f64) with scalar tails; the Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Lt`, `IfThenElse`, `Mul`, `Add`, and `ReduceSum`. The accepted rerun rows for `f32_negative_square_sum` were `1.326` / `1.313` at 1024, `1.320` / `1.338` at 4096, and `1.366` / `1.328` at 16384; `f64_negative_square_sum` rows were `1.305` / `1.321`, `1.382` / `1.382`, and `1.355` / `1.325` for `highway_over_zev` / `avg_highway_over_zev`. This extends the corpus to 250 unique kernels / 750 benchmark rows. The full gate still does not prove overall zev superiority over Highway: retained sub-1 best-run rows included `f64_count_ge=0.979` and `u32_minmax_sum=0.996` at 4096; low average-time rows included `f64_cosine_similarity=0.978` at 1024, `u32_minmax_sum=0.975` and `u32_count_le=0.990` at 4096, plus `f32_sqrt_store=0.998`, `u32_gather_stride_sum=0.971`, `u64_gather_stride_sum=0.960`, and `u32_scatter_stride_store=0.996` at 16384. Sqrt/store, gather/scatter, count, minmax, and cosine low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 positive float sum coverage validation
 
 - Command:

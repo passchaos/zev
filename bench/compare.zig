@@ -33,6 +33,7 @@ extern fn hwy_f32_quintic_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_sextic_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_octic_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_masked_square_sum(data: [*]const f32, len: usize) f32;
+extern fn hwy_f32_negative_square_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_squared_distance_sum(a: [*]const f32, b: [*]const f32, len: usize) f32;
 extern fn hwy_f32_masked_squared_distance_sum(a: [*]const f32, b: [*]const f32, len: usize) f32;
 extern fn hwy_f32_l1_distance_sum(a: [*]const f32, b: [*]const f32, len: usize) f32;
@@ -60,6 +61,7 @@ extern fn hwy_f64_quintic_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_sextic_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_octic_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_masked_square_sum(data: [*]const f64, len: usize) f64;
+extern fn hwy_f64_negative_square_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_squared_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_f64_masked_squared_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
 extern fn hwy_f64_l1_distance_sum(a: [*]const f64, b: [*]const f64, len: usize) f64;
@@ -769,6 +771,22 @@ noinline fn zevF64MaskedSquareSum(data: []const f64) f64 {
     return total;
 }
 
+noinline fn zevF64NegativeSquareSum(data: []const f64) f64 {
+    const V = zev.Fixed(f64, 1024);
+    const zero = V.zero();
+    var acc = zero;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.lt(zero), v.mul(v), zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        if (data[i] < 0.0) total += data[i] * data[i];
+    }
+    return total;
+}
+
 noinline fn zevF64SquaredDistanceSum(a: []const f64, b: []const f64) f64 {
     const V = zev.Fixed(f64, 1024);
     var acc = V.zero();
@@ -1347,6 +1365,40 @@ noinline fn zevF32MaskedSquareSum(data: []const f32) f32 {
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
         if (data[i] > 0.0) total += data[i] * data[i];
+    }
+    return total;
+}
+
+noinline fn zevF32NegativeSquareSum(data: []const f32) f32 {
+    const V = zev.Native(f32);
+    const zero = V.zero();
+    var acc0 = zero;
+    var acc1 = zero;
+    var acc2 = zero;
+    var acc3 = zero;
+    var i: usize = 0;
+    while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
+        inline for (0..4) |chunk| {
+            const j = i + chunk * V.lane_count;
+            const v = V.load(data[j..]);
+            const selected = V.blend(v.lt(zero), v.mul(v), zero);
+            switch (chunk) {
+                0 => acc0 = acc0.add(selected),
+                1 => acc1 = acc1.add(selected),
+                2 => acc2 = acc2.add(selected),
+                3 => acc3 = acc3.add(selected),
+                else => unreachable,
+            }
+        }
+    }
+    var acc = acc0.add(acc1).add(acc2).add(acc3);
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.lt(zero), v.mul(v), zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        if (data[i] < 0.0) total += data[i] * data[i];
     }
     return total;
 }
@@ -7310,6 +7362,58 @@ fn benchmarkF32MaskedSquareSum(io: std.Io, data: []const f32, iterations: usize,
     };
 }
 
+fn benchmarkF32NegativeSquareSum(io: std.Io, data: []const f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32NegativeSquareSum(data);
+    const hwy_ref = hwy_f32_negative_square_sum(data.ptr, data.len);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f32 = 0;
+    var hwy_acc: f32 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32NegativeSquareSum(data);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_negative_square_sum(data.ptr, data.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_negative_square_sum(data.ptr, data.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32NegativeSquareSum(data);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
 fn benchmarkF32SquaredDistanceSum(io: std.Io, a: []const f32, b: []const f32, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevF32SquaredDistanceSum(a, b);
     const hwy_ref = hwy_f32_squared_distance_sum(a.ptr, b.ptr, a.len);
@@ -8912,6 +9016,58 @@ fn benchmarkF64MaskedSquare(io: std.Io, data: []const f64, iterations: usize, re
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF64MaskedSquareSum(data);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF64NegativeSquare(io: std.Io, data: []const f64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF64NegativeSquareSum(data);
+    const hwy_ref = hwy_f64_negative_square_sum(data.ptr, data.len);
+    if (!approximatelyEqualF64(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f64 = 0;
+    var hwy_acc: f64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64NegativeSquareSum(data);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_negative_square_sum(data.ptr, data.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_negative_square_sum(data.ptr, data.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64NegativeSquareSum(data);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -18995,6 +19151,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_sextic_sum", try benchmarkF32SexticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_octic_sum", try benchmarkF32OcticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_masked_square_sum", try benchmarkF32MaskedSquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_negative_square_sum", try benchmarkF32NegativeSquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_squared_distance_sum", try benchmarkF32SquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_masked_squared_distance_sum", try benchmarkF32MaskedSquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_l1_distance_sum", try benchmarkF32L1DistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
@@ -19025,6 +19182,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f64_sextic_sum", try benchmarkF64Sextic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_octic_sum", try benchmarkF64Octic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_masked_square_sum", try benchmarkF64MaskedSquare(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f64_negative_square_sum", try benchmarkF64NegativeSquare(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_squared_distance_sum", try benchmarkF64SquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_masked_squared_distance_sum", try benchmarkF64MaskedSquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_l1_distance_sum", try benchmarkF64L1Distance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
