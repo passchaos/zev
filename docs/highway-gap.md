@@ -124,6 +124,7 @@ u8_satadd_blend_store: 0.932
 
 ## 最近失败或暂不可信的候选
 
+- `f64_count_ne` scalar 16-way unroll：尝试用 benchmark-local scalar unroll 取代 fixed1024 vector mask-count。1024/4096/16384 focused rows 出现不可信的 sub-ns/iter zev 时间（例如 1024 `zev_ns/iter=0.06`、4096 `0.47`、16384 `9.11`，`highway_over_zev` 高达 200x~2000x），明显是 benchmark hoisting/常量折叠形态而非真实性能证据；已回滚，不提交实现。后续若重做 `f64_count_ne`，必须先改变 benchmark 防 hoist 形态或使用真实变化输入，不能把这种 scalar-count 结果当作超越 Highway 证据。
 以下候选已在真实 Highway 或 smoke 测试中暴露问题，短期内不要重复提交；除非先改变实现策略、基准方法或 Highway baseline，并重新通过完整 gate：
 
 - `f32_negative_octic_sum` masked octic reduction candidate：尝试覆盖 floating `sum(((x*x)*(x*x))*((x*x)*(x*x))) where x < 0`，真实 Highway baseline 使用 `ScalableTag<float>` + `Lt`/`IfThenElse` + three `Mul` operations + `Add`/`ReduceSum`；zev 侧使用 `Native(f32)` 四路 typed negative mask、`blend` 和独立 accumulator。1024 smoke 值匹配（约 `69.106`），但只有 `highway_over_zev=0.985` / `avg_highway_over_zev=0.985`，低于 Highway；已回滚，不提交实现。后续若重做需要不同算法或 benchmark shape，不能重复当前 native four-accumulator masked octic 策略。
