@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 positive cube coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_positive_cube_sum` and `f64_positive_cube_sum`, covering floating `sum(x * x * x) where x > 0` masked cubic reductions against real Google Highway. The zev side uses typed compare masks, `blend`, and scalar tails; the f32 path uses native-width four independent accumulators, while the f64 path uses a Zig-style `Fixed(f64, 1024)` accumulator. The Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Gt`, `IfThenElse`, two `Mul` operations, `Add`, and `ReduceSum`. Accepted full `bench-gate` rows for `f32_positive_cube_sum` were `1.143` / `1.147` at 1024, `1.093` / `1.117` at 4096, and `1.188` / `1.206` at 16384; `f64_positive_cube_sum` rows were `1.142` / `1.165`, `1.110` / `1.114`, and `1.129` / `1.112` for `highway_over_zev` / `avg_highway_over_zev`. This extends the corpus to 252 unique kernels / 756 benchmark rows. The full gate still does not prove overall zev superiority over Highway: retained sub-1 best-run rows included `f32_sqrt_store=0.997` at 4096; low average-time rows included `f32_sqrt_store=0.992`, `u32_count_gt=0.999`, and `u32_count_le=0.988` at 1024, `f32_sqrt_store=0.999` and `f64_sqrt_store=0.998` at 4096, plus `f32_sqrt_store=0.995`, `f64_sqrt_store=0.999`, and `u64_gather_stride_sum=0.977` at 16384. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 negative square coverage validation
 
 - Command:

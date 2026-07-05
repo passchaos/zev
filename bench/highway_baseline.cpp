@@ -377,6 +377,24 @@ float hwy_f32_cube_sum(const float* data, size_t len) {
   return total;
 }
 
+float hwy_f32_positive_cube_sum(const float* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<float> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  auto acc = zero;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    const auto cubed = hwy::HWY_NAMESPACE::Mul(hwy::HWY_NAMESPACE::Mul(v, v), v);
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Gt(v, zero), cubed, zero));
+  }
+  float total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) {
+    if (data[i] > 0.0f) total += data[i] * data[i] * data[i];
+  }
+  return total;
+}
+
 float hwy_f32_quartic_sum(const float* data, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<float> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
@@ -911,6 +929,24 @@ double hwy_f64_cube_sum(const double* data, size_t len) {
   }
   double total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
   for (; i < len; ++i) total += data[i] * data[i] * data[i];
+  return total;
+}
+
+double hwy_f64_positive_cube_sum(const double* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  auto acc = zero;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    const auto cubed = hwy::HWY_NAMESPACE::Mul(hwy::HWY_NAMESPACE::Mul(v, v), v);
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Gt(v, zero), cubed, zero));
+  }
+  double total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) {
+    if (data[i] > 0.0) total += data[i] * data[i] * data[i];
+  }
   return total;
 }
 
