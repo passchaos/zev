@@ -162,6 +162,22 @@ HWY_ATTR Vec<T, N> Xor(const Vec<T, N>& a, const Vec<T, N>& b) {
   return out;
 }
 
+template <int kBits, typename T, std::size_t N>
+HWY_ATTR Vec<T, N> ShiftLeft(const Vec<T, N>& v) {
+  static_assert(std::is_integral_v<T>, "compat ShiftLeft only supports integer lanes");
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = static_cast<T>(v.raw[i] << kBits);
+  return out;
+}
+
+template <int kBits, typename T, std::size_t N>
+HWY_ATTR Vec<T, N> ShiftRight(const Vec<T, N>& v) {
+  static_assert(std::is_integral_v<T>, "compat ShiftRight only supports integer lanes");
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) out.raw[i] = static_cast<T>(v.raw[i] >> kBits);
+  return out;
+}
+
 template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> PopulationCount(const Vec<T, N>& v) {
   static_assert(std::is_integral_v<T>, "compat PopulationCount only supports integer lanes");

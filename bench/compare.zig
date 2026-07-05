@@ -97,6 +97,7 @@ extern fn hwy_u16_minmax_sum(data: [*]const u16, len: usize) u64;
 extern fn hwy_u16_masked_minmax_sum(data: [*]const u16, len: usize, threshold: u16) u64;
 extern fn hwy_u16_bitmix_sum(a: [*]const u16, b: [*]const u16, len: usize) u64;
 extern fn hwy_u16_masked_bitmix_sum(a: [*]const u16, b: [*]const u16, len: usize, threshold: u16) u64;
+extern fn hwy_u16_shiftmix_sum(a: [*]const u16, b: [*]const u16, len: usize) u64;
 extern fn hwy_u16_popcount_sum(data: [*]const u16, len: usize) u64;
 extern fn hwy_u16_filter_sum(data: [*]const u16, len: usize, threshold: u16) u64;
 extern fn hwy_u16_count_lt(data: [*]const u16, len: usize, threshold: u16) u64;
@@ -2172,6 +2173,33 @@ noinline fn zevU16MaskedBitmixSum(a: []const u16, b: []const u16, threshold: u16
     total += acc.reduceAddAs(u64);
     while (i < a.len) : (i += 1) {
         if (a[i] < threshold and b[i] < threshold) total += (a[i] ^ b[i]) & 0x07ff;
+    }
+    return total;
+}
+
+noinline fn zevU16ShiftmixSum(a: []const u16, b: []const u16) u64 {
+    const V = zev.Fixed(u16, 1024);
+    const bit_mask = V.splat(0x07ff);
+    var total: u64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks = std.math.maxInt(u16) / @as(usize, 0x07ff);
+    var i: usize = 0;
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const mixed = av.bitShiftLeft(3).bitXor(bv.bitShiftRight(5)).bitAnd(bit_mask);
+        acc = acc.add(mixed);
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            total += acc.reduceAddAs(u64);
+            acc = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    total += acc.reduceAddAs(u64);
+    while (i < a.len) : (i += 1) {
+        total += ((a[i] << 3) ^ (b[i] >> 5)) & 0x07ff;
     }
     return total;
 }
@@ -9537,6 +9565,58 @@ fn benchmarkU16MaskedBitmix(io: std.Io, a: []const u16, b: []const u16, threshol
     };
 }
 
+fn benchmarkU16Shiftmix(io: std.Io, a: []const u16, b: []const u16, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU16ShiftmixSum(a, b);
+    const hwy_ref = hwy_u16_shiftmix_sum(a.ptr, b.ptr, a.len);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU16ShiftmixSum(a, b);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u16_shiftmix_sum(a.ptr, b.ptr, a.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u16_shiftmix_sum(a.ptr, b.ptr, a.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU16ShiftmixSum(a, b);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU16Popcount(io: std.Io, data: []const u16, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevU16PopcountSum(data);
     const hwy_ref = hwy_u16_popcount_sum(data.ptr, data.len);
@@ -15557,6 +15637,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u16_masked_minmax_sum", try benchmarkU16MaskedMinmax(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u16_bitmix_sum", try benchmarkU16Bitmix(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u16_masked_bitmix_sum", try benchmarkU16MaskedBitmix(io, u16_a, u16_b, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u16_shiftmix_sum", try benchmarkU16Shiftmix(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u16_popcount_sum", try benchmarkU16Popcount(io, u16_a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u16_filter_sum", try benchmarkU16Filter(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u16_count_lt", try benchmarkU16CountLt(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
