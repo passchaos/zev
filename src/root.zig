@@ -5711,6 +5711,50 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return standardizeRobustIqrSliceAs(input, output, scratch, U, constant_fill);
         }
 
+        /// Robustly IQR-standardizes every row in a flat row-major matrix.
+        ///
+        /// `scratch` only needs room for one row (`dimension` values) and is
+        /// reused for each row. Empty input or invalid dimensions write
+        /// nothing and return 0. Constant or zero-IQR rows write
+        /// `constant_fill` for each item in that row.
+        pub inline fn standardizeRobustIqrRowsSliceAs(
+            input: []const T,
+            dimension: usize,
+            output: []T,
+            scratch: []T,
+            comptime U: type,
+            constant_fill: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeRobustIqrRowsSliceAs");
+            comptime requireFloatLane(U, "standardizeRobustIqrRowsSliceAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            std.debug.assert(scratch.len >= dimension);
+
+            const rows = input.len / dimension;
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                _ = standardizeRobustIqrSliceAs(input[start..][0..dimension], output[start..][0..dimension], scratch[0..dimension], U, constant_fill);
+            }
+            return input.len;
+        }
+
+        pub inline fn standardizeRobustIqrRowsSliceCheckedAs(
+            input: []const T,
+            dimension: usize,
+            output: []T,
+            scratch: []T,
+            comptime U: type,
+            constant_fill: T,
+        ) ?usize {
+            comptime requireFloatLane(T, "standardizeRobustIqrRowsSliceCheckedAs");
+            comptime requireFloatLane(U, "standardizeRobustIqrRowsSliceCheckedAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            if (output.len < input.len or scratch.len < dimension) return null;
+            return standardizeRobustIqrRowsSliceAs(input, dimension, output, scratch, U, constant_fill);
+        }
+
         /// Robustly standardizes only lanes selected by `predicate`.
         ///
         /// Selected values are mapped to `(value - median) / IQR`, where
@@ -5838,6 +5882,53 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         ) ?usize {
             if (output.len < input.len or scratch.len < input.len or deviation_scratch.len < input.len) return null;
             return standardizeRobustMadSliceAs(input, output, scratch, U, deviation_scratch, constant_fill);
+        }
+
+        /// Robustly MAD-standardizes every row in a flat row-major matrix.
+        ///
+        /// `scratch` and `deviation_scratch` only need room for one row
+        /// (`dimension` values) and are reused for each row. Empty input or
+        /// invalid dimensions write nothing and return 0. Constant or zero-MAD
+        /// rows write `constant_fill` for each item in that row.
+        pub inline fn standardizeRobustMadRowsSliceAs(
+            input: []const T,
+            dimension: usize,
+            output: []T,
+            scratch: []T,
+            comptime U: type,
+            deviation_scratch: []U,
+            constant_fill: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeRobustMadRowsSliceAs");
+            comptime requireFloatLane(U, "standardizeRobustMadRowsSliceAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            std.debug.assert(scratch.len >= dimension);
+            std.debug.assert(deviation_scratch.len >= dimension);
+
+            const rows = input.len / dimension;
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                _ = standardizeRobustMadSliceAs(input[start..][0..dimension], output[start..][0..dimension], scratch[0..dimension], U, deviation_scratch[0..dimension], constant_fill);
+            }
+            return input.len;
+        }
+
+        pub inline fn standardizeRobustMadRowsSliceCheckedAs(
+            input: []const T,
+            dimension: usize,
+            output: []T,
+            scratch: []T,
+            comptime U: type,
+            deviation_scratch: []U,
+            constant_fill: T,
+        ) ?usize {
+            comptime requireFloatLane(T, "standardizeRobustMadRowsSliceCheckedAs");
+            comptime requireFloatLane(U, "standardizeRobustMadRowsSliceCheckedAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            if (output.len < input.len or scratch.len < dimension or deviation_scratch.len < dimension) return null;
+            return standardizeRobustMadRowsSliceAs(input, dimension, output, scratch, U, deviation_scratch, constant_fill);
         }
 
         /// Robustly standardizes selected lanes using median absolute
@@ -11560,7 +11651,7 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.25), stats_summary.variance, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 1.25)), stats_summary.stddev, 0.00001);
     const row_stats_input = [_]f32{
-        1.0, 2.0, 3.0,
+        1.0,  2.0, 3.0,
         -1.0, 1.0, 5.0,
     };
     var row_stats = [_]FV.SummaryStats(f64){.{ .count = 0, .min = 0, .max = 0, .sum = 0, .mean = 0, .variance = 0, .stddev = 0 }} ** 2;
@@ -12403,6 +12494,24 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, robust_input.len), FV.standardizeRobustIqrSliceCheckedAs(&robust_input, &robust_output, &robust_scratch, f64, 0.0));
     try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustIqrSliceCheckedAs(&robust_input, robust_output[0 .. robust_input.len - 1], &robust_scratch, f64, 0.0));
     try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustIqrSliceCheckedAs(&robust_input, &robust_output, robust_scratch[0 .. robust_input.len - 1], f64, 0.0));
+    const row_robust_input = [_]f32{
+        1.0, 2.0, 3.0, 4.0, 100.0,
+        7.0, 7.0, 7.0, 7.0, 7.0,
+    };
+    var row_robust_iqr_output = [_]f32{0} ** row_robust_input.len;
+    var row_robust_scratch = [_]f32{0} ** 5;
+    try std.testing.expectEqual(row_robust_input.len, FV.standardizeRobustIqrRowsSliceAs(&row_robust_input, 5, &row_robust_iqr_output, &row_robust_scratch, f64, 0.25));
+    try std.testing.expectApproxEqAbs(@as(f32, -1.0), row_robust_iqr_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, -0.5), row_robust_iqr_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), row_robust_iqr_output[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), row_robust_iqr_output[3], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 48.5), row_robust_iqr_output[4], 0.00001);
+    try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25, 0.25, 0.25 }, row_robust_iqr_output[5..10].*);
+    try std.testing.expectEqual(@as(?usize, row_robust_input.len), FV.standardizeRobustIqrRowsSliceCheckedAs(&row_robust_input, 5, &row_robust_iqr_output, &row_robust_scratch, f64, 0.25));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustIqrRowsSliceCheckedAs(&row_robust_input, 5, row_robust_iqr_output[0..9], &row_robust_scratch, f64, 0.25));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustIqrRowsSliceCheckedAs(&row_robust_input, 5, &row_robust_iqr_output, row_robust_scratch[0..4], f64, 0.25));
+    try std.testing.expectEqual(@as(?usize, 0), FV.standardizeRobustIqrRowsSliceCheckedAs(row_robust_input[0..9], 5, row_robust_iqr_output[0..9], &row_robust_scratch, f64, 0.25));
+    try std.testing.expectEqual(@as(?usize, 0), FV.standardizeRobustIqrRowsSliceCheckedAs(&row_robust_input, 0, &row_robust_iqr_output, &row_robust_scratch, f64, 0.25));
     const masked_robust_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0, 100.0 };
     var masked_robust_output = [_]f32{0} ** masked_robust_input.len;
     var masked_robust_scratch = [_]f32{0} ** masked_robust_input.len;
@@ -12429,6 +12538,21 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustMadSliceAs(&[_]f32{}, &robust_output, &robust_scratch, f64, &robust_mad_deviations, 0.0));
     try std.testing.expectEqual(@as(?usize, robust_input.len), FV.standardizeRobustMadSliceCheckedAs(&robust_input, &robust_output, &robust_scratch, f64, &robust_mad_deviations, 0.0));
     try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustMadSliceCheckedAs(&robust_input, &robust_output, &robust_scratch, f64, robust_mad_deviations[0 .. robust_input.len - 1], 0.0));
+    var row_robust_mad_output = [_]f32{0} ** row_robust_input.len;
+    var row_robust_mad_deviations = [_]f64{0} ** 5;
+    try std.testing.expectEqual(row_robust_input.len, FV.standardizeRobustMadRowsSliceAs(&row_robust_input, 5, &row_robust_mad_output, &row_robust_scratch, f64, &row_robust_mad_deviations, 0.25));
+    try std.testing.expectApproxEqAbs(@as(f32, -2.0), row_robust_mad_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, -1.0), row_robust_mad_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), row_robust_mad_output[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), row_robust_mad_output[3], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 97.0), row_robust_mad_output[4], 0.00001);
+    try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25, 0.25, 0.25 }, row_robust_mad_output[5..10].*);
+    try std.testing.expectEqual(@as(?usize, row_robust_input.len), FV.standardizeRobustMadRowsSliceCheckedAs(&row_robust_input, 5, &row_robust_mad_output, &row_robust_scratch, f64, &row_robust_mad_deviations, 0.25));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustMadRowsSliceCheckedAs(&row_robust_input, 5, row_robust_mad_output[0..9], &row_robust_scratch, f64, &row_robust_mad_deviations, 0.25));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustMadRowsSliceCheckedAs(&row_robust_input, 5, &row_robust_mad_output, row_robust_scratch[0..4], f64, &row_robust_mad_deviations, 0.25));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustMadRowsSliceCheckedAs(&row_robust_input, 5, &row_robust_mad_output, &row_robust_scratch, f64, row_robust_mad_deviations[0..4], 0.25));
+    try std.testing.expectEqual(@as(?usize, 0), FV.standardizeRobustMadRowsSliceCheckedAs(row_robust_input[0..9], 5, row_robust_mad_output[0..9], &row_robust_scratch, f64, &row_robust_mad_deviations, 0.25));
+    try std.testing.expectEqual(@as(?usize, 0), FV.standardizeRobustMadRowsSliceCheckedAs(&row_robust_input, 0, &row_robust_mad_output, &row_robust_scratch, f64, &row_robust_mad_deviations, 0.25));
     var masked_robust_mad_deviations = [_]f64{0} ** masked_robust_input.len;
     try std.testing.expectEqual(@as(usize, 4), FV.standardizeRobustMadSliceWhereAs(&masked_robust_input, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, &masked_robust_mad_deviations, 0.25, -9.0));
     try std.testing.expectEqual(@as(f32, -9.0), masked_robust_output[0]);
