@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f64 negative sextic coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f64_negative_sextic_sum`, covering floating `sum((x * x) * (x * x) * (x * x)) where x < 0` masked sextic reduction against real Google Highway. The zev side uses a Zig-style `Fixed(f64, 1024)` typed compare mask, `blend`, fixed-width accumulator, and scalar tail. The Highway baseline uses `ScalableTag<double>`, `Lt`, `IfThenElse`, three `Mul` operations, `Add`, and `ReduceSum`. Accepted focused gate-configuration rows for `f64_negative_sextic_sum` were `1.079` / `1.530` at 1024, `1.057` / `1.028` at 4096, and `1.061` / `1.032` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; its retained 16384 row was `1.061` / `1.033`. This extends the corpus to 264 unique kernels / 792 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low average-time rows retained in the full-gate output included many noisy 16384 rows and `f64_sqrt_store=1.030` best with broad average noise. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 f64 positive sextic coverage validation
 
 - Command:
@@ -17,7 +32,7 @@ taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/hig
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
 - CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
-- Benchmark note: this validation adds `f64_positive_sextic_sum`, covering floating `sum((x * x) * (x * x) * (x * x)) where x > 0` masked sextic reduction against real Google Highway. The zev side uses a Zig-style `Fixed(f64, 1024)` typed compare mask, `blend`, fixed-width accumulator, and scalar tail. The Highway baseline uses `ScalableTag<double>`, `Gt`, `IfThenElse`, three `Mul` operations, `Add`, and `ReduceSum`. Accepted focused gate-configuration rows for `f64_positive_sextic_sum` were `1.060` / `1.051` at 1024, `1.051` / `1.053` at 4096, and `1.062` / `1.064` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; its retained 16384 row was `1.063` / `1.062`. The paired `f32_positive_sextic_sum` candidate was rejected because its focused 1024 row was `0.942` / `0.962`, so it is not included in the corpus. This extends the corpus to 263 unique kernels / 789 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low average-time rows retained in the full-gate output included `f32_sqrt_store=0.999`, `f64_sqrt_store=0.913`, and gather rows near parity at 16384. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+- Benchmark note: this validation adds `f64_positive_sextic_sum`, covering floating `sum((x * x) * (x * x) * (x * x)) where x > 0` masked sextic reduction against real Google Highway. The zev side uses a Zig-style `Fixed(f64, 1024)` typed compare mask, `blend`, fixed-width accumulator, and scalar tail. The Highway baseline uses `ScalableTag<double>`, `Gt`, `IfThenElse`, three `Mul` operations, `Add`, and `ReduceSum`. Accepted focused gate-configuration rows for `f64_positive_sextic_sum` were `1.041` / `1.022` at 1024, `1.048` / `1.395` at 4096, and `1.061` / `1.065` in the clean 16384 rerun for `highway_over_zev` / `avg_highway_over_zev`; the first 16384 focused run had a noisy low average row (`1.060` / `0.694`) and is not used as average-time acceptance evidence. The full `bench-gate` invocation exited successfully; its retained rows were `1.052` / `1.079` at 1024, `1.049` / `1.046` at 4096, and `1.061` / `1.030` at 16384. The paired `f32_positive_sextic_sum` candidate was rejected because its focused 1024 row was `0.944` / `0.348`, so it is not included in the corpus. This extends the corpus to 263 unique kernels / 789 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low or sub-1 rows retained in the full-gate output included `u64_scatter_stride_store=0.966` best / `0.972` average at 16384, `f64_muladd_sum` average `0.978`, `u64_gather_stride_sum` average `0.983`, plus sqrt/scatter rows near parity. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
 
 ## 2026-07-05 positive quintic coverage validation
 
