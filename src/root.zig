@@ -4086,6 +4086,28 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryPrecisionRecallPoint(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryPrecisionRecallPoint");
+            return struct {
+                threshold: T,
+                true_positive: usize,
+                false_positive: usize,
+                precision: U,
+                recall: U,
+            };
+        }
+
+        pub fn WeightedBinaryPrecisionRecallPoint(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedBinaryPrecisionRecallPoint");
+            return struct {
+                threshold: T,
+                true_positive: U,
+                false_positive: U,
+                precision: U,
+                recall: U,
+            };
+        }
+
         pub fn BinaryCalibrationSummary(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryCalibrationSummary");
             return struct {
@@ -7631,6 +7653,160 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return best;
+        }
+
+        /// Precision/recall curve points for continuous scores and boolean labels.
+        ///
+        /// Scores are sorted descending, tied scores are processed as one group,
+        /// and one point is written for each distinct score threshold. Scratch
+        /// buffers must each have room for `scores.len` entries.
+        pub inline fn precisionRecallCurveSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            scratch_scores: []T,
+            scratch_positive: []bool,
+            comptime U: type,
+            output: []BinaryPrecisionRecallPoint(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "precisionRecallCurveSliceAs");
+            comptime requireFloatLane(U, "precisionRecallCurveSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len) return null;
+            std.debug.assert(scratch_scores.len >= scores.len);
+            std.debug.assert(scratch_positive.len >= scores.len);
+
+            @memcpy(scratch_scores[0..scores.len], scores);
+            @memcpy(scratch_positive[0..scores.len], expected_positive[0..scores.len]);
+
+            var i: usize = 1;
+            while (i < scores.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch_scores[j] > scratch_scores[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch_scores[j], &scratch_scores[j - 1]);
+                    std.mem.swap(bool, &scratch_positive[j], &scratch_positive[j - 1]);
+                }
+            }
+
+            var positive_count: usize = 0;
+            for (scratch_positive[0..scores.len]) |is_positive| {
+                positive_count += @intFromBool(is_positive);
+            }
+            if (positive_count == 0) return null;
+
+            const positives: U = @floatFromInt(positive_count);
+            var true_positive: usize = 0;
+            var false_positive: usize = 0;
+            var output_count: usize = 0;
+            i = 0;
+            while (i < scores.len) {
+                var end = i + 1;
+                while (end < scores.len and scratch_scores[end] == scratch_scores[i]) : (end += 1) {}
+
+                var j = i;
+                while (j < end) : (j += 1) {
+                    if (scratch_positive[j]) {
+                        true_positive += 1;
+                    } else {
+                        false_positive += 1;
+                    }
+                }
+
+                if (output_count >= output.len) return null;
+                const predicted_positive = true_positive + false_positive;
+                output[output_count] = .{
+                    .threshold = scratch_scores[i],
+                    .true_positive = true_positive,
+                    .false_positive = false_positive,
+                    .precision = @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(predicted_positive)),
+                    .recall = @as(U, @floatFromInt(true_positive)) / positives,
+                };
+                output_count += 1;
+                i = end;
+            }
+            return output_count;
+        }
+
+        /// Sample-weighted precision/recall curve points.
+        ///
+        /// Negative weights are rejected; zero-weight tied groups do not emit a
+        /// point because they do not change weighted precision or recall.
+        pub inline fn weightedPrecisionRecallCurveSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            comptime U: type,
+            scratch_scores: []T,
+            scratch_positive: []bool,
+            scratch_weights: []U,
+            output: []WeightedBinaryPrecisionRecallPoint(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedPrecisionRecallCurveSliceAs");
+            comptime requireFloatLane(U, "weightedPrecisionRecallCurveSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or weights.len < scores.len) return null;
+            std.debug.assert(scratch_scores.len >= scores.len);
+            std.debug.assert(scratch_positive.len >= scores.len);
+            std.debug.assert(scratch_weights.len >= scores.len);
+
+            @memcpy(scratch_scores[0..scores.len], scores);
+            @memcpy(scratch_positive[0..scores.len], expected_positive[0..scores.len]);
+            for (weights[0..scores.len], scratch_weights[0..scores.len]) |weight, *dest| {
+                dest.* = @floatCast(weight);
+                if (dest.* < 0) return null;
+            }
+
+            var i: usize = 1;
+            while (i < scores.len) : (i += 1) {
+                var j = i;
+                while (j > 0 and scratch_scores[j] > scratch_scores[j - 1]) : (j -= 1) {
+                    std.mem.swap(T, &scratch_scores[j], &scratch_scores[j - 1]);
+                    std.mem.swap(bool, &scratch_positive[j], &scratch_positive[j - 1]);
+                    std.mem.swap(U, &scratch_weights[j], &scratch_weights[j - 1]);
+                }
+            }
+
+            var positive_weight: U = 0;
+            for (scratch_positive[0..scores.len], scratch_weights[0..scores.len]) |is_positive, weight| {
+                if (is_positive) positive_weight += weight;
+            }
+            if (positive_weight == 0) return null;
+
+            var true_positive_weight: U = 0;
+            var false_positive_weight: U = 0;
+            var output_count: usize = 0;
+            i = 0;
+            while (i < scores.len) {
+                var end = i + 1;
+                while (end < scores.len and scratch_scores[end] == scratch_scores[i]) : (end += 1) {}
+
+                var tied_positive_weight: U = 0;
+                var tied_negative_weight: U = 0;
+                var j = i;
+                while (j < end) : (j += 1) {
+                    if (scratch_positive[j]) {
+                        tied_positive_weight += scratch_weights[j];
+                    } else {
+                        tied_negative_weight += scratch_weights[j];
+                    }
+                }
+                if (tied_positive_weight == 0 and tied_negative_weight == 0) {
+                    i = end;
+                    continue;
+                }
+
+                true_positive_weight += tied_positive_weight;
+                false_positive_weight += tied_negative_weight;
+                if (output_count >= output.len) return null;
+                const predicted_positive_weight = true_positive_weight + false_positive_weight;
+                output[output_count] = .{
+                    .threshold = scratch_scores[i],
+                    .true_positive = true_positive_weight,
+                    .false_positive = false_positive_weight,
+                    .precision = true_positive_weight / predicted_positive_weight,
+                    .recall = true_positive_weight / positive_weight,
+                };
+                output_count += 1;
+                i = end;
+            }
+            return output_count;
         }
 
         /// Tie-aware ROC AUC for continuous scores and boolean ground-truth
@@ -15786,6 +15962,37 @@ test "slice pipeline helpers" {
     var weighted_ap_scratch = [_]f64{0} ** threshold_scores.len;
     try std.testing.expectApproxEqAbs(@as(f64, 418.0 / 525.0), FV.weightedAveragePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.7409137817806549), FV.weightedAveragePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch).?, 0.00001);
+    var precision_recall_curve: [threshold_scores.len]FV.BinaryPrecisionRecallPoint(f64) = undefined;
+    const precision_recall_count = FV.precisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64, &precision_recall_curve).?;
+    try std.testing.expectEqual(threshold_scores.len, precision_recall_count);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.9), precision_recall_curve[0].threshold, 0.00001);
+    try std.testing.expectEqual(@as(usize, 1), precision_recall_curve[0].true_positive);
+    try std.testing.expectEqual(@as(usize, 0), precision_recall_curve[0].false_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), precision_recall_curve[0].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 5.0), precision_recall_curve[0].recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.55), precision_recall_curve[4].threshold, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), precision_recall_curve[4].true_positive);
+    try std.testing.expectEqual(@as(usize, 2), precision_recall_curve[4].false_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 5.0), precision_recall_curve[4].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 5.0), precision_recall_curve[4].recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.1), precision_recall_curve[8].threshold, 0.00001);
+    try std.testing.expectEqual(@as(usize, 5), precision_recall_curve[8].true_positive);
+    try std.testing.expectEqual(@as(usize, 4), precision_recall_curve[8].false_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 9.0), precision_recall_curve[8].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), precision_recall_curve[8].recall, 0.00001);
+    var weighted_precision_recall_curve: [threshold_scores.len]FV.WeightedBinaryPrecisionRecallPoint(f64) = undefined;
+    const weighted_precision_recall_count = FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve).?;
+    try std.testing.expectEqual(threshold_scores.len, weighted_precision_recall_count);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.8), weighted_precision_recall_curve[1].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), weighted_precision_recall_curve[1].true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_precision_recall_curve[1].false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_precision_recall_curve[1].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5 / 5.5), weighted_precision_recall_curve[1].recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.55), weighted_precision_recall_curve[4].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5), weighted_precision_recall_curve[4].true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_precision_recall_curve[4].false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 7.5), weighted_precision_recall_curve[4].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 5.5), weighted_precision_recall_curve[4].recall, 0.00001);
     var tie_auc_scores = [_]f32{0} ** 2;
     var tie_auc_labels = [_]bool{false} ** 2;
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.rocAucScoreSliceAs(&[_]f32{ 0.5, 0.5 }, &[_]bool{ true, false }, &tie_auc_scores, &tie_auc_labels, f64).?, 0.00001);
@@ -15936,6 +16143,16 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedAveragePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedAveragePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedAveragePrecisionScoreSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch));
+    try std.testing.expectEqual(@as(?usize, null), FV.precisionRecallCurveSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64, &precision_recall_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.precisionRecallCurveSliceAs(&threshold_scores, &[_]bool{ true, false }, &auc_scratch_scores, &auc_scratch_labels, f64, &precision_recall_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.precisionRecallCurveSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &auc_scratch_scores, &auc_scratch_labels, f64, &precision_recall_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.precisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64, precision_recall_curve[0..8]));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, weighted_precision_recall_curve[0..8]));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&[_]f32{}, &expected_positive_flags, 0.5));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationCounts, null), FV.binaryClassificationCountsFromScoreThresholdSlice(&threshold_scores, &[_]bool{ true, false }, 0.5));
     try std.testing.expectEqual(@as(?FV.BinaryClassificationMetrics(f64), null), FV.binaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &[_]bool{ true, false }, 0.5, f64));
