@@ -7372,6 +7372,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return sigmoidSlice(input, output);
         }
 
+        /// Numerically stable row-wise sigmoid over a flat row-major matrix.
+        ///
+        /// Sigmoid is element-wise, but this helper validates row-major shape
+        /// so ML pipelines can keep the same checked row API shape as softmax,
+        /// log-softmax, and per-row normalization helpers.
+        pub inline fn sigmoidRowsSlice(input: []const T, dimension: usize, output: []T) usize {
+            comptime requireFloatLane(T, "sigmoidRowsSlice");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            return sigmoidSlice(input, output);
+        }
+
+        pub inline fn sigmoidRowsSliceChecked(input: []const T, dimension: usize, output: []T) ?usize {
+            comptime requireFloatLane(T, "sigmoidRowsSliceChecked");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            if (output.len < input.len) return null;
+            return sigmoidRowsSlice(input, dimension, output);
+        }
+
         pub inline fn filterSlice(input: []const T, output: []T, comptime predicate: fn (T) bool) usize {
             var written: usize = 0;
             var i: usize = 0;
@@ -12665,6 +12684,22 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.sigmoidSliceChecked(&sigmoid_input, sigmoid_output[0..3]));
     try std.testing.expectEqual(@as(usize, 0), FV.sigmoidSlice(&[_]f32{}, &sigmoid_output));
     try std.testing.expectEqual(@as(?usize, 0), FV.sigmoidSliceChecked(&[_]f32{}, sigmoid_output[0..0]));
+    const row_sigmoid_input = [_]f32{
+        -2.0,   0.0, 2.0,
+        -100.0, 1.0, 100.0,
+    };
+    var row_sigmoid_output = [_]f32{0} ** row_sigmoid_input.len;
+    try std.testing.expectEqual(row_sigmoid_input.len, FV.sigmoidRowsSlice(&row_sigmoid_input, 3, &row_sigmoid_output));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.11920292), row_sigmoid_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), row_sigmoid_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.88079708), row_sigmoid_output[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), row_sigmoid_output[3], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.7310586), row_sigmoid_output[4], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), row_sigmoid_output[5], 0.00001);
+    try std.testing.expectEqual(@as(?usize, row_sigmoid_input.len), FV.sigmoidRowsSliceChecked(&row_sigmoid_input, 3, &row_sigmoid_output));
+    try std.testing.expectEqual(@as(?usize, null), FV.sigmoidRowsSliceChecked(&row_sigmoid_input, 3, row_sigmoid_output[0..5]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.sigmoidRowsSliceChecked(row_sigmoid_input[0..5], 3, row_sigmoid_output[0..5]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.sigmoidRowsSliceChecked(&row_sigmoid_input, 0, &row_sigmoid_output));
 }
 
 test "masks select bits and compression" {
