@@ -4104,6 +4104,45 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryRankingSummaryAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryRankingSummaryAtK");
+            return struct {
+                k: usize,
+                selected_count: usize,
+                total_positive: usize,
+                true_positive: usize,
+                precision: U,
+                recall: U,
+                average_precision: U,
+                dcg: U,
+                ideal_dcg: U,
+                ndcg: U,
+                first_positive_rank: ?usize,
+                reciprocal_rank: U,
+            };
+        }
+
+        pub fn WeightedBinaryRankingSummaryAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedBinaryRankingSummaryAtK");
+            return struct {
+                k: usize,
+                selected_count: usize,
+                selected_weight: U,
+                total_positive_weight: U,
+                true_positive_weight: U,
+                ideal_positive_weight: U,
+                precision: U,
+                recall: U,
+                average_precision: U,
+                dcg: U,
+                ideal_dcg: U,
+                ndcg: U,
+                first_positive_rank: ?usize,
+                reciprocal_rank: U,
+                first_positive_weight: U,
+            };
+        }
+
         pub fn BinaryAveragePrecisionAtK(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryAveragePrecisionAtK");
             return struct {
@@ -7993,6 +8032,166 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return best;
+        }
+
+        /// Fused top-k ranking summary for scored binary labels.
+        ///
+        /// Computes precision, recall, average precision, NDCG, and reciprocal
+        /// rank after one descending top-k ordering pass.
+        pub inline fn rankingSummaryAtKSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?BinaryRankingSummaryAtK(U) {
+            comptime requireFloatLane(T, "rankingSummaryAtKSliceAs");
+            comptime requireFloatLane(U, "rankingSummaryAtKSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or k == 0) return null;
+            if (scratch_scores.len < scores.len or scratch_indexes.len < scores.len or scratch_top_indexes.len < @min(k, scores.len)) return null;
+
+            var total_positive: usize = 0;
+            for (expected_positive[0..scores.len]) |is_positive| {
+                total_positive += @intFromBool(is_positive);
+            }
+            if (total_positive == 0) return null;
+
+            const selected_count = topKSliceIndexesDesc(scores, scratch_scores, scratch_indexes, scratch_top_indexes, k);
+            var true_positive: usize = 0;
+            var precision_sum: U = 0;
+            var dcg: U = 0;
+            var first_positive_rank: ?usize = null;
+            for (scratch_top_indexes[0..selected_count], 0..) |index, rank| {
+                if (expected_positive[index]) {
+                    true_positive += 1;
+                    const one_based_rank = rank + 1;
+                    if (first_positive_rank == null) first_positive_rank = one_based_rank;
+                    precision_sum += @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(one_based_rank));
+                    dcg += rankingDiscountAt(U, rank);
+                }
+            }
+
+            var ideal_dcg: U = 0;
+            const ideal_count = @min(selected_count, total_positive);
+            var rank: usize = 0;
+            while (rank < ideal_count) : (rank += 1) {
+                ideal_dcg += rankingDiscountAt(U, rank);
+            }
+            if (ideal_dcg == 0) return null;
+            const normalizer: U = @floatFromInt(ideal_count);
+            return .{
+                .k = k,
+                .selected_count = selected_count,
+                .total_positive = total_positive,
+                .true_positive = true_positive,
+                .precision = @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(selected_count)),
+                .recall = @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(total_positive)),
+                .average_precision = precision_sum / normalizer,
+                .dcg = dcg,
+                .ideal_dcg = ideal_dcg,
+                .ndcg = dcg / ideal_dcg,
+                .first_positive_rank = first_positive_rank,
+                .reciprocal_rank = if (first_positive_rank) |rank_value| 1 / @as(U, @floatFromInt(rank_value)) else 0,
+            };
+        }
+
+        /// Sample-weighted fused top-k ranking summary for scored binary labels.
+        ///
+        /// Computes weighted precision, recall, average precision, NDCG, and
+        /// reciprocal rank after one descending top-k ordering pass. Negative
+        /// weights are rejected.
+        pub inline fn weightedRankingSummaryAtKSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?WeightedBinaryRankingSummaryAtK(U) {
+            comptime requireFloatLane(T, "weightedRankingSummaryAtKSliceAs");
+            comptime requireFloatLane(U, "weightedRankingSummaryAtKSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or weights.len < scores.len or k == 0) return null;
+            if (scratch_scores.len < scores.len or scratch_indexes.len < scores.len or scratch_top_indexes.len < @min(k, scores.len)) return null;
+
+            var total_positive_weight: U = 0;
+            var positive_count: usize = 0;
+            for (expected_positive[0..scores.len], weights[0..scores.len]) |is_positive, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (is_positive) {
+                    total_positive_weight += weight_wide;
+                    positive_count += 1;
+                }
+            }
+            if (total_positive_weight == 0) return null;
+
+            const selected_count = topKSliceIndexesDesc(scores, scratch_scores, scratch_indexes, scratch_top_indexes, k);
+            var selected_weight: U = 0;
+            var true_positive_weight: U = 0;
+            var weighted_precision_sum: U = 0;
+            var dcg: U = 0;
+            var first_positive_rank: ?usize = null;
+            var first_positive_weight: U = 0;
+            for (scratch_top_indexes[0..selected_count], 0..) |index, rank| {
+                const weight_wide: U = @floatCast(weights[index]);
+                selected_weight += weight_wide;
+                if (expected_positive[index] and weight_wide > 0) {
+                    true_positive_weight += weight_wide;
+                    const one_based_rank = rank + 1;
+                    if (first_positive_rank == null) {
+                        first_positive_rank = one_based_rank;
+                        first_positive_weight = weight_wide;
+                    }
+                    if (selected_weight != 0) weighted_precision_sum += (true_positive_weight / selected_weight) * weight_wide;
+                    dcg += weight_wide * rankingDiscountAt(U, rank);
+                }
+            }
+            if (selected_weight == 0) return null;
+
+            const ideal_scratch_scores = scratch_scores[0..positive_count];
+            var out_index: usize = 0;
+            for (expected_positive[0..scores.len], weights[0..scores.len]) |is_positive, weight| {
+                if (is_positive) {
+                    ideal_scratch_scores[out_index] = weight;
+                    out_index += 1;
+                }
+            }
+            var ideal_positive_weight: U = 0;
+            var ideal_dcg: U = 0;
+            var ideal_rank: usize = 0;
+            while (ideal_rank < @min(selected_count, positive_count)) : (ideal_rank += 1) {
+                var best_index = ideal_rank;
+                var scan = ideal_rank + 1;
+                while (scan < positive_count) : (scan += 1) {
+                    if (ideal_scratch_scores[scan] > ideal_scratch_scores[best_index]) best_index = scan;
+                }
+                if (best_index != ideal_rank) std.mem.swap(T, &ideal_scratch_scores[ideal_rank], &ideal_scratch_scores[best_index]);
+                const ideal_weight: U = @floatCast(ideal_scratch_scores[ideal_rank]);
+                ideal_positive_weight += ideal_weight;
+                ideal_dcg += ideal_weight * rankingDiscountAt(U, ideal_rank);
+            }
+            if (ideal_positive_weight == 0 or ideal_dcg == 0) return null;
+            return .{
+                .k = k,
+                .selected_count = selected_count,
+                .selected_weight = selected_weight,
+                .total_positive_weight = total_positive_weight,
+                .true_positive_weight = true_positive_weight,
+                .ideal_positive_weight = ideal_positive_weight,
+                .precision = true_positive_weight / selected_weight,
+                .recall = true_positive_weight / total_positive_weight,
+                .average_precision = weighted_precision_sum / ideal_positive_weight,
+                .dcg = dcg,
+                .ideal_dcg = ideal_dcg,
+                .ndcg = dcg / ideal_dcg,
+                .first_positive_rank = first_positive_rank,
+                .reciprocal_rank = if (first_positive_rank) |rank_value| 1 / @as(U, @floatFromInt(rank_value)) else 0,
+                .first_positive_weight = first_positive_weight,
+            };
         }
 
         /// Average precision at top-k for scored binary labels.
@@ -17400,6 +17599,31 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_ap_at_3.average_precision, 0.00001);
     const weighted_ap_unit_at_3 = FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
     try std.testing.expectApproxEqAbs(ap_at_3.average_precision, weighted_ap_unit_at_3.average_precision, 0.00001);
+    const ranking_summary_at_3 = FV.rankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), ranking_summary_at_3.k);
+    try std.testing.expectEqual(@as(usize, 3), ranking_summary_at_3.selected_count);
+    try std.testing.expectEqual(@as(usize, 2), ranking_summary_at_3.true_positive);
+    try std.testing.expectEqual(@as(usize, 5), ranking_summary_at_3.total_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), ranking_summary_at_3.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 5.0), ranking_summary_at_3.recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), ranking_summary_at_3.average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7653606369886217), ranking_summary_at_3.ndcg, 0.00001);
+    try std.testing.expectEqual(@as(?usize, 1), ranking_summary_at_3.first_positive_rank);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), ranking_summary_at_3.reciprocal_rank, 0.00001);
+    const weighted_ranking_summary_at_3 = FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), weighted_ranking_summary_at_3.k);
+    try std.testing.expectEqual(@as(usize, 3), weighted_ranking_summary_at_3.selected_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.5), weighted_ranking_summary_at_3.selected_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), weighted_ranking_summary_at_3.true_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5 / 4.5), weighted_ranking_summary_at_3.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5 / 5.5), weighted_ranking_summary_at_3.recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_ranking_summary_at_3.average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7398124665681314), weighted_ranking_summary_at_3.ndcg, 0.00001);
+    try std.testing.expectEqual(@as(?usize, 1), weighted_ranking_summary_at_3.first_positive_rank);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_ranking_summary_at_3.reciprocal_rank, 0.00001);
+    const ranking_summary_unit_at_3 = FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), ranking_summary_unit_at_3.average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7653606369886217), ranking_summary_unit_at_3.ndcg, 0.00001);
     const rr_scores = [_]f32{ 0.9, 0.8, 0.7, 0.6 };
     const rr_labels = [_]bool{ false, false, true, true };
     const rr_weights = [_]f32{ 1.0, 1.0, 2.0, 1.0 };
@@ -17825,6 +18049,22 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, weighted_precision_recall_curve[0..8]));
+    try std.testing.expectEqual(@as(?FV.BinaryRankingSummaryAtK(f64), null), FV.rankingSummaryAtKSliceAs(&[_]f32{}, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryRankingSummaryAtK(f64), null), FV.rankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, 0, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryRankingSummaryAtK(f64), null), FV.rankingSummaryAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryRankingSummaryAtK(f64), null), FV.rankingSummaryAtKSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryRankingSummaryAtK(f64), null), FV.rankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, score_topk_scratch[0..8], &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryRankingSummaryAtK(f64), null), FV.rankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, score_topk_index_scratch[0..8], &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryRankingSummaryAtK(f64), null), FV.rankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, score_topk_indexes[0..2], f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, score_topk_scratch[0..8], &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, score_topk_index_scratch[0..8], &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryRankingSummaryAtK(f64), null), FV.weightedRankingSummaryAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, score_topk_indexes[0..2], f64));
     try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&[_]f32{}, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
     try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, 0, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
     try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
