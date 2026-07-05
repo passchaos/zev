@@ -4164,6 +4164,32 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryReliabilityPoint(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryReliabilityPoint");
+            return struct {
+                bin_index: usize,
+                lower_bound: U,
+                upper_bound: U,
+                sample_count: usize,
+                average_confidence: U,
+                observed_positive_rate: U,
+                calibration_error: U,
+            };
+        }
+
+        pub fn WeightedBinaryReliabilityPoint(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedBinaryReliabilityPoint");
+            return struct {
+                bin_index: usize,
+                lower_bound: U,
+                upper_bound: U,
+                weight_sum: U,
+                average_confidence: U,
+                observed_positive_rate: U,
+                calibration_error: U,
+            };
+        }
+
         pub fn BinaryCalibrationSummary(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryCalibrationSummary");
             return struct {
@@ -8606,6 +8632,128 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 i = end;
             }
             return average_precision;
+        }
+
+        /// Binary reliability/calibration curve for probabilistic scores.
+        ///
+        /// Probabilities represent confidence in the positive class and must be
+        /// in `[0, 1]`. Equal-width bins over `[0, 1]` receive scratch sums and
+        /// one point is emitted for each populated bin in ascending bin order.
+        pub inline fn binaryReliabilityCurveSliceAs(
+            probabilities: []const T,
+            expected_positive: []const bool,
+            bin_count: usize,
+            comptime U: type,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_positive_count: []usize,
+            scratch_bin_count: []usize,
+            output: []BinaryReliabilityPoint(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "binaryReliabilityCurveSliceAs");
+            comptime requireFloatLane(U, "binaryReliabilityCurveSliceAs");
+            if (probabilities.len == 0 or expected_positive.len < probabilities.len or bin_count == 0) return null;
+            if (scratch_bin_confidence_sum.len < bin_count or scratch_bin_positive_count.len < bin_count or scratch_bin_count.len < bin_count) return null;
+
+            @memset(scratch_bin_confidence_sum[0..bin_count], 0);
+            @memset(scratch_bin_positive_count[0..bin_count], 0);
+            @memset(scratch_bin_count[0..bin_count], 0);
+
+            for (probabilities, expected_positive[0..probabilities.len]) |probability, expected| {
+                if (!(probability >= 0 and probability <= 1)) return null;
+                const probability_wide: U = @floatCast(probability);
+                var bin_index: usize = @intFromFloat(@floor(probability_wide * @as(U, @floatFromInt(bin_count))));
+                if (bin_index >= bin_count) bin_index = bin_count - 1;
+                scratch_bin_confidence_sum[bin_index] += probability_wide;
+                scratch_bin_positive_count[bin_index] += @intFromBool(expected);
+                scratch_bin_count[bin_index] += 1;
+            }
+
+            const bins: U = @floatFromInt(bin_count);
+            var output_count: usize = 0;
+            var bin_index: usize = 0;
+            while (bin_index < bin_count) : (bin_index += 1) {
+                const count = scratch_bin_count[bin_index];
+                if (count == 0) continue;
+                if (output_count >= output.len) return null;
+                const count_float: U = @floatFromInt(count);
+                const average_confidence = scratch_bin_confidence_sum[bin_index] / count_float;
+                const observed_positive_rate = @as(U, @floatFromInt(scratch_bin_positive_count[bin_index])) / count_float;
+                output[output_count] = .{
+                    .bin_index = bin_index,
+                    .lower_bound = @as(U, @floatFromInt(bin_index)) / bins,
+                    .upper_bound = @as(U, @floatFromInt(bin_index + 1)) / bins,
+                    .sample_count = count,
+                    .average_confidence = average_confidence,
+                    .observed_positive_rate = observed_positive_rate,
+                    .calibration_error = @abs(average_confidence - observed_positive_rate),
+                };
+                output_count += 1;
+            }
+            return output_count;
+        }
+
+        /// Sample-weighted binary reliability/calibration curve.
+        ///
+        /// Negative weights are rejected; zero-weight samples do not populate
+        /// bins. One point is emitted for each positive-weight populated bin.
+        pub inline fn weightedBinaryReliabilityCurveSliceAs(
+            probabilities: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            bin_count: usize,
+            comptime U: type,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_positive_sum: []U,
+            scratch_bin_weight_sum: []U,
+            output: []WeightedBinaryReliabilityPoint(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedBinaryReliabilityCurveSliceAs");
+            comptime requireFloatLane(U, "weightedBinaryReliabilityCurveSliceAs");
+            if (probabilities.len == 0 or expected_positive.len < probabilities.len or weights.len < probabilities.len or bin_count == 0) return null;
+            if (scratch_bin_confidence_sum.len < bin_count or scratch_bin_positive_sum.len < bin_count or scratch_bin_weight_sum.len < bin_count) return null;
+
+            @memset(scratch_bin_confidence_sum[0..bin_count], 0);
+            @memset(scratch_bin_positive_sum[0..bin_count], 0);
+            @memset(scratch_bin_weight_sum[0..bin_count], 0);
+
+            var total_weight: U = 0;
+            for (probabilities, expected_positive[0..probabilities.len], weights[0..probabilities.len]) |probability, expected, weight| {
+                if (!(probability >= 0 and probability <= 1)) return null;
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                const probability_wide: U = @floatCast(probability);
+                const target: U = if (expected) 1 else 0;
+                var bin_index: usize = @intFromFloat(@floor(probability_wide * @as(U, @floatFromInt(bin_count))));
+                if (bin_index >= bin_count) bin_index = bin_count - 1;
+                scratch_bin_confidence_sum[bin_index] += probability_wide * weight_wide;
+                scratch_bin_positive_sum[bin_index] += target * weight_wide;
+                scratch_bin_weight_sum[bin_index] += weight_wide;
+                total_weight += weight_wide;
+            }
+            if (total_weight == 0) return null;
+
+            const bins: U = @floatFromInt(bin_count);
+            var output_count: usize = 0;
+            var bin_index: usize = 0;
+            while (bin_index < bin_count) : (bin_index += 1) {
+                const bin_weight = scratch_bin_weight_sum[bin_index];
+                if (bin_weight == 0) continue;
+                if (output_count >= output.len) return null;
+                const average_confidence = scratch_bin_confidence_sum[bin_index] / bin_weight;
+                const observed_positive_rate = scratch_bin_positive_sum[bin_index] / bin_weight;
+                output[output_count] = .{
+                    .bin_index = bin_index,
+                    .lower_bound = @as(U, @floatFromInt(bin_index)) / bins,
+                    .upper_bound = @as(U, @floatFromInt(bin_index + 1)) / bins,
+                    .weight_sum = bin_weight,
+                    .average_confidence = average_confidence,
+                    .observed_positive_rate = observed_positive_rate,
+                    .calibration_error = @abs(average_confidence - observed_positive_rate),
+                };
+                output_count += 1;
+            }
+            return output_count;
         }
 
         /// Binary reliability/calibration summary for probabilistic scores.
@@ -16642,6 +16790,35 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.7), binary_calibration_confidence_sum[3], 0.00001);
     try std.testing.expectEqual([_]usize{ 0, 2, 1, 2 }, binary_calibration_positive_count);
     try std.testing.expectEqual([_]usize{ 2, 2, 3, 2 }, binary_calibration_count);
+    var reliability_curve: [4]FV.BinaryReliabilityPoint(f64) = undefined;
+    const reliability_count = FV.binaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count, &reliability_curve).?;
+    try std.testing.expectEqual(@as(usize, 4), reliability_count);
+    try std.testing.expectEqual(@as(usize, 0), reliability_curve[0].bin_index);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), reliability_curve[0].lower_bound, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), reliability_curve[0].upper_bound, 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), reliability_curve[0].sample_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.15), reliability_curve[0].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), reliability_curve[0].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.15), reliability_curve[0].calibration_error, 0.00001);
+    try std.testing.expectEqual(@as(usize, 1), reliability_curve[1].bin_index);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), reliability_curve[1].lower_bound, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), reliability_curve[1].upper_bound, 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), reliability_curve[1].sample_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.35), reliability_curve[1].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), reliability_curve[1].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.65), reliability_curve[1].calibration_error, 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), reliability_curve[2].bin_index);
+    try std.testing.expectEqual(@as(usize, 3), reliability_curve[2].sample_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.9 / 3.0), reliability_curve[2].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), reliability_curve[2].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.3), reliability_curve[2].calibration_error, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), reliability_curve[3].bin_index);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), reliability_curve[3].lower_bound, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), reliability_curve[3].upper_bound, 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), reliability_curve[3].sample_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.85), reliability_curve[3].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), reliability_curve[3].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.15), reliability_curve[3].calibration_error, 0.00001);
     var weighted_calibration_confidence_sum = [_]f64{0} ** 4;
     var weighted_calibration_positive_sum = [_]f64{0} ** 4;
     var weighted_calibration_weight_sum = [_]f64{0} ** 4;
@@ -16676,6 +16853,38 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 2.0), weighted_calibration_weight_sum[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0), weighted_calibration_weight_sum[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), weighted_calibration_weight_sum[3], 0.00001);
+    var weighted_reliability_curve: [4]FV.WeightedBinaryReliabilityPoint(f64) = undefined;
+    const weighted_reliability_count = FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &weighted_reliability_curve).?;
+    try std.testing.expectEqual(@as(usize, 4), weighted_reliability_count);
+    try std.testing.expectEqual(@as(usize, 0), weighted_reliability_curve[0].bin_index);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_reliability_curve[0].lower_bound, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), weighted_reliability_curve[0].upper_bound, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_reliability_curve[0].weight_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.15), weighted_reliability_curve[0].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_reliability_curve[0].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.15), weighted_reliability_curve[0].calibration_error, 0.00001);
+    try std.testing.expectEqual(@as(usize, 1), weighted_reliability_curve[1].bin_index);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), weighted_reliability_curve[1].weight_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.35), weighted_reliability_curve[1].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_reliability_curve[1].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.65), weighted_reliability_curve[1].calibration_error, 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), weighted_reliability_curve[2].bin_index);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0), weighted_reliability_curve[2].weight_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.65), weighted_reliability_curve[2].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.2), weighted_reliability_curve[2].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.45), weighted_reliability_curve[2].calibration_error, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), weighted_reliability_curve[3].bin_index);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), weighted_reliability_curve[3].lower_bound, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_reliability_curve[3].upper_bound, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), weighted_reliability_curve[3].weight_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.84), weighted_reliability_curve[3].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_reliability_curve[3].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.16), weighted_reliability_curve[3].calibration_error, 0.00001);
+    var unit_weighted_reliability_curve: [4]FV.WeightedBinaryReliabilityPoint(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, 4), FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &unit_weighted_reliability_curve));
+    try std.testing.expectApproxEqAbs(reliability_curve[2].average_confidence, unit_weighted_reliability_curve[2].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(reliability_curve[2].observed_positive_rate, unit_weighted_reliability_curve[2].observed_positive_rate, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(reliability_curve[2].sample_count)), unit_weighted_reliability_curve[2].weight_sum, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.22944444444444445), FV.brierScoreSliceAs(&threshold_scores, &expected_positive_flags, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.6254337333027108), FV.binaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, f64, 0.000001).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.7457160257828664), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, 0.000001).?, 0.00001);
@@ -16721,6 +16930,20 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.WeightedBinaryCalibrationSummary(f64), null), FV.weightedBinaryCalibrationSummarySliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum));
     try std.testing.expectEqual(@as(?FV.WeightedBinaryCalibrationSummary(f64), null), FV.weightedBinaryCalibrationSummarySliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 0, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum));
     try std.testing.expectEqual(@as(?FV.WeightedBinaryCalibrationSummary(f64), null), FV.weightedBinaryCalibrationSummarySliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 4, f64, weighted_calibration_confidence_sum[0..3], &weighted_calibration_positive_sum, &weighted_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?usize, null), FV.binaryReliabilityCurveSliceAs(&[_]f32{}, &expected_positive_flags, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count, &reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.binaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, 0, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count, &reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.binaryReliabilityCurveSliceAs(&threshold_scores, &[_]bool{ true, false }, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count, &reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.binaryReliabilityCurveSliceAs(&[_]f32{1.2}, &[_]bool{true}, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count, &reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.binaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, 4, f64, binary_calibration_confidence_sum[0..3], &binary_calibration_positive_count, &binary_calibration_count, &reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.binaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count, reliability_curve[0..3]));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedBinaryReliabilityCurveSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &weighted_reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &weighted_reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &weighted_reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &weighted_reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &weighted_reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 0, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &weighted_reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 4, f64, weighted_calibration_confidence_sum[0..3], &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, &weighted_reliability_curve));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedBinaryReliabilityCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 4, f64, &weighted_calibration_confidence_sum, &weighted_calibration_positive_sum, &weighted_calibration_weight_sum, weighted_reliability_curve[0..3]));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossSliceAs(&threshold_scores, &[_]bool{ true, false }, f64, 0.000001));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, f64, 0.5));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, f64, 0.000001));
