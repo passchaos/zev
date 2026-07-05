@@ -520,8 +520,14 @@ noinline fn zevF64AffineSum(data: []const f64, scale: f64, bias: f64) f64 {
     const V = zev.Fixed(f64, 1024);
     const scale_v = V.splat(scale);
     const bias_v = V.splat(bias);
-    var acc = V.zero();
+    var acc0 = V.zero();
+    var acc1 = V.zero();
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        acc0 = acc0.add(V.load(data[i..]).mulAdd(scale_v, bias_v));
+        acc1 = acc1.add(V.load(data[i + V.lane_count ..]).mulAdd(scale_v, bias_v));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         acc = acc.add(V.load(data[i..]).mulAdd(scale_v, bias_v));
     }
