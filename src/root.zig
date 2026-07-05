@@ -4364,6 +4364,45 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(logits.len));
         }
 
+        /// Sample-weighted multilabel binary cross-entropy/log-loss from logits.
+        ///
+        /// `row_weights` contains one sample weight per row. Negative weights
+        /// are rejected, zero-weight rows do not contribute, and the result is
+        /// the weighted mean across row-major label positions.
+        pub inline fn weightedMultilabelLogLossWithLogitsRowsSliceAs(logits: []const T, expected_positive: []const bool, row_weights: []const T, label_count: usize, comptime U: type) ?U {
+            comptime requireFloatLane(T, "weightedMultilabelLogLossWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelLogLossWithLogitsRowsSliceAs");
+            if (label_count == 0 or logits.len == 0 or logits.len % label_count != 0 or expected_positive.len < logits.len) return null;
+            const row_count = logits.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var weight_sum: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                weight_sum += weight_wide;
+                const offset = row * label_count;
+                for (logits[offset..][0..label_count], expected_positive[offset..][0..label_count]) |logit, expected| {
+                    const x: U = @floatCast(logit);
+                    const target: U = if (expected) 1 else 0;
+                    const value = (@max(x, 0) - target * x + @log(1 + @exp(-@abs(x)))) * weight_wide;
+                    const next = sum + value;
+                    if (@abs(sum) >= @abs(value)) {
+                        correction += (sum - next) + value;
+                    } else {
+                        correction += (value - next) + sum;
+                    }
+                    sum = next;
+                }
+            }
+            if (weight_sum == 0) return null;
+            return (sum + correction) / (weight_sum * @as(U, @floatFromInt(label_count)));
+        }
+
         /// Multilabel focal loss directly from row-major logits.
         ///
         /// `alpha` weights positive labels, `1 - alpha` weights negative
@@ -4401,6 +4440,57 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 sum = next;
             }
             return (sum + correction) / @as(U, @floatFromInt(logits.len));
+        }
+
+        /// Sample-weighted multilabel focal loss directly from row-major logits.
+        ///
+        /// `row_weights` contains one sample weight per row. `alpha` weights
+        /// positive labels, `1 - alpha` weights negatives, and `gamma` controls
+        /// the focusing factor for every flattened label position.
+        pub inline fn weightedMultilabelFocalLossWithLogitsRowsSliceAs(logits: []const T, expected_positive: []const bool, row_weights: []const T, label_count: usize, comptime U: type, alpha: U, gamma: U) ?U {
+            comptime requireFloatLane(T, "weightedMultilabelFocalLossWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelFocalLossWithLogitsRowsSliceAs");
+            if (label_count == 0 or logits.len == 0 or logits.len % label_count != 0 or expected_positive.len < logits.len) return null;
+            if (alpha < 0 or alpha > 1 or gamma < 0) return null;
+            const row_count = logits.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var weight_sum: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                weight_sum += weight_wide;
+                const offset = row * label_count;
+                for (logits[offset..][0..label_count], expected_positive[offset..][0..label_count]) |logit, expected| {
+                    const x: U = @floatCast(logit);
+                    const target: U = if (expected) 1 else 0;
+                    const ce = @max(x, 0) - target * x + @log(1 + @exp(-@abs(x)));
+                    const probability = if (x >= 0) blk: {
+                        const z = @exp(-x);
+                        break :blk 1 / (1 + z);
+                    } else blk: {
+                        const z = @exp(x);
+                        break :blk z / (1 + z);
+                    };
+                    const pt = if (expected) probability else 1 - probability;
+                    const alpha_t = if (expected) alpha else 1 - alpha;
+                    const focal = if (gamma == 0) @as(U, 1) else @exp(gamma * @log(@max(1 - pt, 0)));
+                    const value = alpha_t * focal * ce * weight_wide;
+                    const next = sum + value;
+                    if (@abs(sum) >= @abs(value)) {
+                        correction += (sum - next) + value;
+                    } else {
+                        correction += (value - next) + sum;
+                    }
+                    sum = next;
+                }
+            }
+            if (weight_sum == 0) return null;
+            return (sum + correction) / (weight_sum * @as(U, @floatFromInt(label_count)));
         }
 
         /// Multilabel Hamming loss for row-major binary indicator labels.
@@ -13154,10 +13244,26 @@ test "slice pipeline helpers" {
         true,  false, true,
         false, true,  false,
     };
+    const multilabel_row_weights = [_]f32{ 1.0, 3.0 };
+    const multilabel_row_unit_weights = [_]f32{ 1.0, 1.0 };
+    const negative_multilabel_row_weights = [_]f32{ 1.0, -1.0 };
     try std.testing.expectApproxEqAbs(@as(f64, 0.22129787262913472), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64).?,
+        FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_unit_weights, 3, f64).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 0.17411294183605355), FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_weights, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.multilabelLogLossWithLogitsRowsSliceAs(&[_]f32{ 100.0, -100.0 }, &[_]bool{ true, false }, 2, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.008046916096984604), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, 0.25, 2.0).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, 0.25, 2.0).?,
+        FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_unit_weights, 3, f64, 0.25, 2.0).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 0.004549497208770744), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_weights, 3, f64, 0.25, 2.0).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.11064893631456736), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, 0.5, 0.0).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.08705647091802678), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_weights, 3, f64, 0.5, 0.0).?, 0.00001);
     const multilabel_threshold_counts = FV.multilabelMicroCountsFromScoreThresholdRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5).?;
     try std.testing.expectEqual(@as(usize, 4), multilabel_threshold_counts.true_positive);
     try std.testing.expectEqual(@as(usize, 1), multilabel_threshold_counts.false_positive);
@@ -13212,12 +13318,28 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(multilabel_logits[0..5], &multilabel_logits_expected, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, multilabel_logits_expected[0..5], 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 0, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(&[_]f32{}, &multilabel_logits_expected, &multilabel_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(multilabel_logits[0..5], &multilabel_logits_expected, &multilabel_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, multilabel_logits_expected[0..5], &multilabel_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_weights, 0, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, multilabel_row_weights[0..1], 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &negative_multilabel_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &[_]f32{0.0} ** 2, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&[_]f32{}, &multilabel_logits_expected, 3, f64, 0.25, 2.0));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(multilabel_logits[0..5], &multilabel_logits_expected, 3, f64, 0.25, 2.0));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, multilabel_logits_expected[0..5], 3, f64, 0.25, 2.0));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 0, f64, 0.25, 2.0));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, -0.1, 2.0));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, 0.25, -1.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&[_]f32{}, &multilabel_logits_expected, &multilabel_row_weights, 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(multilabel_logits[0..5], &multilabel_logits_expected, &multilabel_row_weights, 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, multilabel_logits_expected[0..5], &multilabel_row_weights, 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_weights, 0, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, multilabel_row_weights[0..1], 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &negative_multilabel_row_weights, 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &[_]f32{0.0} ** 2, 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_weights, 3, f64, -0.1, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, &multilabel_row_weights, 3, f64, 0.25, -1.0));
     try std.testing.expectEqual(@as(?B.MultilabelMacroMetrics(f64), null), B.multilabelMacroMetricsRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
     try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.multilabelMicroCountsRowsSlice(&multilabel_expected, multilabel_predicted[0..10], 3, 1));
     try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.multilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
