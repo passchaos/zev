@@ -5318,13 +5318,17 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        inline fn scalarInRange(value: T, lo: T, hi: T, comptime closed: bool) bool {
+            return if (closed) value >= lo and value <= hi else value >= lo and value < hi;
+        }
+
         pub inline fn anySliceInRange(input: []const T, lo: T, hi: T) bool {
             var i: usize = 0;
             while (i + lanes <= input.len) : (i += lanes) {
                 if (rangeMask(load(input[i..]), lo, hi, false).any()) return true;
             }
             while (i < input.len) : (i += 1) {
-                if (input[i] >= lo and input[i] < hi) return true;
+                if (scalarInRange(input[i], lo, hi, false)) return true;
             }
             return false;
         }
@@ -5335,7 +5339,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 if (rangeMask(load(input[i..]), lo, hi, true).any()) return true;
             }
             while (i < input.len) : (i += 1) {
-                if (input[i] >= lo and input[i] <= hi) return true;
+                if (scalarInRange(input[i], lo, hi, true)) return true;
             }
             return false;
         }
@@ -5346,7 +5350,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 if (!rangeMask(load(input[i..]), lo, hi, false).all()) return false;
             }
             while (i < input.len) : (i += 1) {
-                if (!(input[i] >= lo and input[i] < hi)) return false;
+                if (!scalarInRange(input[i], lo, hi, false)) return false;
             }
             return true;
         }
@@ -5357,7 +5361,7 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 if (!rangeMask(load(input[i..]), lo, hi, true).all()) return false;
             }
             while (i < input.len) : (i += 1) {
-                if (!(input[i] >= lo and input[i] <= hi)) return false;
+                if (!scalarInRange(input[i], lo, hi, true)) return false;
             }
             return true;
         }
@@ -5574,6 +5578,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return null;
         }
 
+        inline fn firstSliceIndexRange(input: []const T, lo: T, hi: T, comptime closed: bool) ?usize {
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (rangeMask(load(input[i..]), lo, hi, closed).firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (scalarInRange(input[i], lo, hi, closed)) return i;
+            }
+            return null;
+        }
+
+        pub inline fn firstSliceIndexInRange(input: []const T, lo: T, hi: T) ?usize {
+            return firstSliceIndexRange(input, lo, hi, false);
+        }
+
+        pub inline fn firstSliceIndexInClosedRange(input: []const T, lo: T, hi: T) ?usize {
+            return firstSliceIndexRange(input, lo, hi, true);
+        }
+
         pub inline fn lastSliceIndexWhere(input: []const T, comptime predicate: fn (T) bool) ?usize {
             var i = input.len;
             while (i >= lanes) {
@@ -5670,6 +5693,27 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 if (input[i] >= value) return i;
             }
             return null;
+        }
+
+        inline fn lastSliceIndexRange(input: []const T, lo: T, hi: T, comptime closed: bool) ?usize {
+            var i = input.len;
+            while (i >= lanes) {
+                i -= lanes;
+                if (rangeMask(load(input[i..]), lo, hi, closed).lastTrue()) |lane_index| return i + lane_index;
+            }
+            while (i > 0) {
+                i -= 1;
+                if (scalarInRange(input[i], lo, hi, closed)) return i;
+            }
+            return null;
+        }
+
+        pub inline fn lastSliceIndexInRange(input: []const T, lo: T, hi: T) ?usize {
+            return lastSliceIndexRange(input, lo, hi, false);
+        }
+
+        pub inline fn lastSliceIndexInClosedRange(input: []const T, lo: T, hi: T) ?usize {
+            return lastSliceIndexRange(input, lo, hi, true);
         }
 
         inline fn appendMaskIndexes(output: []usize, written: *usize, base_index: usize, mask: MaskType) void {
@@ -5798,6 +5842,30 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return written;
+        }
+
+        inline fn findSliceIndexesRange(input: []const T, output: []usize, lo: T, hi: T, comptime closed: bool) usize {
+            var written: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                appendMaskIndexes(output, &written, i, rangeMask(load(input[i..]), lo, hi, closed));
+            }
+            while (i < input.len) : (i += 1) {
+                if (scalarInRange(input[i], lo, hi, closed)) {
+                    std.debug.assert(written < output.len);
+                    output[written] = i;
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        pub inline fn findSliceIndexesInRange(input: []const T, output: []usize, lo: T, hi: T) usize {
+            return findSliceIndexesRange(input, output, lo, hi, false);
+        }
+
+        pub inline fn findSliceIndexesInClosedRange(input: []const T, output: []usize, lo: T, hi: T) usize {
+            return findSliceIndexesRange(input, output, lo, hi, true);
         }
 
         pub inline fn minSliceIndex(input: []const T) ?usize {
@@ -9204,6 +9272,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexGt(&input, 8));
     try std.testing.expectEqual(@as(?usize, 7), V.firstSliceIndexGe(&input, 9));
     try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexGe(&input, 9));
+    try std.testing.expectEqual(@as(?usize, 4), V.firstSliceIndexInRange(&input, 5, 10));
+    try std.testing.expectEqual(@as(?usize, 7), V.lastSliceIndexInRange(&input, 5, 10));
+    try std.testing.expectEqual(@as(?usize, 4), V.firstSliceIndexInClosedRange(&input, 5, 10));
+    try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexInClosedRange(&input, 5, 10));
+    try std.testing.expectEqual(@as(?usize, null), V.firstSliceIndexInRange(&input, 10, 5));
+    try std.testing.expectEqual(@as(?usize, null), V.lastSliceIndexInClosedRange(&input, 10, 5));
     try std.testing.expectEqual(@as(?usize, null), V.firstSliceIndexWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(?usize, null), V.lastSliceIndexWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(?usize, null), V.firstSliceIndexEq(&input, 100));
@@ -9231,6 +9305,13 @@ test "slice pipeline helpers" {
     const ge_nine_index_count = V.findSliceIndexesGe(&input, &positive_indexes, 9);
     try std.testing.expectEqual(@as(usize, 2), ge_nine_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 7, 8 }, positive_indexes[0..ge_nine_index_count]);
+    const range_index_count = V.findSliceIndexesInRange(&input, &positive_indexes, 5, 10);
+    try std.testing.expectEqual(@as(usize, 3), range_index_count);
+    try std.testing.expectEqualSlices(usize, &.{ 4, 5, 7 }, positive_indexes[0..range_index_count]);
+    const closed_range_index_count = V.findSliceIndexesInClosedRange(&input, &positive_indexes, 5, 10);
+    try std.testing.expectEqual(@as(usize, 4), closed_range_index_count);
+    try std.testing.expectEqualSlices(usize, &.{ 4, 5, 7, 8 }, positive_indexes[0..closed_range_index_count]);
+    try std.testing.expectEqual(@as(usize, 0), V.findSliceIndexesInRange(&input, &positive_indexes, 10, 5));
     try std.testing.expectEqual(@as(?usize, 6), V.minSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, 8), V.maxSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, null), V.minSliceIndex(&[_]i32{}));
