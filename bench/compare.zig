@@ -684,8 +684,14 @@ noinline fn zevF64ClampSum(data: []const f64, lo: f64, hi: f64) f64 {
     const V = zev.Fixed(f64, 512);
     const lo_v = V.splat(lo);
     const hi_v = V.splat(hi);
-    var acc = V.zero();
+    var acc0 = V.zero();
+    var acc1 = V.zero();
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        acc0 = acc0.add(V.load(data[i..]).clamp(lo_v, hi_v));
+        acc1 = acc1.add(V.load(data[i + V.lane_count ..]).clamp(lo_v, hi_v));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         acc = acc.add(V.load(data[i..]).clamp(lo_v, hi_v));
     }
