@@ -7944,6 +7944,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return q3 - q1;
         }
 
+        pub inline fn interquartileRangeSliceCheckedAs(input: []const T, scratch: []T, comptime U: type) ?U {
+            if (scratch.len < input.len) return null;
+            return interquartileRangeSliceAs(input, scratch, U);
+        }
+
         /// Mean after dropping `trim_each_tail` sorted values from each tail.
         pub inline fn trimmedMeanSliceAs(input: []const T, scratch: []T, trim_each_tail: usize, comptime U: type) ?U {
             comptime requireFloatLane(U, "trimmedMeanSliceAs");
@@ -7959,6 +7964,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             var sum: U = 0;
             for (sorted[start..end]) |value| sum += castScalar(U, value);
             return sum / @as(U, @floatFromInt(end - start));
+        }
+
+        pub inline fn trimmedMeanSliceCheckedAs(input: []const T, scratch: []T, trim_each_tail: usize, comptime U: type) ?U {
+            if (scratch.len < input.len) return null;
+            return trimmedMeanSliceAs(input, scratch, trim_each_tail, U);
         }
 
         /// Mean after clamping the lowest/highest `trim_each_tail` sorted
@@ -7986,6 +7996,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return sum / @as(U, @floatFromInt(input.len));
         }
 
+        pub inline fn winsorizedMeanSliceCheckedAs(input: []const T, scratch: []T, trim_each_tail: usize, comptime U: type) ?U {
+            if (scratch.len < input.len) return null;
+            return winsorizedMeanSliceAs(input, scratch, trim_each_tail, U);
+        }
+
         /// Median absolute deviation around the interpolated median.
         pub inline fn medianAbsoluteDeviationSliceAs(input: []const T, scratch: []T, comptime U: type, deviation_scratch: []U) ?U {
             comptime requireFloatLane(U, "medianAbsoluteDeviationSliceAs");
@@ -8009,6 +8024,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             const mid = deviations.len / 2;
             if (deviations.len % 2 == 1) return deviations[mid];
             return (deviations[mid - 1] + deviations[mid]) / @as(U, 2);
+        }
+
+        pub inline fn medianAbsoluteDeviationSliceCheckedAs(input: []const T, scratch: []T, comptime U: type, deviation_scratch: []U) ?U {
+            if (scratch.len < input.len or deviation_scratch.len < input.len) return null;
+            return medianAbsoluteDeviationSliceAs(input, scratch, U, deviation_scratch);
         }
 
         pub inline fn histogramSlice(input: []const T, scratch: []T, values_output: []T, counts_output: []usize) usize {
@@ -10365,14 +10385,23 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 7.0), V.quantileInterpolatedSliceAs(&histogram_input, &topk_scratch, 5, 4, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), V.quantileInterpolatedSliceAs(&histogram_input, &topk_scratch, 1, 0, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 4.25), V.interquartileRangeSliceAs(&histogram_input, &topk_scratch, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.25), V.interquartileRangeSliceCheckedAs(&histogram_input, &topk_scratch, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), V.interquartileRangeSliceCheckedAs(&histogram_input, topk_scratch[0 .. histogram_input.len - 1], f64));
     try std.testing.expectApproxEqAbs(@as(f64, 23.0 / 6.0), V.trimmedMeanSliceAs(&histogram_input, &topk_scratch, 2, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 23.0 / 6.0), V.trimmedMeanSliceCheckedAs(&histogram_input, &topk_scratch, 2, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), V.trimmedMeanSliceCheckedAs(&histogram_input, topk_scratch[0 .. histogram_input.len - 1], 2, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 4.1), V.winsorizedMeanSliceAs(&histogram_input, &topk_scratch, 2, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.1), V.winsorizedMeanSliceCheckedAs(&histogram_input, &topk_scratch, 2, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), V.winsorizedMeanSliceCheckedAs(&histogram_input, topk_scratch[0 .. histogram_input.len - 1], 2, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 4.25), V.trimmedMeanSliceAs(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch, 0, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), V.interquartileRangeSliceAs(&[_]i32{}, &topk_scratch, f64));
     try std.testing.expectEqual(@as(?f64, null), V.trimmedMeanSliceAs(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch, 2, f64));
     try std.testing.expectEqual(@as(?f64, null), V.winsorizedMeanSliceAs(&[_]i32{}, &topk_scratch, 0, f64));
     var deviation_scratch = [_]f64{0} ** histogram_input.len;
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), V.medianAbsoluteDeviationSliceAs(&histogram_input, &topk_scratch, f64, &deviation_scratch).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), V.medianAbsoluteDeviationSliceCheckedAs(&histogram_input, &topk_scratch, f64, &deviation_scratch).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), V.medianAbsoluteDeviationSliceCheckedAs(&histogram_input, topk_scratch[0 .. histogram_input.len - 1], f64, &deviation_scratch));
+    try std.testing.expectEqual(@as(?f64, null), V.medianAbsoluteDeviationSliceCheckedAs(&histogram_input, &topk_scratch, f64, deviation_scratch[0 .. histogram_input.len - 1]));
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), V.medianAbsoluteDeviationSliceAs(&[_]i32{ 1, 2, 100 }, &topk_scratch, f64, &deviation_scratch).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), V.medianAbsoluteDeviationSliceAs(&[_]i32{}, &topk_scratch, f64, &deviation_scratch));
 
