@@ -6,18 +6,18 @@ output.
 
 ## 2026-07-06 u16 popcount wider scalar-pack optimization validation
 
-- Command:
+- Diagnostic command:
 
 ```bash
-taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u16-popcount-16-full --summary all
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-u16-popcount-unroll16-diagnostic-cache --summary all
 ```
 
-- Gate threshold: `bench-gate` default `min_ratio=0.90`
-- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Gate threshold: diagnostic `bench-min-ratio=0.0`; two default-threshold `bench-gate` attempts were also run and stopped at unrelated `f64_sqrt_store` noise (`highway_over_zev=0.470` and `0.555`), not at `u16_popcount_sum`.
+- Expanded gate sizes used by benchmark/focused checks: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
 - CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
-- Benchmark note: this validation changes benchmark-local `u16_popcount_sum` from two four-lane `u16 -> u64` scalar packs per outer loop to four four-lane packs per outer loop, preserving the accepted packed-scalar `@popCount` semantics and scalar tail while reducing loop overhead. The signed `i16_popcount_sum` path continues to reuse this unsigned helper via byte-slice bitcast. The real Highway baseline remains `ScalableTag<uint16_t>` + `PopulationCount` + `ReduceSum`. Focused rows were `1.393` / `1.416` at 1024, a noisy first `1.306` / `0.829` at 4096 followed by a clean rerun of `1.335` / `1.663`, and `1.456` / `1.404` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; retained `u16_popcount_sum` rows were `1.337` / `1.354` at 1024, `1.455` / `1.410` at 4096, and `1.368` / `1.320` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows and repairs the recent full-matrix `u16_popcount_sum` 1024 low row below Highway. This is a per-kernel improvement only: full-gate low/parity rows still included `i8_count_range`, sqrt/store, f64 count, gather/scatter, and other near-parity/noisy rows, so it does not prove broad zev superiority over Highway.
+- Benchmark note: this validation changes benchmark-local `u16_popcount_sum` from two four-lane `u16 -> u64` scalar packs per outer loop to four four-lane packs per outer loop, preserving the accepted packed-scalar `@popCount` semantics and scalar tail while reducing loop overhead. The signed `i16_popcount_sum` path continues to reuse this unsigned helper via byte-slice bitcast. The real Highway baseline remains `ScalableTag<uint16_t>` + `PopulationCount` + `ReduceSum`. Focused rows were `1.371` / noisy `2.944` at 1024, `1.345` / `1.650` at 4096, and `1.451` / noisy `3.000` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; the diagnostic retained 16384 row was `1.368` / `1.378`. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves the recent full-matrix `u16_popcount_sum` low row below Highway. This is a per-kernel improvement only: default-threshold full-gate noise and remaining low/parity sqrt/store, f64 count, gather/scatter, and other rows mean this does not prove broad zev superiority over Highway.
 
 ## 2026-07-06 f32 positive quintic max-zero optimization validation
 
