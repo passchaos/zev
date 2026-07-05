@@ -6261,9 +6261,15 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 macro_precision: ?U,
                 macro_recall: ?U,
                 macro_f1_score: ?U,
+                macro_specificity: ?U,
+                macro_balanced_accuracy: ?U,
+                macro_ovr_matthews_correlation: ?U,
                 weighted_precision: ?U,
                 weighted_recall: ?U,
                 weighted_f1_score: ?U,
+                weighted_specificity: ?U,
+                weighted_balanced_accuracy: ?U,
+                weighted_ovr_matthews_correlation: ?U,
                 macro_jaccard: ?U,
                 weighted_jaccard: ?U,
                 matthews_correlation: ?U,
@@ -6368,9 +6374,10 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return multiclassClassMetricsFromConfusionMatrixAs(scratch_confusion_matrix, class_count, U, output);
         }
 
-        /// Computes accuracy, macro/support-weighted precision/recall/F1 and
-        /// Jaccard/IoU, Matthews correlation, and Cohen's kappa from a
-        /// row-major multiclass confusion matrix.
+        /// Computes accuracy, macro/support-weighted precision/recall/F1,
+        /// one-vs-rest specificity/balanced-accuracy/MCC, Jaccard/IoU,
+        /// multiclass Matthews correlation, and Cohen's kappa from a row-major
+        /// multiclass confusion matrix.
         ///
         /// Per-class precision is skipped when a class has no predictions;
         /// per-class recall is skipped when a class has no expected examples;
@@ -6386,22 +6393,39 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
             if (confusion_matrix.len < matrix_len) return null;
 
+            var total_count: usize = 0;
+            for (confusion_matrix[0..matrix_len]) |count| total_count += count;
+            if (total_count == 0) return null;
+
             var precision_sum: U = 0;
             var precision_count: usize = 0;
             var recall_sum: U = 0;
             var recall_count: usize = 0;
             var f1_sum: U = 0;
             var f1_count: usize = 0;
+            var specificity_sum: U = 0;
+            var specificity_count: usize = 0;
+            var balanced_accuracy_sum: U = 0;
+            var balanced_accuracy_count: usize = 0;
+            var ovr_matthews_sum: U = 0;
+            var ovr_matthews_count: usize = 0;
             var weighted_precision_sum: U = 0;
             var weighted_precision_support: usize = 0;
             var weighted_recall_sum: U = 0;
             var weighted_recall_support: usize = 0;
             var weighted_f1_sum: U = 0;
             var weighted_f1_support: usize = 0;
+            var weighted_specificity_sum: U = 0;
+            var weighted_specificity_support: usize = 0;
+            var weighted_balanced_accuracy_sum: U = 0;
+            var weighted_balanced_accuracy_support: usize = 0;
+            var weighted_ovr_matthews_sum: U = 0;
+            var weighted_ovr_matthews_support: usize = 0;
 
             var class_index: usize = 0;
             while (class_index < class_count) : (class_index += 1) {
-                const true_positive: U = @floatFromInt(confusion_matrix[class_index * class_count + class_index]);
+                const true_positive_count = confusion_matrix[class_index * class_count + class_index];
+                const true_positive: U = @floatFromInt(true_positive_count);
                 var predicted_total_count: usize = 0;
                 var expected_total_count: usize = 0;
                 var other_index: usize = 0;
@@ -6410,6 +6434,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     predicted_total_count += confusion_matrix[other_index * class_count + class_index];
                 }
 
+                const false_positive_count = predicted_total_count - true_positive_count;
+                const false_negative_count = expected_total_count - true_positive_count;
+                const true_negative_count = total_count - true_positive_count - false_positive_count - false_negative_count;
+                const false_positive: U = @floatFromInt(false_positive_count);
+                const false_negative: U = @floatFromInt(false_negative_count);
+                const true_negative: U = @floatFromInt(true_negative_count);
                 const precision: ?U = if (predicted_total_count == 0)
                     null
                 else
@@ -6418,6 +6448,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     null
                 else
                     true_positive / @as(U, @floatFromInt(expected_total_count));
+                const specificity_den = true_negative_count + false_positive_count;
+                const specificity: ?U = if (specificity_den == 0)
+                    null
+                else
+                    true_negative / @as(U, @floatFromInt(specificity_den));
+                const ovr_matthews_den = (true_positive + false_positive) * (true_positive + false_negative) * (true_negative + false_positive) * (true_negative + false_negative);
+                const ovr_matthews_correlation: ?U = if (ovr_matthews_den == 0)
+                    null
+                else
+                    (true_positive * true_negative - false_positive * false_negative) / @sqrt(ovr_matthews_den);
 
                 const support: U = @floatFromInt(expected_total_count);
                 if (precision) |precision_value| {
@@ -6447,6 +6487,31 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                         weighted_recall_support += expected_total_count;
                     }
                 }
+                if (specificity) |specificity_value| {
+                    specificity_sum += specificity_value;
+                    specificity_count += 1;
+                    if (expected_total_count > 0) {
+                        weighted_specificity_sum += specificity_value * support;
+                        weighted_specificity_support += expected_total_count;
+                    }
+                    if (recall) |recall_value| {
+                        const balanced_accuracy_value = (recall_value + specificity_value) / 2;
+                        balanced_accuracy_sum += balanced_accuracy_value;
+                        balanced_accuracy_count += 1;
+                        if (expected_total_count > 0) {
+                            weighted_balanced_accuracy_sum += balanced_accuracy_value * support;
+                            weighted_balanced_accuracy_support += expected_total_count;
+                        }
+                    }
+                }
+                if (ovr_matthews_correlation) |ovr_matthews_value| {
+                    ovr_matthews_sum += ovr_matthews_value;
+                    ovr_matthews_count += 1;
+                    if (expected_total_count > 0) {
+                        weighted_ovr_matthews_sum += ovr_matthews_value * support;
+                        weighted_ovr_matthews_support += expected_total_count;
+                    }
+                }
             }
 
             return .{
@@ -6454,9 +6519,15 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .macro_precision = if (precision_count == 0) null else precision_sum / @as(U, @floatFromInt(precision_count)),
                 .macro_recall = if (recall_count == 0) null else recall_sum / @as(U, @floatFromInt(recall_count)),
                 .macro_f1_score = if (f1_count == 0) null else f1_sum / @as(U, @floatFromInt(f1_count)),
+                .macro_specificity = if (specificity_count == 0) null else specificity_sum / @as(U, @floatFromInt(specificity_count)),
+                .macro_balanced_accuracy = if (balanced_accuracy_count == 0) null else balanced_accuracy_sum / @as(U, @floatFromInt(balanced_accuracy_count)),
+                .macro_ovr_matthews_correlation = if (ovr_matthews_count == 0) null else ovr_matthews_sum / @as(U, @floatFromInt(ovr_matthews_count)),
                 .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / @as(U, @floatFromInt(weighted_precision_support)),
                 .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / @as(U, @floatFromInt(weighted_recall_support)),
                 .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / @as(U, @floatFromInt(weighted_f1_support)),
+                .weighted_specificity = if (weighted_specificity_support == 0) null else weighted_specificity_sum / @as(U, @floatFromInt(weighted_specificity_support)),
+                .weighted_balanced_accuracy = if (weighted_balanced_accuracy_support == 0) null else weighted_balanced_accuracy_sum / @as(U, @floatFromInt(weighted_balanced_accuracy_support)),
+                .weighted_ovr_matthews_correlation = if (weighted_ovr_matthews_support == 0) null else weighted_ovr_matthews_sum / @as(U, @floatFromInt(weighted_ovr_matthews_support)),
                 .macro_jaccard = if (jaccard) |jaccard_value| jaccard_value.macro_jaccard else null,
                 .weighted_jaccard = if (jaccard) |jaccard_value| jaccard_value.weighted_jaccard else null,
                 .matthews_correlation = matthews_correlation,
@@ -6726,9 +6797,15 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 macro_precision: ?U,
                 macro_recall: ?U,
                 macro_f1_score: ?U,
+                macro_specificity: ?U,
+                macro_balanced_accuracy: ?U,
+                macro_ovr_matthews_correlation: ?U,
                 weighted_precision: ?U,
                 weighted_recall: ?U,
                 weighted_f1_score: ?U,
+                weighted_specificity: ?U,
+                weighted_balanced_accuracy: ?U,
+                weighted_ovr_matthews_correlation: ?U,
                 macro_jaccard: ?U,
                 weighted_jaccard: ?U,
                 matthews_correlation: ?U,
@@ -6737,9 +6814,10 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
-        /// Computes accuracy, macro/support-weighted precision/recall/F1 and
-        /// Jaccard/IoU, Matthews correlation, and Cohen's kappa from a
-        /// row-major sample-weighted multiclass confusion matrix.
+        /// Computes accuracy, macro/support-weighted precision/recall/F1,
+        /// one-vs-rest specificity/balanced-accuracy/MCC, Jaccard/IoU,
+        /// multiclass Matthews correlation, and Cohen's kappa from a row-major
+        /// sample-weighted multiclass confusion matrix.
         pub inline fn weightedMulticlassMetricsFromConfusionMatrixAs(comptime U: type, confusion_matrix: []const U, class_count: usize) ?WeightedMulticlassMetrics(U) {
             comptime requireFloatLane(U, "weightedMulticlassMetricsFromConfusionMatrixAs");
             const accuracy = weightedMulticlassAccuracyFromConfusionMatrixAs(U, confusion_matrix, class_count) orelse return null;
@@ -6748,6 +6826,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             const cohens_kappa = weightedMulticlassCohensKappaFromConfusionMatrixAs(U, confusion_matrix, class_count) orelse null;
             const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
             if (confusion_matrix.len < matrix_len) return null;
+            var total_weight: U = 0;
+            for (confusion_matrix[0..matrix_len]) |weight| {
+                if (weight < 0) return null;
+                total_weight += weight;
+            }
+            if (total_weight == 0) return null;
 
             var precision_sum: U = 0;
             var precision_count: usize = 0;
@@ -6755,12 +6839,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             var recall_count: usize = 0;
             var f1_sum: U = 0;
             var f1_count: usize = 0;
+            var specificity_sum: U = 0;
+            var specificity_count: usize = 0;
+            var balanced_accuracy_sum: U = 0;
+            var balanced_accuracy_count: usize = 0;
+            var ovr_matthews_sum: U = 0;
+            var ovr_matthews_count: usize = 0;
             var weighted_precision_sum: U = 0;
             var weighted_precision_support: U = 0;
             var weighted_recall_sum: U = 0;
             var weighted_recall_support: U = 0;
             var weighted_f1_sum: U = 0;
             var weighted_f1_support: U = 0;
+            var weighted_specificity_sum: U = 0;
+            var weighted_specificity_support: U = 0;
+            var weighted_balanced_accuracy_sum: U = 0;
+            var weighted_balanced_accuracy_support: U = 0;
+            var weighted_ovr_matthews_sum: U = 0;
+            var weighted_ovr_matthews_support: U = 0;
             var weighted_support: U = 0;
 
             var class_index: usize = 0;
@@ -6779,8 +6875,18 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
                 weighted_support += expected_total;
 
+                const false_positive = predicted_total - true_positive;
+                const false_negative = expected_total - true_positive;
+                const true_negative = total_weight - true_positive - false_positive - false_negative;
                 const precision: ?U = if (predicted_total == 0) null else true_positive / predicted_total;
                 const recall: ?U = if (expected_total == 0) null else true_positive / expected_total;
+                const specificity_den = true_negative + false_positive;
+                const specificity: ?U = if (specificity_den == 0) null else true_negative / specificity_den;
+                const ovr_matthews_den = (true_positive + false_positive) * (true_positive + false_negative) * (true_negative + false_positive) * (true_negative + false_negative);
+                const ovr_matthews_correlation: ?U = if (ovr_matthews_den == 0)
+                    null
+                else
+                    (true_positive * true_negative - false_positive * false_negative) / @sqrt(ovr_matthews_den);
 
                 if (precision) |precision_value| {
                     precision_sum += precision_value;
@@ -6809,6 +6915,31 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                         weighted_recall_support += expected_total;
                     }
                 }
+                if (specificity) |specificity_value| {
+                    specificity_sum += specificity_value;
+                    specificity_count += 1;
+                    if (expected_total > 0) {
+                        weighted_specificity_sum += specificity_value * expected_total;
+                        weighted_specificity_support += expected_total;
+                    }
+                    if (recall) |recall_value| {
+                        const balanced_accuracy_value = (recall_value + specificity_value) / 2;
+                        balanced_accuracy_sum += balanced_accuracy_value;
+                        balanced_accuracy_count += 1;
+                        if (expected_total > 0) {
+                            weighted_balanced_accuracy_sum += balanced_accuracy_value * expected_total;
+                            weighted_balanced_accuracy_support += expected_total;
+                        }
+                    }
+                }
+                if (ovr_matthews_correlation) |ovr_matthews_value| {
+                    ovr_matthews_sum += ovr_matthews_value;
+                    ovr_matthews_count += 1;
+                    if (expected_total > 0) {
+                        weighted_ovr_matthews_sum += ovr_matthews_value * expected_total;
+                        weighted_ovr_matthews_support += expected_total;
+                    }
+                }
             }
             if (weighted_support == 0) return null;
 
@@ -6817,9 +6948,15 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .macro_precision = if (precision_count == 0) null else precision_sum / @as(U, @floatFromInt(precision_count)),
                 .macro_recall = if (recall_count == 0) null else recall_sum / @as(U, @floatFromInt(recall_count)),
                 .macro_f1_score = if (f1_count == 0) null else f1_sum / @as(U, @floatFromInt(f1_count)),
+                .macro_specificity = if (specificity_count == 0) null else specificity_sum / @as(U, @floatFromInt(specificity_count)),
+                .macro_balanced_accuracy = if (balanced_accuracy_count == 0) null else balanced_accuracy_sum / @as(U, @floatFromInt(balanced_accuracy_count)),
+                .macro_ovr_matthews_correlation = if (ovr_matthews_count == 0) null else ovr_matthews_sum / @as(U, @floatFromInt(ovr_matthews_count)),
                 .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / weighted_precision_support,
                 .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / weighted_recall_support,
                 .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / weighted_f1_support,
+                .weighted_specificity = if (weighted_specificity_support == 0) null else weighted_specificity_sum / weighted_specificity_support,
+                .weighted_balanced_accuracy = if (weighted_balanced_accuracy_support == 0) null else weighted_balanced_accuracy_sum / weighted_balanced_accuracy_support,
+                .weighted_ovr_matthews_correlation = if (weighted_ovr_matthews_support == 0) null else weighted_ovr_matthews_sum / weighted_ovr_matthews_support,
                 .macro_jaccard = if (jaccard) |jaccard_value| jaccard_value.macro_jaccard else null,
                 .weighted_jaccard = if (jaccard) |jaccard_value| jaccard_value.weighted_jaccard else null,
                 .matthews_correlation = matthews_correlation,
@@ -17623,9 +17760,15 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 18.0), multiclass_metrics.macro_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 73.0 / 90.0), multiclass_metrics.macro_specificity.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 32.0 / 45.0), multiclass_metrics.macro_balanced_accuracy.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 19.0 / 45.0), multiclass_metrics.macro_ovr_matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multiclass_metrics.weighted_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 97.0 / 120.0), multiclass_metrics.weighted_specificity.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 43.0 / 60.0), multiclass_metrics.weighted_balanced_accuracy.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 30.0), multiclass_metrics.weighted_ovr_matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 9.0), multiclass_metrics.macro_jaccard.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 24.0), multiclass_metrics.weighted_jaccard.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), multiclass_metrics.matthews_correlation.?, 0.00001);
@@ -17672,9 +17815,15 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.5246031746031746), weighted_multiclass_metrics.macro_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.525), weighted_multiclass_metrics.macro_recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.4874989405881854), weighted_multiclass_metrics.macro_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (0.7 + 7.0 / 11.0 + 17.0 / 18.0) / 3.0), weighted_multiclass_metrics.macro_specificity.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (0.45 + 133.0 / 176.0 + 13.0 / 18.0) / 3.0), weighted_multiclass_metrics.macro_balanced_accuracy.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, ((-5.0 / @sqrt(@as(f64, 2200.0))) + (22.5 / @sqrt(@as(f64, 2475.0))) + (24.0 / @sqrt(@as(f64, 2173.5)))) / 3.0), weighted_multiclass_metrics.macro_ovr_matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5506349206349206), weighted_multiclass_metrics.weighted_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), weighted_multiclass_metrics.weighted_recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.4890244936011526), weighted_multiclass_metrics.weighted_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (5.0 * 0.7 + 4.0 * (7.0 / 11.0) + 6.0 * (17.0 / 18.0)) / 15.0), weighted_multiclass_metrics.weighted_specificity.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (5.0 * 0.45 + 4.0 * (133.0 / 176.0) + 6.0 * (13.0 / 18.0)) / 15.0), weighted_multiclass_metrics.weighted_balanced_accuracy.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (5.0 * (-5.0 / @sqrt(@as(f64, 2200.0))) + 4.0 * (22.5 / @sqrt(@as(f64, 2475.0))) + 6.0 * (24.0 / @sqrt(@as(f64, 2173.5)))) / 15.0), weighted_multiclass_metrics.weighted_ovr_matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(weighted_multiclass_jaccard.macro_jaccard, weighted_multiclass_metrics.macro_jaccard.?, 0.00001);
     try std.testing.expectApproxEqAbs(weighted_multiclass_jaccard.weighted_jaccard, weighted_multiclass_metrics.weighted_jaccard.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.2877922382815766), weighted_multiclass_metrics.matthews_correlation.?, 0.00001);
