@@ -6053,6 +6053,98 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total_weight;
         }
 
+        /// Writes row and column marginals for a row-major multiclass confusion matrix.
+        ///
+        /// Rows are expected labels (support); columns are predicted labels.
+        /// `row_totals` and `column_totals` must each have at least
+        /// `class_count` elements. Returns total support, or null for invalid
+        /// dimensions, all-zero matrices, or insufficient outputs.
+        pub inline fn multiclassConfusionMatrixMarginals(
+            confusion_matrix: []const usize,
+            class_count: usize,
+            row_totals: []usize,
+            column_totals: []usize,
+        ) ?usize {
+            if (class_count == 0 or row_totals.len < class_count or column_totals.len < class_count) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len) return null;
+            @memset(row_totals[0..class_count], 0);
+            @memset(column_totals[0..class_count], 0);
+
+            var total: usize = 0;
+            var row: usize = 0;
+            while (row < class_count) : (row += 1) {
+                var column: usize = 0;
+                while (column < class_count) : (column += 1) {
+                    const count = confusion_matrix[row * class_count + column];
+                    row_totals[row] += count;
+                    column_totals[column] += count;
+                    total += count;
+                }
+            }
+            if (total == 0) return null;
+            return total;
+        }
+
+        /// Builds a confusion matrix and writes row/column marginals.
+        pub inline fn multiclassConfusionMatrixMarginalsSlice(
+            expected: []const T,
+            predicted: []const T,
+            class_count: usize,
+            scratch_confusion_matrix: []usize,
+            row_totals: []usize,
+            column_totals: []usize,
+        ) ?usize {
+            _ = multiclassConfusionMatrixSlice(expected, predicted, class_count, scratch_confusion_matrix) orelse return null;
+            return multiclassConfusionMatrixMarginals(scratch_confusion_matrix, class_count, row_totals, column_totals);
+        }
+
+        /// Writes row and column marginals for a sample-weighted confusion matrix.
+        pub inline fn weightedMulticlassConfusionMatrixMarginalsAs(
+            comptime U: type,
+            confusion_matrix: []const U,
+            class_count: usize,
+            row_totals: []U,
+            column_totals: []U,
+        ) ?U {
+            comptime requireFloatLane(U, "weightedMulticlassConfusionMatrixMarginalsAs");
+            if (class_count == 0 or row_totals.len < class_count or column_totals.len < class_count) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len) return null;
+            @memset(row_totals[0..class_count], 0);
+            @memset(column_totals[0..class_count], 0);
+
+            var total: U = 0;
+            var row: usize = 0;
+            while (row < class_count) : (row += 1) {
+                var column: usize = 0;
+                while (column < class_count) : (column += 1) {
+                    const weight = confusion_matrix[row * class_count + column];
+                    if (weight < 0) return null;
+                    row_totals[row] += weight;
+                    column_totals[column] += weight;
+                    total += weight;
+                }
+            }
+            if (total == 0) return null;
+            return total;
+        }
+
+        /// Builds a weighted confusion matrix and writes row/column marginals.
+        pub inline fn weightedMulticlassConfusionMatrixMarginalsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            class_count: usize,
+            comptime U: type,
+            sample_weights: []const U,
+            scratch_confusion_weights: []U,
+            row_totals: []U,
+            column_totals: []U,
+        ) ?U {
+            _ = weightedMulticlassConfusionMatrixSliceAs(expected, predicted, class_count, U, sample_weights, scratch_confusion_weights) orelse return null;
+            return weightedMulticlassConfusionMatrixMarginalsAs(U, scratch_confusion_weights, class_count, row_totals, column_totals);
+        }
+
         /// Writes a normalized multiclass confusion matrix.
         ///
         /// Rows are expected labels and columns are predicted labels. Total
@@ -8253,6 +8345,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return Vec(usize, lanes).multiclassConfusionMatrixRatesFromConfusionMatrixAs(scratch_confusion_matrix, class_count, U, normalization, output);
         }
 
+        /// Builds a multiclass confusion matrix from row-major scores and
+        /// writes row/column marginals.
+        pub inline fn multiclassConfusionMatrixMarginalsFromScoreRowsSlice(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            scratch_confusion_matrix: []usize,
+            row_totals: []usize,
+            column_totals: []usize,
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassConfusionMatrixMarginalsFromScoreRowsSlice");
+            _ = multiclassConfusionMatrixFromScoreRowsSlice(scores, expected_labels, class_count, scratch_confusion_matrix) orelse return null;
+            return Vec(usize, lanes).multiclassConfusionMatrixMarginals(scratch_confusion_matrix, class_count, row_totals, column_totals);
+        }
+
         /// Builds a sample-weighted multiclass confusion matrix from row-major
         /// scores and immediately computes the derived weighted metrics.
         pub inline fn weightedMulticlassMetricsFromScoreRowsSliceAs(
@@ -8302,6 +8409,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             comptime requireFloatLane(U, "weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs");
             _ = weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(scores, expected_labels, row_weights, class_count, U, scratch_confusion_weights) orelse return null;
             return weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(U, scratch_confusion_weights, class_count, normalization, output);
+        }
+
+        /// Builds a sample-weighted multiclass confusion matrix from row-major
+        /// scores and writes row/column marginals.
+        pub inline fn weightedMulticlassConfusionMatrixMarginalsFromScoreRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_confusion_weights: []U,
+            row_totals: []U,
+            column_totals: []U,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMulticlassConfusionMatrixMarginalsFromScoreRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassConfusionMatrixMarginalsFromScoreRowsSliceAs");
+            _ = weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(scores, expected_labels, row_weights, class_count, U, scratch_confusion_weights) orelse return null;
+            return weightedMulticlassConfusionMatrixMarginalsAs(U, scratch_confusion_weights, class_count, row_totals, column_totals);
         }
 
         /// Builds a sample-weighted multiclass confusion matrix from row-major scores.
@@ -18205,6 +18330,14 @@ test "slice pipeline helpers" {
     var confusion_matrix = [_]usize{0} ** 9;
     try std.testing.expectEqual(@as(?usize, multiclass_expected.len), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, &confusion_matrix));
     try std.testing.expectEqualSlices(usize, &.{ 1, 1, 0, 0, 2, 1, 1, 0, 2 }, &confusion_matrix);
+    var confusion_row_totals = [_]usize{0} ** 3;
+    var confusion_column_totals = [_]usize{0} ** 3;
+    try std.testing.expectEqual(@as(?usize, 8), B.multiclassConfusionMatrixMarginals(&confusion_matrix, 3, &confusion_row_totals, &confusion_column_totals));
+    try std.testing.expectEqualSlices(usize, &.{ 2, 3, 3 }, &confusion_row_totals);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 3, 3 }, &confusion_column_totals);
+    try std.testing.expectEqual(@as(?usize, 8), B.multiclassConfusionMatrixMarginalsSlice(&multiclass_expected, &multiclass_predicted, 3, &confusion_matrix, &confusion_row_totals, &confusion_column_totals));
+    try std.testing.expectEqualSlices(usize, &.{ 2, 3, 3 }, &confusion_row_totals);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 3, 3 }, &confusion_column_totals);
     var confusion_rates = [_]f64{0} ** 9;
     try std.testing.expectEqual(@as(?usize, 9), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&confusion_matrix, 3, f64, .total, &confusion_rates));
     try std.testing.expectEqualSlices(f64, &.{ 1.0 / 8.0, 1.0 / 8.0, 0.0, 0.0, 2.0 / 8.0, 1.0 / 8.0, 1.0 / 8.0, 0.0, 2.0 / 8.0 }, &confusion_rates);
@@ -18295,6 +18428,14 @@ test "slice pipeline helpers" {
     var weighted_confusion_matrix = [_]f64{0} ** 9;
     try std.testing.expectApproxEqAbs(@as(f64, 15.0), B.weightedMulticlassConfusionMatrixSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, &weighted_confusion_matrix).?, 0.00001);
     try std.testing.expectEqualSlices(f64, &.{ 1.0, 4.0, 0.0, 0.0, 3.5, 0.5, 3.0, 0.0, 3.0 }, &weighted_confusion_matrix);
+    var weighted_confusion_row_totals = [_]f64{0} ** 3;
+    var weighted_confusion_column_totals = [_]f64{0} ** 3;
+    try std.testing.expectApproxEqAbs(@as(f64, 15.0), B.weightedMulticlassConfusionMatrixMarginalsAs(f64, &weighted_confusion_matrix, 3, &weighted_confusion_row_totals, &weighted_confusion_column_totals).?, 0.00001);
+    try std.testing.expectEqualSlices(f64, &.{ 5.0, 4.0, 6.0 }, &weighted_confusion_row_totals);
+    try std.testing.expectEqualSlices(f64, &.{ 4.0, 7.5, 3.5 }, &weighted_confusion_column_totals);
+    try std.testing.expectApproxEqAbs(@as(f64, 15.0), B.weightedMulticlassConfusionMatrixMarginalsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, &weighted_confusion_matrix, &weighted_confusion_row_totals, &weighted_confusion_column_totals).?, 0.00001);
+    try std.testing.expectEqualSlices(f64, &.{ 5.0, 4.0, 6.0 }, &weighted_confusion_row_totals);
+    try std.testing.expectEqualSlices(f64, &.{ 4.0, 7.5, 3.5 }, &weighted_confusion_column_totals);
     var weighted_confusion_rates = [_]f64{0} ** 9;
     try std.testing.expectEqual(@as(?usize, 9), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3, .total, &weighted_confusion_rates));
     try std.testing.expectEqualSlices(f64, &.{ 1.0 / 15.0, 4.0 / 15.0, 0.0, 0.0, 3.5 / 15.0, 0.5 / 15.0, 3.0 / 15.0, 0.0, 3.0 / 15.0 }, &weighted_confusion_rates);
@@ -18389,6 +18530,16 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &negative_multiclass_sample_weights, &weighted_confusion_matrix));
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &[_]f64{0.0} ** multiclass_expected.len, &weighted_confusion_matrix));
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, weighted_confusion_matrix[0..8]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixMarginals(&[_]usize{0} ** 4, 2, confusion_row_totals[0..2], confusion_column_totals[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixMarginals(&confusion_matrix, 0, &confusion_row_totals, &confusion_column_totals));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixMarginals(&confusion_matrix, 3, confusion_row_totals[0..2], &confusion_column_totals));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixMarginals(&confusion_matrix, 3, &confusion_row_totals, confusion_column_totals[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixMarginalsSlice(&multiclass_expected, &multiclass_predicted, 3, confusion_matrix[0..8], &confusion_row_totals, &confusion_column_totals));
+    try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixMarginalsAs(f64, &[_]f64{0.0} ** 4, 2, weighted_confusion_row_totals[0..2], weighted_confusion_column_totals[0..2]));
+    try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixMarginalsAs(f64, &[_]f64{ -1.0, 0.0, 0.0, 0.0 }, 2, weighted_confusion_row_totals[0..2], weighted_confusion_column_totals[0..2]));
+    try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixMarginalsAs(f64, &weighted_confusion_matrix, 0, &weighted_confusion_row_totals, &weighted_confusion_column_totals));
+    try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixMarginalsAs(f64, &weighted_confusion_matrix, 3, weighted_confusion_row_totals[0..2], &weighted_confusion_column_totals));
+    try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixMarginalsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, weighted_confusion_matrix[0..8], &weighted_confusion_row_totals, &weighted_confusion_column_totals));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&[_]usize{0} ** 4, 2, f64, .total, confusion_rates[0..4]));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&confusion_matrix, 0, f64, .total, &confusion_rates));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&confusion_matrix, 3, f64, .total, confusion_rates[0..8]));
@@ -18437,6 +18588,11 @@ test "slice pipeline helpers" {
     var score_confusion_matrix = [_]usize{0} ** 9;
     try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassConfusionMatrixFromScoreRowsSlice(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix));
     try std.testing.expectEqualSlices(usize, &.{ 1, 0, 0, 0, 1, 0, 1, 1, 0 }, &score_confusion_matrix);
+    var score_confusion_row_totals = [_]usize{0} ** 3;
+    var score_confusion_column_totals = [_]usize{0} ** 3;
+    try std.testing.expectEqual(@as(?usize, 4), FV.multiclassConfusionMatrixMarginalsFromScoreRowsSlice(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, &score_confusion_row_totals, &score_confusion_column_totals));
+    try std.testing.expectEqualSlices(usize, &.{ 1, 1, 2 }, &score_confusion_row_totals);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 2, 0 }, &score_confusion_column_totals);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), B.multiclassAccuracyFromConfusionMatrixAs(&score_confusion_matrix, 3, f64).?, 0.00001);
     const score_metrics_from_scores = FV.multiclassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_metrics_from_scores.accuracy, 0.00001);
@@ -18483,6 +18639,11 @@ test "slice pipeline helpers" {
     var weighted_score_confusion_matrix = [_]f64{0} ** 9;
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), FV.weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix).?, 0.00001);
     try std.testing.expectEqualSlices(f64, &.{ 3.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 4.0, 0.0 }, &weighted_score_confusion_matrix);
+    var weighted_score_confusion_row_totals = [_]f64{0} ** 3;
+    var weighted_score_confusion_column_totals = [_]f64{0} ** 3;
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), FV.weightedMulticlassConfusionMatrixMarginalsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, &weighted_score_confusion_row_totals, &weighted_score_confusion_column_totals).?, 0.00001);
+    try std.testing.expectEqualSlices(f64, &.{ 3.0, 1.0, 6.0 }, &weighted_score_confusion_row_totals);
+    try std.testing.expectEqualSlices(f64, &.{ 5.0, 5.0, 0.0 }, &weighted_score_confusion_column_totals);
     const weighted_score_metrics_from_scores = FV.weightedMulticlassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix).?;
     try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_score_metrics_from_scores.accuracy, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_score_metrics_from_scores.weighted_support, 0.00001);
