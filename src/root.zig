@@ -6814,6 +6814,26 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return index < input.len and input[index] == needle;
         }
 
+        pub inline fn lowerBoundSortedSliceChecked(input: []const T, needle: T) ?usize {
+            if (!isSortedSliceAsc(input)) return null;
+            return lowerBoundSortedSlice(input, needle);
+        }
+
+        pub inline fn upperBoundSortedSliceChecked(input: []const T, needle: T) ?usize {
+            if (!isSortedSliceAsc(input)) return null;
+            return upperBoundSortedSlice(input, needle);
+        }
+
+        pub inline fn equalRangeSortedSliceChecked(input: []const T, needle: T) ?SortedRange {
+            if (!isSortedSliceAsc(input)) return null;
+            return equalRangeSortedSlice(input, needle);
+        }
+
+        pub inline fn containsSortedSliceChecked(input: []const T, needle: T) ?bool {
+            if (!isSortedSliceAsc(input)) return null;
+            return containsSortedSlice(input, needle);
+        }
+
         /// Descending-order counterpart to `lowerBoundSortedSlice`.
         ///
         /// Returns the first index whose sorted value is less than or equal to
@@ -6857,6 +6877,26 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
         pub inline fn containsSortedSliceDesc(input: []const T, needle: T) bool {
             const index = lowerBoundSortedSliceDesc(input, needle);
             return index < input.len and input[index] == needle;
+        }
+
+        pub inline fn lowerBoundSortedSliceDescChecked(input: []const T, needle: T) ?usize {
+            if (!isSortedSliceDesc(input)) return null;
+            return lowerBoundSortedSliceDesc(input, needle);
+        }
+
+        pub inline fn upperBoundSortedSliceDescChecked(input: []const T, needle: T) ?usize {
+            if (!isSortedSliceDesc(input)) return null;
+            return upperBoundSortedSliceDesc(input, needle);
+        }
+
+        pub inline fn equalRangeSortedSliceDescChecked(input: []const T, needle: T) ?SortedRange {
+            if (!isSortedSliceDesc(input)) return null;
+            return equalRangeSortedSliceDesc(input, needle);
+        }
+
+        pub inline fn containsSortedSliceDescChecked(input: []const T, needle: T) ?bool {
+            if (!isSortedSliceDesc(input)) return null;
+            return containsSortedSliceDesc(input, needle);
         }
 
         /// Intersects two ascending sorted unique slices.
@@ -9843,17 +9883,26 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 5), V.lowerBoundSortedSlice(&sorted_dupes, 5));
     try std.testing.expectEqual(@as(usize, 0), V.lowerBoundSortedSlice(&sorted_dupes, -4));
     try std.testing.expectEqual(sorted_dupes.len, V.upperBoundSortedSlice(&sorted_dupes, 100));
+    try std.testing.expectEqual(@as(?usize, 3), V.lowerBoundSortedSliceChecked(&sorted_dupes, 4));
+    try std.testing.expectEqual(@as(?usize, 5), V.upperBoundSortedSliceChecked(&sorted_dupes, 4));
+    try std.testing.expectEqual(@as(?usize, null), V.lowerBoundSortedSliceChecked(&[_]i32{ -3, 4, 0 }, 4));
     const sevens = V.equalRangeSortedSlice(&sorted_dupes, 7);
     try std.testing.expectEqual(@as(usize, 5), sevens.start);
     try std.testing.expectEqual(@as(usize, 8), sevens.end);
     try std.testing.expectEqual(@as(usize, 3), sevens.len());
     try std.testing.expect(!sevens.isEmpty());
+    const checked_sevens = V.equalRangeSortedSliceChecked(&sorted_dupes, 7).?;
+    try std.testing.expectEqual(@as(usize, 5), checked_sevens.start);
+    try std.testing.expectEqual(@as(usize, 8), checked_sevens.end);
     const missing = V.equalRangeSortedSlice(&sorted_dupes, 5);
     try std.testing.expectEqual(@as(usize, 5), missing.start);
     try std.testing.expectEqual(@as(usize, 5), missing.end);
     try std.testing.expect(missing.isEmpty());
     try std.testing.expect(V.containsSortedSlice(&sorted_dupes, 4));
     try std.testing.expect(!V.containsSortedSlice(&sorted_dupes, 5));
+    try std.testing.expectEqual(@as(?bool, true), V.containsSortedSliceChecked(&sorted_dupes, 4));
+    try std.testing.expectEqual(@as(?bool, false), V.containsSortedSliceChecked(&sorted_dupes, 5));
+    try std.testing.expectEqual(@as(?bool, null), V.containsSortedSliceChecked(&[_]i32{ -3, 4, 0 }, 4));
     const sorted_desc_dupes = [_]i32{ 9, 7, 7, 7, 4, 4, 0, -3, -3 };
     try std.testing.expect(V.isSortedSliceDesc(&sorted_desc_dupes));
     try std.testing.expect(!V.isStrictlySortedSliceDesc(&sorted_desc_dupes));
@@ -9867,17 +9916,26 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 6), V.lowerBoundSortedSliceDesc(&sorted_desc_dupes, 3));
     try std.testing.expectEqual(@as(usize, 0), V.lowerBoundSortedSliceDesc(&sorted_desc_dupes, 10));
     try std.testing.expectEqual(sorted_desc_dupes.len, V.upperBoundSortedSliceDesc(&sorted_desc_dupes, -4));
+    try std.testing.expectEqual(@as(?usize, 4), V.lowerBoundSortedSliceDescChecked(&sorted_desc_dupes, 4));
+    try std.testing.expectEqual(@as(?usize, 6), V.upperBoundSortedSliceDescChecked(&sorted_desc_dupes, 4));
+    try std.testing.expectEqual(@as(?usize, null), V.lowerBoundSortedSliceDescChecked(&[_]i32{ 9, 4, 7 }, 4));
     const desc_sevens = V.equalRangeSortedSliceDesc(&sorted_desc_dupes, 7);
     try std.testing.expectEqual(@as(usize, 1), desc_sevens.start);
     try std.testing.expectEqual(@as(usize, 4), desc_sevens.end);
     try std.testing.expectEqual(@as(usize, 3), desc_sevens.len());
     try std.testing.expect(!desc_sevens.isEmpty());
+    const checked_desc_sevens = V.equalRangeSortedSliceDescChecked(&sorted_desc_dupes, 7).?;
+    try std.testing.expectEqual(@as(usize, 1), checked_desc_sevens.start);
+    try std.testing.expectEqual(@as(usize, 4), checked_desc_sevens.end);
     const desc_missing = V.equalRangeSortedSliceDesc(&sorted_desc_dupes, 5);
     try std.testing.expectEqual(@as(usize, 4), desc_missing.start);
     try std.testing.expectEqual(@as(usize, 4), desc_missing.end);
     try std.testing.expect(desc_missing.isEmpty());
     try std.testing.expect(V.containsSortedSliceDesc(&sorted_desc_dupes, 4));
     try std.testing.expect(!V.containsSortedSliceDesc(&sorted_desc_dupes, 5));
+    try std.testing.expectEqual(@as(?bool, true), V.containsSortedSliceDescChecked(&sorted_desc_dupes, 4));
+    try std.testing.expectEqual(@as(?bool, false), V.containsSortedSliceDescChecked(&sorted_desc_dupes, 5));
+    try std.testing.expectEqual(@as(?bool, null), V.containsSortedSliceDescChecked(&[_]i32{ 9, 4, 7 }, 4));
     const set_lhs = [_]i32{ -5, -3, 0, 4, 9 };
     const set_rhs = [_]i32{ -4, -3, 4, 7, 9, 10 };
     var set_output = [_]i32{0} ** (set_lhs.len + set_rhs.len);
