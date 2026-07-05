@@ -1384,8 +1384,30 @@ noinline fn zevF32PositiveAffineSum(data: []const f32, scale: f32, bias: f32) f3
     const scale_v = V.splat(scale);
     const bias_v = V.splat(bias);
     const zero = V.zero();
-    var acc = zero;
+    if (data.len < 2048) {
+        var acc = zero;
+        var i: usize = 0;
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            const v = V.load(data[i..]);
+            acc = acc.add(V.blend(v.gt(zero), v.mulAdd(scale_v, bias_v), zero));
+        }
+        var total = acc.reduceAdd();
+        while (i < data.len) : (i += 1) {
+            if (data[i] > 0.0) total += @mulAdd(f32, data[i], scale, bias);
+        }
+        return total;
+    }
+
+    var acc0 = zero;
+    var acc1 = zero;
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const v0 = V.load(data[i..]);
+        acc0 = acc0.add(V.blend(v0.gt(zero), v0.mulAdd(scale_v, bias_v), zero));
+        const v1 = V.load(data[i + V.lane_count ..]);
+        acc1 = acc1.add(V.blend(v1.gt(zero), v1.mulAdd(scale_v, bias_v), zero));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         acc = acc.add(V.blend(v.gt(zero), v.mulAdd(scale_v, bias_v), zero));
