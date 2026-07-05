@@ -6221,11 +6221,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 true_positive: usize,
                 false_positive: usize,
                 false_negative: usize,
+                true_negative: usize,
                 support: usize,
                 predicted: usize,
                 precision: ?U,
                 recall: ?U,
+                specificity: ?U,
                 f1_score: ?U,
+                balanced_accuracy: ?U,
             };
         }
 
@@ -6236,11 +6239,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 true_positive: U,
                 false_positive: U,
                 false_negative: U,
+                true_negative: U,
                 support: U,
                 predicted: U,
                 precision: ?U,
                 recall: ?U,
+                specificity: ?U,
                 f1_score: ?U,
+                balanced_accuracy: ?U,
             };
         }
 
@@ -6261,11 +6267,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
-        /// Writes per-class precision/recall/F1 diagnostics from a confusion matrix.
+        /// Writes one-vs-rest per-class diagnostics from a confusion matrix.
         ///
         /// Rows are expected labels and columns are predicted labels. Undefined
-        /// precision/recall/F1 are represented as null, matching the aggregate
-        /// multiclass metrics helpers.
+        /// precision/recall/specificity/F1/balanced-accuracy values are
+        /// represented as null, matching the aggregate classification helpers.
         pub inline fn multiclassClassMetricsFromConfusionMatrixAs(
             confusion_matrix: []const usize,
             class_count: usize,
@@ -6292,11 +6298,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
                 const false_positive = predicted - true_positive;
                 const false_negative = support - true_positive;
+                const true_negative = total - true_positive - false_positive - false_negative;
                 const precision: ?U = if (predicted == 0) null else @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(predicted));
                 const recall: ?U = if (support == 0) null else @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(support));
+                const specificity_den = true_negative + false_positive;
+                const specificity: ?U = if (specificity_den == 0) null else @as(U, @floatFromInt(true_negative)) / @as(U, @floatFromInt(specificity_den));
                 const f1_score: ?U = if (precision) |precision_value|
                     if (recall) |recall_value|
                         if (precision_value + recall_value == 0) null else (2 * precision_value * recall_value) / (precision_value + recall_value)
+                    else
+                        null
+                else
+                    null;
+                const balanced_accuracy: ?U = if (recall) |recall_value|
+                    if (specificity) |specificity_value|
+                        (recall_value + specificity_value) / 2
                     else
                         null
                 else
@@ -6306,11 +6322,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     .true_positive = true_positive,
                     .false_positive = false_positive,
                     .false_negative = false_negative,
+                    .true_negative = true_negative,
                     .support = support,
                     .predicted = predicted,
                     .precision = precision,
                     .recall = recall,
+                    .specificity = specificity,
                     .f1_score = f1_score,
+                    .balanced_accuracy = balanced_accuracy,
                 };
             }
             return class_count;
@@ -6617,11 +6636,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
                 const false_positive = predicted - true_positive;
                 const false_negative = support - true_positive;
+                const true_negative = total - true_positive - false_positive - false_negative;
                 const precision: ?U = if (predicted == 0) null else true_positive / predicted;
                 const recall: ?U = if (support == 0) null else true_positive / support;
+                const specificity_den = true_negative + false_positive;
+                const specificity: ?U = if (specificity_den == 0) null else true_negative / specificity_den;
                 const f1_score: ?U = if (precision) |precision_value|
                     if (recall) |recall_value|
                         if (precision_value + recall_value == 0) null else (2 * precision_value * recall_value) / (precision_value + recall_value)
+                    else
+                        null
+                else
+                    null;
+                const balanced_accuracy: ?U = if (recall) |recall_value|
+                    if (specificity) |specificity_value|
+                        (recall_value + specificity_value) / 2
                     else
                         null
                 else
@@ -6631,11 +6660,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     .true_positive = true_positive,
                     .false_positive = false_positive,
                     .false_negative = false_negative,
+                    .true_negative = true_negative,
                     .support = support,
                     .predicted = predicted,
                     .precision = precision,
                     .recall = recall,
+                    .specificity = specificity,
                     .f1_score = f1_score,
+                    .balanced_accuracy = balanced_accuracy,
                 };
             }
             return class_count;
@@ -17571,14 +17603,19 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 1), class_metrics[0].true_positive);
     try std.testing.expectEqual(@as(usize, 1), class_metrics[0].false_positive);
     try std.testing.expectEqual(@as(usize, 1), class_metrics[0].false_negative);
+    try std.testing.expectEqual(@as(usize, 5), class_metrics[0].true_negative);
     try std.testing.expectEqual(@as(usize, 2), class_metrics[0].support);
     try std.testing.expectEqual(@as(usize, 2), class_metrics[0].predicted);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), class_metrics[0].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[0].balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[1].precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[1].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.8), class_metrics[1].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[1].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 15.0), class_metrics[1].balanced_accuracy.?, 0.00001);
     try std.testing.expectEqual(@as(?usize, 3), B.multiclassClassMetricsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &confusion_matrix, &class_metrics));
     try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), multiclass_metrics.cohens_kappa.?, 0.00001);
     const multiclass_sample_weights = [_]f64{ 1.0, 0.5, 3.0, 2.0, 4.0, 3.0, 0.0, 1.5 };
@@ -17612,14 +17649,19 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_class_metrics[0].true_positive, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), weighted_class_metrics[0].false_positive, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_class_metrics[0].false_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 7.0), weighted_class_metrics[0].true_negative, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0), weighted_class_metrics[0].support, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_class_metrics[0].predicted, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.25), weighted_class_metrics[0].precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.2), weighted_class_metrics[0].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7), weighted_class_metrics[0].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 9.0), weighted_class_metrics[0].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.45), weighted_class_metrics[0].balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 7.5), weighted_class_metrics[1].precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 4.0), weighted_class_metrics[1].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 11.0), weighted_class_metrics[1].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.6086956521739131), weighted_class_metrics[1].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7556818181818181), weighted_class_metrics[1].balanced_accuracy.?, 0.00001);
     try std.testing.expectEqual(@as(?usize, 3), B.weightedMulticlassClassMetricsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, &weighted_confusion_matrix, &weighted_class_metrics));
     try std.testing.expectApproxEqAbs(@as(f64, 15.0), weighted_multiclass_metrics.weighted_support, 0.00001);
     const weighted_multiclass_metrics_from_labels = B.weightedMulticlassMetricsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, &weighted_confusion_matrix).?;
@@ -17679,14 +17721,19 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 1), score_class_metrics[0].true_positive);
     try std.testing.expectEqual(@as(usize, 1), score_class_metrics[0].false_positive);
     try std.testing.expectEqual(@as(usize, 0), score_class_metrics[0].false_negative);
+    try std.testing.expectEqual(@as(usize, 2), score_class_metrics[0].true_negative);
     try std.testing.expectEqual(@as(usize, 1), score_class_metrics[0].support);
     try std.testing.expectEqual(@as(usize, 2), score_class_metrics[0].predicted);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_class_metrics[0].precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), score_class_metrics[0].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), score_class_metrics[0].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), score_class_metrics[0].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), score_class_metrics[0].balanced_accuracy.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), score_class_metrics[2].precision);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), score_class_metrics[2].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), score_class_metrics[2].specificity.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), score_class_metrics[2].f1_score);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_class_metrics[2].balanced_accuracy.?, 0.00001);
     var weighted_score_confusion_matrix = [_]f64{0} ** 9;
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), FV.weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix).?, 0.00001);
     try std.testing.expectEqualSlices(f64, &.{ 3.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 4.0, 0.0 }, &weighted_score_confusion_matrix);
@@ -17698,14 +17745,19 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), weighted_score_class_metrics[0].true_positive, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0), weighted_score_class_metrics[0].false_positive, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_score_class_metrics[0].false_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0), weighted_score_class_metrics[0].true_negative, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), weighted_score_class_metrics[0].support, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0), weighted_score_class_metrics[0].predicted, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.6), weighted_score_class_metrics[0].precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_score_class_metrics[0].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_score_class_metrics[0].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), weighted_score_class_metrics[0].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0 / 7.0), weighted_score_class_metrics[0].balanced_accuracy.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), weighted_score_class_metrics[2].precision);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_score_class_metrics[2].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_score_class_metrics[2].specificity.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), weighted_score_class_metrics[2].f1_score);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), weighted_score_class_metrics[2].balanced_accuracy.?, 0.00001);
     try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(&class_scores, 0, &predicted_from_scores));
     try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(class_scores[0..11], 3, &predicted_from_scores));
     try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(&class_scores, 3, predicted_from_scores[0..3]));
