@@ -6687,6 +6687,32 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return normalizeMinMaxSlice(input, output, constant_fill);
         }
 
+        /// Min-max normalizes every row in a flat row-major matrix.
+        ///
+        /// `input` contains `row_count * dimension` values and `output`
+        /// receives the same number of normalized values. Empty input or
+        /// invalid dimensions write nothing and return 0. Constant rows write
+        /// `constant_fill` for each item in that row.
+        pub inline fn normalizeMinMaxRowsSlice(input: []const T, dimension: usize, output: []T, constant_fill: T) usize {
+            comptime requireFloatLane(T, "normalizeMinMaxRowsSlice");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            const rows = input.len / dimension;
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                _ = normalizeMinMaxSlice(input[start..][0..dimension], output[start..][0..dimension], constant_fill);
+            }
+            return input.len;
+        }
+
+        pub inline fn normalizeMinMaxRowsSliceChecked(input: []const T, dimension: usize, output: []T, constant_fill: T) ?usize {
+            comptime requireFloatLane(T, "normalizeMinMaxRowsSliceChecked");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            if (output.len < input.len) return null;
+            return normalizeMinMaxRowsSlice(input, dimension, output, constant_fill);
+        }
+
         /// Min-max normalizes only lanes selected by `predicate`.
         ///
         /// Selected values are mapped to `(value - min) / (max - min)`, where
@@ -12142,6 +12168,22 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual([_]f32{ 0.5, 0.5, 0.5 }, constant_out);
     try std.testing.expectEqual(@as(usize, 0), FV.normalizeMinMaxSlice(&[_]f32{}, &constant_out, 0.5));
     try std.testing.expectEqual(@as(?usize, 0), FV.normalizeMinMaxSliceChecked(&[_]f32{}, constant_out[0..0], 0.5));
+    const row_minmax_input = [_]f32{
+        2.0, 4.0, 6.0,
+        5.0, 5.0, 5.0,
+    };
+    var row_minmax_output = [_]f32{0} ** row_minmax_input.len;
+    try std.testing.expectEqual(row_minmax_input.len, FV.normalizeMinMaxRowsSlice(&row_minmax_input, 3, &row_minmax_output, 0.25));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), row_minmax_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), row_minmax_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), row_minmax_output[2], 0.00001);
+    try std.testing.expectEqual(@as(f32, 0.25), row_minmax_output[3]);
+    try std.testing.expectEqual(@as(f32, 0.25), row_minmax_output[4]);
+    try std.testing.expectEqual(@as(f32, 0.25), row_minmax_output[5]);
+    try std.testing.expectEqual(@as(?usize, row_minmax_input.len), FV.normalizeMinMaxRowsSliceChecked(&row_minmax_input, 3, &row_minmax_output, 0.25));
+    try std.testing.expectEqual(@as(?usize, null), FV.normalizeMinMaxRowsSliceChecked(&row_minmax_input, 3, row_minmax_output[0..5], 0.25));
+    try std.testing.expectEqual(@as(?usize, 0), FV.normalizeMinMaxRowsSliceChecked(row_minmax_input[0..5], 3, row_minmax_output[0..5], 0.25));
+    try std.testing.expectEqual(@as(?usize, 0), FV.normalizeMinMaxRowsSliceChecked(&row_minmax_input, 0, &row_minmax_output, 0.25));
     const masked_norm_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0 };
     var masked_norm_output = [_]f32{0} ** masked_norm_input.len;
     try std.testing.expectEqual(@as(usize, 3), FV.normalizeMinMaxSliceWhere(&masked_norm_input, &masked_norm_output, positiveF32, 0.5, -1.0));
