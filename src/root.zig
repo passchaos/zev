@@ -4081,6 +4081,33 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(probabilities.len));
         }
 
+        /// Multilabel binary cross-entropy/log-loss directly from logits.
+        ///
+        /// Uses the stable binary logits loss identity for each flattened
+        /// row-major label position and returns the mean loss across all
+        /// positions. This avoids materializing sigmoid probabilities.
+        pub inline fn multilabelLogLossWithLogitsRowsSliceAs(logits: []const T, expected_positive: []const bool, label_count: usize, comptime U: type) ?U {
+            comptime requireFloatLane(T, "multilabelLogLossWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelLogLossWithLogitsRowsSliceAs");
+            if (label_count == 0 or logits.len == 0 or logits.len % label_count != 0 or expected_positive.len < logits.len) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            for (logits, expected_positive[0..logits.len]) |logit, expected| {
+                const x: U = @floatCast(logit);
+                const target: U = if (expected) 1 else 0;
+                const value = @max(x, 0) - target * x + @log(1 + @exp(-@abs(x)));
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(logits.len));
+        }
+
         /// Multilabel Hamming loss for row-major binary indicator labels.
         ///
         /// `expected` contains `row_count * label_count` indicators. Values
@@ -12213,6 +12240,16 @@ test "slice pipeline helpers" {
     };
     try std.testing.expectApproxEqAbs(@as(f64, 0.1275), FV.multilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.4101826886675961), FV.multilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64, 0.000001).?, 0.00001);
+    const multilabel_logits = [_]f32{
+        2.0,  -2.0, 0.0,
+        -2.0, 2.0,  -2.0,
+    };
+    const multilabel_logits_expected = [_]bool{
+        true,  false, true,
+        false, true,  false,
+    };
+    try std.testing.expectApproxEqAbs(@as(f64, 0.22129787262913472), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.multilabelLogLossWithLogitsRowsSliceAs(&[_]f32{ 100.0, -100.0 }, &[_]bool{ true, false }, 2, f64).?, 0.00001);
     const multilabel_threshold_counts = FV.multilabelMicroCountsFromScoreThresholdRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5).?;
     try std.testing.expectEqual(@as(usize, 4), multilabel_threshold_counts.true_positive);
     try std.testing.expectEqual(@as(usize, 1), multilabel_threshold_counts.false_positive);
@@ -12263,6 +12300,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelBrierScoreRowsSliceAs(&invalid_multilabel_probabilities, &multilabel_expected_flags, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossRowsSliceAs(&multilabel_probabilities, multilabel_expected_flags[0..10], 3, f64, 0.000001));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64, 0.5));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&[_]f32{}, &multilabel_logits_expected, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(multilabel_logits[0..5], &multilabel_logits_expected, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, multilabel_logits_expected[0..5], 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 0, f64));
     try std.testing.expectEqual(@as(?B.MultilabelMacroMetrics(f64), null), B.multilabelMacroMetricsRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
     try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.multilabelMicroCountsRowsSlice(&multilabel_expected, multilabel_predicted[0..10], 3, 1));
     try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.multilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
