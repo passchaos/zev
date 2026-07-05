@@ -4310,6 +4310,46 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(probabilities.len));
         }
 
+        /// Sample-weighted multilabel Brier score for row-major probabilities.
+        ///
+        /// `row_weights` contains one sample weight per row. Negative weights
+        /// are rejected, zero-weight rows do not contribute, and the result is
+        /// the weighted mean across row-major label positions.
+        pub inline fn weightedMultilabelBrierScoreRowsSliceAs(probabilities: []const T, expected_positive: []const bool, row_weights: []const T, label_count: usize, comptime U: type) ?U {
+            comptime requireFloatLane(T, "weightedMultilabelBrierScoreRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelBrierScoreRowsSliceAs");
+            if (label_count == 0 or probabilities.len == 0 or probabilities.len % label_count != 0 or expected_positive.len < probabilities.len) return null;
+            const row_count = probabilities.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var weight_sum: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                weight_sum += weight_wide;
+                const offset = row * label_count;
+                for (probabilities[offset..][0..label_count], expected_positive[offset..][0..label_count]) |probability, expected| {
+                    if (probability < 0 or probability > 1) return null;
+                    const target: U = if (expected) 1 else 0;
+                    const diff = @as(U, @floatCast(probability)) - target;
+                    const value = diff * diff * weight_wide;
+                    const next = sum + value;
+                    if (@abs(sum) >= @abs(value)) {
+                        correction += (sum - next) + value;
+                    } else {
+                        correction += (value - next) + sum;
+                    }
+                    sum = next;
+                }
+            }
+            if (weight_sum == 0) return null;
+            return (sum + correction) / (weight_sum * @as(U, @floatFromInt(label_count)));
+        }
+
         /// Multilabel binary cross-entropy/log-loss for row-major probabilities.
         ///
         /// Probabilities must be in `[0, 1]` and are clipped to
@@ -4335,6 +4375,47 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 sum = next;
             }
             return (sum + correction) / @as(U, @floatFromInt(probabilities.len));
+        }
+
+        /// Sample-weighted multilabel binary cross-entropy/log-loss for row-major probabilities.
+        ///
+        /// Probabilities must be in `[0, 1]` and are clipped to
+        /// `[epsilon, 1 - epsilon]` before taking logs. `row_weights` contains
+        /// one sample weight per row; negative weights are rejected and
+        /// zero-weight rows do not contribute.
+        pub inline fn weightedMultilabelLogLossRowsSliceAs(probabilities: []const T, expected_positive: []const bool, row_weights: []const T, label_count: usize, comptime U: type, epsilon: U) ?U {
+            comptime requireFloatLane(T, "weightedMultilabelLogLossRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelLogLossRowsSliceAs");
+            if (label_count == 0 or probabilities.len == 0 or probabilities.len % label_count != 0 or expected_positive.len < probabilities.len) return null;
+            if (epsilon < 0 or epsilon >= 0.5) return null;
+            const row_count = probabilities.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var weight_sum: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                weight_sum += weight_wide;
+                const offset = row * label_count;
+                for (probabilities[offset..][0..label_count], expected_positive[offset..][0..label_count]) |probability, expected| {
+                    if (probability < 0 or probability > 1) return null;
+                    const p = @min(@max(@as(U, @floatCast(probability)), epsilon), 1 - epsilon);
+                    const value = (if (expected) -@log(p) else -@log(1 - p)) * weight_wide;
+                    const next = sum + value;
+                    if (@abs(sum) >= @abs(value)) {
+                        correction += (sum - next) + value;
+                    } else {
+                        correction += (value - next) + sum;
+                    }
+                    sum = next;
+                }
+            }
+            if (weight_sum == 0) return null;
+            return (sum + correction) / (weight_sum * @as(U, @floatFromInt(label_count)));
         }
 
         /// Multilabel binary cross-entropy/log-loss directly from logits.
@@ -13234,8 +13315,23 @@ test "slice pipeline helpers" {
         0.7, 0.4, 0.2,
         0.3, 0.6, 0.8,
     };
+    const multilabel_probability_row_weights = [_]f32{ 1.0, 2.0, 3.0, 4.0 };
+    const multilabel_probability_unit_weights = [_]f32{ 1.0, 1.0, 1.0, 1.0 };
+    const negative_multilabel_probability_weights = [_]f32{ 1.0, 1.0, -1.0, 1.0 };
     try std.testing.expectApproxEqAbs(@as(f64, 0.1275), FV.multilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.multilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64).?,
+        FV.weightedMultilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_unit_weights, 3, f64).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 0.13733333333333334), FV.weightedMultilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.4101826886675961), FV.multilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64, 0.000001).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.multilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64, 0.000001).?,
+        FV.weightedMultilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_unit_weights, 3, f64, 0.000001).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 0.436263913685247), FV.weightedMultilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, f64, 0.000001).?, 0.00001);
     const multilabel_logits = [_]f32{
         2.0,  -2.0, 0.0,
         -2.0, 2.0,  -2.0,
@@ -13314,6 +13410,23 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelBrierScoreRowsSliceAs(&invalid_multilabel_probabilities, &multilabel_expected_flags, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossRowsSliceAs(&multilabel_probabilities, multilabel_expected_flags[0..10], 3, f64, 0.000001));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, f64, 0.5));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelBrierScoreRowsSliceAs(&[_]f32{}, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelBrierScoreRowsSliceAs(multilabel_probabilities[0..11], &multilabel_expected_flags, &multilabel_probability_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelBrierScoreRowsSliceAs(&multilabel_probabilities, multilabel_expected_flags[0..11], &multilabel_probability_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 0, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, multilabel_probability_row_weights[0..3], 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &negative_multilabel_probability_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &[_]f32{0.0} ** 4, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelBrierScoreRowsSliceAs(&[_]f32{1.2, 0.5, 0.5}, &[_]bool{ true, false, true }, &[_]f32{1.0}, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(&[_]f32{}, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(multilabel_probabilities[0..11], &multilabel_expected_flags, &multilabel_probability_row_weights, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(&multilabel_probabilities, multilabel_expected_flags[0..11], &multilabel_probability_row_weights, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 0, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, multilabel_probability_row_weights[0..3], 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &negative_multilabel_probability_weights, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &[_]f32{0.0} ** 4, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(&[_]f32{1.2, 0.5, 0.5}, &[_]bool{ true, false, true }, &[_]f32{1.0}, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelLogLossRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, f64, 0.5));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&[_]f32{}, &multilabel_logits_expected, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(multilabel_logits[0..5], &multilabel_logits_expected, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, multilabel_logits_expected[0..5], 3, f64));
