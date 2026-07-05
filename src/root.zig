@@ -2533,6 +2533,46 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return normalizeL2SliceAs(input, output, U, zero_fill);
         }
 
+        /// L2-normalizes every row in a flat row-major matrix into `output`.
+        ///
+        /// `input` contains `row_count * dimension` values. Empty input or
+        /// invalid dimensions write nothing and return 0. A zero-norm row
+        /// writes `zero_fill` for that row so callers can choose their
+        /// degenerate-vector policy.
+        pub inline fn normalizeL2RowsSliceAs(
+            input: []const T,
+            dimension: usize,
+            output: []T,
+            comptime U: type,
+            zero_fill: T,
+        ) usize {
+            comptime requireFloatLane(T, "normalizeL2RowsSliceAs");
+            comptime requireFloatLane(U, "normalizeL2RowsSliceAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            const rows = input.len / dimension;
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                _ = normalizeL2SliceAs(input[start..][0..dimension], output[start..][0..dimension], U, zero_fill);
+            }
+            return input.len;
+        }
+
+        pub inline fn normalizeL2RowsSliceCheckedAs(
+            input: []const T,
+            dimension: usize,
+            output: []T,
+            comptime U: type,
+            zero_fill: T,
+        ) ?usize {
+            comptime requireFloatLane(T, "normalizeL2RowsSliceCheckedAs");
+            comptime requireFloatLane(U, "normalizeL2RowsSliceCheckedAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            if (output.len < input.len) return null;
+            return normalizeL2RowsSliceAs(input, dimension, output, U, zero_fill);
+        }
+
         pub inline fn cosineSimilaritySliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "cosineSimilaritySliceAs");
             comptime requireFloatLane(U, "cosineSimilaritySliceAs");
@@ -11399,6 +11439,23 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 2), FV.normalizeL2SliceAs(&[_]f32{ 0.0, 0.0 }, &zero_normalized, f64, 0.5));
     try std.testing.expectEqual([_]f32{ 0.5, 0.5 }, zero_normalized);
     try std.testing.expectEqual(@as(?usize, 2), FV.normalizeL2SliceCheckedAs(&[_]f32{ 0.0, 0.0 }, &zero_normalized, f64, 0.5));
+    const row_norm_input = [_]f32{
+        3.0, 4.0,
+        0.0, 0.0,
+        1.0, 2.0,
+    };
+    var row_norm_output = [_]f32{0} ** row_norm_input.len;
+    try std.testing.expectEqual(row_norm_input.len, FV.normalizeL2RowsSliceAs(&row_norm_input, 2, &row_norm_output, f64, 0.5));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.6), row_norm_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.8), row_norm_output[1], 0.00001);
+    try std.testing.expectEqual(@as(f32, 0.5), row_norm_output[2]);
+    try std.testing.expectEqual(@as(f32, 0.5), row_norm_output[3]);
+    try std.testing.expectApproxEqAbs(@as(f32, @floatCast(1.0 / @sqrt(@as(f64, 5.0)))), row_norm_output[4], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, @floatCast(2.0 / @sqrt(@as(f64, 5.0)))), row_norm_output[5], 0.00001);
+    try std.testing.expectEqual(@as(?usize, row_norm_input.len), FV.normalizeL2RowsSliceCheckedAs(&row_norm_input, 2, &row_norm_output, f64, 0.5));
+    try std.testing.expectEqual(@as(?usize, null), FV.normalizeL2RowsSliceCheckedAs(&row_norm_input, 2, row_norm_output[0..5], f64, 0.5));
+    try std.testing.expectEqual(@as(?usize, 0), FV.normalizeL2RowsSliceCheckedAs(row_norm_input[0..5], 2, row_norm_output[0..5], f64, 0.5));
+    try std.testing.expectEqual(@as(?usize, 0), FV.normalizeL2RowsSliceCheckedAs(&row_norm_input, 0, &row_norm_output, f64, 0.5));
     const l2_query = [_]f32{ 3.0, 4.0 };
     const l2_candidates = [_]f32{
         0.0,  0.0,
