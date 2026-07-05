@@ -4566,6 +4566,235 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Multilabel Hamming loss directly from row-major scores and a decision threshold.
+        ///
+        /// Scores greater than or equal to `threshold` are predicted positive,
+        /// so callers can evaluate set disagreement without materializing an
+        /// intermediate predicted-label matrix.
+        pub inline fn multilabelHammingLossFromScoreThresholdRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            threshold: T,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "multilabelHammingLossFromScoreThresholdRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelHammingLossFromScoreThresholdRowsSliceAs");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len) return null;
+
+            var mismatches: usize = 0;
+            for (scores, expected_positive[0..scores.len]) |score, expected| {
+                mismatches += @intFromBool((score >= threshold) != expected);
+            }
+            return @as(U, @floatFromInt(mismatches)) / @as(U, @floatFromInt(scores.len));
+        }
+
+        /// Sample-weighted multilabel Hamming loss directly from row-major scores.
+        pub inline fn weightedMultilabelHammingLossFromScoreThresholdRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            row_weights: []const T,
+            label_count: usize,
+            threshold: T,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMultilabelHammingLossFromScoreThresholdRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelHammingLossFromScoreThresholdRowsSliceAs");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len) return null;
+            const row_count = scores.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var weighted_mismatches: U = 0;
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                total_weight += weight_wide;
+                const offset = row * label_count;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = offset + label_index;
+                    if ((scores[index] >= threshold) != expected_positive[index]) {
+                        weighted_mismatches += weight_wide;
+                    }
+                }
+            }
+            if (total_weight == 0) return null;
+            return weighted_mismatches / (total_weight * @as(U, @floatFromInt(label_count)));
+        }
+
+        /// Multilabel subset accuracy directly from row-major scores and a threshold.
+        ///
+        /// A row is correct only when all thresholded predictions match the
+        /// expected boolean labels.
+        pub inline fn multilabelSubsetAccuracyFromScoreThresholdRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            threshold: T,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "multilabelSubsetAccuracyFromScoreThresholdRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelSubsetAccuracyFromScoreThresholdRowsSliceAs");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len) return null;
+            const row_count = scores.len / label_count;
+
+            var exact_matches: usize = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                var row_matches = true;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = row * label_count + label_index;
+                    if ((scores[index] >= threshold) != expected_positive[index]) {
+                        row_matches = false;
+                        break;
+                    }
+                }
+                exact_matches += @intFromBool(row_matches);
+            }
+            return @as(U, @floatFromInt(exact_matches)) / @as(U, @floatFromInt(row_count));
+        }
+
+        /// Sample-weighted multilabel subset accuracy directly from row-major scores.
+        pub inline fn weightedMultilabelSubsetAccuracyFromScoreThresholdRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            row_weights: []const T,
+            label_count: usize,
+            threshold: T,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMultilabelSubsetAccuracyFromScoreThresholdRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelSubsetAccuracyFromScoreThresholdRowsSliceAs");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len) return null;
+            const row_count = scores.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var exact_weight: U = 0;
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                total_weight += weight_wide;
+                var row_matches = true;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = row * label_count + label_index;
+                    if ((scores[index] >= threshold) != expected_positive[index]) {
+                        row_matches = false;
+                        break;
+                    }
+                }
+                if (row_matches) exact_weight += weight_wide;
+            }
+            if (total_weight == 0) return null;
+            return exact_weight / total_weight;
+        }
+
+        /// Multilabel Jaccard/IoU directly from row-major scores and a threshold.
+        pub inline fn multilabelJaccardFromScoreThresholdRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            threshold: T,
+            comptime U: type,
+        ) ?MultilabelJaccard(U) {
+            comptime requireFloatLane(T, "multilabelJaccardFromScoreThresholdRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelJaccardFromScoreThresholdRowsSliceAs");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len) return null;
+            const row_count = scores.len / label_count;
+
+            var sample_sum: U = 0;
+            var valid_row_count: usize = 0;
+            var micro_intersection_count: usize = 0;
+            var micro_union_count: usize = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                var row_intersection_count: usize = 0;
+                var row_union_count: usize = 0;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = row * label_count + label_index;
+                    const expected = expected_positive[index];
+                    const predicted = scores[index] >= threshold;
+                    if (expected and predicted) row_intersection_count += 1;
+                    if (expected or predicted) row_union_count += 1;
+                }
+                micro_intersection_count += row_intersection_count;
+                micro_union_count += row_union_count;
+                if (row_union_count > 0) {
+                    sample_sum += @as(U, @floatFromInt(row_intersection_count)) / @as(U, @floatFromInt(row_union_count));
+                    valid_row_count += 1;
+                }
+            }
+
+            if (valid_row_count == 0 or micro_union_count == 0) return null;
+            return .{
+                .sample_average_jaccard = sample_sum / @as(U, @floatFromInt(valid_row_count)),
+                .micro_jaccard = @as(U, @floatFromInt(micro_intersection_count)) / @as(U, @floatFromInt(micro_union_count)),
+                .valid_row_count = valid_row_count,
+                .micro_union_count = micro_union_count,
+            };
+        }
+
+        /// Sample-weighted multilabel Jaccard/IoU directly from row-major scores.
+        pub inline fn weightedMultilabelJaccardFromScoreThresholdRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            row_weights: []const T,
+            label_count: usize,
+            threshold: T,
+            comptime U: type,
+        ) ?WeightedMultilabelJaccard(U) {
+            comptime requireFloatLane(T, "weightedMultilabelJaccardFromScoreThresholdRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelJaccardFromScoreThresholdRowsSliceAs");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len) return null;
+            const row_count = scores.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var sample_sum: U = 0;
+            var valid_row_weight: U = 0;
+            var micro_intersection_weight: U = 0;
+            var micro_union_weight: U = 0;
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                total_weight += weight_wide;
+                var row_intersection_count: usize = 0;
+                var row_union_count: usize = 0;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = row * label_count + label_index;
+                    const expected = expected_positive[index];
+                    const predicted = scores[index] >= threshold;
+                    if (expected and predicted) row_intersection_count += 1;
+                    if (expected or predicted) row_union_count += 1;
+                }
+                micro_intersection_weight += weight_wide * @as(U, @floatFromInt(row_intersection_count));
+                micro_union_weight += weight_wide * @as(U, @floatFromInt(row_union_count));
+                if (row_union_count > 0) {
+                    sample_sum += weight_wide * @as(U, @floatFromInt(row_intersection_count)) / @as(U, @floatFromInt(row_union_count));
+                    valid_row_weight += weight_wide;
+                }
+            }
+
+            if (total_weight == 0 or valid_row_weight == 0 or micro_union_weight == 0) return null;
+            return .{
+                .sample_average_jaccard = sample_sum / valid_row_weight,
+                .micro_jaccard = micro_intersection_weight / micro_union_weight,
+                .valid_row_weight = valid_row_weight,
+                .micro_union_weight = micro_union_weight,
+            };
+        }
+
         /// Multilabel Brier score for row-major probabilities and boolean labels.
         ///
         /// `probabilities` and `expected_positive` contain
@@ -14869,6 +15098,20 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.733044733044733), weighted_multilabel_threshold_macro_metrics.weighted_f1_score.?, 0.00001);
     try std.testing.expectEqual(@as(usize, 3), weighted_multilabel_threshold_macro_metrics.valid_label_count);
     try std.testing.expectApproxEqAbs(@as(f64, 14.0), weighted_multilabel_threshold_macro_metrics.weighted_support, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), FV.multilabelHammingLossFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 15.0), FV.weightedMultilabelHammingLossFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, 0.5, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), FV.multilabelSubsetAccuracyFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.2), FV.weightedMultilabelSubsetAccuracyFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, 0.5, f64).?, 0.00001);
+    const multilabel_threshold_jaccard = FV.multilabelJaccardFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multilabel_threshold_jaccard.sample_average_jaccard, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 7.0), multilabel_threshold_jaccard.micro_jaccard, 0.00001);
+    try std.testing.expectEqual(@as(usize, 4), multilabel_threshold_jaccard.valid_row_count);
+    try std.testing.expectEqual(@as(usize, 7), multilabel_threshold_jaccard.micro_union_count);
+    const weighted_multilabel_threshold_jaccard = FV.weightedMultilabelJaccardFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, 0.5, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.6), weighted_multilabel_threshold_jaccard.sample_average_jaccard, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 9.0), weighted_multilabel_threshold_jaccard.micro_jaccard, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multilabel_threshold_jaccard.valid_row_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 18.0), weighted_multilabel_threshold_jaccard.micro_union_weight, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.multilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?, 0.00001);
     const multilabel_jaccard = B.multilabelJaccardRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), multilabel_jaccard.sample_average_jaccard, 0.00001);
@@ -14953,6 +15196,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.WeightedMultilabelMacroMetrics(f64), null), FV.weightedMultilabelMacroMetricsFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &negative_multilabel_probability_weights, 3, 0.5, f64));
     try std.testing.expectEqual(@as(?FV.WeightedMultilabelMacroMetrics(f64), null), FV.weightedMultilabelMacroMetricsFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &[_]f32{0.0} ** 4, 3, 0.5, f64));
     try std.testing.expectEqual(@as(?FV.WeightedMultilabelMacroMetrics(f64), null), FV.weightedMultilabelMacroMetricsFromScoreThresholdRowsSliceAs(&[_]f32{ 0.1, 0.2, 0.3 }, &[_]bool{ false, false, false }, &[_]f32{1.0}, 3, 0.5, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelHammingLossFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 0, 0.5, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelHammingLossFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, multilabel_probability_row_weights[0..3], 3, 0.5, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMultilabelSubsetAccuracyFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &negative_multilabel_probability_weights, 3, 0.5, f64));
+    try std.testing.expectEqual(@as(?FV.MultilabelJaccard(f64), null), FV.multilabelJaccardFromScoreThresholdRowsSliceAs(&[_]f32{ 0.1, 0.2, 0.3 }, &[_]bool{ false, false, false }, 3, 0.5, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedMultilabelJaccard(f64), null), FV.weightedMultilabelJaccardFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &[_]f32{0.0} ** 4, 3, 0.5, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedMultilabelJaccard(f64), null), FV.weightedMultilabelJaccardFromScoreThresholdRowsSliceAs(&[_]f32{ 0.1, 0.2, 0.3 }, &[_]bool{ false, false, false }, &[_]f32{1.0}, 3, 0.5, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelBrierScoreRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelBrierScoreRowsSliceAs(multilabel_probabilities[0..11], &multilabel_expected_flags, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelBrierScoreRowsSliceAs(&invalid_multilabel_probabilities, &multilabel_expected_flags, 3, f64));
