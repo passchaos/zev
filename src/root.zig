@@ -7824,10 +7824,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return sorted[rank];
         }
 
+        pub inline fn selectSliceRankChecked(input: []const T, scratch: []T, rank: usize) ?T {
+            if (scratch.len < input.len) return null;
+            return selectSliceRank(input, scratch, rank);
+        }
+
         /// Lower median for a slice, i.e. rank `(len - 1) / 2`.
         pub inline fn medianLowerSlice(input: []const T, scratch: []T) ?T {
             if (input.len == 0) return null;
             return selectSliceRank(input, scratch, (input.len - 1) / 2);
+        }
+
+        pub inline fn medianLowerSliceChecked(input: []const T, scratch: []T) ?T {
+            if (scratch.len < input.len) return null;
+            return medianLowerSlice(input, scratch);
         }
 
         /// Upper median for a slice, i.e. rank `len / 2`.
@@ -7836,12 +7846,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return selectSliceRank(input, scratch, input.len / 2);
         }
 
+        pub inline fn medianUpperSliceChecked(input: []const T, scratch: []T) ?T {
+            if (scratch.len < input.len) return null;
+            return medianUpperSlice(input, scratch);
+        }
+
         /// Interpolated median for numeric slices.
         ///
         /// Returns the 0.5 quantile as `U`, so even-length integer slices can
         /// return fractional medians instead of forcing a lower/upper choice.
         pub inline fn medianInterpolatedSliceAs(input: []const T, scratch: []T, comptime U: type) ?U {
             return quantileInterpolatedSliceAs(input, scratch, 1, 2, U);
+        }
+
+        pub inline fn medianInterpolatedSliceCheckedAs(input: []const T, scratch: []T, comptime U: type) ?U {
+            if (scratch.len < input.len) return null;
+            return medianInterpolatedSliceAs(input, scratch, U);
         }
 
         /// Discrete quantile for a slice using rank
@@ -7855,6 +7875,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return selectSliceRank(input, scratch, @min(rank, input.len - 1));
         }
 
+        pub inline fn quantileLowerSliceChecked(input: []const T, scratch: []T, numerator: usize, denominator: usize) ?T {
+            if (scratch.len < input.len) return null;
+            return quantileLowerSlice(input, scratch, numerator, denominator);
+        }
+
         /// Discrete quantile for a slice using rank
         /// `ceil((len - 1) * numerator / denominator)`.
         ///
@@ -7865,6 +7890,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             const product = span * numerator;
             const rank = (product + denominator - 1) / denominator;
             return selectSliceRank(input, scratch, @min(rank, span));
+        }
+
+        pub inline fn quantileUpperSliceChecked(input: []const T, scratch: []T, numerator: usize, denominator: usize) ?T {
+            if (scratch.len < input.len) return null;
+            return quantileUpperSlice(input, scratch, numerator, denominator);
         }
 
         /// Linearly interpolated quantile for numeric slices.
@@ -7899,6 +7929,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             const upper = castScalar(U, sorted[lower_index + 1]);
             const fraction = @as(U, @floatFromInt(remainder)) / @as(U, @floatFromInt(denominator_wide));
             return lower + (upper - lower) * fraction;
+        }
+
+        pub inline fn quantileInterpolatedSliceCheckedAs(input: []const T, scratch: []T, numerator: usize, denominator: usize, comptime U: type) ?U {
+            if (scratch.len < input.len) return null;
+            return quantileInterpolatedSliceAs(input, scratch, numerator, denominator, U);
         }
 
         /// Interquartile range, `Q3 - Q1`, using interpolated quartiles.
@@ -10296,24 +10331,34 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?i32, 4), V.selectSliceRank(&histogram_input, &topk_scratch, 5));
     try std.testing.expectEqual(@as(?i32, 7), V.selectSliceRank(&histogram_input, &topk_scratch, histogram_input.len - 1));
     try std.testing.expectEqual(@as(?i32, null), V.selectSliceRank(&histogram_input, &topk_scratch, histogram_input.len));
+    try std.testing.expectEqual(@as(?i32, 4), V.selectSliceRankChecked(&histogram_input, &topk_scratch, 5));
+    try std.testing.expectEqual(@as(?i32, null), V.selectSliceRankChecked(&histogram_input, topk_scratch[0 .. histogram_input.len - 1], 5));
     try std.testing.expectEqual(@as(?i32, 2), V.selectSliceRank(&partial_value_input, &partial_value_scratch, 3));
     try std.testing.expectEqual(@as(?i32, 9), V.selectSliceRank(&partial_value_input, &partial_value_scratch, partial_value_input.len - 2));
     try std.testing.expectEqual(@as(?i32, 4), V.medianLowerSlice(&histogram_input, &topk_scratch));
     try std.testing.expectEqual(@as(?i32, 4), V.medianUpperSlice(&histogram_input, &topk_scratch));
+    try std.testing.expectEqual(@as(?i32, 4), V.medianLowerSliceChecked(&histogram_input, &topk_scratch));
+    try std.testing.expectEqual(@as(?i32, null), V.medianUpperSliceChecked(&histogram_input, topk_scratch[0 .. histogram_input.len - 1]));
     try std.testing.expectEqual(@as(?i32, 2), V.medianLowerSlice(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch));
     try std.testing.expectEqual(@as(?i32, 5), V.medianUpperSlice(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch));
     try std.testing.expectEqual(@as(?i32, null), V.medianLowerSlice(&[_]i32{}, &topk_scratch));
     try std.testing.expectApproxEqAbs(@as(f64, 3.5), V.medianInterpolatedSliceAs(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0), V.medianInterpolatedSliceAs(&histogram_input, &topk_scratch, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), V.medianInterpolatedSliceCheckedAs(&histogram_input, &topk_scratch, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), V.medianInterpolatedSliceCheckedAs(&histogram_input, topk_scratch[0 .. histogram_input.len - 1], f64));
     try std.testing.expectEqual(@as(?f64, null), V.medianInterpolatedSliceAs(&[_]i32{}, &topk_scratch, f64));
     try std.testing.expectEqual(@as(?i32, 2), V.quantileLowerSlice(&histogram_input, &topk_scratch, 1, 4));
     try std.testing.expectEqual(@as(?i32, 2), V.quantileUpperSlice(&histogram_input, &topk_scratch, 1, 4));
+    try std.testing.expectEqual(@as(?i32, 2), V.quantileLowerSliceChecked(&histogram_input, &topk_scratch, 1, 4));
+    try std.testing.expectEqual(@as(?i32, null), V.quantileUpperSliceChecked(&histogram_input, topk_scratch[0 .. histogram_input.len - 1], 1, 4));
     try std.testing.expectEqual(@as(?i32, 4), V.quantileLowerSlice(&histogram_input, &topk_scratch, 3, 4));
     try std.testing.expectEqual(@as(?i32, 7), V.quantileUpperSlice(&histogram_input, &topk_scratch, 3, 4));
     try std.testing.expectEqual(@as(?i32, -1), V.quantileLowerSlice(&histogram_input, &topk_scratch, 0, 1));
     try std.testing.expectEqual(@as(?i32, 7), V.quantileUpperSlice(&histogram_input, &topk_scratch, 1, 1));
     try std.testing.expectEqual(@as(?i32, null), V.quantileLowerSlice(&histogram_input, &topk_scratch, 1, 0));
     try std.testing.expectApproxEqAbs(@as(f64, 2.0), V.quantileInterpolatedSliceAs(&histogram_input, &topk_scratch, 1, 4, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), V.quantileInterpolatedSliceCheckedAs(&histogram_input, &topk_scratch, 1, 4, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), V.quantileInterpolatedSliceCheckedAs(&histogram_input, topk_scratch[0 .. histogram_input.len - 1], 1, 4, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 6.25), V.quantileInterpolatedSliceAs(&histogram_input, &topk_scratch, 3, 4, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0), V.quantileInterpolatedSliceAs(&[_]i32{ 1, 3, 5, 7 }, &topk_scratch, 1, 2, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, -1.0), V.quantileInterpolatedSliceAs(&histogram_input, &topk_scratch, 0, 1, f64).?, 0.00001);
