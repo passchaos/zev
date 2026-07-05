@@ -4,6 +4,44 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 f32 positive quintic max-zero optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-positive-quintic-maxzero-gate-cache --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f32_positive_quintic_sum` from an eight-accumulator native-width positive-mask `blend(v > 0, v^5, 0)` loop to an equivalent finite-input max-zero lowering: each vector chunk first clamps lanes with `max(v, 0)` and then computes `v^5` without a separate compare/blend. The scalar tail and real Highway `ScalableTag<float>` + `Gt`/`IfThenElse` + three-`Mul` baseline are unchanged. Focused gate-configuration rows were noisy but above Highway on best-run: initial rows were `1.086` / noisy `0.384` at 1024, `1.127` / noisy `0.525` at 4096, and `1.133` / noisy Highway-outlier `3.197` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; stability reruns produced clean rows of `1.067` / `1.153` at 1024, `1.132` / `1.070`, `1.123` / `1.072`, and `1.159` / `1.079` at 4096, and `1.151` / `1.133` at 16384. The full `bench-gate` invocation exited successfully; its retained `f32_positive_quintic_sum` row was `1.133` / noisy Highway-outlier `3.176` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves the recent positive-quintic best-run evidence over the accepted native eight-accumulator path. This is a per-kernel improvement only: noisy averages and remaining sqrt/store/gather/scatter/count/minmax rows still mean this does not prove broad zev superiority over Highway.
+
+## 2026-07-06 f32 positive quintic clamp-to-zero optimization validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-pos-quintic-clamp-1024 -- 1024 2000 11 0.0 --summary all
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-pos-quintic-clamp-4096 -- 4096 1000 9 0.0 --summary all
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-pos-quintic-clamp-16384 -- 16384 200 7 0.0 --summary all
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-f32-pos-quintic-clamp-full-threshold0 --summary all
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full matrix used `bench-min-ratio=0.0` only to keep collecting all 1024/4096/16384 rows after two default-threshold attempts stopped early on unrelated noisy `f64_sqrt_store` failures.
+- Expanded matrix sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f32_positive_quintic_sum` from `blend(v > 0, v^5, 0)` to a clamp-to-zero shape, computing `max(v, 0)^5` across the existing eight native-width accumulator chains. This preserves the finite benchmark-input positive-mask result and scalar tail behavior while avoiding the explicit compare/blend in the hot vector path; the real Highway baseline remains `ScalableTag<float>` + `Gt`/`IfThenElse` + quintic `Mul` + `Add`/`ReduceSum`. Focused rows were `1.059` / `1.103` at 1024, `1.132` / `1.156` at 4096, and `1.142` / noisy `3.129` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full 3-size matrix retained candidate rows of `1.067` / `1.141` at 1024, `1.132` / `1.160` at 4096, and `1.143` / `1.156` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows. This is a per-kernel improvement only: the full diagnostic matrix still had unrelated low/parity rows such as `i8_count_range`, `u64_rotmix_sum`, f32/f64 sqrt-store, f64 count, gather/scatter, and store rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 u64 masked minmax fixed-width optimization validation
 
 - Command:
