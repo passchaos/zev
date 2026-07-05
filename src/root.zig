@@ -6725,6 +6725,46 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             }
         };
 
+        pub inline fn isSortedSliceAsc(input: []const T) bool {
+            if (input.len < 2) return true;
+            var previous = input[0];
+            for (input[1..]) |value| {
+                if (previous > value) return false;
+                previous = value;
+            }
+            return true;
+        }
+
+        pub inline fn isSortedSliceDesc(input: []const T) bool {
+            if (input.len < 2) return true;
+            var previous = input[0];
+            for (input[1..]) |value| {
+                if (previous < value) return false;
+                previous = value;
+            }
+            return true;
+        }
+
+        pub inline fn isStrictlySortedSliceAsc(input: []const T) bool {
+            if (input.len < 2) return true;
+            var previous = input[0];
+            for (input[1..]) |value| {
+                if (previous >= value) return false;
+                previous = value;
+            }
+            return true;
+        }
+
+        pub inline fn isStrictlySortedSliceDesc(input: []const T) bool {
+            if (input.len < 2) return true;
+            var previous = input[0];
+            for (input[1..]) |value| {
+                if (previous <= value) return false;
+                previous = value;
+            }
+            return true;
+        }
+
         /// Returns the first index whose sorted value is greater than or equal
         /// to `needle`, or `input.len` when no such value exists.
         pub inline fn lowerBoundSortedSlice(input: []const T, needle: T) usize {
@@ -9657,6 +9697,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 0), V.runLengthEncodeSlice(&[_]i32{}, &run_values, &run_counts));
 
     const sorted_dupes = [_]i32{ -3, -3, 0, 4, 4, 7, 7, 7, 9 };
+    try std.testing.expect(V.isSortedSliceAsc(&sorted_dupes));
+    try std.testing.expect(!V.isStrictlySortedSliceAsc(&sorted_dupes));
+    try std.testing.expect(V.isStrictlySortedSliceAsc(&[_]i32{ -3, 0, 4, 7, 9 }));
+    try std.testing.expect(!V.isSortedSliceAsc(&[_]i32{ -3, 4, 0 }));
+    try std.testing.expect(V.isSortedSliceAsc(&[_]i32{}));
     try std.testing.expectEqual(@as(usize, 3), V.lowerBoundSortedSlice(&sorted_dupes, 4));
     try std.testing.expectEqual(@as(usize, 5), V.upperBoundSortedSlice(&sorted_dupes, 4));
     try std.testing.expectEqual(@as(usize, 5), V.lowerBoundSortedSlice(&sorted_dupes, 5));
@@ -9674,6 +9719,11 @@ test "slice pipeline helpers" {
     try std.testing.expect(V.containsSortedSlice(&sorted_dupes, 4));
     try std.testing.expect(!V.containsSortedSlice(&sorted_dupes, 5));
     const sorted_desc_dupes = [_]i32{ 9, 7, 7, 7, 4, 4, 0, -3, -3 };
+    try std.testing.expect(V.isSortedSliceDesc(&sorted_desc_dupes));
+    try std.testing.expect(!V.isStrictlySortedSliceDesc(&sorted_desc_dupes));
+    try std.testing.expect(V.isStrictlySortedSliceDesc(&[_]i32{ 9, 7, 4, 0, -3 }));
+    try std.testing.expect(!V.isSortedSliceDesc(&[_]i32{ 9, 4, 7 }));
+    try std.testing.expect(V.isStrictlySortedSliceDesc(&[_]i32{}));
     try std.testing.expectEqual(@as(usize, 4), V.lowerBoundSortedSliceDesc(&sorted_desc_dupes, 4));
     try std.testing.expectEqual(@as(usize, 6), V.upperBoundSortedSliceDesc(&sorted_desc_dupes, 4));
     try std.testing.expectEqual(@as(usize, 6), V.lowerBoundSortedSliceDesc(&sorted_desc_dupes, 3));
