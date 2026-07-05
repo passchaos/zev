@@ -1060,7 +1060,7 @@ noinline fn zevF64SquaredDistanceSum(a: []const f64, b: []const f64) f64 {
 }
 
 noinline fn zevF64MaskedSquaredDistanceSum(a: []const f64, b: []const f64) f64 {
-    const V = zev.Fixed(f64, 512);
+    const V = zev.Fixed(f64, 1024);
     const zero = V.zero();
     var acc = zero;
     var i: usize = 0;

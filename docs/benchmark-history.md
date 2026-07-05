@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f64 masked squared-distance fixed1024 optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes `f64_masked_squared_distance_sum` from a `Fixed(f64, 512)` mask/blend accumulator to `Fixed(f64, 1024)`, matching the wider f64 masked-reduction policy that has worked for several reductions while keeping the same real Highway baseline (`ScalableTag<double>` + `Gt`/`IfThenElse` + `Sub`/`Mul` + `Add`/`ReduceSum`). Focused gate-configuration rows improved to `1.019` / `1.066` at 1024, `1.263` / `1.264` at 4096, and `1.201` / `1.197` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; its retained 16384 row was `1.202` / `1.199`. This keeps the corpus at 273 unique kernels / 819 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low/parity rows retained in the full-gate output included `u32_scatter_stride_store=1.006` best / `1.002` average, `u64_scatter_stride_store=1.009` best / `1.010` average, `u64_gather_stride_sum=1.033` best / `1.004` average, sqrt/store/gather/scatter/count rows near parity, and other low-margin rows that still need stabilization.
+
 ## 2026-07-05 f64 negative squared-distance coverage validation
 
 - Command:
