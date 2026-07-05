@@ -2156,10 +2156,58 @@ noinline fn zevF32CosineSimilarity(a: []const f32, b: []const f32) f32 {
 noinline fn zevF32MaskedCosineSimilarity(a: []const f32, b: []const f32) f32 {
     const V = zev.Native(f32);
     const zero = V.zero();
-    var dot_acc = zero;
-    var a2_acc = zero;
-    var b2_acc = zero;
+    var dot_acc0 = zero;
+    var dot_acc1 = zero;
+    var dot_acc2 = zero;
+    var dot_acc3 = zero;
+    var a2_acc0 = zero;
+    var a2_acc1 = zero;
+    var a2_acc2 = zero;
+    var a2_acc3 = zero;
+    var b2_acc0 = zero;
+    var b2_acc1 = zero;
+    var b2_acc2 = zero;
+    var b2_acc3 = zero;
     var i: usize = 0;
+    while (i + V.lane_count * 4 <= a.len) : (i += V.lane_count * 4) {
+        inline for (0..4) |chunk| {
+            const j = i + chunk * V.lane_count;
+            const av = V.load(a[j..]);
+            const bv = V.load(b[j..]);
+            const mask = av.gt(zero);
+            const selected_a = V.blend(mask, av, zero);
+            const selected_b = V.blend(mask, bv, zero);
+            const dot = selected_a.mul(selected_b);
+            const a2 = selected_a.mul(selected_a);
+            const b2 = selected_b.mul(selected_b);
+            switch (chunk) {
+                0 => {
+                    dot_acc0 = dot_acc0.add(dot);
+                    a2_acc0 = a2_acc0.add(a2);
+                    b2_acc0 = b2_acc0.add(b2);
+                },
+                1 => {
+                    dot_acc1 = dot_acc1.add(dot);
+                    a2_acc1 = a2_acc1.add(a2);
+                    b2_acc1 = b2_acc1.add(b2);
+                },
+                2 => {
+                    dot_acc2 = dot_acc2.add(dot);
+                    a2_acc2 = a2_acc2.add(a2);
+                    b2_acc2 = b2_acc2.add(b2);
+                },
+                3 => {
+                    dot_acc3 = dot_acc3.add(dot);
+                    a2_acc3 = a2_acc3.add(a2);
+                    b2_acc3 = b2_acc3.add(b2);
+                },
+                else => unreachable,
+            }
+        }
+    }
+    var dot_acc = dot_acc0.add(dot_acc1).add(dot_acc2).add(dot_acc3);
+    var a2_acc = a2_acc0.add(a2_acc1).add(a2_acc2).add(a2_acc3);
+    var b2_acc = b2_acc0.add(b2_acc1).add(b2_acc2).add(b2_acc3);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]);
         const bv = V.load(b[i..]);
