@@ -5411,6 +5411,46 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return standardizeZScoreSliceAs(input, output, U, constant_fill);
         }
 
+        /// Z-score standardizes every row in a flat row-major matrix.
+        ///
+        /// `input` contains `row_count * dimension` values and `output`
+        /// receives the same number of standardized values. Empty input or
+        /// invalid dimensions write nothing and return 0. Constant rows write
+        /// `constant_fill` for each item in that row.
+        pub inline fn standardizeZScoreRowsSliceAs(
+            input: []const T,
+            dimension: usize,
+            output: []T,
+            comptime U: type,
+            constant_fill: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeZScoreRowsSliceAs");
+            comptime requireFloatLane(U, "standardizeZScoreRowsSliceAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            const rows = input.len / dimension;
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                _ = standardizeZScoreSliceAs(input[start..][0..dimension], output[start..][0..dimension], U, constant_fill);
+            }
+            return input.len;
+        }
+
+        pub inline fn standardizeZScoreRowsSliceCheckedAs(
+            input: []const T,
+            dimension: usize,
+            output: []T,
+            comptime U: type,
+            constant_fill: T,
+        ) ?usize {
+            comptime requireFloatLane(T, "standardizeZScoreRowsSliceCheckedAs");
+            comptime requireFloatLane(U, "standardizeZScoreRowsSliceCheckedAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            if (output.len < input.len) return null;
+            return standardizeZScoreRowsSliceAs(input, dimension, output, U, constant_fill);
+        }
+
         /// Z-score standardizes only lanes selected by `predicate`.
         ///
         /// Selected values are mapped to `(value - mean) / stddev`, where mean
@@ -12087,6 +12127,22 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeZScoreSliceAs(&[_]f32{}, &constant_zscores, f64, 0.0));
     try std.testing.expectEqual(@as(?usize, constant_norm.len), FV.standardizeZScoreSliceCheckedAs(&constant_norm, &constant_zscores, f64, 0.0));
     try std.testing.expectEqual(@as(?usize, null), FV.standardizeZScoreSliceCheckedAs(&constant_norm, constant_zscores[0 .. constant_norm.len - 1], f64, 0.0));
+    const row_zscore_input = [_]f32{
+        1.0, 2.0, 3.0,
+        7.0, 7.0, 7.0,
+    };
+    var row_zscores = [_]f32{0} ** row_zscore_input.len;
+    try std.testing.expectEqual(row_zscore_input.len, FV.standardizeZScoreRowsSliceAs(&row_zscore_input, 3, &row_zscores, f64, 0.25));
+    try std.testing.expectApproxEqAbs(@as(f32, -1.2247449), row_zscores[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), row_zscores[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.2247449), row_zscores[2], 0.00001);
+    try std.testing.expectEqual(@as(f32, 0.25), row_zscores[3]);
+    try std.testing.expectEqual(@as(f32, 0.25), row_zscores[4]);
+    try std.testing.expectEqual(@as(f32, 0.25), row_zscores[5]);
+    try std.testing.expectEqual(@as(?usize, row_zscore_input.len), FV.standardizeZScoreRowsSliceCheckedAs(&row_zscore_input, 3, &row_zscores, f64, 0.25));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeZScoreRowsSliceCheckedAs(&row_zscore_input, 3, row_zscores[0..5], f64, 0.25));
+    try std.testing.expectEqual(@as(?usize, 0), FV.standardizeZScoreRowsSliceCheckedAs(row_zscore_input[0..5], 3, row_zscores[0..5], f64, 0.25));
+    try std.testing.expectEqual(@as(?usize, 0), FV.standardizeZScoreRowsSliceCheckedAs(&row_zscore_input, 0, &row_zscores, f64, 0.25));
     const masked_zscore_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0 };
     var masked_zscores = [_]f32{0} ** masked_zscore_input.len;
     try std.testing.expectEqual(@as(usize, 3), FV.standardizeZScoreSliceWhereAs(&masked_zscore_input, &masked_zscores, positiveF32, f64, 0.25, -9.0));
