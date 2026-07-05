@@ -6712,6 +6712,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written + 1;
         }
 
+        pub inline fn runLengthEncodeSliceChecked(input: []const T, values_output: []T, counts_output: []usize) ?usize {
+            if (values_output.len < input.len or counts_output.len < input.len) return null;
+            return runLengthEncodeSlice(input, values_output, counts_output);
+        }
+
         pub const SortedRange = struct {
             start: usize,
             end: usize,
@@ -8039,6 +8044,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return runLengthEncodeSlice(sorted, values_output, counts_output);
         }
 
+        pub inline fn histogramSliceChecked(input: []const T, scratch: []T, values_output: []T, counts_output: []usize) ?usize {
+            if (scratch.len < input.len or values_output.len < input.len or counts_output.len < input.len) return null;
+            return histogramSlice(input, scratch, values_output, counts_output);
+        }
+
         pub inline fn runLengthSumSliceAs(
             comptime U: type,
             sorted_keys: []const T,
@@ -8096,6 +8106,17 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written + 1;
         }
 
+        pub inline fn runLengthSumSliceCheckedAs(
+            comptime U: type,
+            sorted_keys: []const T,
+            values: []const T,
+            key_output: []T,
+            sum_output: []U,
+        ) ?usize {
+            if (values.len < sorted_keys.len or key_output.len < sorted_keys.len or sum_output.len < sorted_keys.len) return null;
+            return runLengthSumSliceAs(U, sorted_keys, values, key_output, sum_output);
+        }
+
         pub inline fn groupBySumSliceAs(
             comptime U: type,
             keys: []const T,
@@ -8120,6 +8141,19 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return runLengthSumSliceAs(U, scratch_keys[0..keys.len], scratch_values[0..keys.len], key_output, sum_output);
+        }
+
+        pub inline fn groupBySumSliceCheckedAs(
+            comptime U: type,
+            keys: []const T,
+            values: []const T,
+            scratch_keys: []T,
+            scratch_values: []T,
+            key_output: []T,
+            sum_output: []U,
+        ) ?usize {
+            if (values.len < keys.len or scratch_keys.len < keys.len or scratch_values.len < keys.len or key_output.len < keys.len or sum_output.len < keys.len) return null;
+            return groupBySumSliceAs(U, keys, values, scratch_keys, scratch_values, key_output, sum_output);
         }
 
         pub inline fn groupByMapSumSliceAs(
@@ -8194,6 +8228,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             key_output[written] = current;
             sum_output[written] = sum;
             return written + 1;
+        }
+
+        pub inline fn groupByMapSumSliceCheckedAs(
+            comptime U: type,
+            keys: []const T,
+            values: []const T,
+            scratch_keys: []T,
+            scratch_values: []U,
+            key_output: []T,
+            sum_output: []U,
+            comptime f: fn (T) U,
+        ) ?usize {
+            if (values.len < keys.len or scratch_keys.len < keys.len or scratch_values.len < keys.len or key_output.len < keys.len or sum_output.len < keys.len) return null;
+            return groupByMapSumSliceAs(U, keys, values, scratch_keys, scratch_values, key_output, sum_output, f);
         }
 
         pub inline fn sortAsc(self: Self) Self {
@@ -10044,7 +10092,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 5), run_count);
     try std.testing.expectEqualSlices(i32, &.{ 1, 2, 3, -1, 4 }, run_values[0..run_count]);
     try std.testing.expectEqualSlices(usize, &.{ 3, 2, 4, 2, 1 }, run_counts[0..run_count]);
+    try std.testing.expectEqual(@as(?usize, 5), V.runLengthEncodeSliceChecked(&runs, &run_values, &run_counts));
+    try std.testing.expectEqual(@as(?usize, null), V.runLengthEncodeSliceChecked(&runs, run_values[0 .. runs.len - 1], &run_counts));
+    try std.testing.expectEqual(@as(?usize, null), V.runLengthEncodeSliceChecked(&runs, &run_values, run_counts[0 .. runs.len - 1]));
     try std.testing.expectEqual(@as(usize, 0), V.runLengthEncodeSlice(&[_]i32{}, &run_values, &run_counts));
+    try std.testing.expectEqual(@as(?usize, 0), V.runLengthEncodeSliceChecked(&[_]i32{}, &[_]i32{}, &[_]usize{}));
 
     const sorted_dupes = [_]i32{ -3, -3, 0, 4, 4, 7, 7, 7, 9 };
     try std.testing.expect(V.isSortedSliceAsc(&sorted_dupes));
@@ -10184,6 +10236,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), histogram_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, histogram_values[0..histogram_count]);
     try std.testing.expectEqualSlices(usize, &.{ 2, 2, 3, 3 }, histogram_counts[0..histogram_count]);
+    try std.testing.expectEqual(@as(?usize, 4), V.histogramSliceChecked(&histogram_input, &histogram_scratch, &histogram_values, &histogram_counts));
+    try std.testing.expectEqual(@as(?usize, null), V.histogramSliceChecked(&histogram_input, histogram_scratch[0 .. histogram_input.len - 1], &histogram_values, &histogram_counts));
+    try std.testing.expectEqual(@as(?usize, null), V.histogramSliceChecked(&histogram_input, &histogram_scratch, histogram_values[0 .. histogram_input.len - 1], &histogram_counts));
     const sorted_mode = V.modeSortedSlice(&histogram_scratch);
     try std.testing.expect(sorted_mode != null);
     try std.testing.expectEqual(@as(i32, 4), sorted_mode.?.value);
@@ -10413,7 +10468,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), grouped_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, grouped_out_keys[0..grouped_count]);
     try std.testing.expectEqualSlices(i64, &.{ 30, 3, 12, 21 }, grouped_out_sums[0..grouped_count]);
+    try std.testing.expectEqual(@as(?usize, 4), V.runLengthSumSliceCheckedAs(i64, &grouped_keys, &grouped_values, &grouped_out_keys, &grouped_out_sums));
+    try std.testing.expectEqual(@as(?usize, null), V.runLengthSumSliceCheckedAs(i64, &grouped_keys, grouped_values[0 .. grouped_keys.len - 1], &grouped_out_keys, &grouped_out_sums));
     try std.testing.expectEqual(@as(usize, 0), V.runLengthSumSliceAs(i64, &[_]i32{}, &[_]i32{}, &grouped_out_keys, &grouped_out_sums));
+    try std.testing.expectEqual(@as(?usize, 0), V.runLengthSumSliceCheckedAs(i64, &[_]i32{}, &[_]i32{}, &[_]i32{}, &[_]i64{}));
 
     const unsorted_group_keys = [_]i32{ 4, -1, 4, 2, -1, 4, 2, 7, 7, 7 };
     const unsorted_group_values = [_]i32{ 3, 10, 4, 1, 20, 5, 2, 6, 7, 8 };
@@ -10433,6 +10491,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), unsorted_group_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, group_sum_keys[0..unsorted_group_count]);
     try std.testing.expectEqualSlices(i64, &.{ 30, 3, 12, 21 }, group_sums[0..unsorted_group_count]);
+    try std.testing.expectEqual(@as(?usize, 4), V.groupBySumSliceCheckedAs(i64, &unsorted_group_keys, &unsorted_group_values, &scratch_group_keys, &scratch_group_values, &group_sum_keys, &group_sums));
+    try std.testing.expectEqual(@as(?usize, null), V.groupBySumSliceCheckedAs(i64, &unsorted_group_keys, unsorted_group_values[0 .. unsorted_group_keys.len - 1], &scratch_group_keys, &scratch_group_values, &group_sum_keys, &group_sums));
 
     var mapped_group_scratch_keys = [_]i32{0} ** unsorted_group_keys.len;
     var mapped_group_scratch_values = [_]i64{0} ** unsorted_group_keys.len;
@@ -10451,6 +10511,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), mapped_group_count);
     try std.testing.expectEqualSlices(i32, &.{ -1, 2, 4, 7 }, mapped_group_keys[0..mapped_group_count]);
     try std.testing.expectEqualSlices(i64, &.{ 500, 5, 50, 149 }, mapped_group_sums[0..mapped_group_count]);
+    try std.testing.expectEqual(@as(?usize, 4), V.groupByMapSumSliceCheckedAs(i64, &unsorted_group_keys, &unsorted_group_values, &mapped_group_scratch_keys, &mapped_group_scratch_values, &mapped_group_keys, &mapped_group_sums, squareI32ToI64));
+    try std.testing.expectEqual(@as(?usize, null), V.groupByMapSumSliceCheckedAs(i64, &unsorted_group_keys, &unsorted_group_values, mapped_group_scratch_keys[0 .. unsorted_group_keys.len - 1], &mapped_group_scratch_values, &mapped_group_keys, &mapped_group_sums, squareI32ToI64));
 
     const B = Fixed(u8, 128);
     const bytes = [_]u8{ 250, 10, 20, 30, 40, 50, 60, 70, 80 };
