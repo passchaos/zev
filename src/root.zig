@@ -4125,6 +4125,15 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub const ConfusionMatrixNormalization = enum {
+            /// Divide every cell by the full matrix total.
+            total,
+            /// Divide every cell by its row total; zero-total rows are zero-filled.
+            row,
+            /// Divide every cell by its column total; zero-total columns are zero-filled.
+            column,
+        };
+
         pub fn BinaryRankingSummaryAtK(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryRankingSummaryAtK");
             return struct {
@@ -6042,6 +6051,171 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             }
             if (total_weight == 0) return null;
             return total_weight;
+        }
+
+        /// Writes a normalized multiclass confusion matrix.
+        ///
+        /// Rows are expected labels and columns are predicted labels. Total
+        /// normalization divides by the matrix total; row/column normalization
+        /// divides by each row/column marginal and zero-fills empty marginals.
+        pub inline fn multiclassConfusionMatrixRatesFromConfusionMatrixAs(
+            confusion_matrix: []const usize,
+            class_count: usize,
+            comptime U: type,
+            normalization: ConfusionMatrixNormalization,
+            output: []U,
+        ) ?usize {
+            comptime requireFloatLane(U, "multiclassConfusionMatrixRatesFromConfusionMatrixAs");
+            if (class_count == 0) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len or output.len < matrix_len) return null;
+
+            var total: usize = 0;
+            for (confusion_matrix[0..matrix_len]) |count| total += count;
+            if (total == 0) return null;
+
+            switch (normalization) {
+                .total => {
+                    const denominator: U = @floatFromInt(total);
+                    for (confusion_matrix[0..matrix_len], output[0..matrix_len]) |count, *rate| {
+                        rate.* = @as(U, @floatFromInt(count)) / denominator;
+                    }
+                },
+                .row => {
+                    var row: usize = 0;
+                    while (row < class_count) : (row += 1) {
+                        const start = row * class_count;
+                        var row_total: usize = 0;
+                        for (confusion_matrix[start..][0..class_count]) |count| row_total += count;
+                        if (row_total == 0) {
+                            @memset(output[start..][0..class_count], 0);
+                        } else {
+                            const denominator: U = @floatFromInt(row_total);
+                            for (confusion_matrix[start..][0..class_count], output[start..][0..class_count]) |count, *rate| {
+                                rate.* = @as(U, @floatFromInt(count)) / denominator;
+                            }
+                        }
+                    }
+                },
+                .column => {
+                    var column: usize = 0;
+                    while (column < class_count) : (column += 1) {
+                        var column_total: usize = 0;
+                        var row: usize = 0;
+                        while (row < class_count) : (row += 1) {
+                            column_total += confusion_matrix[row * class_count + column];
+                        }
+                        row = 0;
+                        if (column_total == 0) {
+                            while (row < class_count) : (row += 1) {
+                                output[row * class_count + column] = 0;
+                            }
+                        } else {
+                            const denominator: U = @floatFromInt(column_total);
+                            while (row < class_count) : (row += 1) {
+                                const index = row * class_count + column;
+                                output[index] = @as(U, @floatFromInt(confusion_matrix[index])) / denominator;
+                            }
+                        }
+                    }
+                },
+            }
+            return matrix_len;
+        }
+
+        /// Builds a confusion matrix and writes normalized rates.
+        pub inline fn multiclassConfusionMatrixRatesSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            class_count: usize,
+            comptime U: type,
+            normalization: ConfusionMatrixNormalization,
+            scratch_confusion_matrix: []usize,
+            output: []U,
+        ) ?usize {
+            _ = multiclassConfusionMatrixSlice(expected, predicted, class_count, scratch_confusion_matrix) orelse return null;
+            return multiclassConfusionMatrixRatesFromConfusionMatrixAs(scratch_confusion_matrix, class_count, U, normalization, output);
+        }
+
+        /// Writes a normalized sample-weighted multiclass confusion matrix.
+        pub inline fn weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(
+            comptime U: type,
+            confusion_matrix: []const U,
+            class_count: usize,
+            normalization: ConfusionMatrixNormalization,
+            output: []U,
+        ) ?usize {
+            comptime requireFloatLane(U, "weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs");
+            if (class_count == 0) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len or output.len < matrix_len) return null;
+
+            var total: U = 0;
+            for (confusion_matrix[0..matrix_len]) |weight| {
+                if (weight < 0) return null;
+                total += weight;
+            }
+            if (total == 0) return null;
+
+            switch (normalization) {
+                .total => {
+                    for (confusion_matrix[0..matrix_len], output[0..matrix_len]) |weight, *rate| {
+                        rate.* = weight / total;
+                    }
+                },
+                .row => {
+                    var row: usize = 0;
+                    while (row < class_count) : (row += 1) {
+                        const start = row * class_count;
+                        var row_total: U = 0;
+                        for (confusion_matrix[start..][0..class_count]) |weight| row_total += weight;
+                        if (row_total == 0) {
+                            @memset(output[start..][0..class_count], 0);
+                        } else {
+                            for (confusion_matrix[start..][0..class_count], output[start..][0..class_count]) |weight, *rate| {
+                                rate.* = weight / row_total;
+                            }
+                        }
+                    }
+                },
+                .column => {
+                    var column: usize = 0;
+                    while (column < class_count) : (column += 1) {
+                        var column_total: U = 0;
+                        var row: usize = 0;
+                        while (row < class_count) : (row += 1) {
+                            column_total += confusion_matrix[row * class_count + column];
+                        }
+                        row = 0;
+                        if (column_total == 0) {
+                            while (row < class_count) : (row += 1) {
+                                output[row * class_count + column] = 0;
+                            }
+                        } else {
+                            while (row < class_count) : (row += 1) {
+                                const index = row * class_count + column;
+                                output[index] = confusion_matrix[index] / column_total;
+                            }
+                        }
+                    }
+                },
+            }
+            return matrix_len;
+        }
+
+        /// Builds a weighted confusion matrix and writes normalized rates.
+        pub inline fn weightedMulticlassConfusionMatrixRatesSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            class_count: usize,
+            comptime U: type,
+            sample_weights: []const U,
+            normalization: ConfusionMatrixNormalization,
+            scratch_confusion_weights: []U,
+            output: []U,
+        ) ?usize {
+            _ = weightedMulticlassConfusionMatrixSliceAs(expected, predicted, class_count, U, sample_weights, scratch_confusion_weights) orelse return null;
+            return weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(U, scratch_confusion_weights, class_count, normalization, output);
         }
 
         /// Computes accuracy from a row-major multiclass confusion matrix.
@@ -17773,6 +17947,19 @@ test "slice pipeline helpers" {
     var confusion_matrix = [_]usize{0} ** 9;
     try std.testing.expectEqual(@as(?usize, multiclass_expected.len), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, &confusion_matrix));
     try std.testing.expectEqualSlices(usize, &.{ 1, 1, 0, 0, 2, 1, 1, 0, 2 }, &confusion_matrix);
+    var confusion_rates = [_]f64{0} ** 9;
+    try std.testing.expectEqual(@as(?usize, 9), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&confusion_matrix, 3, f64, .total, &confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0 / 8.0, 1.0 / 8.0, 0.0, 0.0, 2.0 / 8.0, 1.0 / 8.0, 1.0 / 8.0, 0.0, 2.0 / 8.0 }, &confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&confusion_matrix, 3, f64, .row, &confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0 / 2.0, 1.0 / 2.0, 0.0, 0.0, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 0.0, 2.0 / 3.0 }, &confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&confusion_matrix, 3, f64, .column, &confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0 / 2.0, 1.0 / 3.0, 0.0, 0.0, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 2.0, 0.0, 2.0 / 3.0 }, &confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), B.multiclassConfusionMatrixRatesSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, .total, &confusion_matrix, &confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0 / 8.0, 1.0 / 8.0, 0.0, 0.0, 2.0 / 8.0, 1.0 / 8.0, 1.0 / 8.0, 0.0, 2.0 / 8.0 }, &confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 4), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&[_]usize{ 4, 0, 0, 0 }, 2, f64, .row, confusion_rates[0..4]));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0, 0.0, 0.0, 0.0 }, confusion_rates[0..4]);
+    try std.testing.expectEqual(@as(?usize, 4), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&[_]usize{ 4, 0, 0, 0 }, 2, f64, .column, confusion_rates[0..4]));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0, 0.0, 0.0, 0.0 }, confusion_rates[0..4]);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 8.0), B.multiclassAccuracyFromConfusionMatrixAs(&confusion_matrix, 3, f64).?, 0.00001);
     const multiclass_jaccard = B.multiclassJaccardFromConfusionMatrixAs(&confusion_matrix, 3, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 9.0), multiclass_jaccard.macro_jaccard, 0.00001);
@@ -17830,6 +18017,19 @@ test "slice pipeline helpers" {
     var weighted_confusion_matrix = [_]f64{0} ** 9;
     try std.testing.expectApproxEqAbs(@as(f64, 15.0), B.weightedMulticlassConfusionMatrixSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, &weighted_confusion_matrix).?, 0.00001);
     try std.testing.expectEqualSlices(f64, &.{ 1.0, 4.0, 0.0, 0.0, 3.5, 0.5, 3.0, 0.0, 3.0 }, &weighted_confusion_matrix);
+    var weighted_confusion_rates = [_]f64{0} ** 9;
+    try std.testing.expectEqual(@as(?usize, 9), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3, .total, &weighted_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0 / 15.0, 4.0 / 15.0, 0.0, 0.0, 3.5 / 15.0, 0.5 / 15.0, 3.0 / 15.0, 0.0, 3.0 / 15.0 }, &weighted_confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3, .row, &weighted_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 0.2, 0.8, 0.0, 0.0, 0.875, 0.125, 0.5, 0.0, 0.5 }, &weighted_confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3, .column, &weighted_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 0.25, 8.0 / 15.0, 0.0, 0.0, 7.0 / 15.0, 1.0 / 7.0, 0.75, 0.0, 6.0 / 7.0 }, &weighted_confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), B.weightedMulticlassConfusionMatrixRatesSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, .total, &weighted_confusion_matrix, &weighted_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0 / 15.0, 4.0 / 15.0, 0.0, 0.0, 3.5 / 15.0, 0.5 / 15.0, 3.0 / 15.0, 0.0, 3.0 / 15.0 }, &weighted_confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 4), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &[_]f64{ 4.0, 0.0, 0.0, 0.0 }, 2, .row, weighted_confusion_rates[0..4]));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0, 0.0, 0.0, 0.0 }, weighted_confusion_rates[0..4]);
+    try std.testing.expectEqual(@as(?usize, 4), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &[_]f64{ 4.0, 0.0, 0.0, 0.0 }, 2, .column, weighted_confusion_rates[0..4]));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0, 0.0, 0.0, 0.0 }, weighted_confusion_rates[0..4]);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), B.weightedMulticlassAccuracyFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3).?, 0.00001);
     const weighted_multiclass_jaccard = B.weightedMulticlassJaccardFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3).?;
     try std.testing.expectApproxEqAbs(@as(f64, 0.3413461538461539), weighted_multiclass_jaccard.macro_jaccard, 0.00001);
@@ -17891,6 +18091,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &negative_multiclass_sample_weights, &weighted_confusion_matrix));
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &[_]f64{0.0} ** multiclass_expected.len, &weighted_confusion_matrix));
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassConfusionMatrixSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, weighted_confusion_matrix[0..8]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&[_]usize{0} ** 4, 2, f64, .total, confusion_rates[0..4]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&confusion_matrix, 0, f64, .total, &confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixRatesFromConfusionMatrixAs(&confusion_matrix, 3, f64, .total, confusion_rates[0..8]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixRatesSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, .total, confusion_matrix[0..8], &confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &[_]f64{0.0} ** 4, 2, .total, weighted_confusion_rates[0..4]));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &[_]f64{ -1.0, 0.0, 0.0, 0.0 }, 2, .total, weighted_confusion_rates[0..4]));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 0, .total, &weighted_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3, .total, weighted_confusion_rates[0..8]));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassConfusionMatrixRatesSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, .total, weighted_confusion_matrix[0..8], &weighted_confusion_rates));
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassAccuracyFromConfusionMatrixAs(f64, &[_]f64{0.0} ** 4, 2));
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassMatthewsCorrelationFromConfusionMatrixAs(f64, &[_]f64{ 4.0, 0.0, 0.0, 0.0 }, 2));
     try std.testing.expectEqual(@as(?f64, null), B.weightedMulticlassCohensKappaFromConfusionMatrixAs(f64, &[_]f64{ 4.0, 0.0, 0.0, 0.0 }, 2));
