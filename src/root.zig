@@ -1661,6 +1661,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        pub inline fn slidingSumSliceCheckedAs(comptime U: type, input: []const T, output: []U, window: usize) ?usize {
+            requireLaneType(U);
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (output.len < out_len) return null;
+            return slidingSumSliceAs(U, input, output, window);
+        }
+
         /// Sliding-window arithmetic mean over `input`.
         ///
         /// Writes `input.len - window + 1` means to `output` and returns that
@@ -1686,6 +1694,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 output[i] = sum / n;
             }
             return out_len;
+        }
+
+        pub inline fn slidingMeanSliceCheckedAs(comptime U: type, input: []const T, output: []U, window: usize) ?usize {
+            comptime requireFloatLane(U, "slidingMeanSliceCheckedAs");
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (output.len < out_len) return null;
+            return slidingMeanSliceAs(U, input, output, window);
         }
 
         /// Sliding-window population variance over `input`.
@@ -1723,6 +1739,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        pub inline fn slidingVarianceSliceCheckedAs(comptime U: type, input: []const T, output: []U, window: usize) ?usize {
+            comptime requireFloatLane(U, "slidingVarianceSliceCheckedAs");
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (output.len < out_len) return null;
+            return slidingVarianceSliceAs(U, input, output, window);
+        }
+
         /// Sliding-window population standard deviation over `input`.
         pub inline fn slidingStddevSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
             const count = slidingVarianceSliceAs(U, input, output, window);
@@ -1731,6 +1755,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 output[i] = @sqrt(output[i]);
             }
             return count;
+        }
+
+        pub inline fn slidingStddevSliceCheckedAs(comptime U: type, input: []const T, output: []U, window: usize) ?usize {
+            comptime requireFloatLane(U, "slidingStddevSliceCheckedAs");
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (output.len < out_len) return null;
+            return slidingStddevSliceAs(U, input, output, window);
         }
 
         /// Sliding-window mean and population variance in one pass.
@@ -1776,6 +1808,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        pub inline fn slidingMeanVarianceSliceCheckedAs(
+            comptime U: type,
+            input: []const T,
+            mean_output: []U,
+            variance_output: []U,
+            window: usize,
+        ) ?usize {
+            comptime requireFloatLane(U, "slidingMeanVarianceSliceCheckedAs");
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (mean_output.len < out_len or variance_output.len < out_len) return null;
+            return slidingMeanVarianceSliceAs(U, input, mean_output, variance_output, window);
+        }
+
         /// Sliding-window mean and population standard deviation in one pass.
         pub inline fn slidingMeanStddevSliceAs(
             comptime U: type,
@@ -1790,6 +1836,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 stddev_output[i] = @sqrt(stddev_output[i]);
             }
             return count;
+        }
+
+        pub inline fn slidingMeanStddevSliceCheckedAs(
+            comptime U: type,
+            input: []const T,
+            mean_output: []U,
+            stddev_output: []U,
+            window: usize,
+        ) ?usize {
+            comptime requireFloatLane(U, "slidingMeanStddevSliceCheckedAs");
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (mean_output.len < out_len or stddev_output.len < out_len) return null;
+            return slidingMeanStddevSliceAs(U, input, mean_output, stddev_output, window);
         }
 
         /// Sliding-window population covariance over paired slices.
@@ -1832,6 +1892,15 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 output[i] = sum_xy / n - mean_x * mean_y;
             }
             return out_len;
+        }
+
+        pub inline fn slidingCovarianceSliceCheckedAs(comptime U: type, lhs: []const T, rhs: []const T, output: []U, window: usize) ?usize {
+            comptime requireFloatLane(U, "slidingCovarianceSliceCheckedAs");
+            if (window == 0 or lhs.len < window) return 0;
+            if (rhs.len < lhs.len) return null;
+            const out_len = lhs.len - window + 1;
+            if (output.len < out_len) return null;
+            return slidingCovarianceSliceAs(U, lhs, rhs, output, window);
         }
 
         /// Sliding-window Pearson correlation over paired slices.
@@ -1895,6 +1964,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        pub inline fn slidingCorrelationSliceCheckedAs(
+            comptime U: type,
+            lhs: []const T,
+            rhs: []const T,
+            output: []U,
+            window: usize,
+            zero_variance_fill: U,
+        ) ?usize {
+            comptime requireFloatLane(U, "slidingCorrelationSliceCheckedAs");
+            if (window == 0 or lhs.len < window) return 0;
+            if (rhs.len < lhs.len) return null;
+            const out_len = lhs.len - window + 1;
+            if (output.len < out_len) return null;
+            return slidingCorrelationSliceAs(U, lhs, rhs, output, window, zero_variance_fill);
+        }
+
         /// Sliding-window covariance and Pearson correlation in one pass.
         pub inline fn slidingCovarianceCorrelationSliceAs(
             comptime U: type,
@@ -1956,6 +2041,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        pub inline fn slidingCovarianceCorrelationSliceCheckedAs(
+            comptime U: type,
+            lhs: []const T,
+            rhs: []const T,
+            covariance_output: []U,
+            correlation_output: []U,
+            window: usize,
+            zero_variance_fill: U,
+        ) ?usize {
+            comptime requireFloatLane(U, "slidingCovarianceCorrelationSliceCheckedAs");
+            if (window == 0 or lhs.len < window) return 0;
+            if (rhs.len < lhs.len) return null;
+            const out_len = lhs.len - window + 1;
+            if (covariance_output.len < out_len or correlation_output.len < out_len) return null;
+            return slidingCovarianceCorrelationSliceAs(U, lhs, rhs, covariance_output, correlation_output, window, zero_variance_fill);
+        }
+
         /// Adjacent first differences over `input`.
         ///
         /// Writes `input[i + 1] - input[i]` into `output[i]` and returns
@@ -2003,6 +2105,13 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        pub inline fn slidingMinSliceChecked(input: []const T, output: []T, scratch_indexes: []usize, window: usize) ?usize {
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (output.len < out_len or scratch_indexes.len < input.len) return null;
+            return slidingMinSlice(input, output, scratch_indexes, window);
+        }
+
         /// Sliding-window maximum over `input`.
         ///
         /// Writes `input.len - window + 1` maxima to `output` and returns that
@@ -2026,6 +2135,13 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return out_len;
+        }
+
+        pub inline fn slidingMaxSliceChecked(input: []const T, output: []T, scratch_indexes: []usize, window: usize) ?usize {
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (output.len < out_len or scratch_indexes.len < input.len) return null;
+            return slidingMaxSlice(input, output, scratch_indexes, window);
         }
 
         /// Sliding-window min and max over `input` in one pass.
@@ -2070,6 +2186,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return out_len;
+        }
+
+        pub inline fn slidingMinMaxSliceChecked(
+            input: []const T,
+            min_output: []T,
+            max_output: []T,
+            scratch_indexes: []usize,
+            window: usize,
+        ) ?usize {
+            if (window == 0 or input.len < window) return 0;
+            const out_len = input.len - window + 1;
+            if (input.len > std.math.maxInt(usize) / 2) return null;
+            const scratch_len = input.len * 2;
+            if (min_output.len < out_len or max_output.len < out_len or scratch_indexes.len < scratch_len) return null;
+            return slidingMinMaxSlice(input, min_output, max_output, scratch_indexes, window);
         }
 
         pub inline fn sumSliceCompensatedAs(input: []const T, comptime U: type) U {
@@ -10657,22 +10788,31 @@ test "slice pipeline helpers" {
     var sliding_bytes = [_]u64{0} ** 7;
     try std.testing.expectEqual(@as(usize, 7), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, 3));
     try std.testing.expectEqual([7]u64{ 280, 60, 90, 120, 150, 180, 210 }, sliding_bytes);
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingSumSliceCheckedAs(u64, &bytes, &sliding_bytes, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingSumSliceCheckedAs(u64, &bytes, sliding_bytes[0..6], 3));
     try std.testing.expectEqual(@as(usize, 0), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, 0));
     try std.testing.expectEqual(@as(usize, 0), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, bytes.len + 1));
+    try std.testing.expectEqual(@as(?usize, 0), B.slidingSumSliceCheckedAs(u64, &bytes, sliding_bytes[0..0], 0));
     var sliding_mean = [_]f64{0} ** 7;
     var sliding_variance = [_]f64{0} ** 7;
     try std.testing.expectEqual(@as(usize, 7), B.slidingMeanSliceAs(f64, &bytes, &sliding_mean, 3));
     try std.testing.expectApproxEqAbs(@as(f64, 280.0 / 3.0), sliding_mean[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 20.0), sliding_mean[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 30.0), sliding_mean[2], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingMeanSliceCheckedAs(f64, &bytes, &sliding_mean, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMeanSliceCheckedAs(f64, &bytes, sliding_mean[0..6], 3));
     try std.testing.expectEqual(@as(usize, 7), B.slidingVarianceSliceAs(f64, &bytes, &sliding_variance, 3));
     try std.testing.expectApproxEqAbs(@as(f64, 12288.888888888889), sliding_variance[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[2], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingVarianceSliceCheckedAs(f64, &bytes, &sliding_variance, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingVarianceSliceCheckedAs(f64, &bytes, sliding_variance[0..6], 3));
     var sliding_stddev = [_]f64{0} ** 7;
     try std.testing.expectEqual(@as(usize, 7), B.slidingStddevSliceAs(f64, &bytes, &sliding_stddev, 3));
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 12288.888888888889)), sliding_stddev[0], 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 66.66666666666667)), sliding_stddev[1], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingStddevSliceCheckedAs(f64, &bytes, &sliding_stddev, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingStddevSliceCheckedAs(f64, &bytes, sliding_stddev[0..6], 3));
     @memset(&sliding_mean, 0);
     @memset(&sliding_variance, 0);
     try std.testing.expectEqual(@as(usize, 7), B.slidingMeanVarianceSliceAs(f64, &bytes, &sliding_mean, &sliding_variance, 3));
@@ -10680,12 +10820,18 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 20.0), sliding_mean[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 12288.888888888889), sliding_variance[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 66.66666666666667), sliding_variance[1], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingMeanVarianceSliceCheckedAs(f64, &bytes, &sliding_mean, &sliding_variance, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMeanVarianceSliceCheckedAs(f64, &bytes, sliding_mean[0..6], &sliding_variance, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMeanVarianceSliceCheckedAs(f64, &bytes, &sliding_mean, sliding_variance[0..6], 3));
     @memset(&sliding_mean, 0);
     @memset(&sliding_stddev, 0);
     try std.testing.expectEqual(@as(usize, 7), B.slidingMeanStddevSliceAs(f64, &bytes, &sliding_mean, &sliding_stddev, 3));
     try std.testing.expectApproxEqAbs(@as(f64, 280.0 / 3.0), sliding_mean[0], 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 12288.888888888889)), sliding_stddev[0], 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 66.66666666666667)), sliding_stddev[1], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingMeanStddevSliceCheckedAs(f64, &bytes, &sliding_mean, &sliding_stddev, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMeanStddevSliceCheckedAs(f64, &bytes, sliding_mean[0..6], &sliding_stddev, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMeanStddevSliceCheckedAs(f64, &bytes, &sliding_mean, sliding_stddev[0..6], 3));
     try std.testing.expectEqual(@as(usize, 0), B.slidingMeanSliceAs(f64, &bytes, &sliding_mean, 0));
     try std.testing.expectEqual(@as(usize, 0), B.slidingVarianceSliceAs(f64, &bytes, &sliding_variance, bytes.len + 1));
     try std.testing.expectEqual(@as(usize, 0), B.slidingMeanVarianceSliceAs(f64, &bytes, &sliding_mean, &sliding_variance, 0));
@@ -10701,6 +10847,16 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 7), B.slidingMinMaxSlice(&bytes, &sliding_min, &sliding_max, &sliding_indexes, 3));
     try std.testing.expectEqual([7]u8{ 10, 10, 20, 30, 40, 50, 60 }, sliding_min);
     try std.testing.expectEqual([7]u8{ 250, 30, 40, 50, 60, 70, 80 }, sliding_max);
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingMinSliceChecked(&bytes, &sliding_min, sliding_indexes[0..bytes.len], 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMinSliceChecked(&bytes, sliding_min[0..6], sliding_indexes[0..bytes.len], 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMinSliceChecked(&bytes, &sliding_min, sliding_indexes[0 .. bytes.len - 1], 3));
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingMaxSliceChecked(&bytes, &sliding_max, sliding_indexes[0..bytes.len], 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMaxSliceChecked(&bytes, sliding_max[0..6], sliding_indexes[0..bytes.len], 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMaxSliceChecked(&bytes, &sliding_max, sliding_indexes[0 .. bytes.len - 1], 3));
+    try std.testing.expectEqual(@as(?usize, 7), B.slidingMinMaxSliceChecked(&bytes, &sliding_min, &sliding_max, &sliding_indexes, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMinMaxSliceChecked(&bytes, sliding_min[0..6], &sliding_max, &sliding_indexes, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMinMaxSliceChecked(&bytes, &sliding_min, sliding_max[0..6], &sliding_indexes, 3));
+    try std.testing.expectEqual(@as(?usize, null), B.slidingMinMaxSliceChecked(&bytes, &sliding_min, &sliding_max, sliding_indexes[0 .. bytes.len * 2 - 1], 3));
     try std.testing.expectEqual(@as(usize, 0), B.slidingMinSlice(&bytes, &sliding_min, sliding_indexes[0..bytes.len], 0));
     try std.testing.expectEqual(@as(usize, 0), B.slidingMaxSlice(&bytes, &sliding_max, sliding_indexes[0..bytes.len], bytes.len + 1));
     try std.testing.expectEqual(@as(usize, 0), B.slidingMinMaxSlice(&bytes, &sliding_min, &sliding_max, &sliding_indexes, 0));
@@ -10974,17 +11130,28 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 2), FV.slidingCovarianceSliceAs(f64, &stats_input, &stats_double, &sliding_covariance, 3));
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 3.0), sliding_covariance[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 3.0), sliding_covariance[1], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 2), FV.slidingCovarianceSliceCheckedAs(f64, &stats_input, &stats_double, &sliding_covariance, 3));
+    try std.testing.expectEqual(@as(?usize, null), FV.slidingCovarianceSliceCheckedAs(f64, &stats_input, &[_]f32{ 1.0, 2.0 }, &sliding_covariance, 3));
+    try std.testing.expectEqual(@as(?usize, null), FV.slidingCovarianceSliceCheckedAs(f64, &stats_input, &stats_double, sliding_covariance[0..1], 3));
     try std.testing.expectEqual(@as(usize, 2), FV.slidingCorrelationSliceAs(f64, &stats_input, &stats_double, &sliding_correlation, 3, 0.0));
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), sliding_correlation[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), sliding_correlation[1], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 2), FV.slidingCorrelationSliceCheckedAs(f64, &stats_input, &stats_double, &sliding_correlation, 3, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.slidingCorrelationSliceCheckedAs(f64, &stats_input, &[_]f32{ 1.0, 2.0 }, &sliding_correlation, 3, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.slidingCorrelationSliceCheckedAs(f64, &stats_input, &stats_double, sliding_correlation[0..1], 3, 0.0));
     try std.testing.expectEqual(@as(usize, 2), FV.slidingCovarianceCorrelationSliceAs(f64, &stats_input, &stats_inverse, &sliding_covariance, &sliding_correlation, 3, 0.0));
     try std.testing.expectApproxEqAbs(@as(f64, -4.0 / 3.0), sliding_covariance[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, -1.0), sliding_correlation[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, -1.0), sliding_correlation[1], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 2), FV.slidingCovarianceCorrelationSliceCheckedAs(f64, &stats_input, &stats_inverse, &sliding_covariance, &sliding_correlation, 3, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.slidingCovarianceCorrelationSliceCheckedAs(f64, &stats_input, &[_]f32{ 1.0, 2.0 }, &sliding_covariance, &sliding_correlation, 3, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.slidingCovarianceCorrelationSliceCheckedAs(f64, &stats_input, &stats_inverse, sliding_covariance[0..1], &sliding_correlation, 3, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.slidingCovarianceCorrelationSliceCheckedAs(f64, &stats_input, &stats_inverse, &sliding_covariance, sliding_correlation[0..1], 3, 0.0));
     try std.testing.expectEqual(@as(usize, 0), FV.slidingCovarianceSliceAs(f64, &stats_input, &[_]f32{ 1.0, 2.0 }, &sliding_covariance, 3));
     const constant_for_corr = [_]f32{ 2.0, 2.0, 2.0, 2.0 };
     try std.testing.expectEqual(@as(usize, 2), FV.slidingCorrelationSliceAs(f64, &constant_for_corr, &stats_double, &sliding_correlation, 3, 0.5));
     try std.testing.expectEqual([_]f64{ 0.5, 0.5 }, sliding_correlation);
+    try std.testing.expectEqual(@as(?usize, 0), FV.slidingCorrelationSliceCheckedAs(f64, &stats_input, &stats_double, sliding_correlation[0..0], 0, 0.0));
     const regression = FV.linearRegressionSliceAs(&stats_input, &stats_double, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 2.0), regression.slope, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), regression.intercept, 0.00001);
