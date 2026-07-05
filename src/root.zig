@@ -4104,6 +4104,31 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryPrecisionRecallAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryPrecisionRecallAtK");
+            return struct {
+                k: usize,
+                selected_count: usize,
+                true_positive: usize,
+                total_positive: usize,
+                precision: U,
+                recall: U,
+            };
+        }
+
+        pub fn WeightedBinaryPrecisionRecallAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedBinaryPrecisionRecallAtK");
+            return struct {
+                k: usize,
+                selected_count: usize,
+                selected_weight: U,
+                true_positive_weight: U,
+                total_positive_weight: U,
+                precision: U,
+                recall: U,
+            };
+        }
+
         pub fn BinaryPrecisionRecallPoint(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryPrecisionRecallPoint");
             return struct {
@@ -7898,6 +7923,94 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return best;
+        }
+
+        /// Precision and recall at top-k for scored binary labels.
+        ///
+        /// Scores are sorted descending into caller-provided scratch storage and
+        /// exactly `min(k, scores.len)` rows are selected. Ties at the cutoff keep
+        /// the stable input order used by `topKSliceIndexesDesc`.
+        pub inline fn precisionRecallAtKSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?BinaryPrecisionRecallAtK(U) {
+            comptime requireFloatLane(T, "precisionRecallAtKSliceAs");
+            comptime requireFloatLane(U, "precisionRecallAtKSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or k == 0) return null;
+            if (scratch_scores.len < scores.len or scratch_indexes.len < scores.len or scratch_top_indexes.len < @min(k, scores.len)) return null;
+
+            var total_positive: usize = 0;
+            for (expected_positive[0..scores.len]) |is_positive| {
+                total_positive += @intFromBool(is_positive);
+            }
+            if (total_positive == 0) return null;
+
+            const selected_count = topKSliceIndexesDesc(scores, scratch_scores, scratch_indexes, scratch_top_indexes, k);
+            var true_positive: usize = 0;
+            for (scratch_top_indexes[0..selected_count]) |index| {
+                true_positive += @intFromBool(expected_positive[index]);
+            }
+            return .{
+                .k = k,
+                .selected_count = selected_count,
+                .true_positive = true_positive,
+                .total_positive = total_positive,
+                .precision = @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(selected_count)),
+                .recall = @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(total_positive)),
+            };
+        }
+
+        /// Sample-weighted precision and recall at top-k for scored binary labels.
+        ///
+        /// Negative weights are rejected; zero-weight selected rows are allowed
+        /// but do not contribute to precision or recall. Returns null when the
+        /// selected top-k rows or all positive labels have zero weight.
+        pub inline fn weightedPrecisionRecallAtKSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?WeightedBinaryPrecisionRecallAtK(U) {
+            comptime requireFloatLane(T, "weightedPrecisionRecallAtKSliceAs");
+            comptime requireFloatLane(U, "weightedPrecisionRecallAtKSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or weights.len < scores.len or k == 0) return null;
+            if (scratch_scores.len < scores.len or scratch_indexes.len < scores.len or scratch_top_indexes.len < @min(k, scores.len)) return null;
+
+            var total_positive_weight: U = 0;
+            for (expected_positive[0..scores.len], weights[0..scores.len]) |is_positive, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (is_positive) total_positive_weight += weight_wide;
+            }
+            if (total_positive_weight == 0) return null;
+
+            const selected_count = topKSliceIndexesDesc(scores, scratch_scores, scratch_indexes, scratch_top_indexes, k);
+            var selected_weight: U = 0;
+            var true_positive_weight: U = 0;
+            for (scratch_top_indexes[0..selected_count]) |index| {
+                const weight_wide: U = @floatCast(weights[index]);
+                selected_weight += weight_wide;
+                if (expected_positive[index]) true_positive_weight += weight_wide;
+            }
+            if (selected_weight == 0) return null;
+            return .{
+                .k = k,
+                .selected_count = selected_count,
+                .selected_weight = selected_weight,
+                .true_positive_weight = true_positive_weight,
+                .total_positive_weight = total_positive_weight,
+                .precision = true_positive_weight / selected_weight,
+                .recall = true_positive_weight / total_positive_weight,
+            };
         }
 
         /// Precision/recall curve points for continuous scores and boolean labels.
@@ -16857,6 +16970,33 @@ test "slice pipeline helpers" {
     var weighted_ap_scratch = [_]f64{0} ** threshold_scores.len;
     try std.testing.expectApproxEqAbs(@as(f64, 418.0 / 525.0), FV.weightedAveragePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.7409137817806549), FV.weightedAveragePrecisionScoreSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch).?, 0.00001);
+    var score_topk_scratch = [_]f32{0} ** threshold_scores.len;
+    var score_topk_index_scratch = [_]usize{0} ** threshold_scores.len;
+    var score_topk_indexes = [_]usize{0} ** threshold_scores.len;
+    const pr_at_3 = FV.precisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), pr_at_3.k);
+    try std.testing.expectEqual(@as(usize, 3), pr_at_3.selected_count);
+    try std.testing.expectEqual(@as(usize, 2), pr_at_3.true_positive);
+    try std.testing.expectEqual(@as(usize, 5), pr_at_3.total_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), pr_at_3.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 5.0), pr_at_3.recall, 0.00001);
+    const pr_at_large_k = FV.precisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, threshold_scores.len + 5, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectEqual(threshold_scores.len + 5, pr_at_large_k.k);
+    try std.testing.expectEqual(threshold_scores.len, pr_at_large_k.selected_count);
+    try std.testing.expectEqual(@as(usize, 5), pr_at_large_k.true_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 9.0), pr_at_large_k.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), pr_at_large_k.recall, 0.00001);
+    const weighted_pr_at_3 = FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), weighted_pr_at_3.k);
+    try std.testing.expectEqual(@as(usize, 3), weighted_pr_at_3.selected_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.5), weighted_pr_at_3.selected_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), weighted_pr_at_3.true_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.5), weighted_pr_at_3.total_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5 / 4.5), weighted_pr_at_3.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5 / 5.5), weighted_pr_at_3.recall, 0.00001);
+    const weighted_pr_unit_at_3 = FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectApproxEqAbs(pr_at_3.precision, weighted_pr_unit_at_3.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(pr_at_3.recall, weighted_pr_unit_at_3.recall, 0.00001);
     var precision_recall_curve: [threshold_scores.len]FV.BinaryPrecisionRecallPoint(f64) = undefined;
     const precision_recall_count = FV.precisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64, &precision_recall_curve).?;
     try std.testing.expectEqual(threshold_scores.len, precision_recall_count);
@@ -17214,6 +17354,22 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, weighted_precision_recall_curve[0..8]));
+    try std.testing.expectEqual(@as(?FV.BinaryPrecisionRecallAtK(f64), null), FV.precisionRecallAtKSliceAs(&[_]f32{}, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryPrecisionRecallAtK(f64), null), FV.precisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, 0, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryPrecisionRecallAtK(f64), null), FV.precisionRecallAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryPrecisionRecallAtK(f64), null), FV.precisionRecallAtKSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryPrecisionRecallAtK(f64), null), FV.precisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, score_topk_scratch[0..8], &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryPrecisionRecallAtK(f64), null), FV.precisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, score_topk_index_scratch[0..8], &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryPrecisionRecallAtK(f64), null), FV.precisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, score_topk_indexes[0..2], f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, score_topk_scratch[0..8], &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, score_topk_index_scratch[0..8], &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryPrecisionRecallAtK(f64), null), FV.weightedPrecisionRecallAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, score_topk_indexes[0..2], f64));
     try std.testing.expectEqual(@as(?usize, null), FV.rocCurveSliceAs(&[_]f32{}, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64, &roc_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.rocCurveSliceAs(&threshold_scores, &[_]bool{ true, false }, &auc_scratch_scores, &auc_scratch_labels, f64, &roc_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.rocCurveSliceAs(&threshold_scores, &[_]bool{true} ** threshold_scores.len, &auc_scratch_scores, &auc_scratch_labels, f64, &roc_curve));
