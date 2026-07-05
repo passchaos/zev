@@ -7487,6 +7487,83 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total_weight;
         }
 
+        /// Writes each row's expected-label rank from row-major class scores.
+        ///
+        /// Rank is one-based and uses competition semantics: `1 + count(scores >
+        /// expected_score)`. Tied scores therefore share the best rank. This
+        /// helper avoids sorting when callers only need the ground-truth label's
+        /// rank.
+        pub inline fn labelRanksRowsSlice(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            output_ranks: []usize,
+        ) ?usize {
+            comptime requireFloatLane(T, "labelRanksRowsSlice");
+            if (class_count == 0 or scores.len == 0 or scores.len % class_count != 0) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count or output_ranks.len < row_count) return null;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                const expected_score = row_scores[expected_label];
+                var rank: usize = 1;
+                for (row_scores) |score| {
+                    rank += @intFromBool(score > expected_score);
+                }
+                output_ranks[row] = rank;
+            }
+            return row_count;
+        }
+
+        /// Mean reciprocal rank from row-major class scores and labels.
+        pub inline fn meanReciprocalRankRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            output_ranks: []usize,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "meanReciprocalRankRowsSliceAs");
+            comptime requireFloatLane(U, "meanReciprocalRankRowsSliceAs");
+            const row_count = labelRanksRowsSlice(scores, expected_labels, class_count, output_ranks) orelse return null;
+            var sum: U = 0;
+            for (output_ranks[0..row_count]) |rank| {
+                sum += 1 / @as(U, @floatFromInt(rank));
+            }
+            return sum / @as(U, @floatFromInt(row_count));
+        }
+
+        /// Sample-weighted mean reciprocal rank from row-major class scores.
+        ///
+        /// Negative weights are rejected; zero-weight rows are skipped.
+        pub inline fn weightedMeanReciprocalRankRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            output_ranks: []usize,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMeanReciprocalRankRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMeanReciprocalRankRowsSliceAs");
+            const row_count = labelRanksRowsSlice(scores, expected_labels, class_count, output_ranks) orelse return null;
+            if (row_weights.len < row_count) return null;
+            var weighted_sum: U = 0;
+            var total_weight: U = 0;
+            for (output_ranks[0..row_count], row_weights[0..row_count]) |rank, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                weighted_sum += weight_wide / @as(U, @floatFromInt(rank));
+                total_weight += weight_wide;
+            }
+            if (total_weight == 0) return null;
+            return weighted_sum / total_weight;
+        }
+
         /// Writes whether each row's expected label appears in that row's top-k scores.
         ///
         /// `scores` contains `row_count * class_count` scores, one row per
@@ -17381,6 +17458,16 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.MulticlassMetrics(f64), null), FV.multiclassMetricsFromScoreRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, &score_confusion_matrix, f64));
     try std.testing.expectEqual(@as(?FV.MulticlassMetrics(f64), null), FV.multiclassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, score_confusion_matrix[0..8], f64));
     try std.testing.expectEqual(@as(?FV.WeightedMulticlassMetrics(f64), null), FV.weightedMulticlassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, weighted_score_confusion_matrix[0..8]));
+    var label_ranks = [_]usize{0} ** topk_expected_labels.len;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.labelRanksRowsSlice(&class_scores, &topk_expected_labels, 3, &label_ranks));
+    try std.testing.expectEqualSlices(usize, &.{ 1, 2, 1, 2 }, &label_ranks);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanReciprocalRankRowsSliceAs(&class_scores, &topk_expected_labels, 3, &label_ranks, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.meanReciprocalRankRowsSliceAs(&class_scores, &topk_expected_labels, 3, &label_ranks, f64).?,
+        FV.weightedMeanReciprocalRankRowsSliceAs(&class_scores, &topk_expected_labels, &topk_unit_weights, 3, &label_ranks, f64).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7), FV.weightedMeanReciprocalRankRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, &label_ranks, f64).?, 0.00001);
     var topk_hits = [_]bool{false} ** topk_expected_labels.len;
     try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 1, &topk_hits, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectEqual([_]bool{ true, false, true, false }, topk_hits);
@@ -17497,6 +17584,18 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.8800000000000001), weighted_ovr_average_precision.weighted_average_precision, 0.00001);
     try std.testing.expectEqual(@as(usize, 3), weighted_ovr_average_precision.valid_class_count);
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_ovr_average_precision.weighted_support, 0.00001);
+    try std.testing.expectEqual(@as(?usize, null), FV.labelRanksRowsSlice(&[_]f32{}, &topk_expected_labels, 3, &label_ranks));
+    try std.testing.expectEqual(@as(?usize, null), FV.labelRanksRowsSlice(&class_scores, &topk_expected_labels, 0, &label_ranks));
+    try std.testing.expectEqual(@as(?usize, null), FV.labelRanksRowsSlice(class_scores[0..11], &topk_expected_labels, 3, &label_ranks));
+    try std.testing.expectEqual(@as(?usize, null), FV.labelRanksRowsSlice(&class_scores, &[_]usize{3}, 3, &label_ranks));
+    try std.testing.expectEqual(@as(?usize, null), FV.labelRanksRowsSlice(&class_scores, &topk_expected_labels, 3, label_ranks[0..3]));
+    try std.testing.expectEqual(@as(?f64, null), FV.meanReciprocalRankRowsSliceAs(&[_]f32{}, &topk_expected_labels, 3, &label_ranks, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.meanReciprocalRankRowsSliceAs(&class_scores, &[_]usize{3}, 3, &label_ranks, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanReciprocalRankRowsSliceAs(&[_]f32{}, &topk_expected_labels, &topk_row_weights, 3, &label_ranks, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanReciprocalRankRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, &label_ranks, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanReciprocalRankRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, &label_ranks, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanReciprocalRankRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, &label_ranks, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanReciprocalRankRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, label_ranks[0..3], f64));
     try std.testing.expectEqual(@as(?usize, null), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 0, &topk_hits, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectEqual(@as(?usize, null), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 1, topk_hits[0..3], &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectEqual(@as(?usize, null), FV.topKHitCountRowsSlice(&class_scores, &[_]usize{3}, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
