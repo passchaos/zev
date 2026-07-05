@@ -878,6 +878,19 @@ double hwy_f64_complex_mul_abs2_sum(const double* ar, const double* ai, const do
   return total;
 }
 
+double hwy_f64_reverse_checksum(const double* data, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  auto acc = hwy::HWY_NAMESPACE::Zero(d);
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::Reverse(d, hwy::HWY_NAMESPACE::LoadU(d, data + i)));
+  }
+  double total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) total += data[i];
+  return total;
+}
+
 int64_t hwy_i8_reverse_checksum(const int8_t* data, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<int8_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);

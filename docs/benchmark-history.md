@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f64 reverse checksum coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f64_reverse_checksum`, extending floating reverse/shuffle checksum coverage from f32 to f64 against real Google Highway. Both sides reverse lanes inside each loaded vector before reducing, preserving the checksum while exercising Highway `Reverse` and zev `.reverse()` on f64 lanes; the zev side uses Zig-style `Fixed(f64, 1024)` loads, per-vector reverse, and a fixed-width accumulator. Focused smoke checks for the new row had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.562` / `1.588` at 1024, `1.778` / `1.779` at 4096, and `1.287` / `1.272` at 16384; the full gate rows were `1.561` / `1.579`, `1.768` / `1.778`, and `1.286` / `1.278`. This extends the corpus to 231 unique kernels / 693 benchmark rows. The full gate still does not prove overall zev superiority over Highway: sub-1 best-run rows included `u32_minmax_sum=0.969` at 1024 plus `f64_count_ne=0.977`, `f64_count_lt=0.978`, `f64_count_ge=0.985`, and `u32_minmax_sum=0.971` at 4096; low average-time rows included `f32_sqrt_store=0.997` at 1024, `u32_minmax_sum=0.997` at 4096, and `f32_sqrt_store=0.999` / `u64_gather_stride_sum=0.994` at 16384; broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 f32 reverse checksum coverage validation
 
 - Command:
