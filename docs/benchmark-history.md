@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i32 masked rotmix coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i32_masked_rotmix_sum`, covering signed 32-bit masked bit-pattern rotate/bitwise reduction `sum((rotl(@bitCast(a), 5) ^ rotr(@bitCast(b), 7)) & 0x000f_ffff) where a < 0 and b < 0` against real Google Highway. The zev side uses Zig-style fixed1024 signed loads, sign-mask selection, bitcasts to `u32`, per-lane rotate-left/right helpers, XOR/mask, and a bounded wrapping `u32` accumulator with periodic `u64` flushes. The Highway baseline uses `ScalableTag<int32_t>`, `RebindToUnsigned`/`BitCast`, sign-bit masks, `IfThenElse`, `RotateLeft<5>`, `RotateRight<7>`, `Xor`/`And`, and unsigned vector reduction over the selected bit patterns. Focused smoke checks for the new row had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.483` / `1.498` at 1024, `1.538` / `1.514` at 4096, and `1.894` / `1.808` at 16384; the full gate rows were `1.480` / `1.489`, `1.545` / `1.543`, and `1.604` / `1.583`. This extends the corpus to 227 unique kernels / 681 benchmark rows. The full gate still does not prove overall zev superiority over Highway: sub-1 best-run rows included `i16_popcount_sum=0.950` at 1024 and `f32_sqrt_store=0.998` at 16384; low average-time rows included `i16_popcount_sum=0.888`, `f64_cosine_similarity=0.995`, and `f32_cosine_similarity=0.996` at 1024, `u32_count_ge=0.976` at 4096, plus `u64_gather_stride_sum=0.959`, `f32_sqrt_store=0.997`, and `u32_scatter_stride_store=0.998` at 16384; broad cross-target and full-kernel superiority remain unproven.
+
 ## 2026-07-05 u32 masked rotmix coverage validation
 
 - Command:
