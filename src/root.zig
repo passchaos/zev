@@ -6311,6 +6311,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn findSliceIndexesWhereChecked(input: []const T, output: []usize, comptime predicate: fn (T) bool) ?usize {
+            const needed = countSliceWhere(input, predicate);
+            if (output.len < needed) return null;
+            return findSliceIndexesWhere(input, output, predicate);
+        }
+
         pub inline fn findSliceIndexesEq(input: []const T, output: []usize, value: T) usize {
             const value_v = splat(value);
             var written: usize = 0;
@@ -6326,6 +6332,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return written;
+        }
+
+        pub inline fn findSliceIndexesEqChecked(input: []const T, output: []usize, value: T) ?usize {
+            const needed = countSliceEq(input, value);
+            if (output.len < needed) return null;
+            return findSliceIndexesEq(input, output, value);
         }
 
         pub inline fn findSliceIndexesNe(input: []const T, output: []usize, value: T) usize {
@@ -6345,6 +6357,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn findSliceIndexesNeChecked(input: []const T, output: []usize, value: T) ?usize {
+            const needed = countSliceNe(input, value);
+            if (output.len < needed) return null;
+            return findSliceIndexesNe(input, output, value);
+        }
+
         pub inline fn findSliceIndexesLt(input: []const T, output: []usize, value: T) usize {
             const value_v = splat(value);
             var written: usize = 0;
@@ -6360,6 +6378,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return written;
+        }
+
+        pub inline fn findSliceIndexesLtChecked(input: []const T, output: []usize, value: T) ?usize {
+            const needed = countSliceLt(input, value);
+            if (output.len < needed) return null;
+            return findSliceIndexesLt(input, output, value);
         }
 
         pub inline fn findSliceIndexesLe(input: []const T, output: []usize, value: T) usize {
@@ -6379,6 +6403,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn findSliceIndexesLeChecked(input: []const T, output: []usize, value: T) ?usize {
+            const needed = countSliceLe(input, value);
+            if (output.len < needed) return null;
+            return findSliceIndexesLe(input, output, value);
+        }
+
         pub inline fn findSliceIndexesGt(input: []const T, output: []usize, value: T) usize {
             const value_v = splat(value);
             var written: usize = 0;
@@ -6394,6 +6424,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return written;
+        }
+
+        pub inline fn findSliceIndexesGtChecked(input: []const T, output: []usize, value: T) ?usize {
+            const needed = countSliceGt(input, value);
+            if (output.len < needed) return null;
+            return findSliceIndexesGt(input, output, value);
         }
 
         pub inline fn findSliceIndexesGe(input: []const T, output: []usize, value: T) usize {
@@ -6413,6 +6449,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn findSliceIndexesGeChecked(input: []const T, output: []usize, value: T) ?usize {
+            const needed = countSliceGe(input, value);
+            if (output.len < needed) return null;
+            return findSliceIndexesGe(input, output, value);
+        }
+
         inline fn findSliceIndexesRange(input: []const T, output: []usize, lo: T, hi: T, comptime closed: bool) usize {
             var written: usize = 0;
             var i: usize = 0;
@@ -6429,12 +6471,26 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        inline fn findSliceIndexesRangeChecked(input: []const T, output: []usize, lo: T, hi: T, comptime closed: bool) ?usize {
+            const needed = if (closed) countSliceInClosedRange(input, lo, hi) else countSliceInRange(input, lo, hi);
+            if (output.len < needed) return null;
+            return findSliceIndexesRange(input, output, lo, hi, closed);
+        }
+
         pub inline fn findSliceIndexesInRange(input: []const T, output: []usize, lo: T, hi: T) usize {
             return findSliceIndexesRange(input, output, lo, hi, false);
         }
 
+        pub inline fn findSliceIndexesInRangeChecked(input: []const T, output: []usize, lo: T, hi: T) ?usize {
+            return findSliceIndexesRangeChecked(input, output, lo, hi, false);
+        }
+
         pub inline fn findSliceIndexesInClosedRange(input: []const T, output: []usize, lo: T, hi: T) usize {
             return findSliceIndexesRange(input, output, lo, hi, true);
+        }
+
+        pub inline fn findSliceIndexesInClosedRangeChecked(input: []const T, output: []usize, lo: T, hi: T) ?usize {
+            return findSliceIndexesRangeChecked(input, output, lo, hi, true);
         }
 
         pub inline fn minSliceIndex(input: []const T) ?usize {
@@ -10533,32 +10589,52 @@ test "slice pipeline helpers" {
     const positive_index_count = V.findSliceIndexesWhere(&input, &positive_indexes, isPositiveBoolI32);
     try std.testing.expectEqual(@as(usize, 5), positive_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 2, 4, 5, 7, 8 }, positive_indexes[0..positive_index_count]);
+    try std.testing.expectEqual(@as(?usize, 5), V.findSliceIndexesWhereChecked(&input, &positive_indexes, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesWhereChecked(&input, positive_indexes[0..4], isPositiveBoolI32));
     try std.testing.expectEqual(@as(usize, 0), V.findSliceIndexesWhere(&input, &positive_indexes, greaterThan100I32));
+    try std.testing.expectEqual(@as(?usize, 0), V.findSliceIndexesWhereChecked(&input, positive_indexes[0..0], greaterThan100I32));
     const eq_zero_index_count = V.findSliceIndexesEq(&input, &positive_indexes, 0);
     try std.testing.expectEqual(@as(usize, 1), eq_zero_index_count);
     try std.testing.expectEqualSlices(usize, &.{1}, positive_indexes[0..eq_zero_index_count]);
+    try std.testing.expectEqual(@as(?usize, 1), V.findSliceIndexesEqChecked(&input, positive_indexes[0..1], 0));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesEqChecked(&input, positive_indexes[0..0], 0));
     const ne_zero_index_count = V.findSliceIndexesNe(&input, &positive_indexes, 0);
     try std.testing.expectEqual(@as(usize, 8), ne_zero_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 0, 2, 3, 4, 5, 6, 7, 8 }, positive_indexes[0..ne_zero_index_count]);
+    try std.testing.expectEqual(@as(?usize, 8), V.findSliceIndexesNeChecked(&input, positive_indexes[0..8], 0));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesNeChecked(&input, positive_indexes[0..7], 0));
     const lt_zero_index_count = V.findSliceIndexesLt(&input, &positive_indexes, 0);
     try std.testing.expectEqual(@as(usize, 3), lt_zero_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 0, 3, 6 }, positive_indexes[0..lt_zero_index_count]);
+    try std.testing.expectEqual(@as(?usize, 3), V.findSliceIndexesLtChecked(&input, positive_indexes[0..3], 0));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesLtChecked(&input, positive_indexes[0..2], 0));
     const le_zero_index_count = V.findSliceIndexesLe(&input, &positive_indexes, 0);
     try std.testing.expectEqual(@as(usize, 4), le_zero_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 0, 1, 3, 6 }, positive_indexes[0..le_zero_index_count]);
+    try std.testing.expectEqual(@as(?usize, 4), V.findSliceIndexesLeChecked(&input, positive_indexes[0..4], 0));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesLeChecked(&input, positive_indexes[0..3], 0));
     const gt_zero_index_count = V.findSliceIndexesGt(&input, &positive_indexes, 0);
     try std.testing.expectEqual(@as(usize, 5), gt_zero_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 2, 4, 5, 7, 8 }, positive_indexes[0..gt_zero_index_count]);
+    try std.testing.expectEqual(@as(?usize, 5), V.findSliceIndexesGtChecked(&input, positive_indexes[0..5], 0));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesGtChecked(&input, positive_indexes[0..4], 0));
     const ge_nine_index_count = V.findSliceIndexesGe(&input, &positive_indexes, 9);
     try std.testing.expectEqual(@as(usize, 2), ge_nine_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 7, 8 }, positive_indexes[0..ge_nine_index_count]);
+    try std.testing.expectEqual(@as(?usize, 2), V.findSliceIndexesGeChecked(&input, positive_indexes[0..2], 9));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesGeChecked(&input, positive_indexes[0..1], 9));
     const range_index_count = V.findSliceIndexesInRange(&input, &positive_indexes, 5, 10);
     try std.testing.expectEqual(@as(usize, 3), range_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 4, 5, 7 }, positive_indexes[0..range_index_count]);
+    try std.testing.expectEqual(@as(?usize, 3), V.findSliceIndexesInRangeChecked(&input, positive_indexes[0..3], 5, 10));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesInRangeChecked(&input, positive_indexes[0..2], 5, 10));
     const closed_range_index_count = V.findSliceIndexesInClosedRange(&input, &positive_indexes, 5, 10);
     try std.testing.expectEqual(@as(usize, 4), closed_range_index_count);
     try std.testing.expectEqualSlices(usize, &.{ 4, 5, 7, 8 }, positive_indexes[0..closed_range_index_count]);
+    try std.testing.expectEqual(@as(?usize, 4), V.findSliceIndexesInClosedRangeChecked(&input, positive_indexes[0..4], 5, 10));
+    try std.testing.expectEqual(@as(?usize, null), V.findSliceIndexesInClosedRangeChecked(&input, positive_indexes[0..3], 5, 10));
     try std.testing.expectEqual(@as(usize, 0), V.findSliceIndexesInRange(&input, &positive_indexes, 10, 5));
+    try std.testing.expectEqual(@as(?usize, 0), V.findSliceIndexesInRangeChecked(&input, positive_indexes[0..0], 10, 5));
     try std.testing.expectEqual(@as(?usize, 6), V.minSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, 8), V.maxSliceIndex(&input));
     try std.testing.expectEqual(@as(?usize, null), V.minSliceIndex(&[_]i32{}));
