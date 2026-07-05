@@ -2369,10 +2369,35 @@ noinline fn zevF32CosineSimilarity(a: []const f32, b: []const f32) f32 {
 noinline fn zevF32MaskedCosineSimilarity(a: []const f32, b: []const f32) f32 {
     const V = zev.Native(f32);
     const zero = V.zero();
-    var dot_acc = zero;
-    var a2_acc = zero;
-    var b2_acc = zero;
+    var dot_acc0 = zero;
+    var dot_acc1 = zero;
+    var a2_acc0 = zero;
+    var a2_acc1 = zero;
+    var b2_acc0 = zero;
+    var b2_acc1 = zero;
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= a.len) : (i += 2 * V.lane_count) {
+        const a0 = V.load(a[i..]);
+        const b0 = V.load(b[i..]);
+        const mask0 = a0.gt(zero);
+        const selected_a0 = V.blend(mask0, a0, zero);
+        const selected_b0 = V.blend(mask0, b0, zero);
+        dot_acc0 = dot_acc0.add(selected_a0.mul(selected_b0));
+        a2_acc0 = a2_acc0.add(selected_a0.mul(selected_a0));
+        b2_acc0 = b2_acc0.add(selected_b0.mul(selected_b0));
+
+        const a1 = V.load(a[i + V.lane_count ..]);
+        const b1 = V.load(b[i + V.lane_count ..]);
+        const mask1 = a1.gt(zero);
+        const selected_a1 = V.blend(mask1, a1, zero);
+        const selected_b1 = V.blend(mask1, b1, zero);
+        dot_acc1 = dot_acc1.add(selected_a1.mul(selected_b1));
+        a2_acc1 = a2_acc1.add(selected_a1.mul(selected_a1));
+        b2_acc1 = b2_acc1.add(selected_b1.mul(selected_b1));
+    }
+    var dot_acc = dot_acc0.add(dot_acc1);
+    var a2_acc = a2_acc0.add(a2_acc1);
+    var b2_acc = b2_acc0.add(b2_acc1);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]);
         const bv = V.load(b[i..]);

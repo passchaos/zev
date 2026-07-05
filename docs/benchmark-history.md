@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f32 masked cosine two-accumulator optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes `f32_masked_cosine_similarity` from one native-width selected-lane accumulator set to two independent native-width accumulator sets for dot/a²/b², while preserving the `a > 0` mask semantics, scalar tail, and real Highway `ScalableTag<float>` + `Gt`/`IfThenElse` + `Mul`/`Add`/`ReduceSum` baseline. This is distinct from the earlier rejected native four-accumulator masked-cosine shape. Focused gate-configuration rows were `1.066` / noisy `0.304` at 1024, `1.106` / `1.099` at 4096, and `1.116` / `1.101` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; a clean 1024 stability rerun produced `1.086` / `1.088`. The full `bench-gate` invocation exited successfully; retained rows were about `1.065` best-run at 1024, `1.107` / noisy `2.730` at 4096, and `1.116` / `1.051` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves recent f32 masked-cosine best-run evidence around `1.03`-`1.06`, but noisy average rows and remaining low/parity sqrt/gather/scatter/count rows mean this is not broad zev superiority proof.
+
 ## 2026-07-05 f64 clamp fixed512 two-accumulator optimization validation
 
 - Command:
