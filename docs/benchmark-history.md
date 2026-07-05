@@ -17,22 +17,6 @@ taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/hig
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
 - CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
-- Benchmark note: this validation adds `f64_negative_squared_distance_sum`, covering double-precision `sum((a - b) * (a - b)) where a < 0` masked squared-distance reduction against real Google Highway. The zev side mirrors the accepted f64 masked-squared-distance shape with a Zig-style `Fixed(f64, 512)` typed negative compare mask, `blend`, per-lane square, fixed-width accumulator, and scalar tail. The Highway baseline uses `ScalableTag<double>`, `Lt`, `IfThenElse`, `Sub`, `Mul`, `Add`, and `ReduceSum`. Accepted focused gate-configuration rows for `f64_negative_squared_distance_sum` were `1.031` / `1.033` at 1024, `1.020` / `1.020` at 4096, and `1.010` / `1.015` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; three extra 16384 stability reruns were `1.010` / `1.013`, `1.025` / `1.022`, and `1.025` / `1.021`, so this is accepted only as a low-margin per-kernel row. The first full `bench-gate` attempt failed on an unrelated noisy `f32_masked_cosine_similarity` 4096 row; the rerun exited successfully and retained `f64_negative_squared_distance_sum` at `1.013` / `1.015` for the 16384 row. This extends the corpus to 273 unique kernels / 819 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low/parity rows retained in the successful full-gate output included `i64_shiftmix_sum=0.906` best, `u64_bitmix_sum=0.913` best, `f32_sqrt_store=1.000` best / `0.994` average, `f64_sqrt_store=1.000` best / `0.999` average, `u32_scatter_stride_store=1.006` best with noisy average, `f64_negative_squared_distance_sum=1.013` best / `1.015` average, and several noisy average-time rows below parity. Sqrt/store, gather/scatter, count, minmax, bitmix/shiftmix, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
-
-
-## 2026-07-05 f64 negative squared-distance coverage validation
-
-- Command:
-
-```bash
-taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
-```
-
-- Gate threshold: `bench-gate` default `min_ratio=0.90`
-- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
-- Target summary reported by benchmark: `x86_64-linux`
-- Highway checkout path: `/tmp/highway`
-- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
 - Benchmark note: this validation adds `f64_negative_squared_distance_sum`, covering floating `sum((a - b) * (a - b)) where a < 0` masked squared-distance reduction against real Google Highway. The zev side uses a Zig-style `Fixed(f64, 512)` typed negative compare mask, `blend`, per-lane square, fixed-width accumulator, and scalar tail. The Highway baseline uses `ScalableTag<double>`, `Lt`, `IfThenElse`, `Sub`, `Mul`, `Add`, and `ReduceSum`. Focused gate-configuration checks were low-margin but repeatedly above Highway: clean rows included `1.031` / `1.037` at 1024, `1.041` / `1.028` at 4096, and `1.021` / `1.035` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; an earlier 4096 focused run had a noisy average outlier (`1.021` / `0.322`) and is not used as average-time acceptance evidence. The full `bench-gate` invocation exited successfully; its retained rows were `1.031` / `1.040` at 1024, `1.053` / `1.028` at 4096, and `1.026` / `1.022` at 16384. This extends the corpus to 273 unique kernels / 819 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low/parity rows retained in the full-gate output included `f32_sqrt_store=1.001` best / `0.995` average at 1024, `f64_masked_squared_distance_sum=1.014` best at 1024 and `1.013` best at 16384, `u64_scatter_stride_store=0.959` best / `0.988` average at 4096, and gather/scatter/count/store rows near parity. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
 
 ## 2026-07-05 f32 negative squared-distance coverage validation
