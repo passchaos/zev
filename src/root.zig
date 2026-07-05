@@ -5789,6 +5789,35 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return 1 - sse / sst;
         }
 
+        /// Explained variance score for expected/actual values.
+        ///
+        /// Computes `1 - Var(actual - expected) / Var(expected)`. Unlike R²,
+        /// this ignores constant residual bias. Returns null for empty input,
+        /// insufficient `actual` length, or zero variance in `expected`.
+        pub inline fn explainedVarianceScoreSliceAs(expected: []const T, actual: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "explainedVarianceScoreSliceAs");
+            comptime requireFloatLane(U, "explainedVarianceScoreSliceAs");
+            if (expected.len == 0 or actual.len < expected.len) return null;
+            const expected_mean = meanSliceAs(expected, U).?;
+            var residual_mean: U = 0;
+            for (expected, actual[0..expected.len]) |e, a| {
+                residual_mean += @as(U, @floatCast(a)) - @as(U, @floatCast(e));
+            }
+            residual_mean /= @as(U, @floatFromInt(expected.len));
+
+            var residual_variance_sum: U = 0;
+            var expected_variance_sum: U = 0;
+            for (expected, actual[0..expected.len]) |e, a| {
+                const e_wide: U = @floatCast(e);
+                const residual_centered = (@as(U, @floatCast(a)) - e_wide) - residual_mean;
+                const expected_centered = e_wide - expected_mean;
+                residual_variance_sum += residual_centered * residual_centered;
+                expected_variance_sum += expected_centered * expected_centered;
+            }
+            if (expected_variance_sum == 0) return null;
+            return 1 - residual_variance_sum / expected_variance_sum;
+        }
+
         /// Z-score standardizes a floating-point slice into `output`.
         ///
         /// Values are mapped to `(value - mean) / stddev`. Empty input writes
@@ -12363,9 +12392,14 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.ErrorMetrics(f64), null), FV.errorMetricsSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?FV.ErrorMetrics(f64), null), FV.errorMetricsSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 0.4), FV.r2ScoreSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.45), FV.explainedVarianceScoreSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.r2ScoreSliceAs(&stats_input, &stats_input, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.explainedVarianceScoreSliceAs(&stats_input, &stats_input, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.explainedVarianceScoreSliceAs(&stats_input, &[_]f32{ 2.0, 3.0, 4.0, 5.0 }, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.r2ScoreSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.explainedVarianceScoreSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.r2ScoreSliceAs(&[_]f32{ 2.0, 2.0, 2.0 }, &[_]f32{ 2.0, 2.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.explainedVarianceScoreSliceAs(&[_]f32{ 2.0, 2.0, 2.0 }, &[_]f32{ 2.0, 2.0, 2.0 }, f64));
     const constant_error_metrics = FV.errorMetricsSliceAs(&[_]f32{ 2.0, 2.0, 2.0 }, &[_]f32{ 2.0, 3.0, 2.0 }, f64).?;
     try std.testing.expectEqual(@as(?f64, null), constant_error_metrics.r2_score);
 
