@@ -1522,6 +1522,38 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return if (best == null) null else best_index;
         }
 
+        inline fn minSliceIndexRange(input: []const T, lo: T, hi: T, comptime closed: bool) ?usize {
+            var best: ?T = null;
+            var best_index: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = rangeMask(v, lo, hi, closed);
+                if (mask.any()) {
+                    const chunk_min = v.reduceMinWhere(mask, v.extractRuntime(mask.firstTrue().?));
+                    if (best == null or chunk_min < best.?) {
+                        best = chunk_min;
+                        best_index = i + v.eq(splat(chunk_min)).bitAnd(mask).firstTrue().?;
+                    }
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (scalarInRange(input[i], lo, hi, closed) and (best == null or input[i] < best.?)) {
+                    best = input[i];
+                    best_index = i;
+                }
+            }
+            return if (best == null) null else best_index;
+        }
+
+        pub inline fn minSliceIndexInRange(input: []const T, lo: T, hi: T) ?usize {
+            return minSliceIndexRange(input, lo, hi, false);
+        }
+
+        pub inline fn minSliceIndexInClosedRange(input: []const T, lo: T, hi: T) ?usize {
+            return minSliceIndexRange(input, lo, hi, true);
+        }
+
         pub inline fn maxSliceIndexWhere(input: []const T, comptime predicate: fn (T) bool) ?usize {
             var best: ?T = null;
             var best_index: usize = 0;
@@ -1544,6 +1576,38 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return if (best == null) null else best_index;
+        }
+
+        inline fn maxSliceIndexRange(input: []const T, lo: T, hi: T, comptime closed: bool) ?usize {
+            var best: ?T = null;
+            var best_index: usize = 0;
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = rangeMask(v, lo, hi, closed);
+                if (mask.any()) {
+                    const chunk_max = v.reduceMaxWhere(mask, v.extractRuntime(mask.firstTrue().?));
+                    if (best == null or chunk_max > best.?) {
+                        best = chunk_max;
+                        best_index = i + v.eq(splat(chunk_max)).bitAnd(mask).firstTrue().?;
+                    }
+                }
+            }
+            while (i < input.len) : (i += 1) {
+                if (scalarInRange(input[i], lo, hi, closed) and (best == null or input[i] > best.?)) {
+                    best = input[i];
+                    best_index = i;
+                }
+            }
+            return if (best == null) null else best_index;
+        }
+
+        pub inline fn maxSliceIndexInRange(input: []const T, lo: T, hi: T) ?usize {
+            return maxSliceIndexRange(input, lo, hi, false);
+        }
+
+        pub inline fn maxSliceIndexInClosedRange(input: []const T, lo: T, hi: T) ?usize {
+            return maxSliceIndexRange(input, lo, hi, true);
         }
 
         pub inline fn slidingSumSliceAs(comptime U: type, input: []const T, output: []U, window: usize) usize {
@@ -9373,6 +9437,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?i32, null), V.maxSliceInClosedRange(&input, 9, 0));
     try std.testing.expectEqual(@as(?usize, 2), V.minSliceIndexWhere(&input, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?usize, 8), V.maxSliceIndexWhere(&input, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?usize, 1), V.minSliceIndexInRange(&input, 0, 9));
+    try std.testing.expectEqual(@as(?usize, 5), V.maxSliceIndexInRange(&input, 0, 9));
+    try std.testing.expectEqual(@as(?usize, 1), V.minSliceIndexInClosedRange(&input, 0, 9));
+    try std.testing.expectEqual(@as(?usize, 7), V.maxSliceIndexInClosedRange(&input, 0, 9));
+    try std.testing.expectEqual(@as(?usize, null), V.minSliceIndexInRange(&input, 9, 0));
+    try std.testing.expectEqual(@as(?usize, null), V.maxSliceIndexInClosedRange(&input, 9, 0));
     try std.testing.expectEqual(@as(?i32, null), V.minSliceWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(?i32, null), V.maxSliceWhere(&input, greaterThan100I32));
     try std.testing.expectEqual(@as(?usize, null), V.minSliceIndexWhere(&input, greaterThan100I32));
