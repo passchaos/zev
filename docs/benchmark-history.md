@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 plain float sum coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_sum` and `f64_sum`, covering plain floating-point slice reductions against real Google Highway. The zev side uses Zig-style `Fixed(_, 1024)` loads and a fixed-width accumulator with a scalar tail; the Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Add`, and `ReduceSum`. The accepted full `bench-gate` rows for `f32_sum` were `1.598` / `1.670` at 1024, `2.230` / `2.292` at 4096, and `1.439` / `1.448` at 16384; `f64_sum` rows were `2.110` / `2.022`, `2.452` / `2.431`, and `1.453` / `1.456` for `highway_over_zev` / `avg_highway_over_zev`. This extends the corpus to 246 unique kernels / 738 benchmark rows. The full gate still does not prove overall zev superiority over Highway: retained sub-1 best-run rows included `f64_cosine_similarity=0.994` at 1024, plus `f64_count_ne=0.984` and `u32_minmax_sum=0.955` at 4096; low average-time rows included `f64_sqrt_store=0.997` and `f64_cosine_similarity=0.990` at 1024, `f64_sqrt_store=0.999`, `u32_minmax_sum=0.977`, and `u64_scatter_stride_store=0.994` at 4096, plus `f32_sqrt_store=0.997` and `f64_sqrt_store=0.986` at 16384. Sqrt/store, gather/scatter, count, minmax, and cosine low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 octic polynomial coverage validation
 
 - Command:
