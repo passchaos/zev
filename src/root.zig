@@ -3840,6 +3840,29 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return max_error;
         }
 
+        /// Median absolute error for expected/actual values.
+        ///
+        /// `scratch` must have room for `expected.len` values of `U`; it is
+        /// filled with absolute residuals and sorted to compute the median.
+        pub inline fn medianAbsoluteErrorSliceAs(expected: []const T, actual: []const T, comptime U: type, scratch: []U) ?U {
+            comptime requireFloatLane(T, "medianAbsoluteErrorSliceAs");
+            comptime requireFloatLane(U, "medianAbsoluteErrorSliceAs");
+            if (expected.len == 0 or actual.len < expected.len or scratch.len < expected.len) return null;
+            const errors = scratch[0..expected.len];
+            for (expected, actual[0..expected.len], errors) |e, a, *dest| {
+                dest.* = @abs(@as(U, @floatCast(a)) - @as(U, @floatCast(e)));
+            }
+            const Less = struct {
+                fn less(_: void, lhs: U, rhs: U) bool {
+                    return lhs < rhs;
+                }
+            };
+            std.sort.block(U, errors, {}, Less.less);
+            const mid = errors.len / 2;
+            if (errors.len % 2 == 1) return errors[mid];
+            return (errors[mid - 1] + errors[mid]) / @as(U, 2);
+        }
+
         /// Mean Huber loss for expected/actual values.
         ///
         /// Residuals with magnitude up to `delta` use squared loss
@@ -12362,6 +12385,10 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 23.0 / 90.0), FV.symmetricMeanAbsolutePercentageErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 0.75)), FV.rootMeanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.maxAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    var median_abs_error_scratch = [_]f64{0} ** stats_input.len;
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.medianAbsoluteErrorSliceAs(&stats_input, &predicted, f64, &median_abs_error_scratch).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.medianAbsoluteErrorSliceAs(&[_]f32{ 0.0, 10.0, 20.0 }, &[_]f32{ 0.0, 11.0, 40.0 }, f64, &median_abs_error_scratch).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.5), FV.medianAbsoluteErrorSliceAs(&[_]f32{ 0.0, 10.0, 20.0, 30.0 }, &[_]f32{ 0.0, 11.0, 22.0, 60.0 }, f64, &median_abs_error_scratch).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.375), FV.huberLossSliceAs(&stats_input, &predicted, f64, 1.0).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.8125), FV.huberLossSliceAs(&[_]f32{ 0.0, 0.0 }, &[_]f32{ 0.5, 2.0 }, f64, 1.0).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.375), FV.quantileLossSliceAs(&stats_input, &predicted, f64, 0.5).?, 0.00001);
@@ -12382,6 +12409,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.symmetricMeanAbsolutePercentageErrorSliceAs(&[_]f32{0.0}, &[_]f32{0.0}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.symmetricMeanAbsolutePercentageErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.maxAbsoluteErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.medianAbsoluteErrorSliceAs(&[_]f32{}, &predicted, f64, &median_abs_error_scratch));
+    try std.testing.expectEqual(@as(?f64, null), FV.medianAbsoluteErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64, &median_abs_error_scratch));
+    try std.testing.expectEqual(@as(?f64, null), FV.medianAbsoluteErrorSliceAs(&stats_input, &predicted, f64, median_abs_error_scratch[0..3]));
     try std.testing.expectEqual(@as(?f64, null), FV.huberLossSliceAs(&[_]f32{}, &predicted, f64, 1.0));
     try std.testing.expectEqual(@as(?f64, null), FV.huberLossSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64, 1.0));
     try std.testing.expectEqual(@as(?f64, null), FV.huberLossSliceAs(&stats_input, &predicted, f64, 0.0));
