@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i16 masked bitmix coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i16_masked_bitmix_sum`, covering signed 16-bit bit-pattern reduction `sum((@bitCast(a) ^ @bitCast(b)) & 0x07ff) where a < 0 and b < 0` against real Google Highway. The zev side uses Zig-style fixed1024 signed loads, sign-mask selection, bitcasts the mixed values to `u16`, masks in the unsigned domain, and uses a bounded `u16` accumulator with periodic `u64` flushes. The Highway baseline loads `ScalableTag<int16_t>`, uses `RebindToUnsigned`/`BitCast`, checks the sign bit in the unsigned domain, then applies `Xor`/`And` and `IfThenElse` before unsigned vector reduction over the same bit patterns. In this pinned gate, `i16_masked_bitmix_sum` had per-size `highway_over_zev` / `avg_highway_over_zev` of `2.009` / `2.000` at 1024, `2.130` / `2.105` at 4096, and `2.035` / `2.031` at 16384. This extends the corpus to 205 unique kernels / 615 benchmark rows. The full gate still does not prove overall Highway superiority: low/parity rows in the same run included `f64_count_ne=0.978` and `f64_count_lt=0.979` at 4096, sqrt rows around parity, and low average-time rows such as `u32_count_le=0.971`, `u32_scatter_stride_store=0.983`, and `f64_masked_l1_distance_sum=0.991`.
+
 ## 2026-07-05 i32 masked bitmix coverage validation
 
 - Command:
