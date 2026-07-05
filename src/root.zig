@@ -6848,6 +6848,81 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return lower + (upper - lower) * fraction;
         }
 
+        /// Interquartile range, `Q3 - Q1`, using interpolated quartiles.
+        pub inline fn interquartileRangeSliceAs(input: []const T, scratch: []T, comptime U: type) ?U {
+            comptime requireFloatLane(U, "interquartileRangeSliceAs");
+            const q1 = quantileInterpolatedSliceAs(input, scratch, 1, 4, U) orelse return null;
+            const q3 = quantileInterpolatedSliceAs(input, scratch, 3, 4, U) orelse return null;
+            return q3 - q1;
+        }
+
+        /// Mean after dropping `trim_each_tail` sorted values from each tail.
+        pub inline fn trimmedMeanSliceAs(input: []const T, scratch: []T, trim_each_tail: usize, comptime U: type) ?U {
+            comptime requireFloatLane(U, "trimmedMeanSliceAs");
+            if (input.len == 0) return null;
+            if (trim_each_tail > (input.len - 1) / 2) return null;
+            std.debug.assert(scratch.len >= input.len);
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceAsc(sorted);
+
+            const start = trim_each_tail;
+            const end = input.len - trim_each_tail;
+            var sum: U = 0;
+            for (sorted[start..end]) |value| sum += castScalar(U, value);
+            return sum / @as(U, @floatFromInt(end - start));
+        }
+
+        /// Mean after clamping the lowest/highest `trim_each_tail` sorted
+        /// values to their nearest retained boundary.
+        pub inline fn winsorizedMeanSliceAs(input: []const T, scratch: []T, trim_each_tail: usize, comptime U: type) ?U {
+            comptime requireFloatLane(U, "winsorizedMeanSliceAs");
+            if (input.len == 0) return null;
+            if (trim_each_tail > (input.len - 1) / 2) return null;
+
+            if (trim_each_tail == 0) {
+                var sum: U = 0;
+                for (input) |value| sum += castScalar(U, value);
+                return sum / @as(U, @floatFromInt(input.len));
+            }
+
+            std.debug.assert(scratch.len >= input.len);
+            @memcpy(scratch[0..input.len], input);
+            const sorted = scratch[0..input.len];
+            sortSliceAsc(sorted);
+
+            const low = castScalar(U, sorted[trim_each_tail]);
+            const high = castScalar(U, sorted[input.len - 1 - trim_each_tail]);
+            var sum = (low + high) * @as(U, @floatFromInt(trim_each_tail));
+            for (sorted[trim_each_tail .. input.len - trim_each_tail]) |value| sum += castScalar(U, value);
+            return sum / @as(U, @floatFromInt(input.len));
+        }
+
+        /// Median absolute deviation around the interpolated median.
+        pub inline fn medianAbsoluteDeviationSliceAs(input: []const T, scratch: []T, comptime U: type, deviation_scratch: []U) ?U {
+            comptime requireFloatLane(U, "medianAbsoluteDeviationSliceAs");
+            if (input.len == 0) return null;
+            std.debug.assert(scratch.len >= input.len);
+            std.debug.assert(deviation_scratch.len >= input.len);
+
+            const median = medianInterpolatedSliceAs(input, scratch, U) orelse return null;
+            const deviations = deviation_scratch[0..input.len];
+            for (input, deviations) |value, *dest| {
+                dest.* = @abs(castScalar(U, value) - median);
+            }
+
+            const Less = struct {
+                fn less(_: void, lhs: U, rhs: U) bool {
+                    return lhs < rhs;
+                }
+            };
+            std.sort.block(U, deviations, {}, Less.less);
+
+            const mid = deviations.len / 2;
+            if (deviations.len % 2 == 1) return deviations[mid];
+            return (deviations[mid - 1] + deviations[mid]) / @as(U, 2);
+        }
+
         pub inline fn histogramSlice(input: []const T, scratch: []T, values_output: []T, counts_output: []usize) usize {
             std.debug.assert(scratch.len >= input.len);
             @memcpy(scratch[0..input.len], input);
@@ -8996,6 +9071,17 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, -1.0), V.quantileInterpolatedSliceAs(&histogram_input, &topk_scratch, 0, 1, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 7.0), V.quantileInterpolatedSliceAs(&histogram_input, &topk_scratch, 5, 4, f64).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), V.quantileInterpolatedSliceAs(&histogram_input, &topk_scratch, 1, 0, f64));
+    try std.testing.expectApproxEqAbs(@as(f64, 4.25), V.interquartileRangeSliceAs(&histogram_input, &topk_scratch, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 23.0 / 6.0), V.trimmedMeanSliceAs(&histogram_input, &topk_scratch, 2, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.1), V.winsorizedMeanSliceAs(&histogram_input, &topk_scratch, 2, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.25), V.trimmedMeanSliceAs(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch, 0, f64).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), V.interquartileRangeSliceAs(&[_]i32{}, &topk_scratch, f64));
+    try std.testing.expectEqual(@as(?f64, null), V.trimmedMeanSliceAs(&[_]i32{ 9, 1, 5, 2 }, &topk_scratch, 2, f64));
+    try std.testing.expectEqual(@as(?f64, null), V.winsorizedMeanSliceAs(&[_]i32{}, &topk_scratch, 0, f64));
+    var deviation_scratch = [_]f64{0} ** histogram_input.len;
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), V.medianAbsoluteDeviationSliceAs(&histogram_input, &topk_scratch, f64, &deviation_scratch).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), V.medianAbsoluteDeviationSliceAs(&[_]i32{ 1, 2, 100 }, &topk_scratch, f64, &deviation_scratch).?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), V.medianAbsoluteDeviationSliceAs(&[_]i32{}, &topk_scratch, f64, &deviation_scratch));
 
     const grouped_keys = [_]i32{ -1, -1, 2, 2, 4, 4, 4, 7, 7, 7 };
     const grouped_values = [_]i32{ 10, 20, 1, 2, 3, 4, 5, 6, 7, 8 };
