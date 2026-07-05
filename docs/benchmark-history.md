@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 negative quartic coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_negative_quartic_sum` and `f64_negative_quartic_sum`, covering floating `sum((x * x) * (x * x)) where x < 0` masked quartic reductions against real Google Highway. The zev side uses typed compare masks, `blend`, and scalar tails; the f32 path uses native-width four independent accumulators, while the f64 path uses a Zig-style `Fixed(f64, 1024)` accumulator. The Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Lt`, `IfThenElse`, two `Mul` operations, `Add`, and `ReduceSum`. Accepted focused gate-configuration rows for `f32_negative_quartic_sum` were `1.143` / `1.195` at 1024, `1.094` / `1.087` at 4096, and `1.099` / `1.107` at 16384; `f64_negative_quartic_sum` rows were `1.093` / `1.064`, `1.101` / `1.102`, and `1.202` / `1.221` for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; its retained 16384 rows were `1.153` / `1.202` for `f32_negative_quartic_sum` and `1.239` / `1.232` for `f64_negative_quartic_sum`. This extends the corpus to 260 unique kernels / 780 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low average-time rows retained in the full-gate output included `f32_sqrt_store=0.991`, `f64_sqrt_store=0.997`, and `u64_gather_stride_sum=0.972` at 16384. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 positive quartic coverage validation
 
 - Command:
