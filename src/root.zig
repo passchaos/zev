@@ -6797,6 +6797,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn filterSliceChecked(input: []const T, output: []T, comptime predicate: fn (T) bool) ?usize {
+            const needed = countSliceWhere(input, predicate);
+            if (output.len < needed) return null;
+            return filterSlice(input, output, predicate);
+        }
+
         inline fn filterSliceRange(input: []const T, output: []T, lo: T, hi: T, comptime closed: bool) usize {
             var written: usize = 0;
             var i: usize = 0;
@@ -6817,12 +6823,26 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        inline fn filterSliceRangeChecked(input: []const T, output: []T, lo: T, hi: T, comptime closed: bool) ?usize {
+            const needed = if (closed) countSliceInClosedRange(input, lo, hi) else countSliceInRange(input, lo, hi);
+            if (output.len < needed) return null;
+            return filterSliceRange(input, output, lo, hi, closed);
+        }
+
         pub inline fn filterSliceInRange(input: []const T, output: []T, lo: T, hi: T) usize {
             return filterSliceRange(input, output, lo, hi, false);
         }
 
+        pub inline fn filterSliceInRangeChecked(input: []const T, output: []T, lo: T, hi: T) ?usize {
+            return filterSliceRangeChecked(input, output, lo, hi, false);
+        }
+
         pub inline fn filterSliceInClosedRange(input: []const T, output: []T, lo: T, hi: T) usize {
             return filterSliceRange(input, output, lo, hi, true);
+        }
+
+        pub inline fn filterSliceInClosedRangeChecked(input: []const T, output: []T, lo: T, hi: T) ?usize {
+            return filterSliceRangeChecked(input, output, lo, hi, true);
         }
 
         pub inline fn mapFilterSlice(input: []const T, output: []T, comptime f: fn (T) T, comptime predicate: fn (T) bool) usize {
@@ -6844,6 +6864,15 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return written;
+        }
+
+        pub inline fn mapFilterSliceChecked(input: []const T, output: []T, comptime f: fn (T) T, comptime predicate: fn (T) bool) ?usize {
+            var needed: usize = 0;
+            for (input) |value| {
+                if (predicate(f(value))) needed += 1;
+            }
+            if (output.len < needed) return null;
+            return mapFilterSlice(input, output, f, predicate);
         }
 
         pub const PartitionCounts = struct {
@@ -6884,6 +6913,13 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub inline fn partitionSliceChecked(input: []const T, true_output: []T, false_output: []T, comptime predicate: fn (T) bool) ?PartitionCounts {
+            const true_count = countSliceWhere(input, predicate);
+            const false_count = input.len - true_count;
+            if (true_output.len < true_count or false_output.len < false_count) return null;
+            return partitionSlice(input, true_output, false_output, predicate);
+        }
+
         inline fn partitionSliceRange(input: []const T, true_output: []T, false_output: []T, lo: T, hi: T, comptime closed: bool) PartitionCounts {
             var true_written: usize = 0;
             var false_written: usize = 0;
@@ -6917,12 +6953,27 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        inline fn partitionSliceRangeChecked(input: []const T, true_output: []T, false_output: []T, lo: T, hi: T, comptime closed: bool) ?PartitionCounts {
+            const true_count = if (closed) countSliceInClosedRange(input, lo, hi) else countSliceInRange(input, lo, hi);
+            const false_count = input.len - true_count;
+            if (true_output.len < true_count or false_output.len < false_count) return null;
+            return partitionSliceRange(input, true_output, false_output, lo, hi, closed);
+        }
+
         pub inline fn partitionSliceInRange(input: []const T, true_output: []T, false_output: []T, lo: T, hi: T) PartitionCounts {
             return partitionSliceRange(input, true_output, false_output, lo, hi, false);
         }
 
+        pub inline fn partitionSliceInRangeChecked(input: []const T, true_output: []T, false_output: []T, lo: T, hi: T) ?PartitionCounts {
+            return partitionSliceRangeChecked(input, true_output, false_output, lo, hi, false);
+        }
+
         pub inline fn partitionSliceInClosedRange(input: []const T, true_output: []T, false_output: []T, lo: T, hi: T) PartitionCounts {
             return partitionSliceRange(input, true_output, false_output, lo, hi, true);
+        }
+
+        pub inline fn partitionSliceInClosedRangeChecked(input: []const T, true_output: []T, false_output: []T, lo: T, hi: T) ?PartitionCounts {
+            return partitionSliceRangeChecked(input, true_output, false_output, lo, hi, true);
         }
 
         pub inline fn sortSliceAsc(values: []T) void {
@@ -10340,19 +10391,35 @@ test "slice pipeline helpers" {
     const count = V.filterSlice(&input, &filtered, isPositiveBoolI32);
     try std.testing.expectEqual(@as(usize, 5), count);
     try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, filtered[0..count]);
+    var filtered_exact = [_]i32{0} ** 5;
+    try std.testing.expectEqual(@as(?usize, 5), V.filterSliceChecked(&input, &filtered_exact, isPositiveBoolI32));
+    try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, &filtered_exact);
+    try std.testing.expectEqual(@as(?usize, null), V.filterSliceChecked(&input, filtered_exact[0..4], isPositiveBoolI32));
     const range_filtered_count = V.filterSliceInRange(&input, &filtered, 0, 9);
     try std.testing.expectEqual(@as(usize, 4), range_filtered_count);
     try std.testing.expectEqualSlices(i32, &.{ 0, 4, 6, 7 }, filtered[0..range_filtered_count]);
+    var range_filtered_exact = [_]i32{0} ** 4;
+    try std.testing.expectEqual(@as(?usize, 4), V.filterSliceInRangeChecked(&input, &range_filtered_exact, 0, 9));
+    try std.testing.expectEqualSlices(i32, &.{ 0, 4, 6, 7 }, &range_filtered_exact);
+    try std.testing.expectEqual(@as(?usize, null), V.filterSliceInRangeChecked(&input, range_filtered_exact[0..3], 0, 9));
     const closed_range_filtered_count = V.filterSliceInClosedRange(&input, &filtered, 0, 9);
     try std.testing.expectEqual(@as(usize, 5), closed_range_filtered_count);
     try std.testing.expectEqualSlices(i32, &.{ 0, 4, 6, 7, 9 }, filtered[0..closed_range_filtered_count]);
+    try std.testing.expectEqual(@as(?usize, 5), V.filterSliceInClosedRangeChecked(&input, &filtered_exact, 0, 9));
+    try std.testing.expectEqualSlices(i32, &.{ 0, 4, 6, 7, 9 }, &filtered_exact);
+    try std.testing.expectEqual(@as(?usize, null), V.filterSliceInClosedRangeChecked(&input, filtered_exact[0..4], 0, 9));
     try std.testing.expectEqual(@as(usize, 0), V.filterSliceInRange(&input, &filtered, 9, 0));
+    try std.testing.expectEqual(@as(?usize, 0), V.filterSliceInRangeChecked(&input, filtered[0..0], 9, 0));
 
     var map_filtered = [_]i32{0} ** input.len;
     const map_filter_count = V.mapFilterSlice(&input, &map_filtered, squareI32, greaterThan20I32);
     try std.testing.expectEqual(@as(usize, 6), map_filter_count);
     const expected_map_filtered = [_]i32{ 25, 36, 49, 64, 81, 100 };
     try std.testing.expectEqualSlices(i32, expected_map_filtered[0..map_filter_count], map_filtered[0..map_filter_count]);
+    var map_filtered_exact = [_]i32{0} ** expected_map_filtered.len;
+    try std.testing.expectEqual(@as(?usize, expected_map_filtered.len), V.mapFilterSliceChecked(&input, &map_filtered_exact, squareI32, greaterThan20I32));
+    try std.testing.expectEqualSlices(i32, &expected_map_filtered, &map_filtered_exact);
+    try std.testing.expectEqual(@as(?usize, null), V.mapFilterSliceChecked(&input, map_filtered_exact[0 .. expected_map_filtered.len - 1], squareI32, greaterThan20I32));
 
     var partition_true = [_]i32{0} ** input.len;
     var partition_false = [_]i32{0} ** input.len;
@@ -10361,16 +10428,41 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), partition_counts.false_count);
     try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, partition_true[0..partition_counts.true_count]);
     try std.testing.expectEqualSlices(i32, &.{ -3, 0, -5, -8 }, partition_false[0..partition_counts.false_count]);
+    var partition_true_exact = [_]i32{0} ** 5;
+    var partition_false_exact = [_]i32{0} ** 4;
+    const checked_partition_counts = V.partitionSliceChecked(&input, &partition_true_exact, &partition_false_exact, isPositiveBoolI32).?;
+    try std.testing.expectEqual(@as(usize, 5), checked_partition_counts.true_count);
+    try std.testing.expectEqual(@as(usize, 4), checked_partition_counts.false_count);
+    try std.testing.expectEqualSlices(i32, &.{ 4, 6, 7, 9, 10 }, &partition_true_exact);
+    try std.testing.expectEqualSlices(i32, &.{ -3, 0, -5, -8 }, &partition_false_exact);
+    try std.testing.expectEqual(@as(?V.PartitionCounts, null), V.partitionSliceChecked(&input, partition_true_exact[0..4], &partition_false_exact, isPositiveBoolI32));
+    try std.testing.expectEqual(@as(?V.PartitionCounts, null), V.partitionSliceChecked(&input, &partition_true_exact, partition_false_exact[0..3], isPositiveBoolI32));
     const range_partition_counts = V.partitionSliceInRange(&input, &partition_true, &partition_false, 0, 9);
     try std.testing.expectEqual(@as(usize, 4), range_partition_counts.true_count);
     try std.testing.expectEqual(@as(usize, 5), range_partition_counts.false_count);
     try std.testing.expectEqualSlices(i32, &.{ 0, 4, 6, 7 }, partition_true[0..range_partition_counts.true_count]);
     try std.testing.expectEqualSlices(i32, &.{ -3, -5, -8, 9, 10 }, partition_false[0..range_partition_counts.false_count]);
+    var range_partition_true_exact = [_]i32{0} ** 4;
+    var range_partition_false_exact = [_]i32{0} ** 5;
+    const checked_range_partition_counts = V.partitionSliceInRangeChecked(&input, &range_partition_true_exact, &range_partition_false_exact, 0, 9).?;
+    try std.testing.expectEqual(@as(usize, 4), checked_range_partition_counts.true_count);
+    try std.testing.expectEqual(@as(usize, 5), checked_range_partition_counts.false_count);
+    try std.testing.expectEqualSlices(i32, &.{ 0, 4, 6, 7 }, &range_partition_true_exact);
+    try std.testing.expectEqualSlices(i32, &.{ -3, -5, -8, 9, 10 }, &range_partition_false_exact);
+    try std.testing.expectEqual(@as(?V.PartitionCounts, null), V.partitionSliceInRangeChecked(&input, range_partition_true_exact[0..3], &range_partition_false_exact, 0, 9));
+    try std.testing.expectEqual(@as(?V.PartitionCounts, null), V.partitionSliceInRangeChecked(&input, &range_partition_true_exact, range_partition_false_exact[0..4], 0, 9));
     const closed_range_partition_counts = V.partitionSliceInClosedRange(&input, &partition_true, &partition_false, 0, 9);
     try std.testing.expectEqual(@as(usize, 5), closed_range_partition_counts.true_count);
     try std.testing.expectEqual(@as(usize, 4), closed_range_partition_counts.false_count);
     try std.testing.expectEqualSlices(i32, &.{ 0, 4, 6, 7, 9 }, partition_true[0..closed_range_partition_counts.true_count]);
     try std.testing.expectEqualSlices(i32, &.{ -3, -5, -8, 10 }, partition_false[0..closed_range_partition_counts.false_count]);
+    const checked_closed_partition_counts = V.partitionSliceInClosedRangeChecked(&input, &partition_true_exact, &partition_false_exact, 0, 9).?;
+    try std.testing.expectEqual(@as(usize, 5), checked_closed_partition_counts.true_count);
+    try std.testing.expectEqual(@as(usize, 4), checked_closed_partition_counts.false_count);
+    try std.testing.expectEqualSlices(i32, &.{ 0, 4, 6, 7, 9 }, &partition_true_exact);
+    try std.testing.expectEqualSlices(i32, &.{ -3, -5, -8, 10 }, &partition_false_exact);
+    try std.testing.expectEqual(@as(?V.PartitionCounts, null), V.partitionSliceInClosedRangeChecked(&input, partition_true_exact[0..4], &partition_false_exact, 0, 9));
+    try std.testing.expectEqual(@as(?V.PartitionCounts, null), V.partitionSliceInClosedRangeChecked(&input, &partition_true_exact, partition_false_exact[0..3], 0, 9));
 
     var sorted_asc = input;
     V.sortSliceAsc(&sorted_asc);
