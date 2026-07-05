@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f64 square coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f64_square_sum`, covering unmasked f64 square reduction `sum(x * x)` against real Google Highway. The zev side uses Zig-style `Fixed(f64, 1024)` loads, per-lane multiply, and fixed-width reduction; the Highway baseline uses `ScalableTag<double>`, `Mul`, `Add`, and `ReduceSum`. Focused smoke reruns for the new row had accepted `highway_over_zev` / `avg_highway_over_zev` of `2.029` / `1.978` and `2.028` / `2.012` at 1024, `2.246` / `2.242` and `2.322` / `2.265` at 4096, plus `1.159` / `1.154` at 16384; earlier focused runs with anomalous low average timings are not used as acceptance evidence. The successful full gate rows were `2.029` / `1.992`, `2.236` / `2.242`, and `1.164` / `1.146`. This extends the corpus to 232 unique kernels / 696 benchmark rows. The full gate still does not prove overall zev superiority over Highway: sub-1 best-run rows included `f64_cosine_similarity=0.994` and `u32_minmax_sum=0.987`; low average-time rows included `u64_gather_stride_sum=0.955`, `u32_count_le=0.996`, `f32_sqrt_store=0.996`, `u32_scatter_stride_store=0.996`, `f64_cosine_similarity=0.998`, and `u32_count_lt=0.999`; broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 f64 reverse checksum coverage validation
 
 - Command:
