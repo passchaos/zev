@@ -7490,6 +7490,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return indexes.len;
         }
 
+        pub inline fn gatherSliceByIndexesChecked(input: []const T, indexes: []const usize, output: []T) ?usize {
+            if (output.len < indexes.len) return null;
+            for (indexes) |index| {
+                if (index >= input.len) return null;
+            }
+            return gatherSliceByIndexes(input, indexes, output);
+        }
+
         /// Scatters `input[i]` into `output[indexes[i]]`.
         ///
         /// This is the slice-level companion to lane `scatter` and can invert
@@ -7509,6 +7517,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 output[indexes[i]] = input[i];
             }
             return input.len;
+        }
+
+        pub inline fn scatterSliceByIndexesChecked(input: []const T, indexes: []const usize, output: []T) ?usize {
+            if (indexes.len < input.len) return null;
+            for (indexes[0..input.len]) |index| {
+                if (index >= output.len) return null;
+            }
+            return scatterSliceByIndexes(input, indexes, output);
         }
 
         /// Returns true when `indexes` is a permutation of `0..indexes.len`.
@@ -10133,10 +10149,16 @@ test "slice pipeline helpers" {
     const reordered_count = V.gatherSliceByIndexes(&histogram_input, topk_indexes[0..argsort_desc_count], &reordered_values);
     try std.testing.expectEqual(histogram_input.len, reordered_count);
     try std.testing.expectEqualSlices(i32, &.{ 7, 7, 7, 4, 4, 4, 2, 2, -1, -1 }, &reordered_values);
+    try std.testing.expectEqual(@as(?usize, histogram_input.len), V.gatherSliceByIndexesChecked(&histogram_input, topk_indexes[0..argsort_desc_count], &reordered_values));
+    try std.testing.expectEqual(@as(?usize, null), V.gatherSliceByIndexesChecked(&histogram_input, &[_]usize{ 0, histogram_input.len }, &reordered_values));
+    try std.testing.expectEqual(@as(?usize, null), V.gatherSliceByIndexesChecked(&histogram_input, &[_]usize{ 0, 1, 2 }, reordered_values[0..2]));
     var restored_values = [_]i32{0} ** histogram_input.len;
     const scattered_count = V.scatterSliceByIndexes(&reordered_values, topk_indexes[0..argsort_desc_count], &restored_values);
     try std.testing.expectEqual(histogram_input.len, scattered_count);
     try std.testing.expectEqualSlices(i32, &histogram_input, &restored_values);
+    try std.testing.expectEqual(@as(?usize, histogram_input.len), V.scatterSliceByIndexesChecked(&reordered_values, topk_indexes[0..argsort_desc_count], &restored_values));
+    try std.testing.expectEqual(@as(?usize, null), V.scatterSliceByIndexesChecked(&reordered_values, topk_indexes[0 .. argsort_desc_count - 1], &restored_values));
+    try std.testing.expectEqual(@as(?usize, null), V.scatterSliceByIndexesChecked(&[_]i32{ 1, 2 }, &[_]usize{ 0, restored_values.len }, &restored_values));
     var inverse_indexes = [_]usize{0} ** histogram_input.len;
     const inverse_count = V.invertIndexPermutation(topk_indexes[0..argsort_desc_count], &inverse_indexes);
     try std.testing.expectEqual(histogram_input.len, inverse_count);
@@ -10166,6 +10188,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), V.composeIndexPermutationsChecked(&out_of_range_indexes, &out_of_range_indexes, &small_seen, &small_composed));
     try std.testing.expectEqual(@as(usize, 0), V.gatherSliceByIndexes(&histogram_input, &[_]usize{}, &reordered_values));
     try std.testing.expectEqual(@as(usize, 0), V.scatterSliceByIndexes(&[_]i32{}, &[_]usize{}, &restored_values));
+    try std.testing.expectEqual(@as(?usize, 0), V.gatherSliceByIndexesChecked(&histogram_input, &[_]usize{}, &reordered_values));
+    try std.testing.expectEqual(@as(?usize, 0), V.scatterSliceByIndexesChecked(&[_]i32{}, &[_]usize{}, &restored_values));
     try std.testing.expectEqual(@as(usize, 0), V.invertIndexPermutation(&[_]usize{}, &inverse_indexes));
     try std.testing.expect(V.isIndexPermutation(&[_]usize{}, &small_seen));
     try std.testing.expectEqual(@as(?usize, 0), V.invertIndexPermutationChecked(&[_]usize{}, &small_seen, &small_inverse));
