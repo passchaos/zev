@@ -3273,6 +3273,43 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Fused population summary statistics for every row in a flat
+        /// row-major matrix.
+        ///
+        /// `input` contains `row_count * dimension` values and `output`
+        /// receives one summary per row. Empty input or invalid dimensions
+        /// write nothing and return 0.
+        pub inline fn summaryStatsRowsSliceAs(
+            input: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []SummaryStats(U),
+        ) usize {
+            comptime requireFloatLane(U, "summaryStatsRowsSliceAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            const rows = input.len / dimension;
+            std.debug.assert(output.len >= rows);
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                output[row] = summaryStatsSliceAs(input[start..][0..dimension], U).?;
+            }
+            return rows;
+        }
+
+        pub inline fn summaryStatsRowsSliceCheckedAs(
+            input: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []SummaryStats(U),
+        ) ?usize {
+            comptime requireFloatLane(U, "summaryStatsRowsSliceCheckedAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            const rows = input.len / dimension;
+            if (output.len < rows) return null;
+            return summaryStatsRowsSliceAs(input, dimension, U, output);
+        }
+
         /// Fused weighted population summary statistics in one vectorized
         /// slice pass.
         ///
@@ -11406,6 +11443,27 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), stats_summary.mean, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.25), stats_summary.variance, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 1.25)), stats_summary.stddev, 0.00001);
+    const row_stats_input = [_]f32{
+        1.0, 2.0, 3.0,
+        -1.0, 1.0, 5.0,
+    };
+    var row_stats = [_]FV.SummaryStats(f64){.{ .count = 0, .min = 0, .max = 0, .sum = 0, .mean = 0, .variance = 0, .stddev = 0 }} ** 2;
+    try std.testing.expectEqual(@as(usize, 2), FV.summaryStatsRowsSliceAs(&row_stats_input, 3, f64, &row_stats));
+    try std.testing.expectEqual(@as(usize, 3), row_stats[0].count);
+    try std.testing.expectEqual(@as(f32, 1.0), row_stats[0].min);
+    try std.testing.expectEqual(@as(f32, 3.0), row_stats[0].max);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), row_stats[0].sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), row_stats[0].mean, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), row_stats[0].variance, 0.00001);
+    try std.testing.expectEqual(@as(f32, -1.0), row_stats[1].min);
+    try std.testing.expectEqual(@as(f32, 5.0), row_stats[1].max);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0), row_stats[1].sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 3.0), row_stats[1].mean, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 56.0 / 9.0), row_stats[1].variance, 0.00001);
+    try std.testing.expectEqual(@as(?usize, 2), FV.summaryStatsRowsSliceCheckedAs(&row_stats_input, 3, f64, &row_stats));
+    try std.testing.expectEqual(@as(?usize, null), FV.summaryStatsRowsSliceCheckedAs(&row_stats_input, 3, f64, row_stats[0..1]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.summaryStatsRowsSliceCheckedAs(row_stats_input[0..5], 3, f64, row_stats[0..1]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.summaryStatsRowsSliceCheckedAs(&row_stats_input, 0, f64, &row_stats));
     const stats_weights = [_]f32{ 1.0, 0.0, 3.0, 2.0 };
     const weighted_stats_summary = FV.weightedSummaryStatsSliceAs(&stats_input, &stats_weights, f64).?;
     try std.testing.expectEqual(@as(usize, 3), weighted_stats_summary.count);
