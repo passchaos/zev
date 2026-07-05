@@ -5042,6 +5042,16 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        pub inline fn standardizeZScoreSliceCheckedAs(
+            input: []const T,
+            output: []T,
+            comptime U: type,
+            constant_fill: T,
+        ) ?usize {
+            if (output.len < input.len) return null;
+            return standardizeZScoreSliceAs(input, output, U, constant_fill);
+        }
+
         /// Z-score standardizes only lanes selected by `predicate`.
         ///
         /// Selected values are mapped to `(value - mean) / stddev`, where mean
@@ -5089,6 +5099,18 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return summary.count;
         }
 
+        pub inline fn standardizeZScoreSliceWhereCheckedAs(
+            input: []const T,
+            output: []T,
+            comptime predicate: fn (T) bool,
+            comptime U: type,
+            constant_fill: T,
+            otherwise: T,
+        ) ?usize {
+            if (output.len < input.len) return null;
+            return standardizeZScoreSliceWhereAs(input, output, predicate, U, constant_fill, otherwise);
+        }
+
         /// Robustly standardizes a floating-point slice into `output`.
         ///
         /// Values are mapped to `(value - median) / IQR`, where IQR is
@@ -5124,6 +5146,17 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 output[i] = @as(T, @floatCast((@as(U, @floatCast(input[i])) - median) / iqr));
             }
             return input.len;
+        }
+
+        pub inline fn standardizeRobustIqrSliceCheckedAs(
+            input: []const T,
+            output: []T,
+            scratch: []T,
+            comptime U: type,
+            constant_fill: T,
+        ) ?usize {
+            if (output.len < input.len or scratch.len < input.len) return null;
+            return standardizeRobustIqrSliceAs(input, output, scratch, U, constant_fill);
         }
 
         /// Robustly standardizes only lanes selected by `predicate`.
@@ -5189,6 +5222,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return selected_count;
         }
 
+        pub inline fn standardizeRobustIqrSliceWhereCheckedAs(
+            input: []const T,
+            output: []T,
+            scratch: []T,
+            selected_scratch: []T,
+            comptime predicate: fn (T) bool,
+            comptime U: type,
+            constant_fill: T,
+            otherwise: T,
+        ) ?usize {
+            if (output.len < input.len or scratch.len < input.len or selected_scratch.len < input.len) return null;
+            return standardizeRobustIqrSliceWhereAs(input, output, scratch, selected_scratch, predicate, U, constant_fill, otherwise);
+        }
+
         /// Robustly standardizes using median absolute deviation.
         ///
         /// Values are mapped to `(value - median) / MAD`. Empty input writes
@@ -5227,6 +5274,18 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 output[i] = @as(T, @floatCast((@as(U, @floatCast(input[i])) - median) / mad));
             }
             return input.len;
+        }
+
+        pub inline fn standardizeRobustMadSliceCheckedAs(
+            input: []const T,
+            output: []T,
+            scratch: []T,
+            comptime U: type,
+            deviation_scratch: []U,
+            constant_fill: T,
+        ) ?usize {
+            if (output.len < input.len or scratch.len < input.len or deviation_scratch.len < input.len) return null;
+            return standardizeRobustMadSliceAs(input, output, scratch, U, deviation_scratch, constant_fill);
         }
 
         /// Robustly standardizes selected lanes using median absolute
@@ -5290,6 +5349,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 output[i] = if (predicate(input[i])) @as(T, @floatCast((@as(U, @floatCast(input[i])) - median) / mad)) else otherwise;
             }
             return selected_count;
+        }
+
+        pub inline fn standardizeRobustMadSliceWhereCheckedAs(
+            input: []const T,
+            output: []T,
+            scratch: []T,
+            selected_scratch: []T,
+            comptime predicate: fn (T) bool,
+            comptime U: type,
+            deviation_scratch: []U,
+            constant_fill: T,
+            otherwise: T,
+        ) ?usize {
+            if (output.len < input.len or scratch.len < input.len or selected_scratch.len < input.len or deviation_scratch.len < input.len) return null;
+            return standardizeRobustMadSliceWhereAs(input, output, scratch, selected_scratch, predicate, U, deviation_scratch, constant_fill, otherwise);
         }
 
         pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
@@ -11321,6 +11395,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(constant_norm.len, FV.standardizeZScoreSliceAs(&constant_norm, &constant_zscores, f64, 0.0));
     try std.testing.expectEqual([_]f32{ 0.0, 0.0, 0.0 }, constant_zscores);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeZScoreSliceAs(&[_]f32{}, &constant_zscores, f64, 0.0));
+    try std.testing.expectEqual(@as(?usize, constant_norm.len), FV.standardizeZScoreSliceCheckedAs(&constant_norm, &constant_zscores, f64, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeZScoreSliceCheckedAs(&constant_norm, constant_zscores[0 .. constant_norm.len - 1], f64, 0.0));
     const masked_zscore_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0 };
     var masked_zscores = [_]f32{0} ** masked_zscore_input.len;
     try std.testing.expectEqual(@as(usize, 3), FV.standardizeZScoreSliceWhereAs(&masked_zscore_input, &masked_zscores, positiveF32, f64, 0.25, -9.0));
@@ -11333,6 +11409,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(constant_norm.len, FV.standardizeZScoreSliceWhereAs(&constant_norm, &masked_constant_zscores, positiveF32, f64, 0.25, -9.0));
     try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, masked_constant_zscores);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeZScoreSliceWhereAs(&[_]f32{ -3.0, -1.0 }, &masked_zscores, positiveF32, f64, 0.25, -9.0));
+    try std.testing.expectEqual(@as(?usize, constant_norm.len), FV.standardizeZScoreSliceWhereCheckedAs(&constant_norm, &masked_constant_zscores, positiveF32, f64, 0.25, -9.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeZScoreSliceWhereCheckedAs(&constant_norm, masked_constant_zscores[0 .. constant_norm.len - 1], positiveF32, f64, 0.25, -9.0));
     var constant_out = [_]f32{0} ** constant_norm.len;
     const robust_input = [_]f32{ 1.0, 2.0, 3.0, 4.0, 100.0 };
     var robust_scratch = [_]f32{0} ** robust_input.len;
@@ -11346,6 +11424,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(constant_norm.len, FV.standardizeRobustIqrSliceAs(&constant_norm, &constant_out, &robust_scratch, f64, 0.25));
     try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, constant_out);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustIqrSliceAs(&[_]f32{}, &robust_output, &robust_scratch, f64, 0.0));
+    try std.testing.expectEqual(@as(?usize, robust_input.len), FV.standardizeRobustIqrSliceCheckedAs(&robust_input, &robust_output, &robust_scratch, f64, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustIqrSliceCheckedAs(&robust_input, robust_output[0 .. robust_input.len - 1], &robust_scratch, f64, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustIqrSliceCheckedAs(&robust_input, &robust_output, robust_scratch[0 .. robust_input.len - 1], f64, 0.0));
     const masked_robust_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0, 100.0 };
     var masked_robust_output = [_]f32{0} ** masked_robust_input.len;
     var masked_robust_scratch = [_]f32{0} ** masked_robust_input.len;
@@ -11358,6 +11439,8 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 0.03809524), masked_robust_output[4], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 3.6571429), masked_robust_output[5], 0.00001);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustIqrSliceWhereAs(&[_]f32{ -3.0, -1.0 }, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, 0.25, -9.0));
+    try std.testing.expectEqual(@as(?usize, 4), FV.standardizeRobustIqrSliceWhereCheckedAs(&masked_robust_input, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, 0.25, -9.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustIqrSliceWhereCheckedAs(&masked_robust_input, &masked_robust_output, &masked_robust_scratch, masked_robust_selected[0 .. masked_robust_input.len - 1], positiveF32, f64, 0.25, -9.0));
     var robust_mad_deviations = [_]f64{0} ** robust_input.len;
     try std.testing.expectEqual(robust_input.len, FV.standardizeRobustMadSliceAs(&robust_input, &robust_output, &robust_scratch, f64, &robust_mad_deviations, 0.0));
     try std.testing.expectApproxEqAbs(@as(f32, -2.0), robust_output[0], 0.00001);
@@ -11368,6 +11451,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(constant_norm.len, FV.standardizeRobustMadSliceAs(&constant_norm, &constant_out, &robust_scratch, f64, &robust_mad_deviations, 0.25));
     try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, constant_out);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustMadSliceAs(&[_]f32{}, &robust_output, &robust_scratch, f64, &robust_mad_deviations, 0.0));
+    try std.testing.expectEqual(@as(?usize, robust_input.len), FV.standardizeRobustMadSliceCheckedAs(&robust_input, &robust_output, &robust_scratch, f64, &robust_mad_deviations, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustMadSliceCheckedAs(&robust_input, &robust_output, &robust_scratch, f64, robust_mad_deviations[0 .. robust_input.len - 1], 0.0));
     var masked_robust_mad_deviations = [_]f64{0} ** masked_robust_input.len;
     try std.testing.expectEqual(@as(usize, 4), FV.standardizeRobustMadSliceWhereAs(&masked_robust_input, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, &masked_robust_mad_deviations, 0.25, -9.0));
     try std.testing.expectEqual(@as(f32, -9.0), masked_robust_output[0]);
@@ -11377,6 +11462,8 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 0.5), masked_robust_output[4], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 48.0), masked_robust_output[5], 0.00001);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustMadSliceWhereAs(&[_]f32{ -3.0, -1.0 }, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, &masked_robust_mad_deviations, 0.25, -9.0));
+    try std.testing.expectEqual(@as(?usize, 4), FV.standardizeRobustMadSliceWhereCheckedAs(&masked_robust_input, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, &masked_robust_mad_deviations, 0.25, -9.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.standardizeRobustMadSliceWhereCheckedAs(&masked_robust_input, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, masked_robust_mad_deviations[0 .. masked_robust_input.len - 1], 0.25, -9.0));
     const norm_input = [_]f32{ 2.0, 4.0, 6.0, 10.0, 14.0 };
     var normalized = [_]f32{0} ** norm_input.len;
     try std.testing.expectEqual(norm_input.len, FV.normalizeMinMaxSlice(&norm_input, &normalized, 0.5));
