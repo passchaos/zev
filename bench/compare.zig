@@ -1539,8 +1539,16 @@ noinline fn zevF32PositiveSum(data: []const f32, threshold: f32) f32 {
     const V = zev.Fixed(f32, 1024);
     const threshold_v = V.splat(threshold);
     const zero = V.zero();
-    var acc = zero;
+    var acc0 = zero;
+    var acc1 = zero;
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const v0 = V.load(data[i..]);
+        acc0 = acc0.add(V.blend(v0.gt(threshold_v), v0, zero));
+        const v1 = V.load(data[i + V.lane_count ..]);
+        acc1 = acc1.add(V.blend(v1.gt(threshold_v), v1, zero));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         acc = acc.add(V.blend(v.gt(threshold_v), v, zero));
