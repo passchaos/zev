@@ -4104,6 +4104,29 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryReciprocalRankAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryReciprocalRankAtK");
+            return struct {
+                k: usize,
+                selected_count: usize,
+                first_positive_rank: ?usize,
+                reciprocal_rank: U,
+                total_positive: usize,
+            };
+        }
+
+        pub fn WeightedBinaryReciprocalRankAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedBinaryReciprocalRankAtK");
+            return struct {
+                k: usize,
+                selected_count: usize,
+                first_positive_rank: ?usize,
+                reciprocal_rank: U,
+                first_positive_weight: U,
+                total_positive_weight: U,
+            };
+        }
+
         pub fn BinaryNdcgAtK(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryNdcgAtK");
             return struct {
@@ -7947,6 +7970,107 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return best;
+        }
+
+        /// Reciprocal rank at top-k for scored binary labels.
+        ///
+        /// Returns reciprocal rank `1 / rank` for the first positive label in
+        /// the top-k rows, using one-based ranks. If positives exist but none is
+        /// selected in the top-k prefix, `first_positive_rank` is null and the
+        /// reciprocal rank is zero.
+        pub inline fn reciprocalRankAtKSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?BinaryReciprocalRankAtK(U) {
+            comptime requireFloatLane(T, "reciprocalRankAtKSliceAs");
+            comptime requireFloatLane(U, "reciprocalRankAtKSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or k == 0) return null;
+            if (scratch_scores.len < scores.len or scratch_indexes.len < scores.len or scratch_top_indexes.len < @min(k, scores.len)) return null;
+
+            var total_positive: usize = 0;
+            for (expected_positive[0..scores.len]) |is_positive| {
+                total_positive += @intFromBool(is_positive);
+            }
+            if (total_positive == 0) return null;
+
+            const selected_count = topKSliceIndexesDesc(scores, scratch_scores, scratch_indexes, scratch_top_indexes, k);
+            for (scratch_top_indexes[0..selected_count], 0..) |index, zero_based_rank| {
+                if (expected_positive[index]) {
+                    const one_based_rank = zero_based_rank + 1;
+                    return .{
+                        .k = k,
+                        .selected_count = selected_count,
+                        .first_positive_rank = one_based_rank,
+                        .reciprocal_rank = 1 / @as(U, @floatFromInt(one_based_rank)),
+                        .total_positive = total_positive,
+                    };
+                }
+            }
+            return .{
+                .k = k,
+                .selected_count = selected_count,
+                .first_positive_rank = null,
+                .reciprocal_rank = 0,
+                .total_positive = total_positive,
+            };
+        }
+
+        /// Sample-weighted reciprocal rank at top-k for scored binary labels.
+        ///
+        /// Negative weights are rejected. Positive labels with zero weight are
+        /// ignored for the first-positive rank; the returned reciprocal rank is
+        /// still `1 / rank` once a positive-weight label is found.
+        pub inline fn weightedReciprocalRankAtKSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?WeightedBinaryReciprocalRankAtK(U) {
+            comptime requireFloatLane(T, "weightedReciprocalRankAtKSliceAs");
+            comptime requireFloatLane(U, "weightedReciprocalRankAtKSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or weights.len < scores.len or k == 0) return null;
+            if (scratch_scores.len < scores.len or scratch_indexes.len < scores.len or scratch_top_indexes.len < @min(k, scores.len)) return null;
+
+            var total_positive_weight: U = 0;
+            for (expected_positive[0..scores.len], weights[0..scores.len]) |is_positive, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (is_positive) total_positive_weight += weight_wide;
+            }
+            if (total_positive_weight == 0) return null;
+
+            const selected_count = topKSliceIndexesDesc(scores, scratch_scores, scratch_indexes, scratch_top_indexes, k);
+            for (scratch_top_indexes[0..selected_count], 0..) |index, zero_based_rank| {
+                const weight_wide: U = @floatCast(weights[index]);
+                if (expected_positive[index] and weight_wide > 0) {
+                    const one_based_rank = zero_based_rank + 1;
+                    return .{
+                        .k = k,
+                        .selected_count = selected_count,
+                        .first_positive_rank = one_based_rank,
+                        .reciprocal_rank = 1 / @as(U, @floatFromInt(one_based_rank)),
+                        .first_positive_weight = weight_wide,
+                        .total_positive_weight = total_positive_weight,
+                    };
+                }
+            }
+            return .{
+                .k = k,
+                .selected_count = selected_count,
+                .first_positive_rank = null,
+                .reciprocal_rank = 0,
+                .first_positive_weight = 0,
+                .total_positive_weight = total_positive_weight,
+            };
         }
 
         inline fn rankingDiscountAt(comptime U: type, zero_based_rank: usize) U {
@@ -17117,6 +17241,28 @@ test "slice pipeline helpers" {
     var score_topk_scratch = [_]f32{0} ** threshold_scores.len;
     var score_topk_index_scratch = [_]usize{0} ** threshold_scores.len;
     var score_topk_indexes = [_]usize{0} ** threshold_scores.len;
+    const rr_scores = [_]f32{ 0.9, 0.8, 0.7, 0.6 };
+    const rr_labels = [_]bool{ false, false, true, true };
+    const rr_weights = [_]f32{ 1.0, 1.0, 2.0, 1.0 };
+    var rr_scratch_scores = [_]f32{0} ** rr_scores.len;
+    var rr_index_scratch = [_]usize{0} ** rr_scores.len;
+    var rr_top_indexes = [_]usize{0} ** rr_scores.len;
+    const rr_at_3 = FV.reciprocalRankAtKSliceAs(&rr_scores, &rr_labels, 3, &rr_scratch_scores, &rr_index_scratch, &rr_top_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), rr_at_3.k);
+    try std.testing.expectEqual(@as(usize, 3), rr_at_3.selected_count);
+    try std.testing.expectEqual(@as(?usize, 3), rr_at_3.first_positive_rank);
+    try std.testing.expectEqual(@as(usize, 2), rr_at_3.total_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), rr_at_3.reciprocal_rank, 0.00001);
+    const rr_at_2 = FV.reciprocalRankAtKSliceAs(&rr_scores, &rr_labels, 2, &rr_scratch_scores, &rr_index_scratch, &rr_top_indexes, f64).?;
+    try std.testing.expectEqual(@as(?usize, null), rr_at_2.first_positive_rank);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), rr_at_2.reciprocal_rank, 0.00001);
+    const weighted_rr_at_3 = FV.weightedReciprocalRankAtKSliceAs(&rr_scores, &rr_labels, &rr_weights, 3, &rr_scratch_scores, &rr_index_scratch, &rr_top_indexes, f64).?;
+    try std.testing.expectEqual(@as(?usize, 3), weighted_rr_at_3.first_positive_rank);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), weighted_rr_at_3.reciprocal_rank, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), weighted_rr_at_3.first_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), weighted_rr_at_3.total_positive_weight, 0.00001);
+    const weighted_rr_unit_at_3 = FV.weightedReciprocalRankAtKSliceAs(&rr_scores, &rr_labels, &[_]f32{1.0} ** rr_scores.len, 3, &rr_scratch_scores, &rr_index_scratch, &rr_top_indexes, f64).?;
+    try std.testing.expectApproxEqAbs(rr_at_3.reciprocal_rank, weighted_rr_unit_at_3.reciprocal_rank, 0.00001);
     const ndcg_at_3 = FV.ndcgAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
     try std.testing.expectEqual(@as(usize, 3), ndcg_at_3.k);
     try std.testing.expectEqual(@as(usize, 3), ndcg_at_3.selected_count);
@@ -17520,6 +17666,22 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, weighted_precision_recall_curve[0..8]));
+    try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&[_]f32{}, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, 0, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, score_topk_scratch[0..8], &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, score_topk_index_scratch[0..8], &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, score_topk_indexes[0..2], f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, score_topk_scratch[0..8], &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, score_topk_index_scratch[0..8], &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryReciprocalRankAtK(f64), null), FV.weightedReciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, score_topk_indexes[0..2], f64));
     try std.testing.expectEqual(@as(?FV.BinaryNdcgAtK(f64), null), FV.ndcgAtKSliceAs(&[_]f32{}, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
     try std.testing.expectEqual(@as(?FV.BinaryNdcgAtK(f64), null), FV.ndcgAtKSliceAs(&threshold_scores, &expected_positive_flags, 0, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
     try std.testing.expectEqual(@as(?FV.BinaryNdcgAtK(f64), null), FV.ndcgAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
