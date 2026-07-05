@@ -5290,6 +5290,78 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return total;
         }
 
+        inline fn rangeMask(v: Self, lo: T, hi: T, comptime closed: bool) MaskType {
+            return switch (@typeInfo(T)) {
+                .int => blk: {
+                    if (comptime closed) {
+                        if (hi < lo) break :blk MaskType.allFalse();
+                        const U = @Int(.unsigned, @bitSizeOf(T));
+                        const UVec = Vec(U, lanes);
+                        const offset_v = splat(@as(T, 0) -% lo);
+                        const width_v = UVec.splat(@as(U, @bitCast(hi)) -% @as(U, @bitCast(lo)));
+                        break :blk MaskType.init(v.addWrap(offset_v).bitCast(U).le(width_v).raw);
+                    } else {
+                        if (hi <= lo) break :blk MaskType.allFalse();
+                        const U = @Int(.unsigned, @bitSizeOf(T));
+                        const UVec = Vec(U, lanes);
+                        const offset_v = splat(@as(T, 0) -% lo);
+                        const width_minus_one_v = UVec.splat(@as(U, @bitCast(hi)) -% @as(U, @bitCast(lo)) -% 1);
+                        break :blk MaskType.init(v.addWrap(offset_v).bitCast(U).le(width_minus_one_v).raw);
+                    }
+                },
+                .float => blk: {
+                    const lo_v = splat(lo);
+                    const hi_v = splat(hi);
+                    break :blk if (closed) v.ge(lo_v).bitAnd(v.le(hi_v)) else v.ge(lo_v).bitAnd(v.lt(hi_v));
+                },
+                else => unreachable,
+            };
+        }
+
+        pub inline fn anySliceInRange(input: []const T, lo: T, hi: T) bool {
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (rangeMask(load(input[i..]), lo, hi, false).any()) return true;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] >= lo and input[i] < hi) return true;
+            }
+            return false;
+        }
+
+        pub inline fn anySliceInClosedRange(input: []const T, lo: T, hi: T) bool {
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (rangeMask(load(input[i..]), lo, hi, true).any()) return true;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] >= lo and input[i] <= hi) return true;
+            }
+            return false;
+        }
+
+        pub inline fn allSliceInRange(input: []const T, lo: T, hi: T) bool {
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (!rangeMask(load(input[i..]), lo, hi, false).all()) return false;
+            }
+            while (i < input.len) : (i += 1) {
+                if (!(input[i] >= lo and input[i] < hi)) return false;
+            }
+            return true;
+        }
+
+        pub inline fn allSliceInClosedRange(input: []const T, lo: T, hi: T) bool {
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                if (!rangeMask(load(input[i..]), lo, hi, true).all()) return false;
+            }
+            while (i < input.len) : (i += 1) {
+                if (!(input[i] >= lo and input[i] <= hi)) return false;
+            }
+            return true;
+        }
+
         pub inline fn anySliceWhere(input: []const T, comptime predicate: fn (T) bool) bool {
             var i: usize = 0;
             while (i + lanes <= input.len) : (i += lanes) {
@@ -9882,6 +9954,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), B.countSliceInClosedRange(&expected_labels, 0, 0));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceInRange(&expected_labels, 2, 1));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceInRange(&expected_labels, 0, 0));
+    try std.testing.expect(B.anySliceInRange(&expected_labels, 1, 2));
+    try std.testing.expect(B.anySliceInClosedRange(&expected_labels, 0, 0));
+    try std.testing.expect(!B.anySliceInRange(&expected_labels, 2, 1));
+    try std.testing.expect(!B.allSliceInRange(&expected_labels, 1, 2));
+    try std.testing.expect(B.allSliceInRange(&[_]u8{ 1, 1, 1 }, 1, 2));
+    try std.testing.expect(B.allSliceInClosedRange(&[_]u8{ 0, 1, 1 }, 0, 1));
+    try std.testing.expect(B.allSliceInRange(&[_]u8{}, 0, 0));
     const S8 = Fixed(i8, 128);
     const signed_range_edges = [_]i8{ -128, -127, -1, 0, 1, 2, 127 };
     try std.testing.expectEqual(@as(usize, 3), S8.countSliceInRange(&signed_range_edges, std.math.minInt(i8), 0));
@@ -9890,6 +9969,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 4), S8.countSliceInClosedRange(&signed_range_edges, -1, 2));
     try std.testing.expectEqual(@as(usize, 7), S8.countSliceInClosedRange(&signed_range_edges, std.math.minInt(i8), std.math.maxInt(i8)));
     try std.testing.expectEqual(@as(usize, 0), S8.countSliceInClosedRange(&signed_range_edges, 2, -1));
+    try std.testing.expect(S8.anySliceInRange(&signed_range_edges, std.math.minInt(i8), 0));
+    try std.testing.expect(S8.anySliceInClosedRange(&signed_range_edges, -1, 2));
+    try std.testing.expect(!S8.anySliceInClosedRange(&signed_range_edges, 2, -1));
+    try std.testing.expect(S8.allSliceInClosedRange(&signed_range_edges, std.math.minInt(i8), std.math.maxInt(i8)));
+    try std.testing.expect(!S8.allSliceInRange(&signed_range_edges, -1, 2));
     const U16Range = Fixed(u16, 1024);
     const unsigned_range_edges = [_]u16{ 0, 1, 511, 512, 1535, 1536, 65535 };
     try std.testing.expectEqual(@as(usize, 2), U16Range.countSliceInRange(&unsigned_range_edges, 512, 1536));
@@ -9898,6 +9982,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(usize, 3), U16Range.countSliceInClosedRange(&unsigned_range_edges, 512, 1536));
     try std.testing.expectEqual(@as(usize, 7), U16Range.countSliceInClosedRange(&unsigned_range_edges, 0, std.math.maxInt(u16)));
     try std.testing.expectEqual(@as(usize, 0), U16Range.countSliceInClosedRange(&unsigned_range_edges, 1536, 512));
+    try std.testing.expect(U16Range.anySliceInRange(&unsigned_range_edges, 512, 1536));
+    try std.testing.expect(!U16Range.anySliceInRange(&unsigned_range_edges, 1536, 512));
+    try std.testing.expect(U16Range.allSliceInClosedRange(&unsigned_range_edges, 0, std.math.maxInt(u16)));
+    try std.testing.expect(!U16Range.allSliceInRange(&unsigned_range_edges, 512, 1536));
     try std.testing.expectEqual(@as(usize, 0), B.countSliceEq(&[_]u8{}, 1));
     const multilabel_expected = [_]u8{
         1, 0, 1,
