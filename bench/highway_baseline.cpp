@@ -1539,6 +1539,30 @@ uint64_t hwy_i16_shiftmix_sum(const int16_t* a, const int16_t* b, size_t len) {
   return total;
 }
 
+uint64_t hwy_i16_rotmix_sum(const int16_t* a, const int16_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int16_t> di;
+  const hwy::HWY_NAMESPACE::RebindToUnsigned<decltype(di)> du;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(di);
+  const auto bit_mask = hwy::HWY_NAMESPACE::Set(du, static_cast<uint16_t>(0x07ff));
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::BitCast(du, hwy::HWY_NAMESPACE::LoadU(di, a + i));
+    const auto bv = hwy::HWY_NAMESPACE::BitCast(du, hwy::HWY_NAMESPACE::LoadU(di, b + i));
+    const auto mixed = hwy::HWY_NAMESPACE::And(
+        hwy::HWY_NAMESPACE::Xor(hwy::HWY_NAMESPACE::RotateLeft<5>(av), hwy::HWY_NAMESPACE::RotateRight<7>(bv)), bit_mask);
+    total += hwy::HWY_NAMESPACE::ReduceSum(du, mixed);
+  }
+  for (; i < len; ++i) {
+    const uint16_t av = static_cast<uint16_t>(a[i]);
+    const uint16_t bv = static_cast<uint16_t>(b[i]);
+    const uint16_t ar = static_cast<uint16_t>((av << 5) | (av >> 11));
+    const uint16_t br = static_cast<uint16_t>((bv >> 7) | static_cast<uint16_t>(bv << 9));
+    total += (ar ^ br) & 0x07ffu;
+  }
+  return total;
+}
+
 uint64_t hwy_i16_masked_bitmix_sum(const int16_t* a, const int16_t* b, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<int16_t> di;
   const hwy::HWY_NAMESPACE::RebindToUnsigned<decltype(di)> du;
