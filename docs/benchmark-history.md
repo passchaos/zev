@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 i16 popcount signed-slice bitcast optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i16-popcount-u16slice-final-cache --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `i16_popcount_sum` from a bespoke signed 16-bit four-lane pack plus `@popCount` loop to a byte-slice bitcast that reuses the existing `u16` pack-and-popcount reduction. This preserves bit-pattern popcount semantics, scalar tail behavior through the unsigned helper, and the real Highway `ScalableTag<int16_t>` + `RebindToUnsigned`/`BitCast` + `PopulationCount` baseline. Focused rows were `1.812` / `1.823` at 1024, `1.866` / `1.872` at 4096, and `1.787` / `1.809` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; retained rows were `1.813` / `1.823` at 1024, `1.866` / `1.864` at 4096, and `1.785` / `1.815` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows and fixes the recent 1024 `i16_popcount_sum` best-run low point below Highway while improving medium/large rows as well. This is a per-kernel improvement only: full-gate low/parity rows still included `u64_gather_stride_sum` and `u32_count_lt` noisy averages below 1.0 plus sqrt/store/gather/scatter rows near parity, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 f64 negative squared-distance four-accumulator optimization validation
 
 - Command:

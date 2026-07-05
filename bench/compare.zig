@@ -3096,31 +3096,7 @@ noinline fn zevI16MaskedMinmaxSum(data: []const i16) i64 {
 }
 
 inline fn zevI16PopcountSum(data: []const i16) u64 {
-    var total: u64 = 0;
-    var i: usize = 0;
-    while (i + 8 <= data.len) : (i += 8) {
-        inline for (0..2) |chunk_index| {
-            const j = i + chunk_index * 4;
-            const combined =
-                @as(u64, @as(u16, @bitCast(data[j]))) |
-                (@as(u64, @as(u16, @bitCast(data[j + 1]))) << 16) |
-                (@as(u64, @as(u16, @bitCast(data[j + 2]))) << 32) |
-                (@as(u64, @as(u16, @bitCast(data[j + 3]))) << 48);
-            total += @popCount(combined);
-        }
-    }
-    while (i + 3 < data.len) : (i += 4) {
-        const combined =
-            @as(u64, @as(u16, @bitCast(data[i]))) |
-            (@as(u64, @as(u16, @bitCast(data[i + 1]))) << 16) |
-            (@as(u64, @as(u16, @bitCast(data[i + 2]))) << 32) |
-            (@as(u64, @as(u16, @bitCast(data[i + 3]))) << 48);
-        total += @popCount(combined);
-    }
-    while (i < data.len) : (i += 1) {
-        total += @popCount(@as(u16, @bitCast(data[i])));
-    }
-    return total;
+    return zevU16PopcountSum(std.mem.bytesAsSlice(u16, std.mem.sliceAsBytes(data)));
 }
 
 noinline fn zevI16BitmixSum(a: []const i16, b: []const i16) u64 {
