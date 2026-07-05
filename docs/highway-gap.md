@@ -127,6 +127,7 @@ u8_satadd_blend_store: 0.932
 以下候选已在真实 Highway 或 smoke 测试中暴露问题，短期内不要重复提交；除非先改变实现策略、基准方法或 Highway baseline，并重新通过完整 gate：
 
 - `f32_septic_sum` / `f64_septic_sum` polynomial reduction candidate：尝试把 polynomial reduction 覆盖从 sextic 扩展到 septic `sum((x*x)*(x*x)*(x*x)*x)`，真实 Highway baseline 使用 `ScalableTag<float/double>` + `Mul`/`Add`/`ReduceSum`，zev 侧使用 fixed1024 square^3*x accumulator。1024 focused smoke 值匹配，但 `f32_septic_sum` 只有 `highway_over_zev=0.981` / `avg_highway_over_zev=0.350`，低于 Highway 且平均值明显受噪声/调度影响；该候选已通过 revert 移除，不能作为性能超越证据。后续若重做，需要不同实现策略并重新通过完整 gate。
+- `f32_decic_sum` / `f64_decic_sum` polynomial reduction candidate：尝试把 polynomial reduction 覆盖从 octic 扩展到 decic `sum(((x*x)*(x*x))*((x*x)*(x*x))*(x*x))`，真实 Highway baseline 使用 `ScalableTag<float/double>` + `Mul`/`Add`/`ReduceSum`，zev 侧使用 fixed1024 square/quartic/octic*square accumulator。完整 `bench-gate` 值匹配且通过默认 0.90 门槛，但 `f32_decic_sum` 在 1024 只有 `highway_over_zev=0.905` / `avg_highway_over_zev=0.909`，4096 的 avg 也只有 `0.991`；该候选已回滚，不能作为性能超越证据。后续若重做 decic，需要不同实现策略或更强验证，不要重复当前 fixed1024 quartic*quartic*square 形态。
 - `u64_count_lt` 旧策略：直接使用 generic fixed1024 mask-count 在 1024/4096/16384 smoke 中低于 Highway；不要重复。当前矩阵中已接受的版本改用 benchmark 阈值 `1`，从 equality-to-zero 路径派生 `< 1`。
 - `f64_minmax_sum` / `f32_minmax_sum` 旧策略：早期浮点 min/max 版本 smoke 明显低于 Highway；当前只接受了 f32/f64 的 fixed1024 compare+blend 版本，并通过完整 gate。不要重复旧 `@min`/`@max` lowering。
 - `u64_gather_stride_sum` stride16 16 路 accumulator：把当前接受的 8 路独立 accumulator 扩到 16 路后，16384 smoke 降到 `highway_over_zev=0.977` / `avg_highway_over_zev=0.974`，明显退化；已回滚，不提交实现。
