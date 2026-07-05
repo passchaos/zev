@@ -6404,6 +6404,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 specificity: ?U,
                 false_positive_rate: ?U,
                 false_negative_rate: ?U,
+                negative_predictive_value: ?U,
+                false_discovery_rate: ?U,
+                false_omission_rate: ?U,
                 f1_score: ?U,
                 balanced_accuracy: ?U,
                 matthews_correlation: ?U,
@@ -6426,6 +6429,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 specificity: ?U,
                 false_positive_rate: ?U,
                 false_negative_rate: ?U,
+                negative_predictive_value: ?U,
+                false_discovery_rate: ?U,
+                false_omission_rate: ?U,
                 f1_score: ?U,
                 balanced_accuracy: ?U,
                 matthews_correlation: ?U,
@@ -6443,6 +6449,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 macro_specificity: ?U,
                 macro_false_positive_rate: ?U,
                 macro_false_negative_rate: ?U,
+                macro_negative_predictive_value: ?U,
+                macro_false_discovery_rate: ?U,
+                macro_false_omission_rate: ?U,
                 macro_balanced_accuracy: ?U,
                 macro_ovr_matthews_correlation: ?U,
                 weighted_ovr_accuracy: U,
@@ -6452,6 +6461,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 weighted_specificity: ?U,
                 weighted_false_positive_rate: ?U,
                 weighted_false_negative_rate: ?U,
+                weighted_negative_predictive_value: ?U,
+                weighted_false_discovery_rate: ?U,
+                weighted_false_omission_rate: ?U,
                 weighted_balanced_accuracy: ?U,
                 weighted_ovr_matthews_correlation: ?U,
                 macro_jaccard: ?U,
@@ -6505,6 +6517,10 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 const false_positive_rate: ?U = if (specificity_den == 0) null else @as(U, @floatFromInt(false_positive)) / @as(U, @floatFromInt(specificity_den));
                 const false_negative_den = true_positive + false_negative;
                 const false_negative_rate: ?U = if (false_negative_den == 0) null else @as(U, @floatFromInt(false_negative)) / @as(U, @floatFromInt(false_negative_den));
+                const negative_prediction_den = true_negative + false_negative;
+                const negative_predictive_value: ?U = if (negative_prediction_den == 0) null else @as(U, @floatFromInt(true_negative)) / @as(U, @floatFromInt(negative_prediction_den));
+                const false_omission_rate: ?U = if (negative_prediction_den == 0) null else @as(U, @floatFromInt(false_negative)) / @as(U, @floatFromInt(negative_prediction_den));
+                const false_discovery_rate: ?U = if (predicted == 0) null else @as(U, @floatFromInt(false_positive)) / @as(U, @floatFromInt(predicted));
                 const f1_score: ?U = if (precision) |precision_value|
                     if (recall) |recall_value|
                         if (precision_value + recall_value == 0) null else (2 * precision_value * recall_value) / (precision_value + recall_value)
@@ -6542,6 +6558,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     .specificity = specificity,
                     .false_positive_rate = false_positive_rate,
                     .false_negative_rate = false_negative_rate,
+                    .negative_predictive_value = negative_predictive_value,
+                    .false_discovery_rate = false_discovery_rate,
+                    .false_omission_rate = false_omission_rate,
                     .f1_score = f1_score,
                     .balanced_accuracy = balanced_accuracy,
                     .matthews_correlation = matthews_correlation,
@@ -6599,6 +6618,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             var false_positive_rate_count: usize = 0;
             var false_negative_rate_sum: U = 0;
             var false_negative_rate_count: usize = 0;
+            var negative_predictive_value_sum: U = 0;
+            var negative_predictive_value_count: usize = 0;
+            var false_discovery_rate_sum: U = 0;
+            var false_discovery_rate_count: usize = 0;
+            var false_omission_rate_sum: U = 0;
+            var false_omission_rate_count: usize = 0;
             var balanced_accuracy_sum: U = 0;
             var balanced_accuracy_count: usize = 0;
             var ovr_matthews_sum: U = 0;
@@ -6617,6 +6642,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             var weighted_false_positive_rate_support: usize = 0;
             var weighted_false_negative_rate_sum: U = 0;
             var weighted_false_negative_rate_support: usize = 0;
+            var weighted_negative_predictive_value_sum: U = 0;
+            var weighted_negative_predictive_value_support: usize = 0;
+            var weighted_false_discovery_rate_sum: U = 0;
+            var weighted_false_discovery_rate_support: usize = 0;
+            var weighted_false_omission_rate_sum: U = 0;
+            var weighted_false_omission_rate_support: usize = 0;
             var weighted_balanced_accuracy_sum: U = 0;
             var weighted_balanced_accuracy_support: usize = 0;
             var weighted_ovr_matthews_sum: U = 0;
@@ -6663,6 +6694,19 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     null
                 else
                     false_negative / @as(U, @floatFromInt(false_negative_den));
+                const negative_prediction_den = true_negative_count + false_negative_count;
+                const negative_predictive_value: ?U = if (negative_prediction_den == 0)
+                    null
+                else
+                    true_negative / @as(U, @floatFromInt(negative_prediction_den));
+                const false_omission_rate: ?U = if (negative_prediction_den == 0)
+                    null
+                else
+                    false_negative / @as(U, @floatFromInt(negative_prediction_den));
+                const false_discovery_rate: ?U = if (predicted_total_count == 0)
+                    null
+                else
+                    false_positive / @as(U, @floatFromInt(predicted_total_count));
                 const ovr_matthews_den = (true_positive + false_positive) * (true_positive + false_negative) * (true_negative + false_positive) * (true_negative + false_negative);
                 const ovr_matthews_correlation: ?U = if (ovr_matthews_den == 0)
                     null
@@ -6735,6 +6779,30 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                         weighted_false_negative_rate_support += expected_total_count;
                     }
                 }
+                if (negative_predictive_value) |npv_value| {
+                    negative_predictive_value_sum += npv_value;
+                    negative_predictive_value_count += 1;
+                    if (expected_total_count > 0) {
+                        weighted_negative_predictive_value_sum += npv_value * support;
+                        weighted_negative_predictive_value_support += expected_total_count;
+                    }
+                }
+                if (false_discovery_rate) |fdr_value| {
+                    false_discovery_rate_sum += fdr_value;
+                    false_discovery_rate_count += 1;
+                    if (expected_total_count > 0) {
+                        weighted_false_discovery_rate_sum += fdr_value * support;
+                        weighted_false_discovery_rate_support += expected_total_count;
+                    }
+                }
+                if (false_omission_rate) |for_value| {
+                    false_omission_rate_sum += for_value;
+                    false_omission_rate_count += 1;
+                    if (expected_total_count > 0) {
+                        weighted_false_omission_rate_sum += for_value * support;
+                        weighted_false_omission_rate_support += expected_total_count;
+                    }
+                }
                 if (ovr_matthews_correlation) |ovr_matthews_value| {
                     ovr_matthews_sum += ovr_matthews_value;
                     ovr_matthews_count += 1;
@@ -6754,6 +6822,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .macro_specificity = if (specificity_count == 0) null else specificity_sum / @as(U, @floatFromInt(specificity_count)),
                 .macro_false_positive_rate = if (false_positive_rate_count == 0) null else false_positive_rate_sum / @as(U, @floatFromInt(false_positive_rate_count)),
                 .macro_false_negative_rate = if (false_negative_rate_count == 0) null else false_negative_rate_sum / @as(U, @floatFromInt(false_negative_rate_count)),
+                .macro_negative_predictive_value = if (negative_predictive_value_count == 0) null else negative_predictive_value_sum / @as(U, @floatFromInt(negative_predictive_value_count)),
+                .macro_false_discovery_rate = if (false_discovery_rate_count == 0) null else false_discovery_rate_sum / @as(U, @floatFromInt(false_discovery_rate_count)),
+                .macro_false_omission_rate = if (false_omission_rate_count == 0) null else false_omission_rate_sum / @as(U, @floatFromInt(false_omission_rate_count)),
                 .macro_balanced_accuracy = if (balanced_accuracy_count == 0) null else balanced_accuracy_sum / @as(U, @floatFromInt(balanced_accuracy_count)),
                 .macro_ovr_matthews_correlation = if (ovr_matthews_count == 0) null else ovr_matthews_sum / @as(U, @floatFromInt(ovr_matthews_count)),
                 .weighted_ovr_accuracy = weighted_ovr_accuracy_sum / @as(U, @floatFromInt(weighted_ovr_accuracy_support)),
@@ -6763,6 +6834,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .weighted_specificity = if (weighted_specificity_support == 0) null else weighted_specificity_sum / @as(U, @floatFromInt(weighted_specificity_support)),
                 .weighted_false_positive_rate = if (weighted_false_positive_rate_support == 0) null else weighted_false_positive_rate_sum / @as(U, @floatFromInt(weighted_false_positive_rate_support)),
                 .weighted_false_negative_rate = if (weighted_false_negative_rate_support == 0) null else weighted_false_negative_rate_sum / @as(U, @floatFromInt(weighted_false_negative_rate_support)),
+                .weighted_negative_predictive_value = if (weighted_negative_predictive_value_support == 0) null else weighted_negative_predictive_value_sum / @as(U, @floatFromInt(weighted_negative_predictive_value_support)),
+                .weighted_false_discovery_rate = if (weighted_false_discovery_rate_support == 0) null else weighted_false_discovery_rate_sum / @as(U, @floatFromInt(weighted_false_discovery_rate_support)),
+                .weighted_false_omission_rate = if (weighted_false_omission_rate_support == 0) null else weighted_false_omission_rate_sum / @as(U, @floatFromInt(weighted_false_omission_rate_support)),
                 .weighted_balanced_accuracy = if (weighted_balanced_accuracy_support == 0) null else weighted_balanced_accuracy_sum / @as(U, @floatFromInt(weighted_balanced_accuracy_support)),
                 .weighted_ovr_matthews_correlation = if (weighted_ovr_matthews_support == 0) null else weighted_ovr_matthews_sum / @as(U, @floatFromInt(weighted_ovr_matthews_support)),
                 .macro_jaccard = if (jaccard) |jaccard_value| jaccard_value.macro_jaccard else null,
@@ -6973,6 +7047,10 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 const false_positive_rate: ?U = if (specificity_den == 0) null else false_positive / specificity_den;
                 const false_negative_den = true_positive + false_negative;
                 const false_negative_rate: ?U = if (false_negative_den == 0) null else false_negative / false_negative_den;
+                const negative_prediction_den = true_negative + false_negative;
+                const negative_predictive_value: ?U = if (negative_prediction_den == 0) null else true_negative / negative_prediction_den;
+                const false_omission_rate: ?U = if (negative_prediction_den == 0) null else false_negative / negative_prediction_den;
+                const false_discovery_rate: ?U = if (predicted == 0) null else false_positive / predicted;
                 const f1_score: ?U = if (precision) |precision_value|
                     if (recall) |recall_value|
                         if (precision_value + recall_value == 0) null else (2 * precision_value * recall_value) / (precision_value + recall_value)
@@ -7010,6 +7088,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                     .specificity = specificity,
                     .false_positive_rate = false_positive_rate,
                     .false_negative_rate = false_negative_rate,
+                    .negative_predictive_value = negative_predictive_value,
+                    .false_discovery_rate = false_discovery_rate,
+                    .false_omission_rate = false_omission_rate,
                     .f1_score = f1_score,
                     .balanced_accuracy = balanced_accuracy,
                     .matthews_correlation = matthews_correlation,
@@ -7043,6 +7124,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 macro_specificity: ?U,
                 macro_false_positive_rate: ?U,
                 macro_false_negative_rate: ?U,
+                macro_negative_predictive_value: ?U,
+                macro_false_discovery_rate: ?U,
+                macro_false_omission_rate: ?U,
                 macro_balanced_accuracy: ?U,
                 macro_ovr_matthews_correlation: ?U,
                 weighted_ovr_accuracy: U,
@@ -7052,6 +7136,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 weighted_specificity: ?U,
                 weighted_false_positive_rate: ?U,
                 weighted_false_negative_rate: ?U,
+                weighted_negative_predictive_value: ?U,
+                weighted_false_discovery_rate: ?U,
+                weighted_false_omission_rate: ?U,
                 weighted_balanced_accuracy: ?U,
                 weighted_ovr_matthews_correlation: ?U,
                 macro_jaccard: ?U,
@@ -7094,6 +7181,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             var false_positive_rate_count: usize = 0;
             var false_negative_rate_sum: U = 0;
             var false_negative_rate_count: usize = 0;
+            var negative_predictive_value_sum: U = 0;
+            var negative_predictive_value_count: usize = 0;
+            var false_discovery_rate_sum: U = 0;
+            var false_discovery_rate_count: usize = 0;
+            var false_omission_rate_sum: U = 0;
+            var false_omission_rate_count: usize = 0;
             var balanced_accuracy_sum: U = 0;
             var balanced_accuracy_count: usize = 0;
             var ovr_matthews_sum: U = 0;
@@ -7112,6 +7205,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             var weighted_false_positive_rate_support: U = 0;
             var weighted_false_negative_rate_sum: U = 0;
             var weighted_false_negative_rate_support: U = 0;
+            var weighted_negative_predictive_value_sum: U = 0;
+            var weighted_negative_predictive_value_support: U = 0;
+            var weighted_false_discovery_rate_sum: U = 0;
+            var weighted_false_discovery_rate_support: U = 0;
+            var weighted_false_omission_rate_sum: U = 0;
+            var weighted_false_omission_rate_support: U = 0;
             var weighted_balanced_accuracy_sum: U = 0;
             var weighted_balanced_accuracy_support: U = 0;
             var weighted_ovr_matthews_sum: U = 0;
@@ -7145,6 +7244,10 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 const false_positive_rate: ?U = if (specificity_den == 0) null else false_positive / specificity_den;
                 const false_negative_den = true_positive + false_negative;
                 const false_negative_rate: ?U = if (false_negative_den == 0) null else false_negative / false_negative_den;
+                const negative_prediction_den = true_negative + false_negative;
+                const negative_predictive_value: ?U = if (negative_prediction_den == 0) null else true_negative / negative_prediction_den;
+                const false_omission_rate: ?U = if (negative_prediction_den == 0) null else false_negative / negative_prediction_den;
+                const false_discovery_rate: ?U = if (predicted_total == 0) null else false_positive / predicted_total;
                 const ovr_matthews_den = (true_positive + false_positive) * (true_positive + false_negative) * (true_negative + false_positive) * (true_negative + false_negative);
                 const ovr_matthews_correlation: ?U = if (ovr_matthews_den == 0)
                     null
@@ -7216,6 +7319,30 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                         weighted_false_negative_rate_support += expected_total;
                     }
                 }
+                if (negative_predictive_value) |npv_value| {
+                    negative_predictive_value_sum += npv_value;
+                    negative_predictive_value_count += 1;
+                    if (expected_total > 0) {
+                        weighted_negative_predictive_value_sum += npv_value * expected_total;
+                        weighted_negative_predictive_value_support += expected_total;
+                    }
+                }
+                if (false_discovery_rate) |fdr_value| {
+                    false_discovery_rate_sum += fdr_value;
+                    false_discovery_rate_count += 1;
+                    if (expected_total > 0) {
+                        weighted_false_discovery_rate_sum += fdr_value * expected_total;
+                        weighted_false_discovery_rate_support += expected_total;
+                    }
+                }
+                if (false_omission_rate) |for_value| {
+                    false_omission_rate_sum += for_value;
+                    false_omission_rate_count += 1;
+                    if (expected_total > 0) {
+                        weighted_false_omission_rate_sum += for_value * expected_total;
+                        weighted_false_omission_rate_support += expected_total;
+                    }
+                }
                 if (ovr_matthews_correlation) |ovr_matthews_value| {
                     ovr_matthews_sum += ovr_matthews_value;
                     ovr_matthews_count += 1;
@@ -7236,6 +7363,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .macro_specificity = if (specificity_count == 0) null else specificity_sum / @as(U, @floatFromInt(specificity_count)),
                 .macro_false_positive_rate = if (false_positive_rate_count == 0) null else false_positive_rate_sum / @as(U, @floatFromInt(false_positive_rate_count)),
                 .macro_false_negative_rate = if (false_negative_rate_count == 0) null else false_negative_rate_sum / @as(U, @floatFromInt(false_negative_rate_count)),
+                .macro_negative_predictive_value = if (negative_predictive_value_count == 0) null else negative_predictive_value_sum / @as(U, @floatFromInt(negative_predictive_value_count)),
+                .macro_false_discovery_rate = if (false_discovery_rate_count == 0) null else false_discovery_rate_sum / @as(U, @floatFromInt(false_discovery_rate_count)),
+                .macro_false_omission_rate = if (false_omission_rate_count == 0) null else false_omission_rate_sum / @as(U, @floatFromInt(false_omission_rate_count)),
                 .macro_balanced_accuracy = if (balanced_accuracy_count == 0) null else balanced_accuracy_sum / @as(U, @floatFromInt(balanced_accuracy_count)),
                 .macro_ovr_matthews_correlation = if (ovr_matthews_count == 0) null else ovr_matthews_sum / @as(U, @floatFromInt(ovr_matthews_count)),
                 .weighted_ovr_accuracy = weighted_ovr_accuracy_sum / weighted_ovr_accuracy_support,
@@ -7245,6 +7375,9 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .weighted_specificity = if (weighted_specificity_support == 0) null else weighted_specificity_sum / weighted_specificity_support,
                 .weighted_false_positive_rate = if (weighted_false_positive_rate_support == 0) null else weighted_false_positive_rate_sum / weighted_false_positive_rate_support,
                 .weighted_false_negative_rate = if (weighted_false_negative_rate_support == 0) null else weighted_false_negative_rate_sum / weighted_false_negative_rate_support,
+                .weighted_negative_predictive_value = if (weighted_negative_predictive_value_support == 0) null else weighted_negative_predictive_value_sum / weighted_negative_predictive_value_support,
+                .weighted_false_discovery_rate = if (weighted_false_discovery_rate_support == 0) null else weighted_false_discovery_rate_sum / weighted_false_discovery_rate_support,
+                .weighted_false_omission_rate = if (weighted_false_omission_rate_support == 0) null else weighted_false_omission_rate_sum / weighted_false_omission_rate_support,
                 .weighted_balanced_accuracy = if (weighted_balanced_accuracy_support == 0) null else weighted_balanced_accuracy_sum / weighted_balanced_accuracy_support,
                 .weighted_ovr_matthews_correlation = if (weighted_ovr_matthews_support == 0) null else weighted_ovr_matthews_sum / weighted_ovr_matthews_support,
                 .macro_jaccard = if (jaccard) |jaccard_value| jaccard_value.macro_jaccard else null,
@@ -18102,6 +18235,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 73.0 / 90.0), multiclass_metrics.macro_specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 17.0 / 90.0), multiclass_metrics.macro_false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 18.0), multiclass_metrics.macro_false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 73.0 / 90.0), multiclass_metrics.macro_negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 18.0), multiclass_metrics.macro_false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 17.0 / 90.0), multiclass_metrics.macro_false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 32.0 / 45.0), multiclass_metrics.macro_balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 19.0 / 45.0), multiclass_metrics.macro_ovr_matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), multiclass_metrics.weighted_ovr_accuracy, 0.00001);
@@ -18111,6 +18247,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 97.0 / 120.0), multiclass_metrics.weighted_specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 23.0 / 120.0), multiclass_metrics.weighted_false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 8.0), multiclass_metrics.weighted_false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 97.0 / 120.0), multiclass_metrics.weighted_negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 8.0), multiclass_metrics.weighted_false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 23.0 / 120.0), multiclass_metrics.weighted_false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 43.0 / 60.0), multiclass_metrics.weighted_balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 30.0), multiclass_metrics.weighted_ovr_matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 9.0), multiclass_metrics.macro_jaccard.?, 0.00001);
@@ -18131,6 +18270,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), class_metrics[0].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 6.0), class_metrics[0].false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), class_metrics[0].negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 6.0), class_metrics[0].false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[0].balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), class_metrics[0].matthews_correlation.?, 0.00001);
@@ -18140,6 +18282,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.8), class_metrics[1].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.2), class_metrics[1].false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), class_metrics[1].false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.8), class_metrics[1].negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), class_metrics[1].false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.2), class_metrics[1].false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[1].f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 15.0), class_metrics[1].balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 15.0), class_metrics[1].matthews_correlation.?, 0.00001);
@@ -18180,6 +18325,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, (0.7 + 7.0 / 11.0 + 17.0 / 18.0) / 3.0), weighted_multiclass_metrics.macro_specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, (0.3 + 4.0 / 11.0 + 1.0 / 18.0) / 3.0), weighted_multiclass_metrics.macro_false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 19.0 / 40.0), weighted_multiclass_metrics.macro_false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (7.0 / 11.0 + 14.0 / 15.0 + 17.0 / 23.0) / 3.0), weighted_multiclass_metrics.macro_negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (3.0 / 4.0 + 8.0 / 15.0 + 1.0 / 7.0) / 3.0), weighted_multiclass_metrics.macro_false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (4.0 / 11.0 + 1.0 / 15.0 + 6.0 / 23.0) / 3.0), weighted_multiclass_metrics.macro_false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, (0.45 + 133.0 / 176.0 + 13.0 / 18.0) / 3.0), weighted_multiclass_metrics.macro_balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, ((-5.0 / @sqrt(@as(f64, 2200.0))) + (22.5 / @sqrt(@as(f64, 2475.0))) + (24.0 / @sqrt(@as(f64, 2173.5)))) / 3.0), weighted_multiclass_metrics.macro_ovr_matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 151.0 / 225.0), weighted_multiclass_metrics.weighted_ovr_accuracy, 0.00001);
@@ -18189,6 +18337,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, (5.0 * 0.7 + 4.0 * (7.0 / 11.0) + 6.0 * (17.0 / 18.0)) / 15.0), weighted_multiclass_metrics.weighted_specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, (5.0 * 0.3 + 4.0 * (4.0 / 11.0) + 6.0 * (1.0 / 18.0)) / 15.0), weighted_multiclass_metrics.weighted_false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), weighted_multiclass_metrics.weighted_false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (5.0 * (7.0 / 11.0) + 4.0 * (14.0 / 15.0) + 6.0 * (17.0 / 23.0)) / 15.0), weighted_multiclass_metrics.weighted_negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (5.0 * (3.0 / 4.0) + 4.0 * (8.0 / 15.0) + 6.0 * (1.0 / 7.0)) / 15.0), weighted_multiclass_metrics.weighted_false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, (5.0 * (4.0 / 11.0) + 4.0 * (1.0 / 15.0) + 6.0 * (6.0 / 23.0)) / 15.0), weighted_multiclass_metrics.weighted_false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, (5.0 * 0.45 + 4.0 * (133.0 / 176.0) + 6.0 * (13.0 / 18.0)) / 15.0), weighted_multiclass_metrics.weighted_balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, (5.0 * (-5.0 / @sqrt(@as(f64, 2200.0))) + 4.0 * (22.5 / @sqrt(@as(f64, 2475.0))) + 6.0 * (24.0 / @sqrt(@as(f64, 2173.5)))) / 15.0), weighted_multiclass_metrics.weighted_ovr_matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(weighted_multiclass_jaccard.macro_jaccard, weighted_multiclass_metrics.macro_jaccard.?, 0.00001);
@@ -18210,6 +18361,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.7), weighted_class_metrics[0].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.3), weighted_class_metrics[0].false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.8), weighted_class_metrics[0].false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 11.0), weighted_class_metrics[0].negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 4.0), weighted_class_metrics[0].false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 11.0), weighted_class_metrics[0].false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 9.0), weighted_class_metrics[0].f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.45), weighted_class_metrics[0].balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, -5.0 / @sqrt(@as(f64, 2200.0))), weighted_class_metrics[0].matthews_correlation.?, 0.00001);
@@ -18219,6 +18373,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 11.0), weighted_class_metrics[1].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 11.0), weighted_class_metrics[1].false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 8.0), weighted_class_metrics[1].false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 14.0 / 15.0), weighted_class_metrics[1].negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 8.0 / 15.0), weighted_class_metrics[1].false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 15.0), weighted_class_metrics[1].false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.6086956521739131), weighted_class_metrics[1].f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.7556818181818181), weighted_class_metrics[1].balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 22.5 / @sqrt(@as(f64, 2475.0))), weighted_class_metrics[1].matthews_correlation.?, 0.00001);
@@ -18306,6 +18463,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), score_class_metrics[0].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), score_class_metrics[0].false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), score_class_metrics[0].false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), score_class_metrics[0].negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_class_metrics[0].false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), score_class_metrics[0].false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), score_class_metrics[0].f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), score_class_metrics[0].balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0 / @sqrt(@as(f64, 3.0))), score_class_metrics[0].matthews_correlation.?, 0.00001);
@@ -18314,6 +18474,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), score_class_metrics[2].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), score_class_metrics[2].false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), score_class_metrics[2].false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_class_metrics[2].negative_predictive_value.?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), score_class_metrics[2].false_discovery_rate);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_class_metrics[2].false_omission_rate.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), score_class_metrics[2].f1_score);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_class_metrics[2].balanced_accuracy.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), score_class_metrics[2].matthews_correlation);
@@ -18344,6 +18507,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_score_class_metrics[0].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 7.0), weighted_score_class_metrics[0].false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_score_class_metrics[0].false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_score_class_metrics[0].negative_predictive_value.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_score_class_metrics[0].false_discovery_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_score_class_metrics[0].false_omission_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), weighted_score_class_metrics[0].f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 6.0 / 7.0), weighted_score_class_metrics[0].balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 15.0 / @sqrt(@as(f64, 525.0))), weighted_score_class_metrics[0].matthews_correlation.?, 0.00001);
@@ -18352,6 +18518,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_score_class_metrics[2].specificity.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_score_class_metrics[2].false_positive_rate.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_score_class_metrics[2].false_negative_rate.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_score_class_metrics[2].negative_predictive_value.?, 0.00001);
+    try std.testing.expectEqual(@as(?f64, null), weighted_score_class_metrics[2].false_discovery_rate);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.6), weighted_score_class_metrics[2].false_omission_rate.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), weighted_score_class_metrics[2].f1_score);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), weighted_score_class_metrics[2].balanced_accuracy.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), weighted_score_class_metrics[2].matthews_correlation);
