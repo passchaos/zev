@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f64 cube coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f64_cube_sum`, covering unmasked f64 cubic reduction `sum(x * x * x)` against real Google Highway. The zev side uses Zig-style `Fixed(f64, 1024)` loads, two per-lane multiplies, and a fixed-width accumulator; the Highway baseline uses `ScalableTag<double>`, nested `Mul`, `Add`, and `ReduceSum`. Focused smoke reruns for the new row had accepted `highway_over_zev` / `avg_highway_over_zev` of `1.593` / `1.579` and `1.600` / `1.610` at 1024, `1.761` / `1.756` and `1.754` / `1.755` at 4096, plus `1.099` / `1.104` at 16384; earlier focused runs with anomalous low or high average timings are not used as acceptance evidence. The successful full gate rows were `1.598` / `1.582`, `1.752` / `1.751`, and `1.098` / `1.100`. This extends the corpus to 234 unique kernels / 702 benchmark rows. The full gate still does not prove overall zev superiority over Highway: sub-1 best-run rows included `f32_cosine_similarity=0.997` at 1024 plus `f64_count_ne=0.986`, `i32_count_gt=0.974`, `i64_count_gt=0.985`, and `u32_minmax_sum=0.963` at 4096; low average-time rows included `u32_count_gt=0.985` at 1024, `f32_sqrt_store=0.999`, `i32_count_gt=0.992`, `u32_minmax_sum=0.981`, and `u64_scatter_stride_store=0.994` at 4096, plus `f32_sqrt_store=0.985` and `u64_gather_stride_sum=0.998` at 16384; broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 f32 square coverage validation
 
 - Command:
