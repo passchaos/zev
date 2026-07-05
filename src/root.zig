@@ -5252,6 +5252,59 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(row_count));
         }
 
+        /// Sample-weighted mean multiclass Brier score from row-major probabilities and labels.
+        ///
+        /// `row_weights` contains one sample weight per row. Negative weights
+        /// are rejected, zero-weight rows do not contribute, and the result is
+        /// the weighted mean of per-row squared one-hot probability distance.
+        pub inline fn weightedMulticlassBrierScoreRowsSliceAs(
+            probabilities: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMulticlassBrierScoreRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassBrierScoreRowsSliceAs");
+            if (class_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            const row_count = probabilities.len / class_count;
+            if (expected_labels.len < row_count or row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var weight_sum: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+
+                var row_loss: U = 0;
+                var class_index: usize = 0;
+                while (class_index < class_count) : (class_index += 1) {
+                    const probability = probabilities[row * class_count + class_index];
+                    if (probability < 0 or probability > 1) return null;
+                    const target: U = if (class_index == expected_label) 1 else 0;
+                    const diff = @as(U, @floatCast(probability)) - target;
+                    row_loss += diff * diff;
+                }
+
+                const value = row_loss * weight_wide;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+                weight_sum += weight_wide;
+            }
+            if (weight_sum == 0) return null;
+            return (sum + correction) / weight_sum;
+        }
+
         /// Mean multiclass log loss from row-major probabilities and labels.
         ///
         /// Probabilities must be in `[0, 1]` and are clipped to
@@ -5294,6 +5347,57 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 sum = next;
             }
             return (sum + correction) / @as(U, @floatFromInt(row_count));
+        }
+
+        /// Sample-weighted mean multiclass log loss from row-major probabilities and labels.
+        ///
+        /// Probabilities must be in `[0, 1]` and are clipped to
+        /// `[epsilon, 1 - epsilon]` before taking logs. Negative weights are
+        /// rejected and zero-weight rows do not contribute.
+        pub inline fn weightedMulticlassLogLossRowsSliceAs(
+            probabilities: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            epsilon: U,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMulticlassLogLossRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassLogLossRowsSliceAs");
+            if (class_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            if (epsilon < 0 or epsilon >= 0.5) return null;
+            const row_count = probabilities.len / class_count;
+            if (expected_labels.len < row_count or row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var weight_sum: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+
+                const row_probabilities = probabilities[row * class_count ..][0..class_count];
+                for (row_probabilities) |probability| {
+                    if (probability < 0 or probability > 1) return null;
+                }
+
+                const probability = @min(@max(@as(U, @floatCast(row_probabilities[expected_label])), epsilon), 1 - epsilon);
+                const value = -@log(probability) * weight_wide;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+                weight_sum += weight_wide;
+            }
+            if (weight_sum == 0) return null;
+            return (sum + correction) / weight_sum;
         }
 
         /// One-vs-rest multiclass ROC AUC from row-major class scores.
@@ -8405,6 +8509,69 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             }
 
             return (total_loss + correction) / @as(U, @floatFromInt(row_count));
+        }
+
+        /// Sample-weighted sparse softmax cross entropy from row-major logits and labels.
+        ///
+        /// This is the weighted counterpart to
+        /// `sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs`. Negative weights
+        /// are rejected and zero-weight rows do not contribute.
+        pub inline fn weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(
+            logits: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs");
+            if (class_count == 0 or logits.len == 0 or logits.len % class_count != 0) return null;
+            const row_count = logits.len / class_count;
+            if (expected_labels.len < row_count or row_weights.len < row_count) return null;
+
+            var total_loss: U = 0;
+            var correction: U = 0;
+            var weight_sum: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+
+                const row_logits = logits[row * class_count ..][0..class_count];
+                var max_value: U = @floatCast(row_logits[0]);
+                var i: usize = 0;
+                while (i + lanes <= class_count) : (i += lanes) {
+                    max_value = @max(max_value, load(row_logits[i..]).cast(U).reduceMax());
+                }
+                while (i < class_count) : (i += 1) {
+                    max_value = @max(max_value, @as(U, @floatCast(row_logits[i])));
+                }
+
+                var exp_sum: U = 0;
+                i = 0;
+                while (i + lanes <= class_count) : (i += lanes) {
+                    exp_sum += load(row_logits[i..]).cast(U).sub(Vec(U, lanes).splat(max_value)).exp().reduceAdd();
+                }
+                while (i < class_count) : (i += 1) {
+                    exp_sum += @exp(@as(U, @floatCast(row_logits[i])) - max_value);
+                }
+
+                const log_sum_exp = max_value + @log(exp_sum);
+                const loss = (log_sum_exp - @as(U, @floatCast(row_logits[expected_label]))) * weight_wide;
+                const next = total_loss + loss;
+                if (@abs(total_loss) >= @abs(loss)) {
+                    correction += (total_loss - next) + loss;
+                } else {
+                    correction += (loss - next) + total_loss;
+                }
+                total_loss = next;
+                weight_sum += weight_wide;
+            }
+            if (weight_sum == 0) return null;
+            return (total_loss + correction) / weight_sum;
         }
 
         /// Kullback-Leibler divergence `sum(p * log(p / q))`.
@@ -13496,6 +13663,9 @@ test "slice pipeline helpers" {
         0.3, 0.5, 0.4,
     };
     const topk_expected_labels = [_]usize{ 1, 2, 0, 2 };
+    const topk_row_weights = [_]f32{ 1.0, 2.0, 3.0, 4.0 };
+    const topk_unit_weights = [_]f32{ 1.0, 1.0, 1.0, 1.0 };
+    const negative_topk_row_weights = [_]f32{ 1.0, 1.0, -1.0, 1.0 };
     var topk_score_scratch = [_]f32{0} ** 3;
     var topk_index_scratch = [_]usize{0} ** 3;
     var topk_label_indexes = [_]usize{0} ** 3;
@@ -13534,8 +13704,26 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual([_]usize{ 0, 2, 0 }, calibration_correct_count);
     try std.testing.expectEqual([_]usize{ 0, 4, 0 }, calibration_count);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5773397107522754), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?,
+        FV.weightedMulticlassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_unit_weights, 3, f64).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 0.621503433565101), FV.weightedMulticlassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.multiclassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64, 0.000001).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.multiclassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64, 0.000001).?,
+        FV.weightedMulticlassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_unit_weights, 3, f64, 0.000001).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 1.029817948877846), FV.weightedMulticlassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, f64, 0.000001).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.9684667171526221), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, f64).?,
+        FV.weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, &topk_unit_weights, 3, f64).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0298179488778463), FV.weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64).?, 0.00001);
     var ovr_auc_score_scratch = [_]f32{0} ** topk_expected_labels.len;
     var ovr_auc_label_scratch = [_]bool{false} ** topk_expected_labels.len;
     const ovr_auc = FV.multiclassOvrRocAucRowsSliceAs(&class_scores, &topk_expected_labels, 3, &ovr_auc_score_scratch, &ovr_auc_label_scratch, f64).?;
@@ -13582,6 +13770,27 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.sparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &[_]usize{3}, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassBrierScoreRowsSliceAs(&[_]f32{}, &topk_expected_labels, &topk_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassBrierScoreRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, &topk_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassBrierScoreRowsSliceAs(&class_probabilities, &[_]usize{1}, &topk_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, topk_row_weights[0..3], 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, &negative_topk_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassBrierScoreRowsSliceAs(&[_]f32{1.2, 0.0, 0.0}, &[_]usize{0}, &[_]f32{1.0}, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassLogLossRowsSliceAs(&[_]f32{}, &topk_expected_labels, &topk_row_weights, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassLogLossRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, &topk_row_weights, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassLogLossRowsSliceAs(&class_probabilities, &[_]usize{1}, &topk_row_weights, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, topk_row_weights[0..3], 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, &negative_topk_row_weights, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassLogLossRowsSliceAs(&[_]f32{1.2, 0.0, 0.0}, &[_]usize{0}, &[_]f32{1.0}, 3, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassLogLossRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, f64, 0.5));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&[_]f32{}, &topk_expected_labels, &topk_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(class_scores[0..11], &topk_expected_labels, &topk_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &[_]usize{1}, &topk_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedSparseSoftmaxCrossEntropyWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64));
     try std.testing.expectEqual(@as(usize, 3), label_metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.false_positive);
     try std.testing.expectEqual(@as(usize, 2), label_metrics.counts.true_negative);
