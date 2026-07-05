@@ -6766,6 +6766,51 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return index < input.len and input[index] == needle;
         }
 
+        /// Descending-order counterpart to `lowerBoundSortedSlice`.
+        ///
+        /// Returns the first index whose sorted value is less than or equal to
+        /// `needle`, or `input.len` when no such value exists.
+        pub inline fn lowerBoundSortedSliceDesc(input: []const T, needle: T) usize {
+            const needle_v = splat(needle);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const candidates = load(input[i..]).le(needle_v);
+                if (candidates.firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] <= needle) return i;
+            }
+            return input.len;
+        }
+
+        /// Descending-order counterpart to `upperBoundSortedSlice`.
+        ///
+        /// Returns the first index whose sorted value is less than `needle`, or
+        /// `input.len` when no such value exists.
+        pub inline fn upperBoundSortedSliceDesc(input: []const T, needle: T) usize {
+            const needle_v = splat(needle);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const candidates = load(input[i..]).lt(needle_v);
+                if (candidates.firstTrue()) |lane_index| return i + lane_index;
+            }
+            while (i < input.len) : (i += 1) {
+                if (input[i] < needle) return i;
+            }
+            return input.len;
+        }
+
+        pub inline fn equalRangeSortedSliceDesc(input: []const T, needle: T) SortedRange {
+            const start = lowerBoundSortedSliceDesc(input, needle);
+            const end = start + upperBoundSortedSliceDesc(input[start..], needle);
+            return .{ .start = start, .end = end };
+        }
+
+        pub inline fn containsSortedSliceDesc(input: []const T, needle: T) bool {
+            const index = lowerBoundSortedSliceDesc(input, needle);
+            return index < input.len and input[index] == needle;
+        }
+
         /// Intersects two ascending sorted unique slices.
         ///
         /// Returns the number of values written to `output`.
@@ -9628,6 +9673,23 @@ test "slice pipeline helpers" {
     try std.testing.expect(missing.isEmpty());
     try std.testing.expect(V.containsSortedSlice(&sorted_dupes, 4));
     try std.testing.expect(!V.containsSortedSlice(&sorted_dupes, 5));
+    const sorted_desc_dupes = [_]i32{ 9, 7, 7, 7, 4, 4, 0, -3, -3 };
+    try std.testing.expectEqual(@as(usize, 4), V.lowerBoundSortedSliceDesc(&sorted_desc_dupes, 4));
+    try std.testing.expectEqual(@as(usize, 6), V.upperBoundSortedSliceDesc(&sorted_desc_dupes, 4));
+    try std.testing.expectEqual(@as(usize, 6), V.lowerBoundSortedSliceDesc(&sorted_desc_dupes, 3));
+    try std.testing.expectEqual(@as(usize, 0), V.lowerBoundSortedSliceDesc(&sorted_desc_dupes, 10));
+    try std.testing.expectEqual(sorted_desc_dupes.len, V.upperBoundSortedSliceDesc(&sorted_desc_dupes, -4));
+    const desc_sevens = V.equalRangeSortedSliceDesc(&sorted_desc_dupes, 7);
+    try std.testing.expectEqual(@as(usize, 1), desc_sevens.start);
+    try std.testing.expectEqual(@as(usize, 4), desc_sevens.end);
+    try std.testing.expectEqual(@as(usize, 3), desc_sevens.len());
+    try std.testing.expect(!desc_sevens.isEmpty());
+    const desc_missing = V.equalRangeSortedSliceDesc(&sorted_desc_dupes, 5);
+    try std.testing.expectEqual(@as(usize, 4), desc_missing.start);
+    try std.testing.expectEqual(@as(usize, 4), desc_missing.end);
+    try std.testing.expect(desc_missing.isEmpty());
+    try std.testing.expect(V.containsSortedSliceDesc(&sorted_desc_dupes, 4));
+    try std.testing.expect(!V.containsSortedSliceDesc(&sorted_desc_dupes, 5));
     const set_lhs = [_]i32{ -5, -3, 0, 4, 9 };
     const set_rhs = [_]i32{ -4, -3, 4, 7, 9, 10 };
     var set_output = [_]i32{0} ** (set_lhs.len + set_rhs.len);
