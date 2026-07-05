@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 octic polynomial coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_octic_sum` and `f64_octic_sum`, extending real Highway polynomial-reduction coverage past sextic to octic `sum(((x * x) * (x * x)) * ((x * x) * (x * x)))` for both float widths. The zev side uses Zig-style `Fixed(_, 1024)` loads, computes square and quartic intermediates once, then reduces `quartic * quartic` with a fixed-width accumulator; the Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Mul`, `Add`, and `ReduceSum`. The accepted full `bench-gate` rows for `f32_octic_sum` were `1.157` / `1.199` at 1024, `1.243` / `1.296` at 4096, and `1.285` / `1.298` at 16384; `f64_octic_sum` rows were `1.252` / `1.276`, `1.323` / `1.328`, and `1.309` / `1.322` for `highway_over_zev` / `avg_highway_over_zev`. This extends the corpus to 244 unique kernels / 732 benchmark rows. The full gate still does not prove overall zev superiority over Highway: a retained sub-1 best-run row included `f64_count_ne=0.985` at 4096, and low average-time rows included `f32_sqrt_store=0.997` at 1024, `f32_sqrt_store=0.999` at 4096, plus `f64_sqrt_store=0.999`, `u32_gather_stride_sum=0.988`, and `u64_gather_stride_sum=0.994` at 16384. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 u8 clamp fixed1024 validation
 
 - Command:
