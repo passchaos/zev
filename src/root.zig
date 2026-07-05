@@ -4761,6 +4761,328 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Sample-weighted micro-averaged multilabel confusion counts for row-major indicators.
+        ///
+        /// Values equal to `positive` are treated as true; every other value is
+        /// false. `row_weights` contains one non-negative sample weight per row;
+        /// zero-weight rows do not contribute. Counts pool weighted label
+        /// positions across all rows.
+        pub inline fn weightedMultilabelMicroCountsRowsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            label_count: usize,
+            positive: T,
+            comptime U: type,
+            row_weights: []const U,
+        ) ?WeightedBinaryClassificationCounts(U) {
+            comptime requireFloatLane(U, "weightedMultilabelMicroCountsRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            const row_count = expected.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var counts: WeightedBinaryClassificationCounts(U) = .{
+                .true_positive = 0,
+                .false_positive = 0,
+                .true_negative = 0,
+                .false_negative = 0,
+            };
+            var row: usize = 0;
+            var total_weight: U = 0;
+            while (row < row_count) : (row += 1) {
+                const weight = row_weights[row];
+                if (weight < 0) return null;
+                if (weight == 0) continue;
+                total_weight += weight;
+                const offset = row * label_count;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = offset + label_index;
+                    const expected_positive = expected[index] == positive;
+                    const predicted_positive = predicted[index] == positive;
+                    if (expected_positive) {
+                        if (predicted_positive) {
+                            counts.true_positive += weight;
+                        } else {
+                            counts.false_negative += weight;
+                        }
+                    } else if (predicted_positive) {
+                        counts.false_positive += weight;
+                    } else {
+                        counts.true_negative += weight;
+                    }
+                }
+            }
+            if (total_weight == 0) return null;
+            return counts;
+        }
+
+        /// Sample-weighted micro-averaged multilabel accuracy/precision/recall/F1/MCC metrics.
+        pub inline fn weightedMultilabelMicroMetricsRowsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            label_count: usize,
+            positive: T,
+            comptime U: type,
+            row_weights: []const U,
+        ) ?WeightedBinaryClassificationMetrics(U) {
+            comptime requireFloatLane(U, "weightedMultilabelMicroMetricsRowsSliceAs");
+            const counts = weightedMultilabelMicroCountsRowsSliceAs(expected, predicted, label_count, positive, U, row_weights) orelse return null;
+            return weightedBinaryClassificationMetricsFromCountsAs(U, counts);
+        }
+
+        /// Sample-weighted multilabel Hamming loss for row-major binary indicator labels.
+        pub inline fn weightedMultilabelHammingLossRowsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            label_count: usize,
+            positive: T,
+            comptime U: type,
+            row_weights: []const U,
+        ) ?U {
+            comptime requireFloatLane(U, "weightedMultilabelHammingLossRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            const row_count = expected.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var weighted_mismatches: U = 0;
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight = row_weights[row];
+                if (weight < 0) return null;
+                if (weight == 0) continue;
+                total_weight += weight;
+                const offset = row * label_count;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = offset + label_index;
+                    if ((expected[index] == positive) != (predicted[index] == positive)) {
+                        weighted_mismatches += weight;
+                    }
+                }
+            }
+            if (total_weight == 0) return null;
+            return weighted_mismatches / (total_weight * @as(U, @floatFromInt(label_count)));
+        }
+
+        /// Sample-weighted multilabel subset accuracy (exact-match ratio).
+        pub inline fn weightedMultilabelSubsetAccuracyRowsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            label_count: usize,
+            positive: T,
+            comptime U: type,
+            row_weights: []const U,
+        ) ?U {
+            comptime requireFloatLane(U, "weightedMultilabelSubsetAccuracyRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            const row_count = expected.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var exact_weight: U = 0;
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight = row_weights[row];
+                if (weight < 0) return null;
+                if (weight == 0) continue;
+                total_weight += weight;
+                var row_matches = true;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = row * label_count + label_index;
+                    if ((expected[index] == positive) != (predicted[index] == positive)) {
+                        row_matches = false;
+                        break;
+                    }
+                }
+                if (row_matches) exact_weight += weight;
+            }
+            if (total_weight == 0) return null;
+            return exact_weight / total_weight;
+        }
+
+        pub fn WeightedMultilabelJaccard(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedMultilabelJaccard");
+            return struct {
+                sample_average_jaccard: U,
+                micro_jaccard: U,
+                valid_row_weight: U,
+                micro_union_weight: U,
+            };
+        }
+
+        /// Sample-weighted multilabel Jaccard/IoU for row-major binary indicator labels.
+        pub inline fn weightedMultilabelJaccardRowsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            label_count: usize,
+            positive: T,
+            comptime U: type,
+            row_weights: []const U,
+        ) ?WeightedMultilabelJaccard(U) {
+            comptime requireFloatLane(U, "weightedMultilabelJaccardRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            const row_count = expected.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var sample_sum: U = 0;
+            var valid_row_weight: U = 0;
+            var micro_intersection_weight: U = 0;
+            var micro_union_weight: U = 0;
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight = row_weights[row];
+                if (weight < 0) return null;
+                if (weight == 0) continue;
+                total_weight += weight;
+                var row_intersection_count: usize = 0;
+                var row_union_count: usize = 0;
+                var label_index: usize = 0;
+                while (label_index < label_count) : (label_index += 1) {
+                    const index = row * label_count + label_index;
+                    const expected_positive = expected[index] == positive;
+                    const predicted_positive = predicted[index] == positive;
+                    if (expected_positive and predicted_positive) row_intersection_count += 1;
+                    if (expected_positive or predicted_positive) row_union_count += 1;
+                }
+                micro_intersection_weight += weight * @as(U, @floatFromInt(row_intersection_count));
+                micro_union_weight += weight * @as(U, @floatFromInt(row_union_count));
+                if (row_union_count > 0) {
+                    sample_sum += weight * @as(U, @floatFromInt(row_intersection_count)) / @as(U, @floatFromInt(row_union_count));
+                    valid_row_weight += weight;
+                }
+            }
+
+            if (total_weight == 0 or valid_row_weight == 0 or micro_union_weight == 0) return null;
+            return .{
+                .sample_average_jaccard = sample_sum / valid_row_weight,
+                .micro_jaccard = micro_intersection_weight / micro_union_weight,
+                .valid_row_weight = valid_row_weight,
+                .micro_union_weight = micro_union_weight,
+            };
+        }
+
+        pub fn WeightedMultilabelMacroMetrics(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedMultilabelMacroMetrics");
+            return struct {
+                macro_precision: ?U,
+                macro_recall: ?U,
+                macro_f1_score: ?U,
+                weighted_precision: ?U,
+                weighted_recall: ?U,
+                weighted_f1_score: ?U,
+                valid_label_count: usize,
+                weighted_support: U,
+            };
+        }
+
+        /// Sample-weighted macro and support-weighted multilabel precision/recall/F1 by label.
+        pub inline fn weightedMultilabelMacroMetricsRowsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            label_count: usize,
+            positive: T,
+            comptime U: type,
+            row_weights: []const U,
+        ) ?WeightedMultilabelMacroMetrics(U) {
+            comptime requireFloatLane(U, "weightedMultilabelMacroMetricsRowsSliceAs");
+            if (label_count == 0 or expected.len == 0 or expected.len % label_count != 0 or predicted.len < expected.len) return null;
+            const row_count = expected.len / label_count;
+            if (row_weights.len < row_count) return null;
+
+            var total_weight: U = 0;
+            for (row_weights[0..row_count]) |weight| {
+                if (weight < 0) return null;
+                total_weight += weight;
+            }
+            if (total_weight == 0) return null;
+
+            var precision_sum: U = 0;
+            var precision_count: usize = 0;
+            var recall_sum: U = 0;
+            var recall_count: usize = 0;
+            var f1_sum: U = 0;
+            var f1_count: usize = 0;
+            var weighted_precision_sum: U = 0;
+            var weighted_precision_support: U = 0;
+            var weighted_recall_sum: U = 0;
+            var weighted_recall_support: U = 0;
+            var weighted_f1_sum: U = 0;
+            var weighted_f1_support: U = 0;
+            var valid_label_count: usize = 0;
+
+            var label_index: usize = 0;
+            while (label_index < label_count) : (label_index += 1) {
+                var true_positive_weight: U = 0;
+                var false_positive_weight: U = 0;
+                var false_negative_weight: U = 0;
+                var row: usize = 0;
+                while (row < row_count) : (row += 1) {
+                    const weight = row_weights[row];
+                    if (weight == 0) continue;
+                    const index = row * label_count + label_index;
+                    const expected_positive = expected[index] == positive;
+                    const predicted_positive = predicted[index] == positive;
+                    if (expected_positive and predicted_positive) {
+                        true_positive_weight += weight;
+                    } else if (!expected_positive and predicted_positive) {
+                        false_positive_weight += weight;
+                    } else if (expected_positive and !predicted_positive) {
+                        false_negative_weight += weight;
+                    }
+                }
+
+                const expected_support = true_positive_weight + false_negative_weight;
+                if (expected_support > 0) valid_label_count += 1;
+                const precision_den = true_positive_weight + false_positive_weight;
+                const recall_den = expected_support;
+                const precision: ?U = if (precision_den == 0) null else true_positive_weight / precision_den;
+                const recall: ?U = if (recall_den == 0) null else true_positive_weight / recall_den;
+
+                if (precision) |precision_value| {
+                    precision_sum += precision_value;
+                    precision_count += 1;
+                    if (expected_support > 0) {
+                        weighted_precision_sum += precision_value * expected_support;
+                        weighted_precision_support += expected_support;
+                    }
+                    if (recall) |recall_value| {
+                        if (precision_value + recall_value != 0) {
+                            const f1_value = (2 * precision_value * recall_value) / (precision_value + recall_value);
+                            f1_sum += f1_value;
+                            f1_count += 1;
+                            if (expected_support > 0) {
+                                weighted_f1_sum += f1_value * expected_support;
+                                weighted_f1_support += expected_support;
+                            }
+                        }
+                    }
+                }
+                if (recall) |recall_value| {
+                    recall_sum += recall_value;
+                    recall_count += 1;
+                    if (expected_support > 0) {
+                        weighted_recall_sum += recall_value * expected_support;
+                        weighted_recall_support += expected_support;
+                    }
+                }
+            }
+
+            if (valid_label_count == 0) return null;
+            return .{
+                .macro_precision = if (precision_count == 0) null else precision_sum / @as(U, @floatFromInt(precision_count)),
+                .macro_recall = if (recall_count == 0) null else recall_sum / @as(U, @floatFromInt(recall_count)),
+                .macro_f1_score = if (f1_count == 0) null else f1_sum / @as(U, @floatFromInt(f1_count)),
+                .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / weighted_precision_support,
+                .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / weighted_recall_support,
+                .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / weighted_f1_support,
+                .valid_label_count = valid_label_count,
+                .weighted_support = weighted_recall_support,
+            };
+        }
+
         /// Micro-averaged multilabel confusion counts for row-major indicators.
         ///
         /// Values equal to `positive` are treated as true; every other value is
@@ -14249,6 +14571,40 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 18.0), multilabel_macro_metrics.weighted_f1_score.?, 0.00001);
     try std.testing.expectEqual(@as(usize, 3), multilabel_macro_metrics.valid_label_count);
     try std.testing.expectEqual(@as(usize, 6), multilabel_macro_metrics.weighted_support);
+    const multilabel_label_row_weights = [_]f64{ 1.0, 2.0, 3.0, 4.0 };
+    const multilabel_label_unit_weights = [_]f64{ 1.0, 1.0, 1.0, 1.0 };
+    const negative_multilabel_label_row_weights = [_]f64{ 1.0, -2.0, 3.0, 4.0 };
+    const weighted_multilabel_micro_counts = B.weightedMultilabelMicroCountsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &multilabel_label_row_weights).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multilabel_micro_counts.true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_multilabel_micro_counts.false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 12.0), weighted_multilabel_micro_counts.true_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_multilabel_micro_counts.false_negative, 0.00001);
+    const weighted_multilabel_micro_metrics = B.weightedMultilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &multilabel_label_row_weights).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 15.0), weighted_multilabel_micro_metrics.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_multilabel_micro_metrics.precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_multilabel_micro_metrics.recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 4.0), weighted_multilabel_micro_metrics.specificity.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_multilabel_micro_metrics.f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 41.0 / 56.0), weighted_multilabel_micro_metrics.balanced_accuracy.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 28.0), weighted_multilabel_micro_metrics.matthews_correlation.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.weightedMultilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &multilabel_label_unit_weights).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 15.0), B.weightedMultilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &multilabel_label_row_weights).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), B.weightedMultilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &multilabel_label_unit_weights).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.2), B.weightedMultilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &multilabel_label_row_weights).?, 0.00001);
+    const weighted_multilabel_jaccard = B.weightedMultilabelJaccardRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &multilabel_label_row_weights).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.6), weighted_multilabel_jaccard.sample_average_jaccard, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 9.0), weighted_multilabel_jaccard.micro_jaccard, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multilabel_jaccard.valid_row_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 18.0), weighted_multilabel_jaccard.micro_union_weight, 0.00001);
+    const weighted_multilabel_macro_metrics = B.weightedMultilabelMacroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &multilabel_label_row_weights).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 9.0), weighted_multilabel_macro_metrics.macro_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 15.0), weighted_multilabel_macro_metrics.macro_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7508417508417509), weighted_multilabel_macro_metrics.macro_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 16.0 / 21.0), weighted_multilabel_macro_metrics.weighted_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_multilabel_macro_metrics.weighted_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.733044733044733), weighted_multilabel_macro_metrics.weighted_f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), weighted_multilabel_macro_metrics.valid_label_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 14.0), weighted_multilabel_macro_metrics.weighted_support, 0.00001);
     const multilabel_micro_counts = B.multilabelMicroCountsRowsSlice(&multilabel_expected, &multilabel_predicted, 3, 1).?;
     try std.testing.expectEqual(@as(usize, 4), multilabel_micro_counts.true_positive);
     try std.testing.expectEqual(@as(usize, 1), multilabel_micro_counts.false_positive);
@@ -14322,6 +14678,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.multilabelMicroCountsRowsSlice(&multilabel_expected, multilabel_predicted[0..10], 3, 1));
     try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.multilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
     try std.testing.expectEqual(@as(?f64, null), B.multilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
+    try std.testing.expectEqual(@as(?B.WeightedBinaryClassificationCounts(f64), null), B.weightedMultilabelMicroCountsRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64, &multilabel_label_row_weights));
+    try std.testing.expectEqual(@as(?B.WeightedBinaryClassificationMetrics(f64), null), B.weightedMultilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64, &multilabel_label_row_weights));
+    try std.testing.expectEqual(@as(?f64, null), B.weightedMultilabelHammingLossRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, multilabel_label_row_weights[0..3]));
+    try std.testing.expectEqual(@as(?f64, null), B.weightedMultilabelSubsetAccuracyRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &negative_multilabel_label_row_weights));
+    try std.testing.expectEqual(@as(?B.WeightedMultilabelJaccard(f64), null), B.weightedMultilabelJaccardRowsSliceAs(&multilabel_expected, &multilabel_predicted, 3, 1, f64, &[_]f64{0.0} ** 4));
+    try std.testing.expectEqual(@as(?B.WeightedMultilabelJaccard(f64), null), B.weightedMultilabelJaccardRowsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 3, 1, f64, &[_]f64{1.0}));
+    try std.testing.expectEqual(@as(?B.WeightedMultilabelMacroMetrics(f64), null), B.weightedMultilabelMacroMetricsRowsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 3, 1, f64, &[_]f64{1.0}));
     const multiclass_expected = [_]u8{ 0, 1, 2, 1, 0, 2, 2, 1 };
     const multiclass_predicted = [_]u8{ 0, 2, 2, 1, 1, 0, 2, 1 };
     var confusion_matrix = [_]usize{0} ** 9;
