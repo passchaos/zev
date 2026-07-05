@@ -6214,6 +6214,36 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn MulticlassClassMetrics(comptime U: type) type {
+            comptime requireFloatLane(U, "MulticlassClassMetrics");
+            return struct {
+                class_index: usize,
+                true_positive: usize,
+                false_positive: usize,
+                false_negative: usize,
+                support: usize,
+                predicted: usize,
+                precision: ?U,
+                recall: ?U,
+                f1_score: ?U,
+            };
+        }
+
+        pub fn WeightedMulticlassClassMetrics(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedMulticlassClassMetrics");
+            return struct {
+                class_index: usize,
+                true_positive: U,
+                false_positive: U,
+                false_negative: U,
+                support: U,
+                predicted: U,
+                precision: ?U,
+                recall: ?U,
+                f1_score: ?U,
+            };
+        }
+
         pub fn MulticlassMetrics(comptime U: type) type {
             comptime requireFloatLane(U, "MulticlassMetrics");
             return struct {
@@ -6229,6 +6259,74 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 matthews_correlation: ?U,
                 cohens_kappa: ?U,
             };
+        }
+
+        /// Writes per-class precision/recall/F1 diagnostics from a confusion matrix.
+        ///
+        /// Rows are expected labels and columns are predicted labels. Undefined
+        /// precision/recall/F1 are represented as null, matching the aggregate
+        /// multiclass metrics helpers.
+        pub inline fn multiclassClassMetricsFromConfusionMatrixAs(
+            confusion_matrix: []const usize,
+            class_count: usize,
+            comptime U: type,
+            output: []MulticlassClassMetrics(U),
+        ) ?usize {
+            comptime requireFloatLane(U, "multiclassClassMetricsFromConfusionMatrixAs");
+            if (class_count == 0 or output.len < class_count) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len) return null;
+            var total: usize = 0;
+            for (confusion_matrix[0..matrix_len]) |count| total += count;
+            if (total == 0) return null;
+
+            var class_index: usize = 0;
+            while (class_index < class_count) : (class_index += 1) {
+                const true_positive = confusion_matrix[class_index * class_count + class_index];
+                var support: usize = 0;
+                var predicted: usize = 0;
+                var other_index: usize = 0;
+                while (other_index < class_count) : (other_index += 1) {
+                    support += confusion_matrix[class_index * class_count + other_index];
+                    predicted += confusion_matrix[other_index * class_count + class_index];
+                }
+                const false_positive = predicted - true_positive;
+                const false_negative = support - true_positive;
+                const precision: ?U = if (predicted == 0) null else @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(predicted));
+                const recall: ?U = if (support == 0) null else @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(support));
+                const f1_score: ?U = if (precision) |precision_value|
+                    if (recall) |recall_value|
+                        if (precision_value + recall_value == 0) null else (2 * precision_value * recall_value) / (precision_value + recall_value)
+                    else
+                        null
+                else
+                    null;
+                output[class_index] = .{
+                    .class_index = class_index,
+                    .true_positive = true_positive,
+                    .false_positive = false_positive,
+                    .false_negative = false_negative,
+                    .support = support,
+                    .predicted = predicted,
+                    .precision = precision,
+                    .recall = recall,
+                    .f1_score = f1_score,
+                };
+            }
+            return class_count;
+        }
+
+        /// Builds a confusion matrix and writes per-class multiclass diagnostics.
+        pub inline fn multiclassClassMetricsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_confusion_matrix: []usize,
+            output: []MulticlassClassMetrics(U),
+        ) ?usize {
+            _ = multiclassConfusionMatrixSlice(expected, predicted, class_count, scratch_confusion_matrix) orelse return null;
+            return multiclassClassMetricsFromConfusionMatrixAs(scratch_confusion_matrix, class_count, U, output);
         }
 
         /// Computes accuracy, macro/support-weighted precision/recall/F1 and
@@ -6487,6 +6585,74 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .valid_class_count = valid_class_count,
                 .weighted_support = weighted_support,
             };
+        }
+
+        /// Writes per-class diagnostics from a sample-weighted confusion matrix.
+        pub inline fn weightedMulticlassClassMetricsFromConfusionMatrixAs(
+            comptime U: type,
+            confusion_matrix: []const U,
+            class_count: usize,
+            output: []WeightedMulticlassClassMetrics(U),
+        ) ?usize {
+            comptime requireFloatLane(U, "weightedMulticlassClassMetricsFromConfusionMatrixAs");
+            if (class_count == 0 or output.len < class_count) return null;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (confusion_matrix.len < matrix_len) return null;
+            var total: U = 0;
+            for (confusion_matrix[0..matrix_len]) |weight| {
+                if (weight < 0) return null;
+                total += weight;
+            }
+            if (total == 0) return null;
+
+            var class_index: usize = 0;
+            while (class_index < class_count) : (class_index += 1) {
+                const true_positive = confusion_matrix[class_index * class_count + class_index];
+                var support: U = 0;
+                var predicted: U = 0;
+                var other_index: usize = 0;
+                while (other_index < class_count) : (other_index += 1) {
+                    support += confusion_matrix[class_index * class_count + other_index];
+                    predicted += confusion_matrix[other_index * class_count + class_index];
+                }
+                const false_positive = predicted - true_positive;
+                const false_negative = support - true_positive;
+                const precision: ?U = if (predicted == 0) null else true_positive / predicted;
+                const recall: ?U = if (support == 0) null else true_positive / support;
+                const f1_score: ?U = if (precision) |precision_value|
+                    if (recall) |recall_value|
+                        if (precision_value + recall_value == 0) null else (2 * precision_value * recall_value) / (precision_value + recall_value)
+                    else
+                        null
+                else
+                    null;
+                output[class_index] = .{
+                    .class_index = class_index,
+                    .true_positive = true_positive,
+                    .false_positive = false_positive,
+                    .false_negative = false_negative,
+                    .support = support,
+                    .predicted = predicted,
+                    .precision = precision,
+                    .recall = recall,
+                    .f1_score = f1_score,
+                };
+            }
+            return class_count;
+        }
+
+        /// Builds a weighted confusion matrix and writes per-class diagnostics.
+        pub inline fn weightedMulticlassClassMetricsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            class_count: usize,
+            comptime U: type,
+            sample_weights: []const U,
+            scratch_confusion_weights: []U,
+            output: []WeightedMulticlassClassMetrics(U),
+        ) ?usize {
+            _ = weightedMulticlassConfusionMatrixSliceAs(expected, predicted, class_count, U, sample_weights, scratch_confusion_weights) orelse return null;
+            return weightedMulticlassClassMetricsFromConfusionMatrixAs(U, scratch_confusion_weights, class_count, output);
         }
 
         pub fn WeightedMulticlassMetrics(comptime U: type) type {
@@ -17367,6 +17533,21 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 9.0), multiclass_metrics.macro_jaccard.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 11.0 / 24.0), multiclass_metrics.weighted_jaccard.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), multiclass_metrics.matthews_correlation.?, 0.00001);
+    var class_metrics: [3]B.MulticlassClassMetrics(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, 3), B.multiclassClassMetricsFromConfusionMatrixAs(&confusion_matrix, 3, f64, &class_metrics));
+    try std.testing.expectEqual(@as(usize, 0), class_metrics[0].class_index);
+    try std.testing.expectEqual(@as(usize, 1), class_metrics[0].true_positive);
+    try std.testing.expectEqual(@as(usize, 1), class_metrics[0].false_positive);
+    try std.testing.expectEqual(@as(usize, 1), class_metrics[0].false_negative);
+    try std.testing.expectEqual(@as(usize, 2), class_metrics[0].support);
+    try std.testing.expectEqual(@as(usize, 2), class_metrics[0].predicted);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), class_metrics[0].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[1].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[1].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), class_metrics[1].f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(?usize, 3), B.multiclassClassMetricsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &confusion_matrix, &class_metrics));
     try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 7.0), multiclass_metrics.cohens_kappa.?, 0.00001);
     const multiclass_sample_weights = [_]f64{ 1.0, 0.5, 3.0, 2.0, 4.0, 3.0, 0.0, 1.5 };
     const negative_multiclass_sample_weights = [_]f64{ 1.0, 0.5, 3.0, -2.0, 4.0, 3.0, 0.0, 1.5 };
@@ -17393,6 +17574,21 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(weighted_multiclass_jaccard.weighted_jaccard, weighted_multiclass_metrics.weighted_jaccard.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.2877922382815766), weighted_multiclass_metrics.matthews_correlation.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.26948051948051954), weighted_multiclass_metrics.cohens_kappa.?, 0.00001);
+    var weighted_class_metrics: [3]B.WeightedMulticlassClassMetrics(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, 3), B.weightedMulticlassClassMetricsFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3, &weighted_class_metrics));
+    try std.testing.expectEqual(@as(usize, 0), weighted_class_metrics[0].class_index);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_class_metrics[0].true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), weighted_class_metrics[0].false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_class_metrics[0].false_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0), weighted_class_metrics[0].support, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_class_metrics[0].predicted, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), weighted_class_metrics[0].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.2), weighted_class_metrics[0].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 9.0), weighted_class_metrics[0].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 7.5), weighted_class_metrics[1].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 4.0), weighted_class_metrics[1].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.6086956521739131), weighted_class_metrics[1].f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(?usize, 3), B.weightedMulticlassClassMetricsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, &weighted_confusion_matrix, &weighted_class_metrics));
     try std.testing.expectApproxEqAbs(@as(f64, 15.0), weighted_multiclass_metrics.weighted_support, 0.00001);
     const weighted_multiclass_metrics_from_labels = B.weightedMulticlassMetricsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, &weighted_confusion_matrix).?;
     try std.testing.expectApproxEqAbs(weighted_multiclass_metrics.accuracy, weighted_multiclass_metrics_from_labels.accuracy, 0.00001);
@@ -17413,7 +17609,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 0, &confusion_matrix));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&multiclass_expected, &multiclass_predicted, 3, confusion_matrix[0..8]));
     try std.testing.expectEqual(@as(?usize, null), B.multiclassConfusionMatrixSlice(&[_]u8{3}, &[_]u8{0}, 3, &confusion_matrix));
-    try std.testing.expectEqual(@as(?B.MulticlassMetrics(f64), null), B.multiclassMetricsFromConfusionMatrixAs(&[_]usize{0} ** 4, 2, f64));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassClassMetricsFromConfusionMatrixAs(&[_]usize{0} ** 4, 2, f64, class_metrics[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassClassMetricsFromConfusionMatrixAs(&confusion_matrix, 0, f64, &class_metrics));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassClassMetricsFromConfusionMatrixAs(&confusion_matrix, 3, f64, class_metrics[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), B.multiclassClassMetricsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, confusion_matrix[0..8], &class_metrics));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassClassMetricsFromConfusionMatrixAs(f64, &[_]f64{0.0} ** 4, 2, weighted_class_metrics[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassClassMetricsFromConfusionMatrixAs(f64, &[_]f64{ -1.0, 0.0, 0.0, 0.0 }, 2, weighted_class_metrics[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassClassMetricsFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 0, &weighted_class_metrics));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassClassMetricsFromConfusionMatrixAs(f64, &weighted_confusion_matrix, 3, weighted_class_metrics[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), B.weightedMulticlassClassMetricsSliceAs(&multiclass_expected, &multiclass_predicted, 3, f64, &multiclass_sample_weights, weighted_confusion_matrix[0..8], &weighted_class_metrics));
     const class_scores = [_]f32{
         0.1, 0.8, 0.1,
         0.6, 0.2, 0.5,
