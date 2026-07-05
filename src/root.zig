@@ -3398,6 +3398,48 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Fused weighted population summary statistics for every row in a
+        /// flat row-major matrix.
+        ///
+        /// `input` and `weights` contain `row_count * dimension` values and
+        /// `output` receives one weighted summary per row. Empty input or
+        /// invalid dimensions write nothing and return 0. Returns null when
+        /// output space is insufficient, weights are short, or any row has
+        /// invalid/all-zero weights.
+        pub inline fn weightedSummaryStatsRowsSliceAs(
+            input: []const T,
+            weights: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []WeightedSummaryStats(U),
+        ) ?usize {
+            comptime requireFloatLane(U, "weightedSummaryStatsRowsSliceAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            if (weights.len < input.len) return null;
+            const rows = input.len / dimension;
+            std.debug.assert(output.len >= rows);
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                const start = row * dimension;
+                output[row] = weightedSummaryStatsSliceAs(input[start..][0..dimension], weights[start..][0..dimension], U) orelse return null;
+            }
+            return rows;
+        }
+
+        pub inline fn weightedSummaryStatsRowsSliceCheckedAs(
+            input: []const T,
+            weights: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []WeightedSummaryStats(U),
+        ) ?usize {
+            comptime requireFloatLane(U, "weightedSummaryStatsRowsSliceCheckedAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            const rows = input.len / dimension;
+            if (weights.len < input.len or output.len < rows) return null;
+            return weightedSummaryStatsRowsSliceAs(input, weights, dimension, U, output);
+        }
+
         /// Fused weighted population summary statistics for lanes selected by
         /// a comptime predicate.
         ///
@@ -11473,6 +11515,39 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 18.0), weighted_stats_summary.weighted_sum, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), weighted_stats_summary.mean, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_stats_summary.variance, 0.00001);
+    const row_weights = [_]f32{
+        1.0, 0.0, 3.0,
+        2.0, 1.0, 1.0,
+    };
+    var row_weighted_stats = [_]FV.WeightedSummaryStats(f64){.{ .count = 0, .weight_sum = 0, .min = 0, .max = 0, .weighted_sum = 0, .mean = 0, .variance = 0, .stddev = 0 }} ** 2;
+    try std.testing.expectEqual(@as(?usize, 2), FV.weightedSummaryStatsRowsSliceAs(&row_stats_input, &row_weights, 3, f64, &row_weighted_stats));
+    try std.testing.expectEqual(@as(usize, 2), row_weighted_stats[0].count);
+    try std.testing.expectEqual(@as(f32, 1.0), row_weighted_stats[0].min);
+    try std.testing.expectEqual(@as(f32, 3.0), row_weighted_stats[0].max);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), row_weighted_stats[0].weight_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), row_weighted_stats[0].weighted_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), row_weighted_stats[0].mean, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), row_weighted_stats[0].variance, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), row_weighted_stats[1].count);
+    try std.testing.expectEqual(@as(f32, -1.0), row_weighted_stats[1].min);
+    try std.testing.expectEqual(@as(f32, 5.0), row_weighted_stats[1].max);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), row_weighted_stats[1].weight_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), row_weighted_stats[1].weighted_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), row_weighted_stats[1].mean, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), row_weighted_stats[1].variance, 0.00001);
+    try std.testing.expectEqual(@as(?usize, 2), FV.weightedSummaryStatsRowsSliceCheckedAs(&row_stats_input, &row_weights, 3, f64, &row_weighted_stats));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedSummaryStatsRowsSliceCheckedAs(&row_stats_input, &row_weights, 3, f64, row_weighted_stats[0..1]));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedSummaryStatsRowsSliceCheckedAs(&row_stats_input, row_weights[0..5], 3, f64, &row_weighted_stats));
+    try std.testing.expectEqual(@as(?usize, 0), FV.weightedSummaryStatsRowsSliceCheckedAs(row_stats_input[0..5], row_weights[0..5], 3, f64, row_weighted_stats[0..1]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.weightedSummaryStatsRowsSliceCheckedAs(&row_stats_input, &row_weights, 0, f64, &row_weighted_stats));
+    var row_weights_invalid = row_weights;
+    row_weights_invalid[4] = -1.0;
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedSummaryStatsRowsSliceAs(&row_stats_input, &row_weights_invalid, 3, f64, &row_weighted_stats));
+    var row_weights_zero = row_weights;
+    row_weights_zero[3] = 0.0;
+    row_weights_zero[4] = 0.0;
+    row_weights_zero[5] = 0.0;
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedSummaryStatsRowsSliceAs(&row_stats_input, &row_weights_zero, 3, f64, &row_weighted_stats));
     const weighted_non_negative_summary = FV.weightedSummaryStatsSliceWhereAs(&stats_input, &stats_weights, nonNegativeF32, f64).?;
     try std.testing.expectEqual(@as(usize, 3), weighted_non_negative_summary.count);
     try std.testing.expectEqual(@as(f32, 1.0), weighted_non_negative_summary.min);
