@@ -4898,6 +4898,106 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return summary.count;
         }
 
+        /// Robustly standardizes a floating-point slice into `output`.
+        ///
+        /// Values are mapped to `(value - median) / IQR`, where IQR is
+        /// `Q3 - Q1` using interpolated quartiles. Empty input writes nothing.
+        /// Constant or zero-IQR input writes `constant_fill` for every item.
+        pub inline fn standardizeRobustIqrSliceAs(
+            input: []const T,
+            output: []T,
+            scratch: []T,
+            comptime U: type,
+            constant_fill: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeRobustIqrSliceAs");
+            comptime requireFloatLane(U, "standardizeRobustIqrSliceAs");
+            if (input.len == 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            std.debug.assert(scratch.len >= input.len);
+
+            const median = medianInterpolatedSliceAs(input, scratch, U).?;
+            const iqr = interquartileRangeSliceAs(input, scratch, U).?;
+            if (iqr == 0) {
+                for (output[0..input.len]) |*dest| dest.* = constant_fill;
+                return input.len;
+            }
+
+            const median_v = splat(@as(T, @floatCast(median)));
+            const iqr_v = splat(@as(T, @floatCast(iqr)));
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                load(input[i..]).sub(median_v).div(iqr_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = @as(T, @floatCast((@as(U, @floatCast(input[i])) - median) / iqr));
+            }
+            return input.len;
+        }
+
+        /// Robustly standardizes only lanes selected by `predicate`.
+        ///
+        /// Selected values are mapped to `(value - median) / IQR`, where
+        /// median and IQR are computed over selected lanes only. Predicate-false
+        /// lanes write `otherwise`. If no lane matches, nothing is written and
+        /// 0 is returned. If selected lanes have zero IQR, selected outputs
+        /// receive `constant_fill`.
+        pub inline fn standardizeRobustIqrSliceWhereAs(
+            input: []const T,
+            output: []T,
+            scratch: []T,
+            selected_scratch: []T,
+            comptime predicate: fn (T) bool,
+            comptime U: type,
+            constant_fill: T,
+            otherwise: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeRobustIqrSliceWhereAs");
+            comptime requireFloatLane(U, "standardizeRobustIqrSliceWhereAs");
+            std.debug.assert(output.len >= input.len);
+            std.debug.assert(scratch.len >= input.len);
+            std.debug.assert(selected_scratch.len >= input.len);
+
+            var selected_count: usize = 0;
+            for (input) |value| {
+                if (predicate(value)) {
+                    selected_scratch[selected_count] = value;
+                    selected_count += 1;
+                }
+            }
+            if (selected_count == 0) return 0;
+
+            const selected = selected_scratch[0..selected_count];
+            const median = medianInterpolatedSliceAs(selected, scratch, U).?;
+            const iqr = interquartileRangeSliceAs(selected, scratch, U).?;
+
+            if (iqr == 0) {
+                var i: usize = 0;
+                while (i + lanes <= input.len) : (i += lanes) {
+                    const v = load(input[i..]);
+                    blend(v.maskFrom(predicate), splat(constant_fill), splat(otherwise)).store(output[i..]);
+                }
+                while (i < input.len) : (i += 1) {
+                    output[i] = if (predicate(input[i])) constant_fill else otherwise;
+                }
+                return selected_count;
+            }
+
+            const median_v = splat(@as(T, @floatCast(median)));
+            const iqr_v = splat(@as(T, @floatCast(iqr)));
+            const otherwise_v = splat(otherwise);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const standardized = v.sub(median_v).div(iqr_v);
+                blend(v.maskFrom(predicate), standardized, otherwise_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = if (predicate(input[i])) @as(T, @floatCast((@as(U, @floatCast(input[i])) - median) / iqr)) else otherwise;
+            }
+            return selected_count;
+        }
+
         pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
             var total: usize = 0;
             var i: usize = 0;
@@ -9867,6 +9967,31 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(constant_norm.len, FV.standardizeZScoreSliceWhereAs(&constant_norm, &masked_constant_zscores, positiveF32, f64, 0.25, -9.0));
     try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, masked_constant_zscores);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeZScoreSliceWhereAs(&[_]f32{ -3.0, -1.0 }, &masked_zscores, positiveF32, f64, 0.25, -9.0));
+    var constant_out = [_]f32{0} ** constant_norm.len;
+    const robust_input = [_]f32{ 1.0, 2.0, 3.0, 4.0, 100.0 };
+    var robust_scratch = [_]f32{0} ** robust_input.len;
+    var robust_output = [_]f32{0} ** robust_input.len;
+    try std.testing.expectEqual(robust_input.len, FV.standardizeRobustIqrSliceAs(&robust_input, &robust_output, &robust_scratch, f64, 0.0));
+    try std.testing.expectApproxEqAbs(@as(f32, -1.0), robust_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, -0.5), robust_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), robust_output[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), robust_output[3], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 48.5), robust_output[4], 0.00001);
+    try std.testing.expectEqual(constant_norm.len, FV.standardizeRobustIqrSliceAs(&constant_norm, &constant_out, &robust_scratch, f64, 0.25));
+    try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, constant_out);
+    try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustIqrSliceAs(&[_]f32{}, &robust_output, &robust_scratch, f64, 0.0));
+    const masked_robust_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0, 100.0 };
+    var masked_robust_output = [_]f32{0} ** masked_robust_input.len;
+    var masked_robust_scratch = [_]f32{0} ** masked_robust_input.len;
+    var masked_robust_selected = [_]f32{0} ** masked_robust_input.len;
+    try std.testing.expectEqual(@as(usize, 4), FV.standardizeRobustIqrSliceWhereAs(&masked_robust_input, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, 0.25, -9.0));
+    try std.testing.expectEqual(@as(f32, -9.0), masked_robust_output[0]);
+    try std.testing.expectApproxEqAbs(@as(f32, -0.114285715), masked_robust_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, -0.03809524), masked_robust_output[2], 0.00001);
+    try std.testing.expectEqual(@as(f32, -9.0), masked_robust_output[3]);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.03809524), masked_robust_output[4], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 3.6571429), masked_robust_output[5], 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustIqrSliceWhereAs(&[_]f32{ -3.0, -1.0 }, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, 0.25, -9.0));
     const norm_input = [_]f32{ 2.0, 4.0, 6.0, 10.0, 14.0 };
     var normalized = [_]f32{0} ** norm_input.len;
     try std.testing.expectEqual(norm_input.len, FV.normalizeMinMaxSlice(&norm_input, &normalized, 0.5));
@@ -9875,7 +10000,6 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 1.0 / 3.0), normalized[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 2.0 / 3.0), normalized[3], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), normalized[4], 0.00001);
-    var constant_out = [_]f32{0} ** constant_norm.len;
     try std.testing.expectEqual(constant_norm.len, FV.normalizeMinMaxSlice(&constant_norm, &constant_out, 0.5));
     try std.testing.expectEqual([_]f32{ 0.5, 0.5, 0.5 }, constant_out);
     try std.testing.expectEqual(@as(usize, 0), FV.normalizeMinMaxSlice(&[_]f32{}, &constant_out, 0.5));
