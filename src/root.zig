@@ -5238,6 +5238,29 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return binaryClassificationMetricsFromCountsAs(counts, U);
         }
 
+        /// Evaluates a table of binary classification metrics for candidate thresholds.
+        ///
+        /// Writes one `BinaryThresholdSelection(U)` per candidate threshold to
+        /// `output` and returns the number written. This is a Zig-style
+        /// threshold-sweep helper for ML pipelines that want all candidate
+        /// metrics, not only the best F1 threshold.
+        pub inline fn thresholdSweepSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            thresholds: []const T,
+            comptime U: type,
+            output: []BinaryThresholdSelection(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "thresholdSweepSliceAs");
+            comptime requireFloatLane(U, "thresholdSweepSliceAs");
+            if (thresholds.len == 0 or output.len < thresholds.len) return null;
+            for (thresholds, output[0..thresholds.len]) |threshold, *dest| {
+                const metrics = binaryClassificationMetricsFromScoreThresholdSliceAs(scores, expected_positive, threshold, U) orelse return null;
+                dest.* = .{ .threshold = threshold, .metrics = metrics };
+            }
+            return thresholds.len;
+        }
+
         /// Selects the threshold with the highest F1 score from a candidate
         /// threshold slice. Ties keep the earliest threshold.
         pub inline fn bestF1ThresholdSliceAs(
@@ -12455,11 +12478,24 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(label_metrics.f1_score.?, threshold_metrics.f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(label_metrics.matthews_correlation.?, threshold_metrics.matthews_correlation.?, 0.00001);
     const threshold_candidates = [_]f32{ 0.3, 0.5, 0.75 };
+    var threshold_sweep: [threshold_candidates.len]FV.BinaryThresholdSelection(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, threshold_candidates.len), FV.thresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64, &threshold_sweep));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), threshold_sweep[0].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), threshold_sweep[0].metrics.f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(usize, 5), threshold_sweep[0].metrics.counts.true_positive);
+    try std.testing.expectEqual(@as(usize, 2), threshold_sweep[0].metrics.counts.false_positive);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), threshold_sweep[1].threshold, 0.00001);
+    try std.testing.expectEqual(label_metrics.counts, threshold_sweep[1].metrics.counts);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.75), threshold_sweep[2].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 7.0), threshold_sweep[2].metrics.f1_score.?, 0.00001);
     const best_threshold = FV.bestF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64).?;
     try std.testing.expectApproxEqAbs(@as(f32, 0.3), best_threshold.threshold, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), best_threshold.metrics.f1_score.?, 0.00001);
     try std.testing.expectEqual(@as(usize, 5), best_threshold.metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), best_threshold.metrics.counts.false_positive);
+    try std.testing.expectEqual(@as(?usize, null), FV.thresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64, threshold_sweep[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), FV.thresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{}, f64, &threshold_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.thresholdSweepSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_candidates, f64, &threshold_sweep));
     try std.testing.expectEqual(@as(?FV.BinaryThresholdSelection(f64), null), FV.bestF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{}, f64));
     var auc_scratch_scores = [_]f32{0} ** threshold_scores.len;
     var auc_scratch_labels = [_]bool{false} ** threshold_scores.len;
