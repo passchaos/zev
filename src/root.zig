@@ -6176,6 +6176,29 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(probabilities.len));
         }
 
+        /// Sample-weighted Brier score for probabilistic binary predictions.
+        ///
+        /// Negative weights are rejected; zero weights do not contribute.
+        pub inline fn weightedBrierScoreSliceAs(probabilities: []const T, expected_positive: []const bool, weights: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "weightedBrierScoreSliceAs");
+            comptime requireFloatLane(U, "weightedBrierScoreSliceAs");
+            if (probabilities.len == 0 or expected_positive.len < probabilities.len or weights.len < probabilities.len) return null;
+            var sum: U = 0;
+            var weight_sum: U = 0;
+            for (probabilities, expected_positive[0..probabilities.len], weights[0..probabilities.len]) |probability, expected, weight| {
+                if (probability < 0 or probability > 1) return null;
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                const target: U = if (expected) 1 else 0;
+                const diff = @as(U, @floatCast(probability)) - target;
+                sum += diff * diff * weight_wide;
+                weight_sum += weight_wide;
+            }
+            if (weight_sum == 0) return null;
+            return sum / weight_sum;
+        }
+
         /// Binary log-loss for probabilistic binary predictions.
         ///
         /// Probabilities must be in `[0, 1]` and are clipped to
@@ -6200,6 +6223,31 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 sum = next;
             }
             return (sum + correction) / @as(U, @floatFromInt(probabilities.len));
+        }
+
+        /// Sample-weighted binary log-loss for probabilistic predictions.
+        ///
+        /// Probabilities are clipped to `[epsilon, 1 - epsilon]`; negative
+        /// weights are rejected and zero weights do not contribute.
+        pub inline fn weightedBinaryLogLossSliceAs(probabilities: []const T, expected_positive: []const bool, weights: []const T, comptime U: type, epsilon: U) ?U {
+            comptime requireFloatLane(T, "weightedBinaryLogLossSliceAs");
+            comptime requireFloatLane(U, "weightedBinaryLogLossSliceAs");
+            if (probabilities.len == 0 or expected_positive.len < probabilities.len or weights.len < probabilities.len) return null;
+            if (epsilon < 0 or epsilon >= 0.5) return null;
+            var sum: U = 0;
+            var weight_sum: U = 0;
+            for (probabilities, expected_positive[0..probabilities.len], weights[0..probabilities.len]) |probability, expected, weight| {
+                if (probability < 0 or probability > 1) return null;
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                const p = @min(@max(@as(U, @floatCast(probability)), epsilon), 1 - epsilon);
+                const value = if (expected) -@log(p) else -@log(1 - p);
+                sum += value * weight_wide;
+                weight_sum += weight_wide;
+            }
+            if (weight_sum == 0) return null;
+            return sum / weight_sum;
         }
 
         /// Binary log-loss directly from logits.
@@ -13369,6 +13417,7 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.3904761904761904), weighted_calibration.expected_calibration_error, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.65), weighted_calibration.maximum_calibration_error, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.28309523809523807), weighted_calibration.brier_score, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.28309523809523807), FV.weightedBrierScoreSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5904761904761905), weighted_calibration.average_confidence, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5238095238095238), weighted_calibration.positive_rate, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 10.5), weighted_calibration.weight_sum, 0.00001);
@@ -13388,6 +13437,7 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), weighted_calibration_weight_sum[3], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.22944444444444445), FV.brierScoreSliceAs(&threshold_scores, &expected_positive_flags, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.6254337333027108), FV.binaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, f64, 0.000001).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7457160257828664), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, 0.000001).?, 0.00001);
     const binary_logits = [_]f32{ -2.0, 0.0, 2.0 };
     const binary_logits_labels = [_]bool{ false, true, true };
     try std.testing.expectApproxEqAbs(@as(f64, 0.315667734), FV.binaryLogLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, f64).?, 0.00001);
@@ -13396,6 +13446,11 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.15783386710764843), FV.binaryFocalLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, f64, 0.5, 0.0).?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.brierScoreSliceAs(&[_]f32{}, &expected_positive_flags, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.brierScoreSliceAs(&[_]f32{1.2}, &[_]bool{true}, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBrierScoreSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBrierScoreSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBrierScoreSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBrierScoreSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBrierScoreSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, f64));
     try std.testing.expectEqual(@as(?FV.BinaryCalibrationSummary(f64), null), FV.binaryCalibrationSummarySliceAs(&[_]f32{}, &expected_positive_flags, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count));
     try std.testing.expectEqual(@as(?FV.BinaryCalibrationSummary(f64), null), FV.binaryCalibrationSummarySliceAs(&threshold_scores, &expected_positive_flags, 0, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count));
     try std.testing.expectEqual(@as(?FV.BinaryCalibrationSummary(f64), null), FV.binaryCalibrationSummarySliceAs(&threshold_scores, &[_]bool{ true, false }, 4, f64, &binary_calibration_confidence_sum, &binary_calibration_positive_count, &binary_calibration_count));
@@ -13410,6 +13465,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.WeightedBinaryCalibrationSummary(f64), null), FV.weightedBinaryCalibrationSummarySliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 4, f64, weighted_calibration_confidence_sum[0..3], &weighted_calibration_positive_sum, &weighted_calibration_weight_sum));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossSliceAs(&threshold_scores, &[_]bool{ true, false }, f64, 0.000001));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, f64, 0.5));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, f64, 0.000001));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, 0.5));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossWithLogitsSliceAs(&[_]f32{}, &binary_logits_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossWithLogitsSliceAs(&binary_logits, &[_]bool{ true, false }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryFocalLossWithLogitsSliceAs(&[_]f32{}, &binary_logits_labels, f64, 0.25, 2.0));
