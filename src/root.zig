@@ -5769,6 +5769,113 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn WeightedMulticlassOvrAveragePrecision(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedMulticlassOvrAveragePrecision");
+            return struct {
+                macro_average_precision: U,
+                weighted_average_precision: U,
+                valid_class_count: usize,
+                weighted_support: U,
+            };
+        }
+
+        /// Sample-weighted one-vs-rest multiclass average precision from row-major class scores.
+        ///
+        /// Uses weighted precision/recall semantics for each one-vs-rest
+        /// class. Classes without positive weight are skipped; the weighted
+        /// average uses per-class positive row-weight support.
+        pub inline fn weightedMulticlassOvrAveragePrecisionRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_scores: []T,
+            scratch_positive: []bool,
+            scratch_weights: []U,
+        ) ?WeightedMulticlassOvrAveragePrecision(U) {
+            comptime requireFloatLane(T, "weightedMulticlassOvrAveragePrecisionRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassOvrAveragePrecisionRowsSliceAs");
+            if (class_count == 0 or scores.len == 0 or scores.len % class_count != 0) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count or row_weights.len < row_count or scratch_scores.len < row_count or scratch_positive.len < row_count or scratch_weights.len < row_count) return null;
+            for (expected_labels[0..row_count]) |label| {
+                if (label >= class_count) return null;
+            }
+
+            var macro_sum: U = 0;
+            var weighted_sum: U = 0;
+            var weighted_support: U = 0;
+            var valid_class_count: usize = 0;
+
+            var class_index: usize = 0;
+            while (class_index < class_count) : (class_index += 1) {
+                var positive_weight: U = 0;
+                var row: usize = 0;
+                while (row < row_count) : (row += 1) {
+                    scratch_scores[row] = scores[row * class_count + class_index];
+                    const positive = expected_labels[row] == class_index;
+                    scratch_positive[row] = positive;
+                    const weight_wide: U = @floatCast(row_weights[row]);
+                    if (weight_wide < 0) return null;
+                    scratch_weights[row] = weight_wide;
+                    if (positive) positive_weight += weight_wide;
+                }
+                if (positive_weight == 0) continue;
+
+                var i: usize = 1;
+                while (i < row_count) : (i += 1) {
+                    var j = i;
+                    while (j > 0 and scratch_scores[j] > scratch_scores[j - 1]) : (j -= 1) {
+                        std.mem.swap(T, &scratch_scores[j], &scratch_scores[j - 1]);
+                        std.mem.swap(bool, &scratch_positive[j], &scratch_positive[j - 1]);
+                        std.mem.swap(U, &scratch_weights[j], &scratch_weights[j - 1]);
+                    }
+                }
+
+                var true_positive_weight: U = 0;
+                var false_positive_weight: U = 0;
+                var previous_recall: U = 0;
+                var average_precision: U = 0;
+                i = 0;
+                while (i < row_count) {
+                    var end = i + 1;
+                    while (end < row_count and scratch_scores[end] == scratch_scores[i]) : (end += 1) {}
+
+                    var j = i;
+                    while (j < end) : (j += 1) {
+                        if (scratch_positive[j]) {
+                            true_positive_weight += scratch_weights[j];
+                        } else {
+                            false_positive_weight += scratch_weights[j];
+                        }
+                    }
+
+                    const recall = true_positive_weight / positive_weight;
+                    const denominator = true_positive_weight + false_positive_weight;
+                    if (denominator > 0) {
+                        const precision = true_positive_weight / denominator;
+                        average_precision += (recall - previous_recall) * precision;
+                    }
+                    previous_recall = recall;
+                    i = end;
+                }
+
+                macro_sum += average_precision;
+                weighted_sum += average_precision * positive_weight;
+                weighted_support += positive_weight;
+                valid_class_count += 1;
+            }
+
+            if (valid_class_count == 0 or weighted_support == 0) return null;
+            return .{
+                .macro_average_precision = macro_sum / @as(U, @floatFromInt(valid_class_count)),
+                .weighted_average_precision = weighted_sum / weighted_support,
+                .valid_class_count = valid_class_count,
+                .weighted_support = weighted_support,
+            };
+        }
+
         /// Writes argmax class indexes for row-major score/logit rows.
         ///
         /// `scores` contains `row_count * class_count` scores. Ties keep the
@@ -13992,6 +14099,11 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 8.0), ovr_average_precision.weighted_average_precision, 0.00001);
     try std.testing.expectEqual(@as(usize, 3), ovr_average_precision.valid_class_count);
     try std.testing.expectEqual(topk_expected_labels.len, ovr_average_precision.weighted_support);
+    const weighted_ovr_average_precision = FV.weightedMulticlassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &ovr_auc_score_scratch, &ovr_auc_label_scratch, &weighted_ovr_scratch).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.8666666666666667), weighted_ovr_average_precision.macro_average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.8800000000000001), weighted_ovr_average_precision.weighted_average_precision, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), weighted_ovr_average_precision.valid_class_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_ovr_average_precision.weighted_support, 0.00001);
     try std.testing.expectEqual(@as(?usize, null), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 0, &topk_hits, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectEqual(@as(?usize, null), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 1, topk_hits[0..3], &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectEqual(@as(?usize, null), FV.topKHitCountRowsSlice(&class_scores, &[_]usize{3}, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
@@ -14020,6 +14132,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.MulticlassOvrAveragePrecision(f64), null), FV.multiclassOvrAveragePrecisionRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, &ovr_auc_score_scratch, &ovr_auc_label_scratch, f64));
     try std.testing.expectEqual(@as(?FV.MulticlassOvrAveragePrecision(f64), null), FV.multiclassOvrAveragePrecisionRowsSliceAs(&class_scores, &[_]usize{3}, 3, &ovr_auc_score_scratch, &ovr_auc_label_scratch, f64));
     try std.testing.expectEqual(@as(?FV.MulticlassOvrAveragePrecision(f64), null), FV.multiclassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, 3, ovr_auc_score_scratch[0..3], &ovr_auc_label_scratch, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassOvrAveragePrecision(f64), null), FV.weightedMulticlassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 0, f64, &ovr_auc_score_scratch, &ovr_auc_label_scratch, &weighted_ovr_scratch));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassOvrAveragePrecision(f64), null), FV.weightedMulticlassOvrAveragePrecisionRowsSliceAs(class_scores[0..11], &topk_expected_labels, &topk_row_weights, 3, f64, &ovr_auc_score_scratch, &ovr_auc_label_scratch, &weighted_ovr_scratch));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassOvrAveragePrecision(f64), null), FV.weightedMulticlassOvrAveragePrecisionRowsSliceAs(&class_scores, &[_]usize{3}, &topk_row_weights, 3, f64, &ovr_auc_score_scratch, &ovr_auc_label_scratch, &weighted_ovr_scratch));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassOvrAveragePrecision(f64), null), FV.weightedMulticlassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, f64, &ovr_auc_score_scratch, &ovr_auc_label_scratch, &weighted_ovr_scratch));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassOvrAveragePrecision(f64), null), FV.weightedMulticlassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, f64, &ovr_auc_score_scratch, &ovr_auc_label_scratch, &weighted_ovr_scratch));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassOvrAveragePrecision(f64), null), FV.weightedMulticlassOvrAveragePrecisionRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &ovr_auc_score_scratch, &ovr_auc_label_scratch, &weighted_ovr_scratch));
     var invalid_class_probabilities = class_probabilities;
     invalid_class_probabilities[0] = 1.2;
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, 0, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
