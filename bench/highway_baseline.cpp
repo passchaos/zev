@@ -2425,6 +2425,32 @@ uint64_t hwy_i64_bitmix_sum(const int64_t* a, const int64_t* b, size_t len) {
   return total;
 }
 
+uint64_t hwy_i64_masked_bitmix_sum(const int64_t* a, const int64_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<int64_t> di;
+  const hwy::HWY_NAMESPACE::RebindToUnsigned<decltype(di)> du;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(di);
+  const auto bit_mask = hwy::HWY_NAMESPACE::Set(du, static_cast<uint64_t>(0x0000ffffffffffffULL));
+  const auto sign_bit = hwy::HWY_NAMESPACE::Set(du, static_cast<uint64_t>(0x8000000000000000ULL));
+  const auto zero = hwy::HWY_NAMESPACE::Zero(du);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::BitCast(du, hwy::HWY_NAMESPACE::LoadU(di, a + i));
+    const auto bv = hwy::HWY_NAMESPACE::BitCast(du, hwy::HWY_NAMESPACE::LoadU(di, b + i));
+    const auto selected = hwy::HWY_NAMESPACE::And(
+        hwy::HWY_NAMESPACE::Ne(hwy::HWY_NAMESPACE::And(av, sign_bit), zero),
+        hwy::HWY_NAMESPACE::Ne(hwy::HWY_NAMESPACE::And(bv, sign_bit), zero));
+    const auto mixed = hwy::HWY_NAMESPACE::And(hwy::HWY_NAMESPACE::Xor(av, bv), bit_mask);
+    total += hwy::HWY_NAMESPACE::ReduceSum(du, hwy::HWY_NAMESPACE::IfThenElse(selected, mixed, zero));
+  }
+  for (; i < len; ++i) {
+    if (a[i] < 0 && b[i] < 0) {
+      total += (static_cast<uint64_t>(a[i]) ^ static_cast<uint64_t>(b[i])) & 0x0000ffffffffffffULL;
+    }
+  }
+  return total;
+}
+
 uint64_t hwy_i64_count_eq(const int64_t* data, size_t len, int64_t value) {
   const hwy::HWY_NAMESPACE::ScalableTag<int64_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
