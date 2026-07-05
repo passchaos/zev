@@ -5995,7 +5995,7 @@ fn zevU64MinmaxSum(data: []const u64) u64 {
 noinline fn zevU64MaskedMinmaxSum(data: []const u64, threshold: u64) u64 {
     if (data.len == 0) return 0;
 
-    const V = zev.Native(u64);
+    const V = zev.Fixed(u64, 1024);
     const threshold_v = V.splat(threshold);
     const min_sentinel = V.splat(std.math.maxInt(u64));
     const max_sentinel = V.zero();

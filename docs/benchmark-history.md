@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 u64 masked minmax fixed-width optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u64mm-fixed1024-v2-full --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `u64_masked_minmax_sum` from a native-width typed-mask sentinel min/max accumulator to `Fixed(u64, 1024)`, preserving `min(x) +% max(x) where x < threshold`, scalar tail behavior, sentinel no-match handling, and the real Highway `ScalableTag<uint64_t>` + `Lt`/`IfThenElse` + `Min`/`Max` baseline. Focused rows with the same gate-size iteration/repeat configuration stayed above Highway (`1.793` / `1.329` at 1024, `1.830` / `1.894` at 4096, and `1.814` / `1.808` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; the 1024 average was noisy but still above parity). The full `bench-gate` invocation exited successfully; retained rows were `1.767` / `1.758` at 1024, `1.798` / `1.788` at 4096, and `1.801` / `1.798` at 16384, repairing the fresh full-gate 4096 low row (`0.958` / `0.954`) with a per-kernel fixed-width strategy. This keeps the corpus at 273 unique kernels / 819 benchmark rows. This is a per-kernel improvement only: full-gate low/parity rows still included `i8_count_range`, f32/f64 sqrt-store, f64 count, gather/scatter, and other near-parity/noisy rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 i16 popcount signed-slice bitcast optimization validation
 
 - Command:
