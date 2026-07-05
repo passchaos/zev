@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f64 masked dot fixed1024 two-accumulator optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes `f64_masked_dot_sum` from a single `Fixed(f64, 1024)` positive-mask product accumulator to two independent fixed1024 accumulators while preserving the `a > 0` mask semantics, scalar tail, and real Highway `ScalableTag<double>` + `Gt`/`IfThenElse` + `Mul` + `Add`/`ReduceSum` baseline. Focused gate-configuration rows were `1.159` / noisy `0.346` at 1024, `1.208` / `1.205` at 4096, and `1.298` / `1.290` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; the noisy 1024 average was superseded by clean repeat-15 and repeat-11 reruns at `1.153` / `1.081` and `1.159` / `1.185`. The full `bench-gate` invocation exited successfully; retained rows were `1.159` / `1.177` at 1024, `1.194` / `1.200` at 4096, and `1.291` / `1.285` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves the previous f64 masked-dot low point of about `1.094` best-run / `1.107` average at 4096. This is a per-kernel improvement only: full-gate low/parity rows still included sqrt/store/gather/scatter/count rows near 1.0, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-05 f64 masked L1 fixed512 two-accumulator optimization validation
 
 - Command:
