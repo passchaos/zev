@@ -4108,6 +4108,45 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(logits.len));
         }
 
+        /// Multilabel focal loss directly from row-major logits.
+        ///
+        /// `alpha` weights positive labels, `1 - alpha` weights negative
+        /// labels, and `gamma` controls the focusing factor for every flattened
+        /// label position. Returns the mean focal loss across all positions.
+        pub inline fn multilabelFocalLossWithLogitsRowsSliceAs(logits: []const T, expected_positive: []const bool, label_count: usize, comptime U: type, alpha: U, gamma: U) ?U {
+            comptime requireFloatLane(T, "multilabelFocalLossWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelFocalLossWithLogitsRowsSliceAs");
+            if (label_count == 0 or logits.len == 0 or logits.len % label_count != 0 or expected_positive.len < logits.len) return null;
+            if (alpha < 0 or alpha > 1 or gamma < 0) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            for (logits, expected_positive[0..logits.len]) |logit, expected| {
+                const x: U = @floatCast(logit);
+                const target: U = if (expected) 1 else 0;
+                const ce = @max(x, 0) - target * x + @log(1 + @exp(-@abs(x)));
+                const probability = if (x >= 0) blk: {
+                    const z = @exp(-x);
+                    break :blk 1 / (1 + z);
+                } else blk: {
+                    const z = @exp(x);
+                    break :blk z / (1 + z);
+                };
+                const pt = if (expected) probability else 1 - probability;
+                const alpha_t = if (expected) alpha else 1 - alpha;
+                const focal = if (gamma == 0) @as(U, 1) else @exp(gamma * @log(@max(1 - pt, 0)));
+                const value = alpha_t * focal * ce;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(logits.len));
+        }
+
         /// Multilabel Hamming loss for row-major binary indicator labels.
         ///
         /// `expected` contains `row_count * label_count` indicators. Values
@@ -12313,6 +12352,8 @@ test "slice pipeline helpers" {
     };
     try std.testing.expectApproxEqAbs(@as(f64, 0.22129787262913472), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.multilabelLogLossWithLogitsRowsSliceAs(&[_]f32{ 100.0, -100.0 }, &[_]bool{ true, false }, 2, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.008046916096984604), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, 0.25, 2.0).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.11064893631456736), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, 0.5, 0.0).?, 0.00001);
     const multilabel_threshold_counts = FV.multilabelMicroCountsFromScoreThresholdRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5).?;
     try std.testing.expectEqual(@as(usize, 4), multilabel_threshold_counts.true_positive);
     try std.testing.expectEqual(@as(usize, 1), multilabel_threshold_counts.false_positive);
@@ -12367,6 +12408,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(multilabel_logits[0..5], &multilabel_logits_expected, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, multilabel_logits_expected[0..5], 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multilabelLogLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 0, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&[_]f32{}, &multilabel_logits_expected, 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(multilabel_logits[0..5], &multilabel_logits_expected, 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, multilabel_logits_expected[0..5], 3, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 0, f64, 0.25, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, -0.1, 2.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.multilabelFocalLossWithLogitsRowsSliceAs(&multilabel_logits, &multilabel_logits_expected, 3, f64, 0.25, -1.0));
     try std.testing.expectEqual(@as(?B.MultilabelMacroMetrics(f64), null), B.multilabelMacroMetricsRowsSliceAs(&multilabel_expected, multilabel_predicted[0..10], 3, 1, f64));
     try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.multilabelMicroCountsRowsSlice(&multilabel_expected, multilabel_predicted[0..10], 3, 1));
     try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.multilabelMicroMetricsRowsSliceAs(&multilabel_expected, &multilabel_predicted, 0, 1, f64));
