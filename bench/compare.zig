@@ -15,6 +15,7 @@ extern fn hwy_f32_minmax_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_clamp_sum(data: [*]const f32, len: usize, lo: f32, hi: f32) f32;
 extern fn hwy_f32_masked_clamp_sum(data: [*]const f32, len: usize, lo: f32, hi: f32) f32;
 extern fn hwy_f32_filter_sum(data: [*]const f32, len: usize, threshold: f32) f32;
+extern fn hwy_f32_positive_sum(data: [*]const f32, len: usize, threshold: f32) f32;
 extern fn hwy_f32_count_eq(data: [*]const f32, len: usize, value: f32) u64;
 extern fn hwy_f32_count_ne(data: [*]const f32, len: usize, value: f32) u64;
 extern fn hwy_f32_count_lt(data: [*]const f32, len: usize, threshold: f32) u64;
@@ -46,6 +47,7 @@ extern fn hwy_f64_minmax_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_clamp_sum(data: [*]const f64, len: usize, lo: f64, hi: f64) f64;
 extern fn hwy_f64_masked_clamp_sum(data: [*]const f64, len: usize, lo: f64, hi: f64) f64;
 extern fn hwy_f64_filter_sum(data: [*]const f64, len: usize, threshold: f64) f64;
+extern fn hwy_f64_positive_sum(data: [*]const f64, len: usize, threshold: f64) f64;
 extern fn hwy_f64_count_ne(data: [*]const f64, len: usize, value: f64) u64;
 extern fn hwy_f64_count_lt(data: [*]const f64, len: usize, threshold: f64) u64;
 extern fn hwy_f64_count_ge(data: [*]const f64, len: usize, threshold: f64) u64;
@@ -574,6 +576,23 @@ noinline fn zevF64MaskedClampSum(data: []const f64, lo: f64, hi: f64) f64 {
     return total;
 }
 
+noinline fn zevF64PositiveSum(data: []const f64, threshold: f64) f64 {
+    const V = zev.Fixed(f64, 1024);
+    const threshold_v = V.splat(threshold);
+    const zero = V.zero();
+    var acc = zero;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.gt(threshold_v), v, zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        if (data[i] > threshold) total += data[i];
+    }
+    return total;
+}
+
 noinline fn zevF64FilterSum(data: []const f64, threshold: f64) f64 {
     const V = zev.Fixed(f64, 1024);
     const threshold_v = V.splat(threshold);
@@ -1096,6 +1115,23 @@ noinline fn zevF32MaskedClampSum(data: []const f32, lo: f32, hi: f32) f32 {
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
         if (data[i] < 0.0) total += @min(@max(data[i], lo), hi);
+    }
+    return total;
+}
+
+noinline fn zevF32PositiveSum(data: []const f32, threshold: f32) f32 {
+    const V = zev.Fixed(f32, 1024);
+    const threshold_v = V.splat(threshold);
+    const zero = V.zero();
+    var acc = zero;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.gt(threshold_v), v, zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        if (data[i] > threshold) total += data[i];
     }
     return total;
 }
@@ -6286,6 +6322,58 @@ fn benchmarkF32MaskedClampSum(io: std.Io, data: []const f32, lo: f32, hi: f32, i
     };
 }
 
+fn benchmarkF32PositiveSum(io: std.Io, data: []const f32, threshold: f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32PositiveSum(data, threshold);
+    const hwy_ref = hwy_f32_positive_sum(data.ptr, data.len, threshold);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f32 = 0;
+    var hwy_acc: f32 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32PositiveSum(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_positive_sum(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_positive_sum(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32PositiveSum(data, threshold);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
 fn benchmarkF32FilterSum(io: std.Io, data: []const f32, threshold: f32, iterations: usize, repeats: usize) !BenchmarkResult {
     const zev_ref = zevF32FilterSum(data, threshold);
     const hwy_ref = hwy_f32_filter_sum(data.ptr, data.len, threshold);
@@ -8097,6 +8185,58 @@ fn benchmarkF64MaskedClamp(io: std.Io, data: []const f64, lo: f64, hi: f64, iter
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF64MaskedClampSum(data, lo, hi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF64PositiveSum(io: std.Io, data: []const f64, threshold: f64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF64PositiveSum(data, threshold);
+    const hwy_ref = hwy_f64_positive_sum(data.ptr, data.len, threshold);
+    if (!approximatelyEqualF64(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f64 = 0;
+    var hwy_acc: f64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64PositiveSum(data, threshold);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_positive_sum(data.ptr, data.len, threshold);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_positive_sum(data.ptr, data.len, threshold);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64PositiveSum(data, threshold);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -18837,6 +18977,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_clamp_sum", try benchmarkF32ClampSum(io, a, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_masked_clamp_sum", try benchmarkF32MaskedClampSum(io, a, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_filter_sum", try benchmarkF32FilterSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_positive_sum", try benchmarkF32PositiveSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_eq", try benchmarkF32CountEq(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_ne", try benchmarkF32CountNe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_count_lt", try benchmarkF32CountLt(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
@@ -18871,6 +19012,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f64_clamp_sum", try benchmarkF64Clamp(io, a64, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_masked_clamp_sum", try benchmarkF64MaskedClamp(io, a64, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_filter_sum", try benchmarkF64Filter(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f64_positive_sum", try benchmarkF64PositiveSum(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_count_ne", try benchmarkF64CountNe(io, a64, 17.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_count_lt", try benchmarkF64CountLt(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_count_ge", try benchmarkF64CountGe(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
