@@ -4255,6 +4255,62 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return counts;
         }
 
+        /// Sample-weighted binary classification confusion-count pass.
+        ///
+        /// `positive` names the positive label; every other label is treated as
+        /// negative. `weights` contains one non-negative sample weight per
+        /// label; zero-weight labels do not contribute.
+        pub inline fn weightedBinaryClassificationCountsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            positive: T,
+            comptime U: type,
+            weights: []const U,
+        ) ?WeightedBinaryClassificationCounts(U) {
+            comptime requireFloatLane(U, "weightedBinaryClassificationCountsSliceAs");
+            if (expected.len == 0 or predicted.len < expected.len or weights.len < expected.len) return null;
+            var counts: WeightedBinaryClassificationCounts(U) = .{
+                .true_positive = 0,
+                .false_positive = 0,
+                .true_negative = 0,
+                .false_negative = 0,
+            };
+            var total_weight: U = 0;
+            for (expected, predicted[0..expected.len], weights[0..expected.len]) |expected_label, predicted_label, weight| {
+                if (weight < 0) return null;
+                if (weight == 0) continue;
+                total_weight += weight;
+                const expected_positive = expected_label == positive;
+                const predicted_positive = predicted_label == positive;
+                if (expected_positive) {
+                    if (predicted_positive) {
+                        counts.true_positive += weight;
+                    } else {
+                        counts.false_negative += weight;
+                    }
+                } else if (predicted_positive) {
+                    counts.false_positive += weight;
+                } else {
+                    counts.true_negative += weight;
+                }
+            }
+            if (total_weight == 0) return null;
+            return counts;
+        }
+
+        /// Sample-weighted binary classification metrics from label slices.
+        pub inline fn weightedBinaryClassificationMetricsSliceAs(
+            expected: []const T,
+            predicted: []const T,
+            positive: T,
+            comptime U: type,
+            weights: []const U,
+        ) ?WeightedBinaryClassificationMetrics(U) {
+            comptime requireFloatLane(U, "weightedBinaryClassificationMetricsSliceAs");
+            const counts = weightedBinaryClassificationCountsSliceAs(expected, predicted, positive, U, weights) orelse return null;
+            return weightedBinaryClassificationMetricsFromCountsAs(U, counts);
+        }
+
         /// Binary classification accuracy/precision/recall/specificity/F1 in
         /// one public helper, backed by the fused confusion-count pass.
         ///
@@ -14916,6 +14972,18 @@ test "slice pipeline helpers" {
     const expected_labels = [_]u8{ 1, 0, 1, 0, 1, 0, 0, 1, 1 };
     const predicted_labels = [_]u8{ 1, 1, 0, 0, 1, 0, 1, 1, 0 };
     const label_metrics = B.binaryClassificationMetricsSliceAs(&expected_labels, &predicted_labels, 1, f64).?;
+    const label_weights = [_]f64{ 1.0, 2.0, 1.0, 0.5, 1.5, 0.5, 2.0, 1.0, 1.0 };
+    const negative_label_weights = [_]f64{ 1.0, 2.0, -1.0, 0.5, 1.5, 0.5, 2.0, 1.0, 1.0 };
+    const weighted_label_counts = B.weightedBinaryClassificationCountsSliceAs(&expected_labels, &predicted_labels, 1, f64, &label_weights).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5), weighted_label_counts.true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_label_counts.false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_label_counts.true_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), weighted_label_counts.false_negative, 0.00001);
+    const weighted_label_metrics = B.weightedBinaryClassificationMetricsSliceAs(&expected_labels, &predicted_labels, 1, f64, &label_weights).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 4.5 / 10.5), weighted_label_metrics.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 7.5), weighted_label_metrics.precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 5.5), weighted_label_metrics.recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 5.0), weighted_label_metrics.specificity.?, 0.00001);
     try std.testing.expectEqual(@as(usize, 5), B.countSliceEq(&expected_labels, 1));
     const wide_labels = [_]u32{
         17, 1,  2,  17, 4,  5,  17, 7,
@@ -15794,6 +15862,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.BinaryClassificationMetrics(f64), null), FV.binaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &[_]bool{ true, false }, 0.5, f64));
     try std.testing.expectEqual(@as(?B.BinaryClassificationCounts, null), B.binaryClassificationCountsSlice(&[_]u8{}, &predicted_labels, 1));
     try std.testing.expectEqual(@as(?B.BinaryClassificationMetrics(f64), null), B.binaryClassificationMetricsSliceAs(&expected_labels, &[_]u8{ 1, 1 }, 1, f64));
+    try std.testing.expectEqual(@as(?B.WeightedBinaryClassificationCounts(f64), null), B.weightedBinaryClassificationCountsSliceAs(&[_]u8{}, &predicted_labels, 1, f64, &label_weights));
+    try std.testing.expectEqual(@as(?B.WeightedBinaryClassificationCounts(f64), null), B.weightedBinaryClassificationCountsSliceAs(&expected_labels, &[_]u8{ 1, 1 }, 1, f64, &label_weights));
+    try std.testing.expectEqual(@as(?B.WeightedBinaryClassificationCounts(f64), null), B.weightedBinaryClassificationCountsSliceAs(&expected_labels, &predicted_labels, 1, f64, label_weights[0..8]));
+    try std.testing.expectEqual(@as(?B.WeightedBinaryClassificationCounts(f64), null), B.weightedBinaryClassificationCountsSliceAs(&expected_labels, &predicted_labels, 1, f64, &negative_label_weights));
+    try std.testing.expectEqual(@as(?B.WeightedBinaryClassificationMetrics(f64), null), B.weightedBinaryClassificationMetricsSliceAs(&expected_labels, &predicted_labels, 1, f64, &[_]f64{0.0} ** expected_labels.len));
     const no_positive_metrics = B.binaryClassificationMetricsSliceAs(&[_]u8{ 0, 0, 0 }, &[_]u8{ 0, 0, 0 }, 1, f64).?;
     try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.precision);
     try std.testing.expectEqual(@as(?f64, null), no_positive_metrics.recall);
