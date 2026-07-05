@@ -6278,6 +6278,39 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(logits.len));
         }
 
+        /// Sample-weighted binary log-loss directly from logits.
+        ///
+        /// Uses the stable identity `max(x, 0) - y*x + log(1 + exp(-abs(x)))`.
+        /// Negative weights are rejected, zero weights do not contribute, and
+        /// the result is the weighted mean over nonzero weights.
+        pub inline fn weightedBinaryLogLossWithLogitsSliceAs(logits: []const T, expected_positive: []const bool, weights: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "weightedBinaryLogLossWithLogitsSliceAs");
+            comptime requireFloatLane(U, "weightedBinaryLogLossWithLogitsSliceAs");
+            if (logits.len == 0 or expected_positive.len < logits.len or weights.len < logits.len) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var weight_sum: U = 0;
+            for (logits, expected_positive[0..logits.len], weights[0..logits.len]) |logit, expected, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                const x: U = @floatCast(logit);
+                const target: U = if (expected) 1 else 0;
+                const value = (@max(x, 0) - target * x + @log(1 + @exp(-@abs(x)))) * weight_wide;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+                weight_sum += weight_wide;
+            }
+            if (weight_sum == 0) return null;
+            return (sum + correction) / weight_sum;
+        }
+
         /// Binary focal loss directly from logits.
         ///
         /// `alpha` weights positive examples, `1 - alpha` weights negatives,
@@ -13440,7 +13473,17 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.7457160257828664), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, 0.000001).?, 0.00001);
     const binary_logits = [_]f32{ -2.0, 0.0, 2.0 };
     const binary_logits_labels = [_]bool{ false, true, true };
+    const binary_logits_alt_labels = [_]bool{ false, true, false };
+    const binary_logits_weights = [_]f32{ 1.0, 2.0, 3.0 };
+    const binary_logits_unit_weights = [_]f32{ 1.0, 1.0, 1.0 };
+    const negative_binary_logits_weights = [_]f32{ 1.0, -1.0, 1.0 };
     try std.testing.expectApproxEqAbs(@as(f64, 0.315667734), FV.binaryLogLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.binaryLogLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, f64).?,
+        FV.weightedBinaryLogLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, &binary_logits_unit_weights, f64).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 1.315667734215297), FV.weightedBinaryLogLossWithLogitsSliceAs(&binary_logits, &binary_logits_alt_labels, &binary_logits_weights, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), FV.binaryLogLossWithLogitsSliceAs(&[_]f32{ 100.0, -100.0 }, &[_]bool{ true, false }, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.01504175387341232), FV.binaryFocalLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, f64, 0.25, 2.0).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.15783386710764843), FV.binaryFocalLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, f64, 0.5, 0.0).?, 0.00001);
@@ -13473,6 +13516,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, 0.5));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossWithLogitsSliceAs(&[_]f32{}, &binary_logits_labels, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryLogLossWithLogitsSliceAs(&binary_logits, &[_]bool{ true, false }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossWithLogitsSliceAs(&[_]f32{}, &binary_logits_labels, &binary_logits_weights, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossWithLogitsSliceAs(&binary_logits, &[_]bool{ true, false }, &binary_logits_weights, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, binary_logits_weights[0..2], f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, &negative_binary_logits_weights, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedBinaryLogLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, &[_]f32{0.0} ** binary_logits.len, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryFocalLossWithLogitsSliceAs(&[_]f32{}, &binary_logits_labels, f64, 0.25, 2.0));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryFocalLossWithLogitsSliceAs(&binary_logits, &[_]bool{ true, false }, f64, 0.25, 2.0));
     try std.testing.expectEqual(@as(?f64, null), FV.binaryFocalLossWithLogitsSliceAs(&binary_logits, &binary_logits_labels, f64, -0.1, 2.0));
