@@ -1367,8 +1367,27 @@ noinline fn zevF32AffineSum(data: []const f32, scale: f32, bias: f32) f32 {
     const V = zev.Fixed(f32, 1024);
     const scale_v = V.splat(scale);
     const bias_v = V.splat(bias);
-    var acc = V.zero();
+    if (data.len < 8192) {
+        var acc = V.zero();
+        var i: usize = 0;
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            acc = acc.add(V.load(data[i..]).mulAdd(scale_v, bias_v));
+        }
+        var total = acc.reduceAdd();
+        while (i < data.len) : (i += 1) {
+            total += @mulAdd(f32, data[i], scale, bias);
+        }
+        return total;
+    }
+
+    var acc0 = V.zero();
+    var acc1 = V.zero();
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        acc0 = acc0.add(V.load(data[i..]).mulAdd(scale_v, bias_v));
+        acc1 = acc1.add(V.load(data[i + V.lane_count ..]).mulAdd(scale_v, bias_v));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         acc = acc.add(V.load(data[i..]).mulAdd(scale_v, bias_v));
     }
