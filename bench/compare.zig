@@ -1003,10 +1003,9 @@ noinline fn zevF64PositiveSexticSum(data: []const f64) f64 {
     var acc = zero;
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
+        const v = V.load(data[i..]).max(zero);
         const squared = v.mul(v);
-        const sextic = squared.mul(squared).mul(squared);
-        acc = acc.add(V.blend(v.gt(zero), sextic, zero));
+        acc = acc.add(squared.mul(squared).mul(squared));
     }
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
