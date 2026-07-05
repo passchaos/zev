@@ -4070,6 +4070,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryUtilitySelection(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryUtilitySelection");
+            return struct {
+                threshold: T,
+                utility: U,
+                counts: BinaryClassificationCounts,
+            };
+        }
+
+        pub fn WeightedBinaryUtilitySelection(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedBinaryUtilitySelection");
+            return struct {
+                threshold: T,
+                utility: U,
+                counts: WeightedBinaryClassificationCounts(U),
+            };
+        }
+
         pub fn BinaryThresholdSelection(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryThresholdSelection");
             return struct {
@@ -7640,6 +7658,151 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 dest.* = .{ .threshold = threshold, .metrics = metrics };
             }
             return thresholds.len;
+        }
+
+        /// Utility score from binary confusion counts.
+        ///
+        /// Utility is `TP * true_positive_gain + TN * true_negative_gain -
+        /// FP * false_positive_cost - FN * false_negative_cost`. Costs and
+        /// gains are caller-defined so pipelines can express domain-specific
+        /// threshold decisions without leaving Zig.
+        pub inline fn binaryUtilityFromCountsAs(
+            counts: BinaryClassificationCounts,
+            comptime U: type,
+            true_positive_gain: U,
+            true_negative_gain: U,
+            false_positive_cost: U,
+            false_negative_cost: U,
+        ) U {
+            comptime requireFloatLane(U, "binaryUtilityFromCountsAs");
+            return @as(U, @floatFromInt(counts.true_positive)) * true_positive_gain +
+                @as(U, @floatFromInt(counts.true_negative)) * true_negative_gain -
+                @as(U, @floatFromInt(counts.false_positive)) * false_positive_cost -
+                @as(U, @floatFromInt(counts.false_negative)) * false_negative_cost;
+        }
+
+        /// Utility score from sample-weighted binary confusion counts.
+        pub inline fn weightedBinaryUtilityFromCountsAs(
+            comptime U: type,
+            counts: WeightedBinaryClassificationCounts(U),
+            true_positive_gain: U,
+            true_negative_gain: U,
+            false_positive_cost: U,
+            false_negative_cost: U,
+        ) U {
+            comptime requireFloatLane(U, "weightedBinaryUtilityFromCountsAs");
+            return counts.true_positive * true_positive_gain +
+                counts.true_negative * true_negative_gain -
+                counts.false_positive * false_positive_cost -
+                counts.false_negative * false_negative_cost;
+        }
+
+        /// Evaluates cost/benefit utility for candidate binary thresholds.
+        pub inline fn utilityThresholdSweepSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            thresholds: []const T,
+            comptime U: type,
+            true_positive_gain: U,
+            true_negative_gain: U,
+            false_positive_cost: U,
+            false_negative_cost: U,
+            output: []BinaryUtilitySelection(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "utilityThresholdSweepSliceAs");
+            comptime requireFloatLane(U, "utilityThresholdSweepSliceAs");
+            if (thresholds.len == 0 or output.len < thresholds.len) return null;
+            for (thresholds, output[0..thresholds.len]) |threshold, *dest| {
+                const counts = binaryClassificationCountsFromScoreThresholdSlice(scores, expected_positive, threshold) orelse return null;
+                dest.* = .{
+                    .threshold = threshold,
+                    .utility = binaryUtilityFromCountsAs(counts, U, true_positive_gain, true_negative_gain, false_positive_cost, false_negative_cost),
+                    .counts = counts,
+                };
+            }
+            return thresholds.len;
+        }
+
+        /// Evaluates sample-weighted cost/benefit utility for candidate thresholds.
+        pub inline fn weightedUtilityThresholdSweepSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            thresholds: []const T,
+            comptime U: type,
+            true_positive_gain: U,
+            true_negative_gain: U,
+            false_positive_cost: U,
+            false_negative_cost: U,
+            output: []WeightedBinaryUtilitySelection(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedUtilityThresholdSweepSliceAs");
+            comptime requireFloatLane(U, "weightedUtilityThresholdSweepSliceAs");
+            if (thresholds.len == 0 or output.len < thresholds.len) return null;
+            for (thresholds, output[0..thresholds.len]) |threshold, *dest| {
+                const counts = weightedBinaryClassificationCountsFromScoreThresholdSliceAs(scores, expected_positive, weights, threshold, U) orelse return null;
+                dest.* = .{
+                    .threshold = threshold,
+                    .utility = weightedBinaryUtilityFromCountsAs(U, counts, true_positive_gain, true_negative_gain, false_positive_cost, false_negative_cost),
+                    .counts = counts,
+                };
+            }
+            return thresholds.len;
+        }
+
+        /// Selects the threshold with the highest caller-defined utility.
+        ///
+        /// Ties keep the earliest threshold.
+        pub inline fn bestUtilityThresholdSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            thresholds: []const T,
+            comptime U: type,
+            true_positive_gain: U,
+            true_negative_gain: U,
+            false_positive_cost: U,
+            false_negative_cost: U,
+        ) ?BinaryUtilitySelection(U) {
+            comptime requireFloatLane(T, "bestUtilityThresholdSliceAs");
+            comptime requireFloatLane(U, "bestUtilityThresholdSliceAs");
+            if (thresholds.len == 0) return null;
+            var best: ?BinaryUtilitySelection(U) = null;
+            for (thresholds) |threshold| {
+                const counts = binaryClassificationCountsFromScoreThresholdSlice(scores, expected_positive, threshold) orelse return null;
+                const utility = binaryUtilityFromCountsAs(counts, U, true_positive_gain, true_negative_gain, false_positive_cost, false_negative_cost);
+                if (best == null or utility > best.?.utility) {
+                    best = .{ .threshold = threshold, .utility = utility, .counts = counts };
+                }
+            }
+            return best;
+        }
+
+        /// Selects the sample-weighted threshold with the highest utility.
+        ///
+        /// Ties keep the earliest threshold.
+        pub inline fn bestWeightedUtilityThresholdSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            thresholds: []const T,
+            comptime U: type,
+            true_positive_gain: U,
+            true_negative_gain: U,
+            false_positive_cost: U,
+            false_negative_cost: U,
+        ) ?WeightedBinaryUtilitySelection(U) {
+            comptime requireFloatLane(T, "bestWeightedUtilityThresholdSliceAs");
+            comptime requireFloatLane(U, "bestWeightedUtilityThresholdSliceAs");
+            if (thresholds.len == 0) return null;
+            var best: ?WeightedBinaryUtilitySelection(U) = null;
+            for (thresholds) |threshold| {
+                const counts = weightedBinaryClassificationCountsFromScoreThresholdSliceAs(scores, expected_positive, weights, threshold, U) orelse return null;
+                const utility = weightedBinaryUtilityFromCountsAs(U, counts, true_positive_gain, true_negative_gain, false_positive_cost, false_negative_cost);
+                if (best == null or utility > best.?.utility) {
+                    best = .{ .threshold = threshold, .utility = utility, .counts = counts };
+                }
+            }
+            return best;
         }
 
         /// Selects the threshold with the highest F1 score from a candidate
@@ -16603,6 +16766,49 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, (2.5 / 5.5 + 1.0) / 2.0), best_weighted_balanced_threshold.metrics.balanced_accuracy.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), best_weighted_balanced_threshold.metrics.counts.true_positive, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), best_weighted_balanced_threshold.metrics.counts.false_positive, 0.00001);
+    var utility_threshold_sweep: [threshold_candidates.len]FV.BinaryUtilitySelection(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, threshold_candidates.len), FV.utilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, &utility_threshold_sweep));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), utility_threshold_sweep[0].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 9.0), utility_threshold_sweep[0].utility, 0.00001);
+    try std.testing.expectEqual(@as(usize, 5), utility_threshold_sweep[0].counts.true_positive);
+    try std.testing.expectEqual(@as(usize, 2), utility_threshold_sweep[0].counts.false_positive);
+    try std.testing.expectEqual(@as(usize, 2), utility_threshold_sweep[0].counts.true_negative);
+    try std.testing.expectEqual(@as(usize, 0), utility_threshold_sweep[0].counts.false_negative);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), utility_threshold_sweep[1].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, -1.0), utility_threshold_sweep[1].utility, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.75), utility_threshold_sweep[2].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, -3.0), utility_threshold_sweep[2].utility, 0.00001);
+    const best_utility_threshold = FV.bestUtilityThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0).?;
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), best_utility_threshold.threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, utility_threshold_sweep[0].utility), best_utility_threshold.utility, 0.00001);
+    try std.testing.expectEqual(utility_threshold_sweep[0].counts, best_utility_threshold.counts);
+    try std.testing.expectApproxEqAbs(
+        FV.binaryUtilityFromCountsAs(threshold_sweep[0].metrics.counts, f64, 2.0, 0.5, 1.0, 3.0),
+        utility_threshold_sweep[0].utility,
+        0.00001,
+    );
+    var weighted_utility_threshold_sweep: [threshold_candidates.len]FV.WeightedBinaryUtilitySelection(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, threshold_candidates.len), FV.weightedUtilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, &weighted_utility_threshold_sweep));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), weighted_utility_threshold_sweep[0].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 7.5), weighted_utility_threshold_sweep[0].utility, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.5), weighted_utility_threshold_sweep[0].counts.true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_utility_threshold_sweep[0].counts.false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_utility_threshold_sweep[0].counts.true_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_utility_threshold_sweep[0].counts.false_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), weighted_utility_threshold_sweep[1].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, -2.5), weighted_utility_threshold_sweep[1].utility, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.75), weighted_utility_threshold_sweep[2].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, -1.5), weighted_utility_threshold_sweep[2].utility, 0.00001);
+    const best_weighted_utility_threshold = FV.bestWeightedUtilityThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0).?;
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), best_weighted_utility_threshold.threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, weighted_utility_threshold_sweep[0].utility), best_weighted_utility_threshold.utility, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_utility_threshold_sweep[0].counts.true_positive, best_weighted_utility_threshold.counts.true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_utility_threshold_sweep[0].counts.false_positive, best_weighted_utility_threshold.counts.false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.weightedBinaryUtilityFromCountsAs(f64, weighted_threshold_sweep[0].metrics.counts, 2.0, 0.5, 1.0, 3.0),
+        weighted_utility_threshold_sweep[0].utility,
+        0.00001,
+    );
     try std.testing.expectEqual(@as(?usize, null), FV.thresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64, threshold_sweep[0..2]));
     try std.testing.expectEqual(@as(?usize, null), FV.thresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{}, f64, &threshold_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.thresholdSweepSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_candidates, f64, &threshold_sweep));
@@ -16629,6 +16835,18 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.WeightedBinaryThresholdSelection(f64), null), FV.bestWeightedBalancedAccuracyThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &[_]f32{}, f64));
     try std.testing.expectEqual(@as(?FV.WeightedBinaryThresholdSelection(f64), null), FV.bestWeightedBalancedAccuracyThresholdSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, &threshold_candidates, f64));
     try std.testing.expectEqual(@as(?FV.WeightedBinaryThresholdSelection(f64), null), FV.bestWeightedBalancedAccuracyThresholdSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ true, true }, &[_]f32{ 1.0, 1.0 }, &threshold_candidates, f64));
+    try std.testing.expectEqual(@as(?usize, null), FV.utilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, utility_threshold_sweep[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), FV.utilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{}, f64, 2.0, 0.5, 1.0, 3.0, &utility_threshold_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.utilityThresholdSweepSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, &utility_threshold_sweep));
+    try std.testing.expectEqual(@as(?FV.BinaryUtilitySelection(f64), null), FV.bestUtilityThresholdSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{}, f64, 2.0, 0.5, 1.0, 3.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedUtilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, weighted_utility_threshold_sweep[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedUtilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &[_]f32{}, f64, 2.0, 0.5, 1.0, 3.0, &weighted_utility_threshold_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedUtilityThresholdSweepSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, &weighted_utility_threshold_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedUtilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, &weighted_utility_threshold_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedUtilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, &weighted_utility_threshold_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedUtilityThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0, &weighted_utility_threshold_sweep));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryUtilitySelection(f64), null), FV.bestWeightedUtilityThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &[_]f32{}, f64, 2.0, 0.5, 1.0, 3.0));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryUtilitySelection(f64), null), FV.bestWeightedUtilityThresholdSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, &threshold_candidates, f64, 2.0, 0.5, 1.0, 3.0));
     var auc_scratch_scores = [_]f32{0} ** threshold_scores.len;
     var auc_scratch_labels = [_]bool{false} ** threshold_scores.len;
     try std.testing.expectApproxEqAbs(@as(f64, 0.7), FV.rocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64).?, 0.00001);
