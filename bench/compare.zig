@@ -11,6 +11,7 @@ extern fn hwy_f32_reverse_checksum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_affine_sum(data: [*]const f32, len: usize, scale: f32, bias: f32) f32;
 extern fn hwy_f32_positive_affine_sum(data: [*]const f32, len: usize, scale: f32, bias: f32) f32;
+extern fn hwy_f32_negative_affine_sum(data: [*]const f32, len: usize, scale: f32, bias: f32) f32;
 extern fn hwy_f32_abs_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_masked_abs_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_minmax_sum(data: [*]const f32, len: usize) f32;
@@ -1299,6 +1300,24 @@ noinline fn zevF32PositiveAffineSum(data: []const f32, scale: f32, bias: f32) f3
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
         if (data[i] > 0.0) total += @mulAdd(f32, data[i], scale, bias);
+    }
+    return total;
+}
+
+noinline fn zevF32NegativeAffineSum(data: []const f32, scale: f32, bias: f32) f32 {
+    const V = zev.Fixed(f32, 1024);
+    const scale_v = V.splat(scale);
+    const bias_v = V.splat(bias);
+    const zero = V.zero();
+    var acc = zero;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.lt(zero), v.mulAdd(scale_v, bias_v), zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        if (data[i] < 0.0) total += @mulAdd(f32, data[i], scale, bias);
     }
     return total;
 }
@@ -6671,6 +6690,58 @@ fn benchmarkF32PositiveAffineSum(io: std.Io, data: []const f32, scale: f32, bias
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF32PositiveAffineSum(data, scale, bias);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF32NegativeAffineSum(io: std.Io, data: []const f32, scale: f32, bias: f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32NegativeAffineSum(data, scale, bias);
+    const hwy_ref = hwy_f32_negative_affine_sum(data.ptr, data.len, scale, bias);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f32 = 0;
+    var hwy_acc: f32 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32NegativeAffineSum(data, scale, bias);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_negative_affine_sum(data.ptr, data.len, scale, bias);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_negative_affine_sum(data.ptr, data.len, scale, bias);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32NegativeAffineSum(data, scale, bias);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -20588,6 +20659,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_sum", try benchmarkF32Sum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_affine_sum", try benchmarkF32AffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_positive_affine_sum", try benchmarkF32PositiveAffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_negative_affine_sum", try benchmarkF32NegativeAffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_abs_sum", try benchmarkF32AbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_masked_abs_sum", try benchmarkF32MaskedAbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_minmax_sum", try benchmarkF32Minmax(io, a, iterations, repeats), iterations, repeats, min_ratio);
