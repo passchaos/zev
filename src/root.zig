@@ -5505,6 +5505,55 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        /// Min-max normalizes only lanes selected by `predicate`.
+        ///
+        /// Selected values are mapped to `(value - min) / (max - min)`, where
+        /// min/max are computed over selected lanes only. Predicate-false lanes
+        /// write `otherwise`. If no lane matches, nothing is written and 0 is
+        /// returned. If selected lanes are constant, selected outputs receive
+        /// `constant_fill`.
+        pub inline fn normalizeMinMaxSliceWhere(
+            input: []const T,
+            output: []T,
+            comptime predicate: fn (T) bool,
+            constant_fill: T,
+            otherwise: T,
+        ) usize {
+            comptime requireFloatLane(T, "normalizeMinMaxSliceWhere");
+            std.debug.assert(output.len >= input.len);
+
+            const extrema = summaryStatsSliceWhereAs(input, predicate, T) orelse return 0;
+            const selected_count = extrema.count;
+            const min_value = extrema.min;
+            const max_value = extrema.max;
+
+            if (min_value == max_value) {
+                var i: usize = 0;
+                while (i + lanes <= input.len) : (i += lanes) {
+                    const v = load(input[i..]);
+                    blend(v.maskFrom(predicate), splat(constant_fill), splat(otherwise)).store(output[i..]);
+                }
+                while (i < input.len) : (i += 1) {
+                    output[i] = if (predicate(input[i])) constant_fill else otherwise;
+                }
+                return selected_count;
+            }
+
+            const min_v = splat(min_value);
+            const scale_v = splat(max_value - min_value);
+            const otherwise_v = splat(otherwise);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const normalized = v.sub(min_v).div(scale_v);
+                blend(v.maskFrom(predicate), normalized, otherwise_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = if (predicate(input[i])) (input[i] - min_value) / (max_value - min_value) else otherwise;
+            }
+            return selected_count;
+        }
+
         /// Stable softmax over a floating-point slice.
         ///
         /// Computes `exp(x - max(x)) / sum(exp(x - max(x)))` into `output` and
@@ -9685,6 +9734,18 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(constant_norm.len, FV.normalizeMinMaxSlice(&constant_norm, &constant_out, 0.5));
     try std.testing.expectEqual([_]f32{ 0.5, 0.5, 0.5 }, constant_out);
     try std.testing.expectEqual(@as(usize, 0), FV.normalizeMinMaxSlice(&[_]f32{}, &constant_out, 0.5));
+    const masked_norm_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0 };
+    var masked_norm_output = [_]f32{0} ** masked_norm_input.len;
+    try std.testing.expectEqual(@as(usize, 3), FV.normalizeMinMaxSliceWhere(&masked_norm_input, &masked_norm_output, positiveF32, 0.5, -1.0));
+    try std.testing.expectEqual(@as(f32, -1.0), masked_norm_output[0]);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), masked_norm_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), masked_norm_output[2], 0.00001);
+    try std.testing.expectEqual(@as(f32, -1.0), masked_norm_output[3]);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), masked_norm_output[4], 0.00001);
+    var masked_constant_output = [_]f32{0} ** constant_norm.len;
+    try std.testing.expectEqual(constant_norm.len, FV.normalizeMinMaxSliceWhere(&constant_norm, &masked_constant_output, positiveF32, 0.25, -1.0));
+    try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, masked_constant_output);
+    try std.testing.expectEqual(@as(usize, 0), FV.normalizeMinMaxSliceWhere(&[_]f32{ -3.0, -1.0 }, &masked_norm_output, positiveF32, 0.5, -1.0));
     const softmax_input = [_]f32{ 1.0, 2.0, 3.0 };
     var softmax_output = [_]f32{0} ** softmax_input.len;
     try std.testing.expectEqual(softmax_input.len, FV.softmaxSlice(&softmax_input, &softmax_output));
