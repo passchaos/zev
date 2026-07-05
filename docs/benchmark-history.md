@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 u32 gather stride16 unroll8 optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes the benchmark-local `u32_gather_stride_sum` fixed-stride strategy from a stride16 four-load scalar unroll with one accumulator to a stride16 eight-load path with eight independent scalar accumulators, keeping the same real Highway `GatherIndex` baseline and the same wrapping-free `u64` checksum semantics. Focused gate-configuration rows for `u32_gather_stride_sum` were `1.644` / `1.516` at 1024, `1.456` / `1.378` at 4096, and low-margin `1.023` / `1.069` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; its retained rows were `1.548` / `1.488` at 1024, `1.452` / `1.496` at 4096, and `1.028` / `1.045` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows. This is a per-kernel improvement only: full-gate low/parity rows still included `f32_sqrt_store` average rows below 1.0, `u32_count_le` average `0.997` at 16384, `u64_gather_stride_sum` average `0.988` at 16384, and `u32_scatter_stride_store` average rows around or below 1.0, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-05 f32 masked dot native four-accumulator optimization validation
 
 - Command:

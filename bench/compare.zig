@@ -6031,19 +6031,31 @@ fn zevU32GatherStrideUnrolled8(data: []const u32, rows: usize, stride: usize) u6
     return total;
 }
 
-fn zevU32GatherStride16Unrolled4(data: []const u32, rows: usize, stride: usize) u64 {
+fn zevU32GatherStride16Unrolled8(data: []const u32, rows: usize, stride: usize) u64 {
     if (stride != 16) return zevU32GatherStrideUnrolled8(data, rows, stride);
 
-    var total: u64 = 0;
+    var acc0: u64 = 0;
+    var acc1: u64 = 0;
+    var acc2: u64 = 0;
+    var acc3: u64 = 0;
+    var acc4: u64 = 0;
+    var acc5: u64 = 0;
+    var acc6: u64 = 0;
+    var acc7: u64 = 0;
     var r: usize = 0;
     var index: usize = 0;
-    while (r + 4 <= rows) : (r += 4) {
-        total += data[index];
-        total += data[index + 16];
-        total += data[index + 32];
-        total += data[index + 48];
-        index += 64;
+    while (r + 8 <= rows) : (r += 8) {
+        acc0 += data[index];
+        acc1 += data[index + 16];
+        acc2 += data[index + 32];
+        acc3 += data[index + 48];
+        acc4 += data[index + 64];
+        acc5 += data[index + 80];
+        acc6 += data[index + 96];
+        acc7 += data[index + 112];
+        index += 128;
     }
+    var total = acc0 + acc1 + acc2 + acc3 + acc4 + acc5 + acc6 + acc7;
     while (r < rows) : (r += 1) {
         total += data[index];
         index += 16;
@@ -6077,7 +6089,7 @@ fn zevU32GatherStrideAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlg
         .registry = Registry{
             .scalar = .{ .name = "scalar", .function = zevU32GatherStrideScalar },
             .native = .{ .name = "native-gather", .function = zevU32GatherStrideNative },
-            .wide = .{ .name = "stride16-unroll4", .function = zevU32GatherStride16Unrolled4 },
+            .wide = .{ .name = "stride16-unroll8", .function = zevU32GatherStride16Unrolled8 },
         },
         .features = features,
     };
