@@ -3751,6 +3751,29 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(expected.len));
         }
 
+        /// Mean signed prediction error, `mean(actual - expected)`.
+        ///
+        /// Positive values indicate over-prediction; negative values indicate
+        /// under-prediction.
+        pub inline fn meanBiasErrorSliceAs(expected: []const T, actual: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "meanBiasErrorSliceAs");
+            comptime requireFloatLane(U, "meanBiasErrorSliceAs");
+            if (expected.len == 0 or actual.len < expected.len) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (expected, actual[0..expected.len]) |e, a| {
+                const value = @as(U, @floatCast(a)) - @as(U, @floatCast(e));
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(expected.len));
+        }
+
         pub inline fn meanSquaredErrorSliceAs(expected: []const T, actual: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "meanSquaredErrorSliceAs");
             comptime requireFloatLane(U, "meanSquaredErrorSliceAs");
@@ -12380,6 +12403,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.LinearRegression(f64), null), FV.linearRegressionSliceAs(&[_]f32{}, &stats_double, f64));
     try std.testing.expectEqual(@as(?FV.LinearRegression(f64), null), FV.linearRegressionSliceAs(&[_]f32{ 7.0, 7.0, 7.0, 7.0 }, &stats_double, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.25), FV.meanBiasErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), FV.meanBiasErrorSliceAs(&stats_input, &stats_double, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 48.0), FV.meanAbsolutePercentageErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 23.0 / 90.0), FV.symmetricMeanAbsolutePercentageErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
@@ -12401,6 +12426,8 @@ test "slice pipeline helpers" {
     try std.testing.expect(error_metrics.r2_score != null);
     try std.testing.expectApproxEqAbs(@as(f64, 0.4), error_metrics.r2_score.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanAbsoluteErrorSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.meanBiasErrorSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.meanBiasErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.meanSquaredErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.meanAbsolutePercentageErrorSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.meanAbsolutePercentageErrorSliceAs(&[_]f32{0.0}, &[_]f32{1.0}, f64));
