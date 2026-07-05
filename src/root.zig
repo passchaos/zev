@@ -2518,6 +2518,13 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        pub inline fn normalizeL2SliceCheckedAs(input: []const T, output: []T, comptime U: type, zero_fill: T) ?usize {
+            comptime requireFloatLane(T, "normalizeL2SliceCheckedAs");
+            comptime requireFloatLane(U, "normalizeL2SliceCheckedAs");
+            if (output.len < input.len) return null;
+            return normalizeL2SliceAs(input, output, U, zero_fill);
+        }
+
         pub inline fn cosineSimilaritySliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "cosineSimilaritySliceAs");
             comptime requireFloatLane(U, "cosineSimilaritySliceAs");
@@ -11298,9 +11305,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(stats_input.len, FV.normalizeL2SliceAs(&stats_input, &l2_normalized, f64, 0.0));
     try std.testing.expectApproxEqAbs(@as(f32, @floatCast(1.0 / @sqrt(@as(f64, 30.0)))), l2_normalized[0], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, @floatCast(4.0 / @sqrt(@as(f64, 30.0)))), l2_normalized[3], 0.00001);
+    try std.testing.expectEqual(@as(?usize, stats_input.len), FV.normalizeL2SliceCheckedAs(&stats_input, &l2_normalized, f64, 0.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.normalizeL2SliceCheckedAs(&stats_input, l2_normalized[0 .. stats_input.len - 1], f64, 0.0));
+    try std.testing.expectEqual(@as(?usize, 0), FV.normalizeL2SliceCheckedAs(&[_]f32{}, l2_normalized[0..0], f64, 0.0));
     var zero_normalized = [_]f32{0} ** 2;
     try std.testing.expectEqual(@as(usize, 2), FV.normalizeL2SliceAs(&[_]f32{ 0.0, 0.0 }, &zero_normalized, f64, 0.5));
     try std.testing.expectEqual([_]f32{ 0.5, 0.5 }, zero_normalized);
+    try std.testing.expectEqual(@as(?usize, 2), FV.normalizeL2SliceCheckedAs(&[_]f32{ 0.0, 0.0 }, &zero_normalized, f64, 0.5));
     const l2_query = [_]f32{ 3.0, 4.0 };
     const l2_candidates = [_]f32{
         0.0,  0.0,
