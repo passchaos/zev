@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f32 cube coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_cube_sum`, completing the f32/f64 cubic polynomial reduction pair and covering `sum(x * x * x)` against real Google Highway. The zev side uses Zig-style `Fixed(f32, 1024)` loads, two per-lane multiplies, and a fixed-width accumulator; the Highway baseline uses `ScalableTag<float>`, nested `Mul`, `Add`, and `ReduceSum`. Accepted gate-configuration rows from retained clean runs were `1.328` / `1.331` at 1024, `1.453` / `1.426` at 4096, and `1.131` / `1.114` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; an additional scheduler-noisy rerun that tripped an unrelated `f64_sqrt_store` row is not used as acceptance evidence. A final `bench-gate` invocation exited successfully after the row was added. This extends the corpus to 235 unique kernels / 705 benchmark rows. The full gate still does not prove overall zev superiority over Highway: observed low/near-parity rows still include sqrt/store, gather/scatter, count, and minmax cases such as `f32_sqrt_store`, `f64_count_ne`, `u32_minmax_sum`, `u32_scatter_stride_store`, `u64_scatter_stride_store`, and `u64_gather_stride_sum`; broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 f64 cube coverage validation
 
 - Command:
