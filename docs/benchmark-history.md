@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f32 muladd four-accumulator optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes `f32_muladd_sum` from a single native-width accumulator to four independent native-width accumulator chains while preserving the scalar tail and real Highway `ScalableTag<float>` + `MulAdd` + `Add`/`ReduceSum` baseline. The full `bench-gate` invocation exited successfully; retained rows were `2.069` / `2.006` at 1024, `1.965` / `1.956` at 4096, and `1.365` / `1.323` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves recent f32 muladd low points around `1.15`-`1.17` at 16384 while raising small/medium inputs as well. This is a per-kernel improvement only: full-gate low/parity rows still included sqrt/store/gather/scatter/count rows near 1.0, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-05 f64 abs size-gated two-accumulator optimization validation
 
 - Command:

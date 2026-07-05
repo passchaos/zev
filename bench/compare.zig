@@ -443,8 +443,28 @@ fn fillI64RhsInputs(data: []i64) void {
 
 noinline fn zevF32MuladdSum(a: []const f32, b: []const f32, c: []const f32) f32 {
     const V = zev.Native(f32);
-    var acc = V.zero();
+    var acc0 = V.zero();
+    var acc1 = V.zero();
+    var acc2 = V.zero();
+    var acc3 = V.zero();
     var i: usize = 0;
+    while (i + V.lane_count * 4 <= a.len) : (i += V.lane_count * 4) {
+        inline for (0..4) |chunk| {
+            const j = i + chunk * V.lane_count;
+            const av = V.load(a[j..]);
+            const bv = V.load(b[j..]);
+            const cv = V.load(c[j..]);
+            const fused = av.mulAdd(bv, cv);
+            switch (chunk) {
+                0 => acc0 = acc0.add(fused),
+                1 => acc1 = acc1.add(fused),
+                2 => acc2 = acc2.add(fused),
+                3 => acc3 = acc3.add(fused),
+                else => unreachable,
+            }
+        }
+    }
+    var acc = acc0.add(acc1).add(acc2).add(acc3);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]);
         const bv = V.load(b[i..]);
