@@ -7135,6 +7135,41 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return row_count;
         }
 
+        /// Builds a multiclass confusion matrix from row-major scores and
+        /// immediately computes the derived multiclass metrics.
+        ///
+        /// Predicted labels are the row-wise argmax of `scores`; this fuses the
+        /// common score-row → argmax → confusion → metrics pipeline without
+        /// requiring callers to allocate intermediate label storage.
+        pub inline fn multiclassMetricsFromScoreRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            output_counts: []usize,
+            comptime U: type,
+        ) ?MulticlassMetrics(U) {
+            comptime requireFloatLane(T, "multiclassMetricsFromScoreRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassMetricsFromScoreRowsSliceAs");
+            _ = multiclassConfusionMatrixFromScoreRowsSlice(scores, expected_labels, class_count, output_counts) orelse return null;
+            return Vec(usize, lanes).multiclassMetricsFromConfusionMatrixAs(output_counts, class_count, U);
+        }
+
+        /// Builds a sample-weighted multiclass confusion matrix from row-major
+        /// scores and immediately computes the derived weighted metrics.
+        pub inline fn weightedMulticlassMetricsFromScoreRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_confusion_weights: []U,
+        ) ?WeightedMulticlassMetrics(U) {
+            comptime requireFloatLane(T, "weightedMulticlassMetricsFromScoreRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassMetricsFromScoreRowsSliceAs");
+            _ = weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(scores, expected_labels, row_weights, class_count, U, scratch_confusion_weights) orelse return null;
+            return weightedMulticlassMetricsFromConfusionMatrixAs(U, scratch_confusion_weights, class_count);
+        }
+
         /// Builds a sample-weighted multiclass confusion matrix from row-major scores.
         ///
         /// Predicted labels are the row-wise argmax of `scores`;
@@ -15420,9 +15455,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassConfusionMatrixFromScoreRowsSlice(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix));
     try std.testing.expectEqualSlices(usize, &.{ 1, 0, 0, 0, 1, 0, 1, 1, 0 }, &score_confusion_matrix);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), B.multiclassAccuracyFromConfusionMatrixAs(&score_confusion_matrix, 3, f64).?, 0.00001);
+    const score_metrics_from_scores = FV.multiclassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_metrics_from_scores.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(B.multiclassMetricsFromConfusionMatrixAs(&score_confusion_matrix, 3, f64).?.macro_f1_score.?, score_metrics_from_scores.macro_f1_score.?, 0.00001);
     var weighted_score_confusion_matrix = [_]f64{0} ** 9;
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), FV.weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix).?, 0.00001);
     try std.testing.expectEqualSlices(f64, &.{ 3.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 4.0, 0.0 }, &weighted_score_confusion_matrix);
+    const weighted_score_metrics_from_scores = FV.weightedMulticlassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_score_metrics_from_scores.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_score_metrics_from_scores.weighted_support, 0.00001);
     try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(&class_scores, 0, &predicted_from_scores));
     try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(class_scores[0..11], 3, &predicted_from_scores));
     try std.testing.expectEqual(@as(?usize, null), FV.argmaxRowsSlice(&class_scores, 3, predicted_from_scores[0..3]));
@@ -15435,6 +15476,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, f64, &weighted_score_confusion_matrix));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &weighted_score_confusion_matrix));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, weighted_score_confusion_matrix[0..8]));
+    try std.testing.expectEqual(@as(?FV.MulticlassMetrics(f64), null), FV.multiclassMetricsFromScoreRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, &score_confusion_matrix, f64));
+    try std.testing.expectEqual(@as(?FV.MulticlassMetrics(f64), null), FV.multiclassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, score_confusion_matrix[0..8], f64));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassMetrics(f64), null), FV.weightedMulticlassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, weighted_score_confusion_matrix[0..8]));
     var topk_hits = [_]bool{false} ** topk_expected_labels.len;
     try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.topKHitsRowsSlice(&class_scores, &topk_expected_labels, 3, 1, &topk_hits, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectEqual([_]bool{ true, false, true, false }, topk_hits);
