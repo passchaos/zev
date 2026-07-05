@@ -2709,6 +2709,72 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Fused population summary statistics for lanes selected by a
+        /// comptime predicate.
+        ///
+        /// This is the Zig-style masked pipeline equivalent of filtering then
+        /// calling `summaryStatsSliceAs`, but it avoids writing a temporary
+        /// filtered slice and computes count/min/max/sum/variance/stddev in a
+        /// single vectorized pass. Returns null when no lane matches.
+        pub inline fn summaryStatsSliceWhereAs(input: []const T, comptime predicate: fn (T) bool, comptime U: type) ?SummaryStats(U) {
+            comptime requireFloatLane(U, "summaryStatsSliceWhereAs");
+
+            const Wide = Vec(U, lanes);
+            var count: usize = 0;
+            var sum_v = Wide.zero();
+            var sum_sq_v = Wide.zero();
+            var min_value: T = undefined;
+            var max_value: T = undefined;
+
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = v.maskFrom(predicate);
+                if (mask.any()) {
+                    const first = v.extractRuntime(mask.firstTrue().?);
+                    min_value = if (count == 0) v.reduceMinWhere(mask, first) else @min(min_value, v.reduceMinWhere(mask, first));
+                    max_value = if (count == 0) v.reduceMaxWhere(mask, first) else @max(max_value, v.reduceMaxWhere(mask, first));
+                    count += mask.count();
+                    const wide = v.cast(U);
+                    const selected = mask.select(U, wide, Wide.zero());
+                    sum_v = sum_v.add(selected);
+                    sum_sq_v = sum_sq_v.add(selected.mul(selected));
+                }
+            }
+
+            var sum = sum_v.reduceAdd();
+            var sum_sq = sum_sq_v.reduceAdd();
+            while (i < input.len) : (i += 1) {
+                if (predicate(input[i])) {
+                    if (count == 0) {
+                        min_value = input[i];
+                        max_value = input[i];
+                    } else {
+                        min_value = @min(min_value, input[i]);
+                        max_value = @max(max_value, input[i]);
+                    }
+                    count += 1;
+                    const value = castScalar(U, input[i]);
+                    sum += value;
+                    sum_sq += value * value;
+                }
+            }
+            if (count == 0) return null;
+
+            const n: U = @floatFromInt(count);
+            const mean = sum / n;
+            const variance = @max(@as(U, 0), sum_sq / n - mean * mean);
+            return .{
+                .count = count,
+                .min = min_value,
+                .max = max_value,
+                .sum = sum,
+                .mean = mean,
+                .variance = variance,
+                .stddev = @sqrt(variance),
+            };
+        }
+
         pub inline fn covarianceSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "covarianceSliceAs");
             comptime requireFloatLane(U, "covarianceSliceAs");
@@ -7929,6 +7995,10 @@ fn positiveF32(value: f32) bool {
     return value > 0;
 }
 
+fn lessThan100U8(value: u8) bool {
+    return value < 100;
+}
+
 fn addI32(a: i32, b: i32) i32 {
     return a + b;
 }
@@ -8760,9 +8830,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(u8, 250), byte_summary.max);
     try std.testing.expectApproxEqAbs(@as(f64, 610.0), byte_summary.sum, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 610.0 / 9.0), byte_summary.mean, 0.00001);
+    const small_byte_summary = B.summaryStatsSliceWhereAs(&bytes, lessThan100U8, f64).?;
+    try std.testing.expectEqual(@as(usize, 8), small_byte_summary.count);
+    try std.testing.expectEqual(@as(u8, 10), small_byte_summary.min);
+    try std.testing.expectEqual(@as(u8, 80), small_byte_summary.max);
+    try std.testing.expectApproxEqAbs(@as(f64, 360.0), small_byte_summary.sum, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanSliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.varianceSliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?FV.SummaryStats(f64), null), FV.summaryStatsSliceAs(&[_]f32{}, f64));
+    try std.testing.expectEqual(@as(?FV.SummaryStats(f64), null), FV.summaryStatsSliceWhereAs(&[_]f32{ -1.0, -2.0 }, positiveF32, f64));
     const stats_double = [_]f32{ 2.0, 4.0, 6.0, 8.0 };
     const stats_inverse = [_]f32{ 8.0, 6.0, 4.0, 2.0 };
     const predicted = [_]f32{ 1.0, 3.0, 2.0, 5.0 };
@@ -8771,6 +8847,13 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), FV.manhattanDistanceSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     const mixed_distance = [_]f32{ 1.0, -2.0, 3.0, 4.0 };
     const mixed_predicted = [_]f32{ 2.0, 1.0, 1.0, 10.0 };
+    const positive_summary = FV.summaryStatsSliceWhereAs(&mixed_distance, positiveF32, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), positive_summary.count);
+    try std.testing.expectEqual(@as(f32, 1.0), positive_summary.min);
+    try std.testing.expectEqual(@as(f32, 4.0), positive_summary.max);
+    try std.testing.expectApproxEqAbs(@as(f64, 8.0), positive_summary.sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 8.0 / 3.0), positive_summary.mean, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 14.0 / 9.0), positive_summary.variance, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 41.0), FV.squaredDistanceSliceWhereAs(&mixed_distance, &mixed_predicted, firstPositiveF32, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 41.0)), FV.euclideanDistanceSliceWhereAs(&mixed_distance, &mixed_predicted, firstPositiveF32, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 9.0), FV.manhattanDistanceSliceWhereAs(&mixed_distance, &mixed_predicted, firstPositiveF32, f64).?, 0.00001);
