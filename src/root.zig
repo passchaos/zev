@@ -2708,6 +2708,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return score_count;
         }
 
+        pub inline fn scoreSquaredDistanceMatrixSliceCheckedAs(
+            queries: []const T,
+            candidates: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []U,
+        ) ?usize {
+            comptime requireFloatLane(T, "scoreSquaredDistanceMatrixSliceCheckedAs");
+            comptime requireFloatLane(U, "scoreSquaredDistanceMatrixSliceCheckedAs");
+            if (dimension == 0 or queries.len < dimension or candidates.len < dimension or queries.len % dimension != 0 or candidates.len % dimension != 0) return 0;
+            const query_rows = queries.len / dimension;
+            const candidate_rows = candidates.len / dimension;
+            if (query_rows > std.math.maxInt(usize) / candidate_rows) return null;
+            const score_count = query_rows * candidate_rows;
+            if (output.len < score_count) return null;
+            return scoreSquaredDistanceMatrixSliceAs(queries, candidates, dimension, U, output);
+        }
+
         /// Scores every query row against every candidate row by cosine
         /// similarity. `zero_norm_fill` is written when either row has zero
         /// norm.
@@ -2739,6 +2757,25 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 );
             }
             return score_count;
+        }
+
+        pub inline fn scoreCosineSimilarityMatrixSliceCheckedAs(
+            queries: []const T,
+            candidates: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []U,
+            zero_norm_fill: U,
+        ) ?usize {
+            comptime requireFloatLane(T, "scoreCosineSimilarityMatrixSliceCheckedAs");
+            comptime requireFloatLane(U, "scoreCosineSimilarityMatrixSliceCheckedAs");
+            if (dimension == 0 or queries.len < dimension or candidates.len < dimension or queries.len % dimension != 0 or candidates.len % dimension != 0) return 0;
+            const query_rows = queries.len / dimension;
+            const candidate_rows = candidates.len / dimension;
+            if (query_rows > std.math.maxInt(usize) / candidate_rows) return null;
+            const score_count = query_rows * candidate_rows;
+            if (output.len < score_count) return null;
+            return scoreCosineSimilarityMatrixSliceAs(queries, candidates, dimension, U, output, zero_norm_fill);
         }
 
         /// Finds the nearest candidate row for every query row by squared
@@ -11219,6 +11256,9 @@ test "slice pipeline helpers" {
     var l2_score_matrix = [_]f64{0} ** 8;
     try std.testing.expectEqual(@as(usize, 8), FV.scoreSquaredDistanceMatrixSliceAs(&l2_queries, &l2_candidates, 2, f64, &l2_score_matrix));
     try std.testing.expectEqual([_]f64{ 25.0, 25.0, 1.0, 100.0, 25.0, 225.0, 117.0, 0.0 }, l2_score_matrix);
+    try std.testing.expectEqual(@as(?usize, 8), FV.scoreSquaredDistanceMatrixSliceCheckedAs(&l2_queries, &l2_candidates, 2, f64, &l2_score_matrix));
+    try std.testing.expectEqual(@as(?usize, null), FV.scoreSquaredDistanceMatrixSliceCheckedAs(&l2_queries, &l2_candidates, 2, f64, l2_score_matrix[0..7]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.scoreSquaredDistanceMatrixSliceCheckedAs(&l2_queries, &l2_candidates, 0, f64, l2_score_matrix[0..0]));
     var l2_batch_nearest = [_]FV.NearestNeighbor(f64){.{ .index = 0, .score = 0 }} ** 2;
     try std.testing.expectEqual(@as(usize, 2), FV.nearestSquaredDistanceMatrixSliceAs(&l2_queries, &l2_candidates, 2, f64, &l2_batch_nearest));
     try std.testing.expectEqual(@as(usize, 2), l2_batch_nearest[0].index);
@@ -11273,6 +11313,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, -2.0), cosine_score_matrix[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), cosine_score_matrix[4], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), cosine_score_matrix[5], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 8), FV.scoreCosineSimilarityMatrixSliceCheckedAs(&cosine_queries, &cosine_candidates, stats_input.len, f64, &cosine_score_matrix, -2.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.scoreCosineSimilarityMatrixSliceCheckedAs(&cosine_queries, &cosine_candidates, stats_input.len, f64, cosine_score_matrix[0..7], -2.0));
+    try std.testing.expectEqual(@as(?usize, 0), FV.scoreCosineSimilarityMatrixSliceCheckedAs(&cosine_queries, &cosine_candidates, 0, f64, cosine_score_matrix[0..0], -2.0));
     var cosine_batch_nearest = [_]?FV.NearestNeighbor(f64){null} ** 2;
     try std.testing.expectEqual(@as(usize, 2), FV.nearestCosineSimilarityMatrixSliceAs(&cosine_queries, &cosine_candidates, stats_input.len, f64, &cosine_batch_nearest));
     try std.testing.expect(cosine_batch_nearest[0] != null);
