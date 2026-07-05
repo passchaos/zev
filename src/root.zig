@@ -2645,6 +2645,70 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @sqrt(variance);
         }
 
+        pub fn SummaryStats(comptime U: type) type {
+            comptime requireFloatLane(U, "SummaryStats");
+            return struct {
+                count: usize,
+                min: T,
+                max: T,
+                sum: U,
+                mean: U,
+                variance: U,
+                stddev: U,
+            };
+        }
+
+        /// Fused population summary statistics in one vectorized slice pass.
+        ///
+        /// The accumulator/result lane `U` is floating-point, so integer input
+        /// can be summarized without losing fractional means. Variance uses the
+        /// single-pass `E[x²] - E[x]²` form and is clamped at zero for tiny
+        /// roundoff underflow; use `varianceSliceAs` when compensated
+        /// two-pass variance is more important than a fused pipeline.
+        pub inline fn summaryStatsSliceAs(input: []const T, comptime U: type) ?SummaryStats(U) {
+            comptime requireFloatLane(U, "summaryStatsSliceAs");
+            if (input.len == 0) return null;
+
+            const Wide = Vec(U, lanes);
+            var sum_v = Wide.zero();
+            var sum_sq_v = Wide.zero();
+            var min_value = input[0];
+            var max_value = input[0];
+
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                min_value = @min(min_value, v.reduceMin());
+                max_value = @max(max_value, v.reduceMax());
+                const wide = v.cast(U);
+                sum_v = sum_v.add(wide);
+                sum_sq_v = sum_sq_v.add(wide.mul(wide));
+            }
+
+            var sum = sum_v.reduceAdd();
+            var sum_sq = sum_sq_v.reduceAdd();
+            while (i < input.len) : (i += 1) {
+                min_value = @min(min_value, input[i]);
+                max_value = @max(max_value, input[i]);
+                const value = castScalar(U, input[i]);
+                sum += value;
+                sum_sq += value * value;
+            }
+
+            const n: U = @floatFromInt(input.len);
+            const mean = sum / n;
+            const variance = @max(@as(U, 0), sum_sq / n - mean * mean);
+            return .{
+                .count = input.len,
+                .min = min_value,
+                .max = max_value,
+                .sum = sum,
+                .mean = mean,
+                .variance = variance,
+                .stddev = @sqrt(variance),
+            };
+        }
+
         pub inline fn covarianceSliceAs(lhs: []const T, rhs: []const T, comptime U: type) ?U {
             comptime requireFloatLane(T, "covarianceSliceAs");
             comptime requireFloatLane(U, "covarianceSliceAs");
@@ -8682,8 +8746,23 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), FV.meanSliceAs(&stats_input, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.25), FV.varianceSliceAs(&stats_input, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 1.25)), FV.stddevSliceAs(&stats_input, f64).?, 0.00001);
+    const stats_summary = FV.summaryStatsSliceAs(&stats_input, f64).?;
+    try std.testing.expectEqual(@as(usize, 4), stats_summary.count);
+    try std.testing.expectEqual(@as(f32, 1.0), stats_summary.min);
+    try std.testing.expectEqual(@as(f32, 4.0), stats_summary.max);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), stats_summary.sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), stats_summary.mean, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.25), stats_summary.variance, 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 1.25)), stats_summary.stddev, 0.00001);
+    const byte_summary = B.summaryStatsSliceAs(&bytes, f64).?;
+    try std.testing.expectEqual(bytes.len, byte_summary.count);
+    try std.testing.expectEqual(@as(u8, 10), byte_summary.min);
+    try std.testing.expectEqual(@as(u8, 250), byte_summary.max);
+    try std.testing.expectApproxEqAbs(@as(f64, 610.0), byte_summary.sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 610.0 / 9.0), byte_summary.mean, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanSliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.varianceSliceAs(&[_]f32{}, f64));
+    try std.testing.expectEqual(@as(?FV.SummaryStats(f64), null), FV.summaryStatsSliceAs(&[_]f32{}, f64));
     const stats_double = [_]f32{ 2.0, 4.0, 6.0, 8.0 };
     const stats_inverse = [_]f32{ 8.0, 6.0, 4.0, 2.0 };
     const predicted = [_]f32{ 1.0, 3.0, 2.0, 5.0 };
