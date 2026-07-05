@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 affine sum coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_affine_sum` and `f64_affine_sum`, covering single-array affine transform reductions `sum(@mulAdd(T, x, scale, bias))` against real Google Highway with `scale = 1.25` and `bias = -0.125`. The zev side uses Zig-style `Fixed(_, 1024)` loads, vector `mulAdd`, fixed-width accumulators, and scalar tails; the Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `MulAdd`, `Add`, and `ReduceSum`. Accepted focused gate-configuration rows for `f32_affine_sum` were `1.538` / `1.614` at 1024, `1.698` / `1.729` at 4096, and `1.187` / `1.190` at 16384; `f64_affine_sum` rows were `2.043` / `2.052`, `2.351` / `2.276`, and `1.184` / `1.178` for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; its retained 16384 rows were `1.186` / `1.175` for `f32_affine_sum` and `1.188` / `1.196` for `f64_affine_sum`. This extends the corpus to 256 unique kernels / 768 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low average-time rows retained in the full-gate output included `f64_sqrt_store=0.998` and `u64_gather_stride_sum=0.977` at 16384. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 negative cube coverage validation
 
 - Command:
