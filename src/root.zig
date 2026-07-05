@@ -7807,6 +7807,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return modeSortedSlice(sorted);
         }
 
+        pub inline fn modeSliceChecked(input: []const T, scratch: []T) ?Mode {
+            if (scratch.len < input.len) return null;
+            return modeSlice(input, scratch);
+        }
+
         /// Returns the `rank`-th smallest value using caller scratch storage.
         ///
         /// Rank is zero-based. Returns null when `rank >= input.len`.
@@ -10266,6 +10271,10 @@ test "slice pipeline helpers" {
     try std.testing.expect(mode != null);
     try std.testing.expectEqual(@as(i32, 4), mode.?.value);
     try std.testing.expectEqual(@as(usize, 3), mode.?.count);
+    const checked_mode = V.modeSliceChecked(&histogram_input, &unique_scratch);
+    try std.testing.expect(checked_mode != null);
+    try std.testing.expectEqual(@as(i32, 4), checked_mode.?.value);
+    try std.testing.expectEqual(@as(?V.Mode, null), V.modeSliceChecked(&histogram_input, unique_scratch[0 .. histogram_input.len - 1]));
     const tied_mode = V.modeSlice(&[_]i32{ 5, 1, 5, 1 }, &unique_scratch);
     try std.testing.expect(tied_mode != null);
     try std.testing.expectEqual(@as(i32, 1), tied_mode.?.value);
