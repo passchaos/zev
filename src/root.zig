@@ -2116,6 +2116,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return out_len;
         }
 
+        pub inline fn adjacentDifferenceSliceCheckedAs(comptime U: type, input: []const T, output: []U) ?usize {
+            requireSignedOrFloat(U, "adjacentDifferenceSliceCheckedAs");
+            if (input.len < 2) return 0;
+            const out_len = input.len - 1;
+            if (output.len < out_len) return null;
+            return adjacentDifferenceSliceAs(U, input, output);
+        }
+
         /// Sliding-window minimum over `input`.
         ///
         /// Writes `input.len - window + 1` minima to `output` and returns that
@@ -11099,7 +11107,10 @@ test "slice pipeline helpers" {
     var adjacent_bytes = [_]i16{0} ** (bytes.len - 1);
     try std.testing.expectEqual(@as(usize, 8), B.adjacentDifferenceSliceAs(i16, &bytes, &adjacent_bytes));
     try std.testing.expectEqual([_]i16{ -240, 10, 10, 10, 10, 10, 10, 10 }, adjacent_bytes);
+    try std.testing.expectEqual(@as(?usize, 8), B.adjacentDifferenceSliceCheckedAs(i16, &bytes, &adjacent_bytes));
+    try std.testing.expectEqual(@as(?usize, null), B.adjacentDifferenceSliceCheckedAs(i16, &bytes, adjacent_bytes[0..7]));
     try std.testing.expectEqual(@as(usize, 0), B.adjacentDifferenceSliceAs(i16, &[_]u8{250}, &adjacent_bytes));
+    try std.testing.expectEqual(@as(?usize, 0), B.adjacentDifferenceSliceCheckedAs(i16, &[_]u8{250}, adjacent_bytes[0..0]));
     var sliding_bytes = [_]u64{0} ** 7;
     try std.testing.expectEqual(@as(usize, 7), B.slidingSumSliceAs(u64, &bytes, &sliding_bytes, 3));
     try std.testing.expectEqual([7]u64{ 280, 60, 90, 120, 150, 180, 210 }, sliding_bytes);
