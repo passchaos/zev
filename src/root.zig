@@ -5821,6 +5821,57 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return @as(U, @floatFromInt(hits)) / @as(U, @floatFromInt(row_count));
         }
 
+        /// Sample-weighted top-k accuracy from row-major class scores.
+        ///
+        /// `row_weights` contains one sample weight per row. Negative weights
+        /// are rejected, zero-weight rows do not contribute, and the result is
+        /// the weighted fraction of rows whose expected label is present in
+        /// the row's largest `min(k, class_count)` scores.
+        pub inline fn weightedTopKAccuracyRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedTopKAccuracyRowsSliceAs");
+            comptime requireFloatLane(U, "weightedTopKAccuracyRowsSliceAs");
+            if (class_count == 0 or k == 0 or scores.len == 0 or scores.len % class_count != 0) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count or row_weights.len < row_count) return null;
+            const top_count = @min(k, class_count);
+            if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < top_count) return null;
+
+            var hit_weight: U = 0;
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, top_count);
+                var hit = false;
+                var top_index: usize = 0;
+                while (top_index < top_count) : (top_index += 1) {
+                    if (scratch_top_indexes[top_index] == expected_label) {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit) hit_weight += weight_wide;
+                total_weight += weight_wide;
+            }
+            if (total_weight == 0) return null;
+            return hit_weight / total_weight;
+        }
+
         /// Fused binary classification confusion-count pass from continuous
         /// prediction scores and boolean ground-truth labels.
         ///
@@ -13762,7 +13813,14 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual([_]bool{ true, true, true, true }, topk_hits);
     try std.testing.expectEqual(@as(?usize, 4), FV.topKHitCountRowsSlice(&class_scores, &topk_expected_labels, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes));
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?,
+        FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, &topk_unit_weights, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, 2, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64).?, 0.00001);
     var class_probabilities = [_]f32{0} ** class_scores.len;
     var class_log_probabilities = [_]f32{0} ** class_scores.len;
     try std.testing.expectEqual(@as(?usize, class_scores.len), FV.softmaxRowsSlice(&class_scores, 3, &class_probabilities));
@@ -13828,6 +13886,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, 3, 0, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.topKAccuracyRowsSliceAs(&class_scores, &[_]usize{3}, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, 0, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedTopKAccuracyRowsSliceAs(class_scores[0..11], &topk_expected_labels, &topk_row_weights, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &[_]usize{3}, &topk_row_weights, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedTopKAccuracyRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, 1, topk_score_scratch[0..2], &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?FV.MulticlassOvrRocAuc(f64), null), FV.multiclassOvrRocAucRowsSliceAs(&class_scores, &topk_expected_labels, 0, &ovr_auc_score_scratch, &ovr_auc_label_scratch, f64));
     try std.testing.expectEqual(@as(?FV.MulticlassOvrRocAuc(f64), null), FV.multiclassOvrRocAucRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, &ovr_auc_score_scratch, &ovr_auc_label_scratch, f64));
     try std.testing.expectEqual(@as(?FV.MulticlassOvrRocAuc(f64), null), FV.multiclassOvrRocAucRowsSliceAs(&class_scores, &[_]usize{3}, 3, &ovr_auc_score_scratch, &ovr_auc_label_scratch, f64));
