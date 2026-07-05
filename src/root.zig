@@ -7159,6 +7159,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn uniqueSortedSliceChecked(input: []const T, output: []T) ?usize {
+            if (!isSortedSliceAsc(input)) return null;
+            return uniqueSortedSlice(input, output);
+        }
+
         /// Sorts a copy of `input` in `scratch` and writes unique values.
         ///
         /// Returns the number of unique values written to `output`. This favors
@@ -7198,6 +7203,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return count;
+        }
+
+        pub inline fn distinctCountSortedSliceChecked(input: []const T) ?usize {
+            if (!isSortedSliceAsc(input)) return null;
+            return distinctCountSortedSlice(input);
         }
 
         /// Sorts a copy of `input` in `scratch` and returns the number of
@@ -9979,8 +9989,12 @@ test "slice pipeline helpers" {
     const unique_sorted_count = V.uniqueSortedSlice(&sorted_dupes, &unique_sorted);
     try std.testing.expectEqual(@as(usize, 5), unique_sorted_count);
     try std.testing.expectEqualSlices(i32, &.{ -3, 0, 4, 7, 9 }, unique_sorted[0..unique_sorted_count]);
+    try std.testing.expectEqual(@as(?usize, 5), V.uniqueSortedSliceChecked(&sorted_dupes, &unique_sorted));
+    try std.testing.expectEqual(@as(?usize, null), V.uniqueSortedSliceChecked(&[_]i32{ -3, 4, 0 }, &unique_sorted));
     try std.testing.expectEqual(@as(usize, 0), V.uniqueSortedSlice(&[_]i32{}, &unique_sorted));
     try std.testing.expectEqual(@as(usize, 5), V.distinctCountSortedSlice(&sorted_dupes));
+    try std.testing.expectEqual(@as(?usize, 5), V.distinctCountSortedSliceChecked(&sorted_dupes));
+    try std.testing.expectEqual(@as(?usize, null), V.distinctCountSortedSliceChecked(&[_]i32{ -3, 4, 0 }));
     try std.testing.expectEqual(@as(usize, 0), V.distinctCountSortedSlice(&[_]i32{}));
     var in_place_unique = sorted_dupes;
     const in_place_unique_count = V.uniqueSortedSlice(&in_place_unique, &in_place_unique);
