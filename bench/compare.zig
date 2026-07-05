@@ -1091,8 +1091,18 @@ noinline fn zevF64MaskedSquaredDistanceSum(a: []const f64, b: []const f64) f64 {
 noinline fn zevF64NegativeSquaredDistanceSum(a: []const f64, b: []const f64) f64 {
     const V = zev.Fixed(f64, 512);
     const zero = V.zero();
-    var acc = zero;
+    var acc0 = zero;
+    var acc1 = zero;
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= a.len) : (i += 2 * V.lane_count) {
+        const a0 = V.load(a[i..]);
+        const d0 = a0.sub(V.load(b[i..]));
+        acc0 = acc0.add(V.blend(a0.lt(zero), d0.mul(d0), zero));
+        const a1 = V.load(a[i + V.lane_count ..]);
+        const d1 = a1.sub(V.load(b[i + V.lane_count ..]));
+        acc1 = acc1.add(V.blend(a1.lt(zero), d1.mul(d1), zero));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]);
         const diff = av.sub(V.load(b[i..]));
