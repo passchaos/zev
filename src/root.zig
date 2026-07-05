@@ -4998,6 +4998,109 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return selected_count;
         }
 
+        /// Robustly standardizes using median absolute deviation.
+        ///
+        /// Values are mapped to `(value - median) / MAD`. Empty input writes
+        /// nothing. Constant or zero-MAD input writes `constant_fill` for every
+        /// item. `deviation_scratch` must have room for `input.len` values of
+        /// `U`.
+        pub inline fn standardizeRobustMadSliceAs(
+            input: []const T,
+            output: []T,
+            scratch: []T,
+            comptime U: type,
+            deviation_scratch: []U,
+            constant_fill: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeRobustMadSliceAs");
+            comptime requireFloatLane(U, "standardizeRobustMadSliceAs");
+            if (input.len == 0) return 0;
+            std.debug.assert(output.len >= input.len);
+            std.debug.assert(scratch.len >= input.len);
+            std.debug.assert(deviation_scratch.len >= input.len);
+
+            const median = medianInterpolatedSliceAs(input, scratch, U).?;
+            const mad = medianAbsoluteDeviationSliceAs(input, scratch, U, deviation_scratch).?;
+            if (mad == 0) {
+                for (output[0..input.len]) |*dest| dest.* = constant_fill;
+                return input.len;
+            }
+
+            const median_v = splat(@as(T, @floatCast(median)));
+            const mad_v = splat(@as(T, @floatCast(mad)));
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                load(input[i..]).sub(median_v).div(mad_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = @as(T, @floatCast((@as(U, @floatCast(input[i])) - median) / mad));
+            }
+            return input.len;
+        }
+
+        /// Robustly standardizes selected lanes using median absolute
+        /// deviation.
+        ///
+        /// Predicate-false lanes write `otherwise`; no selected lanes returns
+        /// 0. Zero-MAD selected lanes receive `constant_fill`.
+        pub inline fn standardizeRobustMadSliceWhereAs(
+            input: []const T,
+            output: []T,
+            scratch: []T,
+            selected_scratch: []T,
+            comptime predicate: fn (T) bool,
+            comptime U: type,
+            deviation_scratch: []U,
+            constant_fill: T,
+            otherwise: T,
+        ) usize {
+            comptime requireFloatLane(T, "standardizeRobustMadSliceWhereAs");
+            comptime requireFloatLane(U, "standardizeRobustMadSliceWhereAs");
+            std.debug.assert(output.len >= input.len);
+            std.debug.assert(scratch.len >= input.len);
+            std.debug.assert(selected_scratch.len >= input.len);
+            std.debug.assert(deviation_scratch.len >= input.len);
+
+            var selected_count: usize = 0;
+            for (input) |value| {
+                if (predicate(value)) {
+                    selected_scratch[selected_count] = value;
+                    selected_count += 1;
+                }
+            }
+            if (selected_count == 0) return 0;
+
+            const selected = selected_scratch[0..selected_count];
+            const median = medianInterpolatedSliceAs(selected, scratch, U).?;
+            const mad = medianAbsoluteDeviationSliceAs(selected, scratch, U, deviation_scratch).?;
+
+            if (mad == 0) {
+                var i: usize = 0;
+                while (i + lanes <= input.len) : (i += lanes) {
+                    const v = load(input[i..]);
+                    blend(v.maskFrom(predicate), splat(constant_fill), splat(otherwise)).store(output[i..]);
+                }
+                while (i < input.len) : (i += 1) {
+                    output[i] = if (predicate(input[i])) constant_fill else otherwise;
+                }
+                return selected_count;
+            }
+
+            const median_v = splat(@as(T, @floatCast(median)));
+            const mad_v = splat(@as(T, @floatCast(mad)));
+            const otherwise_v = splat(otherwise);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const standardized = v.sub(median_v).div(mad_v);
+                blend(v.maskFrom(predicate), standardized, otherwise_v).store(output[i..]);
+            }
+            while (i < input.len) : (i += 1) {
+                output[i] = if (predicate(input[i])) @as(T, @floatCast((@as(U, @floatCast(input[i])) - median) / mad)) else otherwise;
+            }
+            return selected_count;
+        }
+
         pub inline fn countSliceWhere(input: []const T, comptime predicate: fn (T) bool) usize {
             var total: usize = 0;
             var i: usize = 0;
@@ -9992,6 +10095,25 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 0.03809524), masked_robust_output[4], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 3.6571429), masked_robust_output[5], 0.00001);
     try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustIqrSliceWhereAs(&[_]f32{ -3.0, -1.0 }, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, 0.25, -9.0));
+    var robust_mad_deviations = [_]f64{0} ** robust_input.len;
+    try std.testing.expectEqual(robust_input.len, FV.standardizeRobustMadSliceAs(&robust_input, &robust_output, &robust_scratch, f64, &robust_mad_deviations, 0.0));
+    try std.testing.expectApproxEqAbs(@as(f32, -2.0), robust_output[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, -1.0), robust_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), robust_output[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), robust_output[3], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 97.0), robust_output[4], 0.00001);
+    try std.testing.expectEqual(constant_norm.len, FV.standardizeRobustMadSliceAs(&constant_norm, &constant_out, &robust_scratch, f64, &robust_mad_deviations, 0.25));
+    try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, constant_out);
+    try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustMadSliceAs(&[_]f32{}, &robust_output, &robust_scratch, f64, &robust_mad_deviations, 0.0));
+    var masked_robust_mad_deviations = [_]f64{0} ** masked_robust_input.len;
+    try std.testing.expectEqual(@as(usize, 4), FV.standardizeRobustMadSliceWhereAs(&masked_robust_input, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, &masked_robust_mad_deviations, 0.25, -9.0));
+    try std.testing.expectEqual(@as(f32, -9.0), masked_robust_output[0]);
+    try std.testing.expectApproxEqAbs(@as(f32, -1.5), masked_robust_output[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, -0.5), masked_robust_output[2], 0.00001);
+    try std.testing.expectEqual(@as(f32, -9.0), masked_robust_output[3]);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), masked_robust_output[4], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 48.0), masked_robust_output[5], 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), FV.standardizeRobustMadSliceWhereAs(&[_]f32{ -3.0, -1.0 }, &masked_robust_output, &masked_robust_scratch, &masked_robust_selected, positiveF32, f64, &masked_robust_mad_deviations, 0.25, -9.0));
     const norm_input = [_]f32{ 2.0, 4.0, 6.0, 10.0, 14.0 };
     var normalized = [_]f32{0} ** norm_input.len;
     try std.testing.expectEqual(norm_input.len, FV.normalizeMinMaxSlice(&norm_input, &normalized, 0.5));
