@@ -1323,6 +1323,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return scanSlice(input, output, .Max, initial);
         }
 
+        pub inline fn scanSliceAnd(input: []const T, output: []T, initial: T) T {
+            comptime requireIntLane(T, "scanSliceAnd");
+            return scanSlice(input, output, .And, initial);
+        }
+
+        pub inline fn scanSliceOr(input: []const T, output: []T, initial: T) T {
+            comptime requireIntLane(T, "scanSliceOr");
+            return scanSlice(input, output, .Or, initial);
+        }
+
+        pub inline fn scanSliceXor(input: []const T, output: []T, initial: T) T {
+            comptime requireIntLane(T, "scanSliceXor");
+            return scanSlice(input, output, .Xor, initial);
+        }
+
         pub inline fn reduceAddCompensatedAs(self: Self, comptime U: type) U {
             comptime requireFloatLane(T, "reduceAddCompensatedAs");
             comptime requireFloatLane(U, "reduceAddCompensatedAs");
@@ -9395,6 +9410,15 @@ test "slice pipeline helpers" {
     var scanned_and = [_]u8{0} ** bytes.len;
     try std.testing.expectEqual(@as(u8, 0), B.scanSlice(&bytes, &scanned_and, .And, 0xff));
     try std.testing.expectEqual([_]u8{ 250, 10, 0, 0, 0, 0, 0, 0, 0 }, scanned_and);
+    @memset(&scanned_and, 0);
+    try std.testing.expectEqual(@as(u8, 0), B.scanSliceAnd(&bytes, &scanned_and, 0xff));
+    try std.testing.expectEqual([_]u8{ 250, 10, 0, 0, 0, 0, 0, 0, 0 }, scanned_and);
+    var scanned_or = [_]u8{0} ** bytes.len;
+    try std.testing.expectEqual(@as(u8, 254), B.scanSliceOr(&bytes, &scanned_or, 0));
+    try std.testing.expectEqual([_]u8{ 250, 250, 254, 254, 254, 254, 254, 254, 254 }, scanned_or);
+    var scanned_xor = [_]u8{0} ** bytes.len;
+    try std.testing.expectEqual(@as(u8, 202), B.scanSliceXor(&bytes, &scanned_xor, 0));
+    try std.testing.expectEqual([_]u8{ 250, 240, 228, 250, 210, 224, 220, 154, 202 }, scanned_xor);
 
     const floats = [_]f32{ 1.0e20, 1.0, -1.0e20, 3.0, 4.0 };
     const ones = [_]f32{ 1.0, 1.0, 1.0, 1.0, 1.0 };
