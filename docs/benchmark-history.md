@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 u32 masked rotmix coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `u32_masked_rotmix_sum`, covering unsigned 32-bit masked rotate/bitwise reduction `sum((rotl(a, 5) ^ rotr(b, 7)) & 0x000f_ffff) where a < threshold and b < threshold` against real Google Highway. The zev side uses Zig-style fixed1024 `u32` loads, threshold-pair mask selection, per-lane rotate-left/right helpers, XOR/mask, and a bounded wrapping `u32` accumulator with periodic `u64` flushes. The Highway baseline uses `ScalableTag<uint32_t>`, threshold masks, `IfThenElse`, `RotateLeft<5>`, `RotateRight<7>`, `Xor`/`And`, and unsigned vector reduction over the selected lanes. Focused smoke checks for the new row had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.191` / `1.115` at 1024, `1.225` / `1.228` at 4096, and `1.270` / `1.270` at 16384; the full gate rows were `1.187` / `1.194`, `1.229` / `1.242`, and `1.253` / `1.253`. This extends the corpus to 226 unique kernels / 678 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low/parity rows included `f64_count_ge=0.980` at 4096, plus `i8_count_range=0.934`, `u8_satadd_blend_store=0.965`, and `u16_minmax_sum=0.977` at 16384; low average-time rows included `u64_scatter_stride_store=0.988` at 4096 and `u8_satadd_blend_store=0.947`, `i8_count_range=0.954`, `u32_count_ge=0.966`, `f32_sqrt_store=0.989`, `u64_gather_stride_sum=0.991`, `u32_gather_stride_sum=0.992`, and `i8_minmax_sum=0.994` at 16384.
+
 ## 2026-07-05 u16 masked rotmix coverage validation
 
 - Command:
