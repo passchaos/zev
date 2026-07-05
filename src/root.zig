@@ -5649,6 +5649,31 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return best;
         }
 
+        /// Selects the threshold with the highest balanced accuracy.
+        ///
+        /// This is equivalent to maximizing Youden's J statistic when both
+        /// sensitivity and specificity are defined. Ties keep the earliest
+        /// threshold.
+        pub inline fn bestBalancedAccuracyThresholdSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            thresholds: []const T,
+            comptime U: type,
+        ) ?BinaryThresholdSelection(U) {
+            comptime requireFloatLane(T, "bestBalancedAccuracyThresholdSliceAs");
+            comptime requireFloatLane(U, "bestBalancedAccuracyThresholdSliceAs");
+            if (thresholds.len == 0) return null;
+            var best: ?BinaryThresholdSelection(U) = null;
+            for (thresholds) |threshold| {
+                const metrics = binaryClassificationMetricsFromScoreThresholdSliceAs(scores, expected_positive, threshold, U) orelse return null;
+                const balanced = metrics.balanced_accuracy orelse continue;
+                if (best == null or balanced > best.?.metrics.balanced_accuracy.?) {
+                    best = .{ .threshold = threshold, .metrics = metrics };
+                }
+            }
+            return best;
+        }
+
         /// Tie-aware ROC AUC for continuous scores and boolean ground-truth
         /// labels.
         ///
@@ -12992,6 +13017,11 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), best_threshold.metrics.f1_score.?, 0.00001);
     try std.testing.expectEqual(@as(usize, 5), best_threshold.metrics.counts.true_positive);
     try std.testing.expectEqual(@as(usize, 2), best_threshold.metrics.counts.false_positive);
+    const best_balanced_threshold = FV.bestBalancedAccuracyThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), best_balanced_threshold.threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), best_balanced_threshold.metrics.balanced_accuracy.?, 0.00001);
+    try std.testing.expectEqual(@as(usize, 5), best_balanced_threshold.metrics.counts.true_positive);
+    try std.testing.expectEqual(@as(usize, 2), best_balanced_threshold.metrics.counts.false_positive);
     const best_weighted_threshold = FV.bestWeightedF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &threshold_candidates, f64).?;
     try std.testing.expectApproxEqAbs(@as(f32, 0.3), best_weighted_threshold.threshold, 0.00001);
     try std.testing.expectApproxEqAbs(weighted_threshold_sweep[0].metrics.f1_score.?, best_weighted_threshold.metrics.f1_score.?, 0.00001);
@@ -13013,6 +13043,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.weightedThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, &threshold_candidates, f64, &weighted_threshold_sweep));
     try std.testing.expectEqual(@as(?FV.WeightedBinaryThresholdSelection(f64), null), FV.bestWeightedF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &[_]f32{}, f64));
     try std.testing.expectEqual(@as(?FV.WeightedBinaryThresholdSelection(f64), null), FV.bestWeightedF1ThresholdSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, &threshold_candidates, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryThresholdSelection(f64), null), FV.bestBalancedAccuracyThresholdSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{}, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryThresholdSelection(f64), null), FV.bestBalancedAccuracyThresholdSliceAs(&[_]f32{ 0.1, 0.2 }, &[_]bool{ true, true }, &threshold_candidates, f64));
     var auc_scratch_scores = [_]f32{0} ** threshold_scores.len;
     var auc_scratch_labels = [_]bool{false} ** threshold_scores.len;
     try std.testing.expectApproxEqAbs(@as(f64, 0.7), FV.rocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64).?, 0.00001);
