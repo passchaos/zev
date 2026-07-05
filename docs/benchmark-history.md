@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 f64 negative squared-distance four-accumulator optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-zig-cache-f64-neg-sqdist-4acc --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes `f64_negative_squared_distance_sum` from two independent `Fixed(f64, 512)` negative-mask squared-distance accumulators to four independent fixed512 accumulators, while preserving the `a < 0` mask semantics, scalar tail, and real Highway `ScalableTag<double>` + `Lt`/`IfThenElse` + `Sub`/`Mul` + `Add`/`ReduceSum` baseline. This is distinct from the earlier rejected `Fixed(f64,1024)` width replacement and native-width four-accumulator strategies. Focused rows with 200 iterations / 7 repeats were `1.073` / `1.102` at 1024, `1.224` / `1.237` at 4096, and `1.176` / `1.173` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; retained rows were `1.051` / `1.044` at 1024, `1.225` / `1.220` at 4096, and `1.168` / `1.168` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves the latest retained 1024 and 4096 rows over the prior two-accumulator evidence while keeping the 16384 row about equal. This is a per-kernel improvement only: full-gate low/parity rows still included sqrt/store/gather/scatter/count rows near 1.0, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-05 f32 masked cosine two-accumulator optimization validation
 
 - Command:
