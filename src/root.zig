@@ -4078,6 +4078,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn WeightedBinaryThresholdSelection(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedBinaryThresholdSelection");
+            return struct {
+                threshold: T,
+                metrics: WeightedBinaryClassificationMetrics(U),
+            };
+        }
+
         pub fn BinaryCalibrationSummary(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryCalibrationSummary");
             return struct {
@@ -5568,6 +5576,28 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             if (thresholds.len == 0 or output.len < thresholds.len) return null;
             for (thresholds, output[0..thresholds.len]) |threshold, *dest| {
                 const metrics = binaryClassificationMetricsFromScoreThresholdSliceAs(scores, expected_positive, threshold, U) orelse return null;
+                dest.* = .{ .threshold = threshold, .metrics = metrics };
+            }
+            return thresholds.len;
+        }
+
+        /// Evaluates sample-weighted binary metrics for candidate thresholds.
+        ///
+        /// Writes one `WeightedBinaryThresholdSelection(U)` per candidate
+        /// threshold to `output` and returns the number written.
+        pub inline fn weightedThresholdSweepSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            thresholds: []const T,
+            comptime U: type,
+            output: []WeightedBinaryThresholdSelection(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedThresholdSweepSliceAs");
+            comptime requireFloatLane(U, "weightedThresholdSweepSliceAs");
+            if (thresholds.len == 0 or output.len < thresholds.len) return null;
+            for (thresholds, output[0..thresholds.len]) |threshold, *dest| {
+                const metrics = weightedBinaryClassificationMetricsFromScoreThresholdSliceAs(scores, expected_positive, weights, threshold, U) orelse return null;
                 dest.* = .{ .threshold = threshold, .metrics = metrics };
             }
             return thresholds.len;
@@ -12912,6 +12942,17 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 3.5 / 5.5), weighted_threshold_metrics.recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 5.0), weighted_threshold_metrics.specificity.?, 0.00001);
     const threshold_candidates = [_]f32{ 0.3, 0.5, 0.75 };
+    var weighted_threshold_sweep: [threshold_candidates.len]FV.WeightedBinaryThresholdSelection(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, threshold_candidates.len), FV.weightedThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &threshold_candidates, f64, &weighted_threshold_sweep));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), weighted_threshold_sweep[0].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.5), weighted_threshold_sweep[0].metrics.counts.true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_threshold_sweep[0].metrics.counts.false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_threshold_sweep[0].metrics.counts.true_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), weighted_threshold_sweep[0].metrics.counts.false_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), weighted_threshold_sweep[1].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_threshold_metrics.f1_score.?, weighted_threshold_sweep[1].metrics.f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.75), weighted_threshold_sweep[2].threshold, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), weighted_threshold_sweep[2].metrics.counts.true_positive, 0.00001);
     var threshold_sweep: [threshold_candidates.len]FV.BinaryThresholdSelection(f64) = undefined;
     try std.testing.expectEqual(@as(?usize, threshold_candidates.len), FV.thresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_candidates, f64, &threshold_sweep));
     try std.testing.expectApproxEqAbs(@as(f32, 0.3), threshold_sweep[0].threshold, 0.00001);
@@ -12938,6 +12979,9 @@ test "slice pipeline helpers" {
     negative_threshold_weights[0] = -1.0;
     try std.testing.expectEqual(@as(?FV.WeightedBinaryClassificationMetrics(f64), null), FV.weightedBinaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, 0.5, f64));
     try std.testing.expectEqual(@as(?FV.WeightedBinaryClassificationMetrics(f64), null), FV.weightedBinaryClassificationMetricsFromScoreThresholdSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, 0.5, f64));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &threshold_candidates, f64, weighted_threshold_sweep[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, &[_]f32{}, f64, &weighted_threshold_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedThresholdSweepSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, &threshold_candidates, f64, &weighted_threshold_sweep));
     var auc_scratch_scores = [_]f32{0} ** threshold_scores.len;
     var auc_scratch_labels = [_]bool{false} ** threshold_scores.len;
     try std.testing.expectApproxEqAbs(@as(f64, 0.7), FV.rocAucScoreSliceAs(&threshold_scores, &expected_positive_flags, &auc_scratch_scores, &auc_scratch_labels, f64).?, 0.00001);
