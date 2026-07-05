@@ -7,6 +7,7 @@ extern fn hwy_f32_muladd_store(a: [*]const f32, b: [*]const f32, c: [*]const f32
 extern fn hwy_f32_sqrt_store(data: [*]const f32, out: [*]f32, len: usize) void;
 extern fn hwy_f64_sqrt_store(data: [*]const f64, out: [*]f64, len: usize) void;
 extern fn hwy_f32_complex_mul_abs2_sum(ar: [*]const f32, ai: [*]const f32, br: [*]const f32, bi: [*]const f32, len: usize) f32;
+extern fn hwy_f32_reverse_checksum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_abs_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_masked_abs_sum(data: [*]const f32, len: usize) f32;
 extern fn hwy_f32_minmax_sum(data: [*]const f32, len: usize) f32;
@@ -1294,6 +1295,20 @@ inline fn zevF64ComplexMulAbs2Sum(ar: []const f64, ai: []const f64, br: []const 
         const re = ar[i] * br[i] - ai[i] * bi[i];
         const im = ar[i] * bi[i] + ai[i] * br[i];
         total += re * re + im * im;
+    }
+    return total;
+}
+
+noinline fn zevF32ReverseChecksum(data: []const f32) f32 {
+    const V = zev.Fixed(f32, 1024);
+    var acc = V.zero();
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        acc = acc.add(V.load(data[i..]).reverse());
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        total += data[i];
     }
     return total;
 }
@@ -6915,6 +6930,58 @@ fn benchmarkF32ComplexMulAbs2(io: std.Io, ar: []const f32, ai: []const f32, br: 
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF32ComplexMulAbs2Sum(ar, ai, br, bi);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF32Reverse(io: std.Io, data: []const f32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF32ReverseChecksum(data);
+    const hwy_ref = hwy_f32_reverse_checksum(data.ptr, data.len);
+    if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f32 = 0;
+    var hwy_acc: f32 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32ReverseChecksum(data);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_reverse_checksum(data.ptr, data.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f32_reverse_checksum(data.ptr, data.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF32ReverseChecksum(data);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -17681,6 +17748,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f32_cosine_similarity", try benchmarkF32CosineSimilarity(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_masked_cosine_similarity", try benchmarkF32MaskedCosineSimilarity(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f32_complex_mul_abs2_sum", try benchmarkF32ComplexMulAbs2(io, a, b, c, sqrt_data, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f32_reverse_checksum", try benchmarkF32Reverse(io, a, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_muladd_sum", try benchmarkF64MulAdd(io, a64, b64, c64, f64_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_sqrt_store", try benchmarkF64SqrtStore(io, sqrt_data64, zev_out64, hwy_out64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_abs_sum", try benchmarkF64Abs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
