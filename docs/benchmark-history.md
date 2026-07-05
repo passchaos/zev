@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f64 positive affine fixed1024 two-accumulator optimization validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes `f64_positive_affine_sum` from a single `Fixed(f64, 1024)` positive-mask affine accumulator to two independent fixed1024 accumulators while preserving the `x > 0` mask semantics, scalar tail, and real Highway `ScalableTag<double>` + `Gt`/`IfThenElse` + `MulAdd` + `Add`/`ReduceSum` baseline. Focused rows were `1.494` / noisy `4.411` at 1024, `1.443` / noisy `1.795` at 4096, and `1.343` / noisy `3.876` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; the average outliers were on the Highway side and are superseded by full-gate retained rows. The full `bench-gate` invocation exited successfully; retained rows were `1.456` / `1.558` at 1024, `1.443` / `1.495` at 4096, and `1.350` / `1.344` at 16384. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves the previous f64 positive-affine low point of `1.281` best-run / `1.332` average at 16384, while the 1024 best-run is effectively unchanged (`1.456` vs previous `1.458`). This is a per-kernel improvement only: full-gate low/parity rows still included sqrt/store/gather/scatter/count rows near 1.0, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-05 f64 masked abs fixed1024 two-accumulator optimization validation
 
 - Command:

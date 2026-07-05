@@ -537,8 +537,16 @@ noinline fn zevF64PositiveAffineSum(data: []const f64, scale: f64, bias: f64) f6
     const scale_v = V.splat(scale);
     const bias_v = V.splat(bias);
     const zero = V.zero();
-    var acc = zero;
+    var acc0 = zero;
+    var acc1 = zero;
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const v0 = V.load(data[i..]);
+        acc0 = acc0.add(V.blend(v0.gt(zero), v0.mulAdd(scale_v, bias_v), zero));
+        const v1 = V.load(data[i + V.lane_count ..]);
+        acc1 = acc1.add(V.blend(v1.gt(zero), v1.mulAdd(scale_v, bias_v), zero));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         acc = acc.add(V.blend(v.gt(zero), v.mulAdd(scale_v, bias_v), zero));
