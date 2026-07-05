@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 i32 masked shiftmix coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `i32_masked_shiftmix_sum`, covering signed 32-bit masked bit-pattern shift/bitwise reduction `sum(((@bitCast(a) << 3) ^ (@bitCast(b) >> 5)) & 0x000f_ffff) where a < 0 and b < 0` against real Google Highway. The zev side uses Zig-style fixed1024 signed loads, sign-mask selection, bitcasts to `u32`, per-lane shifts, XOR/mask, and a bounded wrapping `u32` accumulator with periodic `u64` flushes. The Highway baseline uses `ScalableTag<int32_t>`, `RebindToUnsigned`/`BitCast`, sign-bit masks, `IfThenElse`, `ShiftLeft<3>`, `ShiftRight<5>`, `Xor`/`And`, and unsigned vector reduction over the selected bit patterns. Focused smoke checks for the new row had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.781` / `1.753` at 1024, `1.696` / `1.709` at 4096, and `1.738` / `1.725` at 16384; the full gate rows were `1.583` / `1.638`, `1.696` / `1.707`, and `1.714` / `1.698`. This extends the corpus to 215 unique kernels / 645 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low/parity rows included `f64_count_ne=0.981` at 4096 plus sqrt/store rows around parity (`f32_sqrt_store` avg `0.996` at 4096 and `f64_sqrt_store` around 1.000), and low average-time rows such as `f32_muladd_store=0.995` at 1024 and `u32_scatter_stride_store=0.999` at 4096.
+
 ## 2026-07-05 u64 masked shiftmix coverage validation
 
 - Command:
@@ -17,7 +32,7 @@ taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/hig
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
 - CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
-- Benchmark note: this validation adds `u64_masked_shiftmix_sum`, covering unsigned 64-bit masked shift/bitwise reduction `sum(((a << 3) ^ (b >> 5)) & 0x0000_ffff_ffff_ffff) where a < threshold and b < threshold` against real Google Highway. The zev side uses Zig-style fixed1024 `u64` loads, threshold mask/blend, four independent accumulator chains, per-lane shifts, XOR/mask, and wrapping `u64` reduction semantics. The Highway baseline uses `ScalableTag<uint64_t>`, `Lt` masks, `IfThenElse`, `ShiftLeft<3>`, `ShiftRight<5>`, `Xor`/`And`, and unsigned vector reduction. Focused smoke checks for the new row had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.386` / `1.386` at 1024, `1.408` / `1.439` at 4096, and `1.480` / `4.689` at 16384; the fresh-cache full gate rows were `1.332` / `1.341`, `1.305` / `1.480`, and `1.240` / `1.366`. This extends the corpus to 214 unique kernels / 642 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low/parity rows included sqrt/store around parity (`f64_sqrt_store=0.998` at 16384 and `f32_sqrt_store=1.000` at all three sizes), plus low average-time rows such as `f32_sqrt_store=0.994` at 1024 and `u64_gather_stride_sum=0.971` at 16384.
+- Benchmark note: this validation adds `u64_masked_shiftmix_sum`, covering unsigned 64-bit masked shift/bitwise reduction `sum(((a << 3) ^ (b >> 5)) & 0x0000_ffff_ffff_ffff) where a < threshold and b < threshold` against real Google Highway. The zev side uses Zig-style fixed1024 `u64` loads, threshold mask/blend, four independent accumulator chains, per-lane shifts, XOR/mask, and wrapping `u64` reduction semantics. The Highway baseline uses `ScalableTag<uint64_t>`, `Lt` masks, `IfThenElse`, `ShiftLeft<3>`, `ShiftRight<5>`, `Xor`/`And`, and unsigned vector reduction. Focused smoke checks for the new row had per-size `highway_over_zev` / `avg_highway_over_zev` of `1.268` / `1.328` at 1024, `1.242` / `1.111` at 4096, and `1.239` / `1.242` at 16384; the full gate 16384 row was `1.226` / `1.245`. This extends the corpus to 214 unique kernels / 642 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low/parity rows included `f32_sqrt_store`/`f64_sqrt_store` around parity, plus gather/scatter/sqrt rows close to 1.0.
 
 ## 2026-07-05 u32 masked shiftmix coverage validation
 
