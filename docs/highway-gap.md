@@ -124,8 +124,8 @@ u8_satadd_blend_store: 0.932
 
 ## 最近失败或暂不可信的候选
 
+- `f64_positive_quartic_sum` fixed1024 双 accumulator：尝试把当前接受的单 accumulator typed positive-mask quartic reduction 拆成两个 fixed1024 accumulator。focused rows 值匹配且 best-run 仍高于 Highway（1024 `1.137`、4096 `1.115`、16384 `1.098`），但 average rows 明显受噪声影响（1024 `0.345`、16384 `0.348`），且 best-run 相比既有接受证据没有稳定改善；已回滚，不提交实现。后续若重做需要不同 accumulator/width strategy，不能重复当前 fixed1024 two-accumulator positive-quartic 形态。
 - `f64_positive_octic_sum` fixed1024 双 accumulator：尝试把当前接受的单 accumulator typed positive-mask octic reduction 拆成两个 fixed1024 accumulator。focused rows 值匹配且仍高于 Highway（1024 `1.030`/`1.046`、4096 `1.026`/`1.041`、16384 `1.062`/`1.048`），但 1024/4096 best-run 明显低于既有接受证据（约 `1.055`/`1.051`），未能稳定改善低余量；已回滚，不提交实现。后续若重做需要不同 accumulator/width strategy，不能重复当前 fixed1024 two-accumulator positive-octic 形态。
-- `f64_positive_quartic_sum` fixed1024 双 accumulator：尝试把当前接受的单 accumulator typed positive-mask quartic reduction 拆成两个 fixed1024 accumulator。focused rows 值匹配且 best-run 仍高于 Highway（1024 `1.136`、4096 `1.114`、16384 `1.095`），但 4096/16384 average 明显低于 Highway（`0.755`/`0.521`，受 zev-side outlier 影响），且 best-run 相对当前接受证据（约 1024 `1.113`、4096 `1.106`、16384 `1.123`）表现混合、不能稳定改善低余量；已回滚，不提交实现。后续若重做需要不同 accumulator/width strategy，不能重复当前 fixed1024 two-accumulator positive-quartic 形态。
 - `f64_count_ne` scalar 16-way unroll：尝试用 benchmark-local scalar unroll 取代 fixed1024 vector mask-count。1024/4096/16384 focused rows 出现不可信的 sub-ns/iter zev 时间（例如 1024 `zev_ns/iter=0.06`、4096 `0.47`、16384 `9.11`，`highway_over_zev` 高达 200x~2000x），明显是 benchmark hoisting/常量折叠形态而非真实性能证据；已回滚，不提交实现。后续若重做 `f64_count_ne`，必须先改变 benchmark 防 hoist 形态或使用真实变化输入，不能把这种 scalar-count 结果当作超越 Highway 证据。
 以下候选已在真实 Highway 或 smoke 测试中暴露问题，短期内不要重复提交；除非先改变实现策略、基准方法或 Highway baseline，并重新通过完整 gate：
 
