@@ -178,6 +178,38 @@ HWY_ATTR Vec<T, N> ShiftRight(const Vec<T, N>& v) {
   return out;
 }
 
+template <int kBits, typename T, std::size_t N>
+HWY_ATTR Vec<T, N> RotateLeft(const Vec<T, N>& v) {
+  static_assert(std::is_unsigned_v<T>, "compat RotateLeft only supports unsigned integer lanes");
+  constexpr int kWidth = static_cast<int>(sizeof(T) * 8);
+  constexpr int kShift = kBits % kWidth;
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) {
+    if constexpr (kShift == 0) {
+      out.raw[i] = v.raw[i];
+    } else {
+      out.raw[i] = static_cast<T>((v.raw[i] << kShift) | (v.raw[i] >> (kWidth - kShift)));
+    }
+  }
+  return out;
+}
+
+template <int kBits, typename T, std::size_t N>
+HWY_ATTR Vec<T, N> RotateRight(const Vec<T, N>& v) {
+  static_assert(std::is_unsigned_v<T>, "compat RotateRight only supports unsigned integer lanes");
+  constexpr int kWidth = static_cast<int>(sizeof(T) * 8);
+  constexpr int kShift = kBits % kWidth;
+  Vec<T, N> out;
+  for (std::size_t i = 0; i < N; ++i) {
+    if constexpr (kShift == 0) {
+      out.raw[i] = v.raw[i];
+    } else {
+      out.raw[i] = static_cast<T>((v.raw[i] >> kShift) | (v.raw[i] << (kWidth - kShift)));
+    }
+  }
+  return out;
+}
+
 template <typename T, std::size_t N>
 HWY_ATTR Vec<T, N> PopulationCount(const Vec<T, N>& v) {
   static_assert(std::is_integral_v<T>, "compat PopulationCount only supports integer lanes");
