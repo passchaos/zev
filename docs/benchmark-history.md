@@ -4,6 +4,21 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-05 f32 negative L1 coverage validation
+
+- Command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
+```
+
+- Gate threshold: `bench-gate` default `min_ratio=0.90`
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds `f32_negative_l1_distance_sum`, covering floating `sum(abs(a - b)) where a < 0` masked L1-distance reduction against real Google Highway. The zev side mirrors the accepted f32 masked-L1 native-width four-accumulator shape with typed negative compare masks, `blend`, `abs`, independent accumulators, and scalar tail. The Highway baseline uses `ScalableTag<float>`, `Lt`, `IfThenElse`, `Abs(Sub(...))`, `Add`, and `ReduceSum`. Accepted focused gate-configuration rows for `f32_negative_l1_distance_sum` were `1.122` / `1.109` at 1024, `1.046` / `1.061` at 4096, and `1.242` / `1.227` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; its retained 16384 row was `1.229` / `1.227`. This extends the corpus to 271 unique kernels / 813 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low/parity rows retained in the full-gate output included `f32_sqrt_store=0.999` best / `0.996` average, `f64_sqrt_store=1.000` best / `0.999` average, `u32_scatter_stride_store=1.004` best / `1.001` average, `u64_scatter_stride_store=1.006` best / `1.007` average, `f64_masked_l1_distance_sum=1.012` best / `1.014` average, and gather/count/store rows near parity. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
+
 ## 2026-07-05 f32 negative affine coverage validation
 
 - Command:
