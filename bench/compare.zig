@@ -2202,7 +2202,7 @@ inline fn zevF32ComplexMulAbs2Sum(ar: []const f32, ai: []const f32, br: []const 
 }
 
 inline fn zevF64ComplexMulAbs2Sum(ar: []const f64, ai: []const f64, br: []const f64, bi: []const f64) f64 {
-    const C = zev.ComplexVec(f64, 8);
+    const C = zev.ComplexVec(f64, zev.lanesForBits(f64, 1024));
     var acc = C.Part.zero();
     var i: usize = 0;
     while (i + C.lane_count <= ar.len) : (i += C.lane_count) {
