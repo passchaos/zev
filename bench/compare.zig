@@ -170,6 +170,7 @@ extern fn hwy_u32_count_range(data: [*]const u32, len: usize, lo: u32, hi: u32) 
 extern fn hwy_u32_count_closed_range(data: [*]const u32, len: usize, lo: u32, hi: u32) u64;
 extern fn hwy_u32_bitmix_sum(a: [*]const u32, b: [*]const u32, len: usize) u64;
 extern fn hwy_u32_masked_bitmix_sum(a: [*]const u32, b: [*]const u32, len: usize, threshold: u32) u64;
+extern fn hwy_u32_shiftmix_sum(a: [*]const u32, b: [*]const u32, len: usize) u64;
 extern fn hwy_u32_popcount_sum(data: [*]const u32, len: usize) u64;
 extern fn hwy_u64_popcount_sum(data: [*]const u64, len: usize) u64;
 extern fn hwy_u64_masked_popcount_sum(data: [*]const u64, len: usize, threshold: u64) u64;
@@ -3558,6 +3559,36 @@ noinline fn zevU32MaskedBitmixSum(a: []const u32, b: []const u32, threshold: u32
     addU32VectorToU64(&total, acc.raw);
     while (i < a.len) : (i += 1) {
         if (a[i] < threshold and b[i] < threshold) total += (a[i] ^ b[i]) & 0x000f_ffff;
+    }
+    return total;
+}
+
+noinline fn zevU32ShiftmixSum(a: []const u32, b: []const u32) u64 {
+    const V = zev.Fixed(u32, 1024);
+    const bit_mask = V.splat(0x000f_ffff);
+    var total: u64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks = @max(@as(usize, 1), @min(
+        @as(usize, 4096),
+        std.math.maxInt(u32) / @as(usize, 0x000f_ffff),
+    ));
+    var i: usize = 0;
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const mixed = av.bitShiftLeft(3).bitXor(bv.bitShiftRight(5)).bitAnd(bit_mask);
+        acc = acc.addWrap(mixed);
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            addU32VectorToU64(&total, acc.raw);
+            acc = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    addU32VectorToU64(&total, acc.raw);
+    while (i < a.len) : (i += 1) {
+        total += ((a[i] << 3) ^ (b[i] >> 5)) & 0x000f_ffff;
     }
     return total;
 }
@@ -13336,6 +13367,58 @@ fn benchmarkU32MaskedBitmix(io: std.Io, a: []const u32, b: []const u32, threshol
     };
 }
 
+fn benchmarkU32Shiftmix(io: std.Io, a: []const u32, b: []const u32, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevU32ShiftmixSum(a, b);
+    const hwy_ref = hwy_u32_shiftmix_sum(a.ptr, b.ptr, a.len);
+    if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: u64 = 0;
+    var hwy_acc: u64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32ShiftmixSum(a, b);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_shiftmix_sum(a.ptr, b.ptr, a.len);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc +%= hwy_u32_shiftmix_sum(a.ptr, b.ptr, a.len);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc +%= zevU32ShiftmixSum(a, b);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = @floatFromInt(zev_ref),
+        .highway_value = @floatFromInt(hwy_ref),
+    };
+}
+
 fn benchmarkU64Bitmix(io: std.Io, a: []const u64, b: []const u64, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
     const algorithm = zevU64BitmixAlgorithm(features);
     const selected = algorithm.selected();
@@ -15710,6 +15793,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "u32_count_closed_range", try benchmarkU32CountClosedRange(io, data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_masked_bitmix_sum", try benchmarkU32MaskedBitmix(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "u32_shiftmix_sum", try benchmarkU32Shiftmix(io, data, data_b, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_bitmix_sum", try benchmarkU64Bitmix(io, data64, data64_b, u64_bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u64_masked_bitmix_sum", try benchmarkU64MaskedBitmix(io, data64, data64_b, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);

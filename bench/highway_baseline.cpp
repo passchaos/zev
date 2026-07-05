@@ -2968,6 +2968,23 @@ uint64_t hwy_u32_masked_bitmix_sum(const uint32_t* a, const uint32_t* b, size_t 
   return total;
 }
 
+uint64_t hwy_u32_shiftmix_sum(const uint32_t* a, const uint32_t* b, size_t len) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto bit_mask = hwy::HWY_NAMESPACE::Set(d, static_cast<uint32_t>(0x000fffff));
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto mixed = hwy::HWY_NAMESPACE::And(
+        hwy::HWY_NAMESPACE::Xor(hwy::HWY_NAMESPACE::ShiftLeft<3>(av), hwy::HWY_NAMESPACE::ShiftRight<5>(bv)), bit_mask);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, mixed);
+  }
+  for (; i < len; ++i) total += ((a[i] << 3) ^ (b[i] >> 5)) & 0x000fffffu;
+  return total;
+}
+
 uint64_t hwy_u32_popcount_sum(const uint32_t* data, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<uint32_t> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
