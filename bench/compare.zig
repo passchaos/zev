@@ -49,6 +49,7 @@ extern fn hwy_f32_masked_cosine_similarity(a: [*]const f32, b: [*]const f32, len
 extern fn hwy_f64_muladd_sum(a: [*]const f64, b: [*]const f64, c: [*]const f64, len: usize) f64;
 extern fn hwy_f64_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_affine_sum(data: [*]const f64, len: usize, scale: f64, bias: f64) f64;
+extern fn hwy_f64_positive_affine_sum(data: [*]const f64, len: usize, scale: f64, bias: f64) f64;
 extern fn hwy_f64_abs_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_masked_abs_sum(data: [*]const f64, len: usize) f64;
 extern fn hwy_f64_minmax_sum(data: [*]const f64, len: usize) f64;
@@ -521,6 +522,24 @@ noinline fn zevF64AffineSum(data: []const f64, scale: f64, bias: f64) f64 {
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
         total += @mulAdd(f64, data[i], scale, bias);
+    }
+    return total;
+}
+
+noinline fn zevF64PositiveAffineSum(data: []const f64, scale: f64, bias: f64) f64 {
+    const V = zev.Fixed(f64, 1024);
+    const scale_v = V.splat(scale);
+    const bias_v = V.splat(bias);
+    const zero = V.zero();
+    var acc = zero;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        acc = acc.add(V.blend(v.gt(zero), v.mulAdd(scale_v, bias_v), zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        if (data[i] > 0.0) total += @mulAdd(f64, data[i], scale, bias);
     }
     return total;
 }
@@ -8807,6 +8826,58 @@ fn benchmarkF64AffineSum(io: std.Io, data: []const f64, scale: f64, bias: f64, i
 
             start = nowNs(io);
             for (0..iterations) |_| zev_acc += zevF64AffineSum(data, scale, bias);
+            elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+        }
+    }
+
+    std.mem.doNotOptimizeAway(zev_acc);
+    std.mem.doNotOptimizeAway(hwy_acc);
+    return .{
+        .zev_ns = best_zev,
+        .highway_ns = best_hwy,
+        .zev_total_ns = total_zev,
+        .highway_total_ns = total_hwy,
+        .zev_value = zev_ref,
+        .highway_value = hwy_ref,
+    };
+}
+
+fn benchmarkF64PositiveAffineSum(io: std.Io, data: []const f64, scale: f64, bias: f64, iterations: usize, repeats: usize) !BenchmarkResult {
+    const zev_ref = zevF64PositiveAffineSum(data, scale, bias);
+    const hwy_ref = hwy_f64_positive_affine_sum(data.ptr, data.len, scale, bias);
+    if (!approximatelyEqualF64(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
+
+    var best_zev: i96 = std.math.maxInt(i96);
+    var best_hwy: i96 = std.math.maxInt(i96);
+    var total_zev: i96 = 0;
+    var total_hwy: i96 = 0;
+    var zev_acc: f64 = 0;
+    var hwy_acc: f64 = 0;
+
+    for (0..repeats) |repeat| {
+        if (repeat % 2 == 0) {
+            var start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64PositiveAffineSum(data, scale, bias);
+            var elapsed = nowNs(io) - start;
+            best_zev = @min(best_zev, elapsed);
+            total_zev += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_positive_affine_sum(data.ptr, data.len, scale, bias);
+            elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+        } else {
+            var start = nowNs(io);
+            for (0..iterations) |_| hwy_acc += hwy_f64_positive_affine_sum(data.ptr, data.len, scale, bias);
+            var elapsed = nowNs(io) - start;
+            best_hwy = @min(best_hwy, elapsed);
+            total_hwy += elapsed;
+
+            start = nowNs(io);
+            for (0..iterations) |_| zev_acc += zevF64PositiveAffineSum(data, scale, bias);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -20416,6 +20487,7 @@ pub fn main(init: std.process.Init) !void {
     try printResultChecked(out, "f64_sqrt_store", try benchmarkF64SqrtStore(io, sqrt_data64, zev_out64, hwy_out64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_sum", try benchmarkF64Sum(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_affine_sum", try benchmarkF64AffineSum(io, a64, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
+    try printResultChecked(out, "f64_positive_affine_sum", try benchmarkF64PositiveAffineSum(io, a64, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_abs_sum", try benchmarkF64Abs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_masked_abs_sum", try benchmarkF64MaskedAbs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
     try printResultChecked(out, "f64_minmax_sum", try benchmarkF64Minmax(io, a64, iterations, repeats), iterations, repeats, min_ratio);

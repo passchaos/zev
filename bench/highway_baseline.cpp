@@ -819,6 +819,26 @@ double hwy_f64_affine_sum(const double* data, size_t len, double scale, double b
   return total;
 }
 
+double hwy_f64_positive_affine_sum(const double* data, size_t len, double scale, double bias) {
+  const hwy::HWY_NAMESPACE::ScalableTag<double> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto scale_v = hwy::HWY_NAMESPACE::Set(d, scale);
+  const auto bias_v = hwy::HWY_NAMESPACE::Set(d, bias);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  auto acc = zero;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto v = hwy::HWY_NAMESPACE::LoadU(d, data + i);
+    const auto affine = hwy::HWY_NAMESPACE::MulAdd(v, scale_v, bias_v);
+    acc = hwy::HWY_NAMESPACE::Add(acc, hwy::HWY_NAMESPACE::IfThenElse(hwy::HWY_NAMESPACE::Gt(v, zero), affine, zero));
+  }
+  double total = hwy::HWY_NAMESPACE::ReduceSum(d, acc);
+  for (; i < len; ++i) {
+    if (data[i] > 0.0) total += __builtin_fma(data[i], scale, bias);
+  }
+  return total;
+}
+
 double hwy_f64_abs_sum(const double* data, size_t len) {
   const hwy::HWY_NAMESPACE::ScalableTag<double> d;
   const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
