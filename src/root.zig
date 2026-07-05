@@ -3771,6 +3771,59 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / @as(U, @floatFromInt(expected.len));
         }
 
+        /// Mean absolute percentage error as a unit fraction.
+        ///
+        /// Returns null when any expected value is zero because the percentage
+        /// denominator would be undefined.
+        pub inline fn meanAbsolutePercentageErrorSliceAs(expected: []const T, actual: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "meanAbsolutePercentageErrorSliceAs");
+            comptime requireFloatLane(U, "meanAbsolutePercentageErrorSliceAs");
+            if (expected.len == 0 or actual.len < expected.len) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (expected, actual[0..expected.len]) |e, a| {
+                const expected_wide: U = @floatCast(e);
+                if (expected_wide == 0) return null;
+                const value = @abs((@as(U, @floatCast(a)) - expected_wide) / expected_wide);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(expected.len));
+        }
+
+        /// Symmetric mean absolute percentage error as a unit fraction.
+        ///
+        /// Uses `2 * abs(actual - expected) / (abs(expected) + abs(actual))`.
+        /// Returns null when any pair has both expected and actual equal to
+        /// zero because the denominator would be undefined.
+        pub inline fn symmetricMeanAbsolutePercentageErrorSliceAs(expected: []const T, actual: []const T, comptime U: type) ?U {
+            comptime requireFloatLane(T, "symmetricMeanAbsolutePercentageErrorSliceAs");
+            comptime requireFloatLane(U, "symmetricMeanAbsolutePercentageErrorSliceAs");
+            if (expected.len == 0 or actual.len < expected.len) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (expected, actual[0..expected.len]) |e, a| {
+                const expected_wide: U = @floatCast(e);
+                const actual_wide: U = @floatCast(a);
+                const denominator = @abs(expected_wide) + @abs(actual_wide);
+                if (denominator == 0) return null;
+                const value = 2 * @abs(actual_wide - expected_wide) / denominator;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(expected.len));
+        }
+
         pub inline fn rootMeanSquaredErrorSliceAs(expected: []const T, actual: []const T, comptime U: type) ?U {
             const mse = meanSquaredErrorSliceAs(expected, actual, U) orelse return null;
             return @sqrt(mse);
@@ -12276,6 +12329,8 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.LinearRegression(f64), null), FV.linearRegressionSliceAs(&[_]f32{ 7.0, 7.0, 7.0, 7.0 }, &stats_double, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 48.0), FV.meanAbsolutePercentageErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 23.0 / 90.0), FV.symmetricMeanAbsolutePercentageErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 0.75)), FV.rootMeanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.maxAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.375), FV.huberLossSliceAs(&stats_input, &predicted, f64, 1.0).?, 0.00001);
@@ -12291,6 +12346,12 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.4), error_metrics.r2_score.?, 0.00001);
     try std.testing.expectEqual(@as(?f64, null), FV.meanAbsoluteErrorSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.meanSquaredErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.meanAbsolutePercentageErrorSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.meanAbsolutePercentageErrorSliceAs(&[_]f32{0.0}, &[_]f32{1.0}, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.meanAbsolutePercentageErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.symmetricMeanAbsolutePercentageErrorSliceAs(&[_]f32{}, &predicted, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.symmetricMeanAbsolutePercentageErrorSliceAs(&[_]f32{0.0}, &[_]f32{0.0}, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.symmetricMeanAbsolutePercentageErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.maxAbsoluteErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.huberLossSliceAs(&[_]f32{}, &predicted, f64, 1.0));
     try std.testing.expectEqual(@as(?f64, null), FV.huberLossSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64, 1.0));
