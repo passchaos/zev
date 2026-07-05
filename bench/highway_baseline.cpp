@@ -3690,6 +3690,28 @@ uint64_t hwy_u64_shiftmix_sum(const uint64_t* a, const uint64_t* b, size_t len) 
   return total;
 }
 
+uint64_t hwy_u64_masked_shiftmix_sum(const uint64_t* a, const uint64_t* b, size_t len, uint64_t threshold) {
+  const hwy::HWY_NAMESPACE::ScalableTag<uint64_t> d;
+  const size_t lanes = hwy::HWY_NAMESPACE::Lanes(d);
+  const auto bit_mask = hwy::HWY_NAMESPACE::Set(d, static_cast<uint64_t>(0x0000ffffffffffffULL));
+  const auto threshold_v = hwy::HWY_NAMESPACE::Set(d, threshold);
+  const auto zero = hwy::HWY_NAMESPACE::Zero(d);
+  uint64_t total = 0;
+  size_t i = 0;
+  for (; i + lanes <= len; i += lanes) {
+    const auto av = hwy::HWY_NAMESPACE::LoadU(d, a + i);
+    const auto bv = hwy::HWY_NAMESPACE::LoadU(d, b + i);
+    const auto selected = hwy::HWY_NAMESPACE::And(hwy::HWY_NAMESPACE::Lt(av, threshold_v), hwy::HWY_NAMESPACE::Lt(bv, threshold_v));
+    const auto mixed = hwy::HWY_NAMESPACE::And(
+        hwy::HWY_NAMESPACE::Xor(hwy::HWY_NAMESPACE::ShiftLeft<3>(av), hwy::HWY_NAMESPACE::ShiftRight<5>(bv)), bit_mask);
+    total += hwy::HWY_NAMESPACE::ReduceSum(d, hwy::HWY_NAMESPACE::IfThenElse(selected, mixed, zero));
+  }
+  for (; i < len; ++i) {
+    if (a[i] < threshold && b[i] < threshold) total += ((a[i] << 3) ^ (b[i] >> 5)) & 0x0000ffffffffffffULL;
+  }
+  return total;
+}
+
 uint64_t hwy_u8_minmax_sum(const uint8_t* data, size_t len) {
   if (len == 0) return 0;
 
