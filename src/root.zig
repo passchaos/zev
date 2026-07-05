@@ -6765,6 +6765,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return true;
         }
 
+        pub inline fn isSortedUniqueSliceAsc(input: []const T) bool {
+            return isStrictlySortedSliceAsc(input);
+        }
+
+        pub inline fn isSortedUniqueSliceDesc(input: []const T) bool {
+            return isStrictlySortedSliceDesc(input);
+        }
+
         /// Returns the first index whose sorted value is greater than or equal
         /// to `needle`, or `input.len` when no such value exists.
         pub inline fn lowerBoundSortedSlice(input: []const T, needle: T) usize {
@@ -6876,6 +6884,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn intersectSortedUniqueSliceChecked(lhs: []const T, rhs: []const T, output: []T) ?usize {
+            if (!isSortedUniqueSliceAsc(lhs) or !isSortedUniqueSliceAsc(rhs)) return null;
+            return intersectSortedUniqueSlice(lhs, rhs, output);
+        }
+
         /// Unions two ascending sorted unique slices.
         ///
         /// Returns the number of values written to `output`.
@@ -6914,6 +6927,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return written;
         }
 
+        pub inline fn unionSortedUniqueSliceChecked(lhs: []const T, rhs: []const T, output: []T) ?usize {
+            if (!isSortedUniqueSliceAsc(lhs) or !isSortedUniqueSliceAsc(rhs)) return null;
+            return unionSortedUniqueSlice(lhs, rhs, output);
+        }
+
         /// Computes `lhs - rhs` for ascending sorted unique slices.
         ///
         /// Returns the number of values written to `output`.
@@ -6942,6 +6960,11 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 written += 1;
             }
             return written;
+        }
+
+        pub inline fn differenceSortedUniqueSliceChecked(lhs: []const T, rhs: []const T, output: []T) ?usize {
+            if (!isSortedUniqueSliceAsc(lhs) or !isSortedUniqueSliceAsc(rhs)) return null;
+            return differenceSortedUniqueSlice(lhs, rhs, output);
         }
 
         /// Writes the unique values from an already-sorted slice.
@@ -9700,6 +9723,8 @@ test "slice pipeline helpers" {
     try std.testing.expect(V.isSortedSliceAsc(&sorted_dupes));
     try std.testing.expect(!V.isStrictlySortedSliceAsc(&sorted_dupes));
     try std.testing.expect(V.isStrictlySortedSliceAsc(&[_]i32{ -3, 0, 4, 7, 9 }));
+    try std.testing.expect(!V.isSortedUniqueSliceAsc(&sorted_dupes));
+    try std.testing.expect(V.isSortedUniqueSliceAsc(&[_]i32{ -3, 0, 4, 7, 9 }));
     try std.testing.expect(!V.isSortedSliceAsc(&[_]i32{ -3, 4, 0 }));
     try std.testing.expect(V.isSortedSliceAsc(&[_]i32{}));
     try std.testing.expectEqual(@as(usize, 3), V.lowerBoundSortedSlice(&sorted_dupes, 4));
@@ -9722,6 +9747,8 @@ test "slice pipeline helpers" {
     try std.testing.expect(V.isSortedSliceDesc(&sorted_desc_dupes));
     try std.testing.expect(!V.isStrictlySortedSliceDesc(&sorted_desc_dupes));
     try std.testing.expect(V.isStrictlySortedSliceDesc(&[_]i32{ 9, 7, 4, 0, -3 }));
+    try std.testing.expect(!V.isSortedUniqueSliceDesc(&sorted_desc_dupes));
+    try std.testing.expect(V.isSortedUniqueSliceDesc(&[_]i32{ 9, 7, 4, 0, -3 }));
     try std.testing.expect(!V.isSortedSliceDesc(&[_]i32{ 9, 4, 7 }));
     try std.testing.expect(V.isStrictlySortedSliceDesc(&[_]i32{}));
     try std.testing.expectEqual(@as(usize, 4), V.lowerBoundSortedSliceDesc(&sorted_desc_dupes, 4));
@@ -9746,12 +9773,18 @@ test "slice pipeline helpers" {
     const intersection_count = V.intersectSortedUniqueSlice(&set_lhs, &set_rhs, &set_output);
     try std.testing.expectEqual(@as(usize, 3), intersection_count);
     try std.testing.expectEqualSlices(i32, &.{ -3, 4, 9 }, set_output[0..intersection_count]);
+    try std.testing.expectEqual(@as(?usize, 3), V.intersectSortedUniqueSliceChecked(&set_lhs, &set_rhs, &set_output));
     const union_count = V.unionSortedUniqueSlice(&set_lhs, &set_rhs, &set_output);
     try std.testing.expectEqual(@as(usize, 8), union_count);
     try std.testing.expectEqualSlices(i32, &.{ -5, -4, -3, 0, 4, 7, 9, 10 }, set_output[0..union_count]);
+    try std.testing.expectEqual(@as(?usize, 8), V.unionSortedUniqueSliceChecked(&set_lhs, &set_rhs, &set_output));
     const difference_count = V.differenceSortedUniqueSlice(&set_lhs, &set_rhs, &set_output);
     try std.testing.expectEqual(@as(usize, 2), difference_count);
     try std.testing.expectEqualSlices(i32, &.{ -5, 0 }, set_output[0..difference_count]);
+    try std.testing.expectEqual(@as(?usize, 2), V.differenceSortedUniqueSliceChecked(&set_lhs, &set_rhs, &set_output));
+    try std.testing.expectEqual(@as(?usize, null), V.intersectSortedUniqueSliceChecked(&sorted_dupes, &set_rhs, &set_output));
+    try std.testing.expectEqual(@as(?usize, null), V.unionSortedUniqueSliceChecked(&set_lhs, &[_]i32{ -4, 7, 4 }, &set_output));
+    try std.testing.expectEqual(@as(?usize, null), V.differenceSortedUniqueSliceChecked(&[_]i32{ -5, -5, 0 }, &set_rhs, &set_output));
     try std.testing.expectEqual(@as(usize, 0), V.intersectSortedUniqueSlice(&[_]i32{}, &set_rhs, &set_output));
     const empty_union_count = V.unionSortedUniqueSlice(&[_]i32{}, &set_rhs, &set_output);
     try std.testing.expectEqual(set_rhs.len, empty_union_count);
