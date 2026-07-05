@@ -1168,6 +1168,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             }
         }
 
+        pub inline fn mapSliceChecked(input: []const T, output: []T, comptime f: fn (T) T) ?usize {
+            if (output.len < input.len) return null;
+            mapSlice(input, output, f);
+            return input.len;
+        }
+
         pub inline fn mapSliceTo(comptime U: type, input: []const T, output: []U, comptime f: fn (T) U) void {
             requireLaneType(U);
             std.debug.assert(output.len >= input.len);
@@ -1178,6 +1184,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             while (i < input.len) : (i += 1) {
                 output[i] = f(input[i]);
             }
+        }
+
+        pub inline fn mapSliceToChecked(comptime U: type, input: []const T, output: []U, comptime f: fn (T) U) ?usize {
+            if (output.len < input.len) return null;
+            mapSliceTo(U, input, output, f);
+            return input.len;
         }
 
         pub inline fn mapSliceWhere(
@@ -1199,6 +1211,18 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             }
         }
 
+        pub inline fn mapSliceWhereChecked(
+            input: []const T,
+            output: []T,
+            comptime predicate: fn (T) bool,
+            comptime f: fn (T) T,
+            otherwise: T,
+        ) ?usize {
+            if (output.len < input.len) return null;
+            mapSliceWhere(input, output, predicate, f, otherwise);
+            return input.len;
+        }
+
         pub inline fn zipSlice(lhs: []const T, rhs: []const T, output: []T, comptime f: fn (T, T) T) void {
             std.debug.assert(rhs.len >= lhs.len);
             std.debug.assert(output.len >= lhs.len);
@@ -1209,6 +1233,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             while (i < lhs.len) : (i += 1) {
                 output[i] = f(lhs[i], rhs[i]);
             }
+        }
+
+        pub inline fn zipSliceChecked(lhs: []const T, rhs: []const T, output: []T, comptime f: fn (T, T) T) ?usize {
+            if (rhs.len < lhs.len or output.len < lhs.len) return null;
+            zipSlice(lhs, rhs, output, f);
+            return lhs.len;
         }
 
         pub inline fn zipSliceTo(comptime U: type, lhs: []const T, rhs: []const T, output: []U, comptime f: fn (T, T) U) void {
@@ -1222,6 +1252,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             while (i < lhs.len) : (i += 1) {
                 output[i] = f(lhs[i], rhs[i]);
             }
+        }
+
+        pub inline fn zipSliceToChecked(comptime U: type, lhs: []const T, rhs: []const T, output: []U, comptime f: fn (T, T) U) ?usize {
+            if (rhs.len < lhs.len or output.len < lhs.len) return null;
+            zipSliceTo(U, lhs, rhs, output, f);
+            return lhs.len;
         }
 
         pub inline fn foldSlice(input: []const T, comptime Acc: type, initial: Acc, comptime f: fn (Acc, T) Acc) Acc {
@@ -9892,22 +9928,34 @@ test "slice pipeline helpers" {
     var mapped = [_]i32{0} ** input.len;
     V.mapSlice(&input, &mapped, squareI32);
     try std.testing.expectEqual([_]i32{ 9, 0, 16, 25, 36, 49, 64, 81, 100 }, mapped);
+    try std.testing.expectEqual(@as(?usize, input.len), V.mapSliceChecked(&input, &mapped, squareI32));
+    try std.testing.expectEqual(@as(?usize, null), V.mapSliceChecked(&input, mapped[0 .. input.len - 1], squareI32));
 
     var mapped_to = [_]u32{0} ** input.len;
     V.mapSliceTo(u32, &input, &mapped_to, isPositiveI32);
     try std.testing.expectEqual([_]u32{ 0, 0, 1, 0, 1, 1, 0, 1, 1 }, mapped_to);
+    try std.testing.expectEqual(@as(?usize, input.len), V.mapSliceToChecked(u32, &input, &mapped_to, isPositiveI32));
+    try std.testing.expectEqual(@as(?usize, null), V.mapSliceToChecked(u32, &input, mapped_to[0 .. input.len - 1], isPositiveI32));
 
     var mapped_where = [_]i32{0} ** input.len;
     V.mapSliceWhere(&input, &mapped_where, isPositiveBoolI32, squareI32, -1);
     try std.testing.expectEqual([_]i32{ -1, -1, 16, -1, 36, 49, -1, 81, 100 }, mapped_where);
+    try std.testing.expectEqual(@as(?usize, input.len), V.mapSliceWhereChecked(&input, &mapped_where, isPositiveBoolI32, squareI32, -1));
+    try std.testing.expectEqual(@as(?usize, null), V.mapSliceWhereChecked(&input, mapped_where[0 .. input.len - 1], isPositiveBoolI32, squareI32, -1));
 
     var zipped = [_]i32{0} ** input.len;
     V.zipSlice(&input, &rhs, &zipped, addI32);
     try std.testing.expectEqual([_]i32{ 7, 20, 3, -3, 9, 11, -3, 3, 17 }, zipped);
+    try std.testing.expectEqual(@as(?usize, input.len), V.zipSliceChecked(&input, &rhs, &zipped, addI32));
+    try std.testing.expectEqual(@as(?usize, null), V.zipSliceChecked(&input, rhs[0 .. input.len - 1], &zipped, addI32));
+    try std.testing.expectEqual(@as(?usize, null), V.zipSliceChecked(&input, &rhs, zipped[0 .. input.len - 1], addI32));
 
     var zipped_to = [_]u32{0} ** input.len;
     V.zipSliceTo(u32, &input, &rhs, &zipped_to, lessThanI32);
     try std.testing.expectEqual([_]u32{ 1, 1, 0, 1, 0, 0, 1, 0, 0 }, zipped_to);
+    try std.testing.expectEqual(@as(?usize, input.len), V.zipSliceToChecked(u32, &input, &rhs, &zipped_to, lessThanI32));
+    try std.testing.expectEqual(@as(?usize, null), V.zipSliceToChecked(u32, &input, rhs[0 .. input.len - 1], &zipped_to, lessThanI32));
+    try std.testing.expectEqual(@as(?usize, null), V.zipSliceToChecked(u32, &input, &rhs, zipped_to[0 .. input.len - 1], lessThanI32));
 
     try std.testing.expectEqual(@as(i32, 20), V.foldSlice(&input, i32, 0, addToI32));
     try std.testing.expectEqual(@as(i32, 36), V.foldSliceWhere(&input, isPositiveBoolI32, i32, 0, addToI32));
