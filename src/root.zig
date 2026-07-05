@@ -3350,6 +3350,40 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return meanVarianceRowsSliceAs(input, dimension, U, mean_output, variance_output);
         }
 
+        /// Writes mean and standard deviation for every row in a flat
+        /// row-major matrix.
+        ///
+        /// `input` contains `row_count * dimension` values. Empty input or
+        /// invalid dimensions write nothing and return 0.
+        pub inline fn meanStddevRowsSliceAs(
+            input: []const T,
+            dimension: usize,
+            comptime U: type,
+            mean_output: []U,
+            stddev_output: []U,
+        ) usize {
+            const rows = meanVarianceRowsSliceAs(input, dimension, U, mean_output, stddev_output);
+            var row: usize = 0;
+            while (row < rows) : (row += 1) {
+                stddev_output[row] = @sqrt(stddev_output[row]);
+            }
+            return rows;
+        }
+
+        pub inline fn meanStddevRowsSliceCheckedAs(
+            input: []const T,
+            dimension: usize,
+            comptime U: type,
+            mean_output: []U,
+            stddev_output: []U,
+        ) ?usize {
+            comptime requireFloatLane(U, "meanStddevRowsSliceCheckedAs");
+            if (dimension == 0 or input.len == 0 or input.len % dimension != 0) return 0;
+            const rows = input.len / dimension;
+            if (mean_output.len < rows or stddev_output.len < rows) return null;
+            return meanStddevRowsSliceAs(input, dimension, U, mean_output, stddev_output);
+        }
+
         /// Fused weighted population summary statistics in one vectorized
         /// slice pass.
         ///
@@ -11558,6 +11592,17 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.meanVarianceRowsSliceCheckedAs(&row_stats_input, 3, f64, &row_means, row_variances[0..1]));
     try std.testing.expectEqual(@as(?usize, 0), FV.meanVarianceRowsSliceCheckedAs(row_stats_input[0..5], 3, f64, row_means[0..1], row_variances[0..1]));
     try std.testing.expectEqual(@as(?usize, 0), FV.meanVarianceRowsSliceCheckedAs(&row_stats_input, 0, f64, &row_means, &row_variances));
+    var row_stddevs = [_]f64{0} ** 2;
+    try std.testing.expectEqual(@as(usize, 2), FV.meanStddevRowsSliceAs(&row_stats_input, 3, f64, &row_means, &row_stddevs));
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), row_means[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 2.0 / 3.0)), row_stddevs[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 3.0), row_means[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 56.0 / 9.0)), row_stddevs[1], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 2), FV.meanStddevRowsSliceCheckedAs(&row_stats_input, 3, f64, &row_means, &row_stddevs));
+    try std.testing.expectEqual(@as(?usize, null), FV.meanStddevRowsSliceCheckedAs(&row_stats_input, 3, f64, row_means[0..1], &row_stddevs));
+    try std.testing.expectEqual(@as(?usize, null), FV.meanStddevRowsSliceCheckedAs(&row_stats_input, 3, f64, &row_means, row_stddevs[0..1]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.meanStddevRowsSliceCheckedAs(row_stats_input[0..5], 3, f64, row_means[0..1], row_stddevs[0..1]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.meanStddevRowsSliceCheckedAs(&row_stats_input, 0, f64, &row_means, &row_stddevs));
     const stats_weights = [_]f32{ 1.0, 0.0, 3.0, 2.0 };
     const weighted_stats_summary = FV.weightedSummaryStatsSliceAs(&stats_input, &stats_weights, f64).?;
     try std.testing.expectEqual(@as(usize, 3), weighted_stats_summary.count);
