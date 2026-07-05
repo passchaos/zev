@@ -3787,6 +3787,35 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return max_error;
         }
 
+        /// Mean Huber loss for expected/actual values.
+        ///
+        /// Residuals with magnitude up to `delta` use squared loss
+        /// `0.5 * residual²`; larger residuals use linear loss
+        /// `delta * (abs(residual) - 0.5 * delta)`.
+        pub inline fn huberLossSliceAs(expected: []const T, actual: []const T, comptime U: type, delta: U) ?U {
+            comptime requireFloatLane(T, "huberLossSliceAs");
+            comptime requireFloatLane(U, "huberLossSliceAs");
+            if (expected.len == 0 or actual.len < expected.len or delta <= 0) return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (expected, actual[0..expected.len]) |e, a| {
+                const residual = @as(U, @floatCast(a)) - @as(U, @floatCast(e));
+                const abs_error = @abs(residual);
+                const value = if (abs_error <= delta)
+                    @as(U, 0.5) * abs_error * abs_error
+                else
+                    delta * (abs_error - @as(U, 0.5) * delta);
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(expected.len));
+        }
+
         pub fn ErrorMetrics(comptime U: type) type {
             comptime requireFloatLane(U, "ErrorMetrics");
             return struct {
@@ -12221,6 +12250,8 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), FV.meanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 0.75)), FV.rootMeanSquaredErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), FV.maxAbsoluteErrorSliceAs(&stats_input, &predicted, f64).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.375), FV.huberLossSliceAs(&stats_input, &predicted, f64, 1.0).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.8125), FV.huberLossSliceAs(&[_]f32{ 0.0, 0.0 }, &[_]f32{ 0.5, 2.0 }, f64, 1.0).?, 0.00001);
     const error_metrics = FV.errorMetricsSliceAs(&stats_input, &predicted, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), error_metrics.mean_absolute_error, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.75), error_metrics.mean_squared_error, 0.00001);
@@ -12231,6 +12262,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.meanAbsoluteErrorSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.meanSquaredErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.maxAbsoluteErrorSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
+    try std.testing.expectEqual(@as(?f64, null), FV.huberLossSliceAs(&[_]f32{}, &predicted, f64, 1.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.huberLossSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64, 1.0));
+    try std.testing.expectEqual(@as(?f64, null), FV.huberLossSliceAs(&stats_input, &predicted, f64, 0.0));
     try std.testing.expectEqual(@as(?FV.ErrorMetrics(f64), null), FV.errorMetricsSliceAs(&[_]f32{}, &predicted, f64));
     try std.testing.expectEqual(@as(?FV.ErrorMetrics(f64), null), FV.errorMetricsSliceAs(&stats_input, &[_]f32{ 1.0, 2.0 }, f64));
     try std.testing.expectApproxEqAbs(@as(f64, 0.4), FV.r2ScoreSliceAs(&stats_input, &predicted, f64).?, 0.00001);
