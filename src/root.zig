@@ -6397,6 +6397,12 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return input.len;
         }
 
+        pub inline fn normalizeMinMaxSliceChecked(input: []const T, output: []T, constant_fill: T) ?usize {
+            comptime requireFloatLane(T, "normalizeMinMaxSliceChecked");
+            if (output.len < input.len) return null;
+            return normalizeMinMaxSlice(input, output, constant_fill);
+        }
+
         /// Min-max normalizes only lanes selected by `predicate`.
         ///
         /// Selected values are mapped to `(value - min) / (max - min)`, where
@@ -6444,6 +6450,18 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 output[i] = if (predicate(input[i])) (input[i] - min_value) / (max_value - min_value) else otherwise;
             }
             return selected_count;
+        }
+
+        pub inline fn normalizeMinMaxSliceWhereChecked(
+            input: []const T,
+            output: []T,
+            comptime predicate: fn (T) bool,
+            constant_fill: T,
+            otherwise: T,
+        ) ?usize {
+            comptime requireFloatLane(T, "normalizeMinMaxSliceWhereChecked");
+            if (output.len < input.len) return null;
+            return normalizeMinMaxSliceWhere(input, output, predicate, constant_fill, otherwise);
         }
 
         /// Stable softmax over a floating-point slice.
@@ -11657,9 +11675,12 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 1.0 / 3.0), normalized[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 2.0 / 3.0), normalized[3], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), normalized[4], 0.00001);
+    try std.testing.expectEqual(@as(?usize, norm_input.len), FV.normalizeMinMaxSliceChecked(&norm_input, &normalized, 0.5));
+    try std.testing.expectEqual(@as(?usize, null), FV.normalizeMinMaxSliceChecked(&norm_input, normalized[0..4], 0.5));
     try std.testing.expectEqual(constant_norm.len, FV.normalizeMinMaxSlice(&constant_norm, &constant_out, 0.5));
     try std.testing.expectEqual([_]f32{ 0.5, 0.5, 0.5 }, constant_out);
     try std.testing.expectEqual(@as(usize, 0), FV.normalizeMinMaxSlice(&[_]f32{}, &constant_out, 0.5));
+    try std.testing.expectEqual(@as(?usize, 0), FV.normalizeMinMaxSliceChecked(&[_]f32{}, constant_out[0..0], 0.5));
     const masked_norm_input = [_]f32{ -2.0, 1.0, 3.0, -4.0, 5.0 };
     var masked_norm_output = [_]f32{0} ** masked_norm_input.len;
     try std.testing.expectEqual(@as(usize, 3), FV.normalizeMinMaxSliceWhere(&masked_norm_input, &masked_norm_output, positiveF32, 0.5, -1.0));
@@ -11668,10 +11689,13 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 0.5), masked_norm_output[2], 0.00001);
     try std.testing.expectEqual(@as(f32, -1.0), masked_norm_output[3]);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), masked_norm_output[4], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 3), FV.normalizeMinMaxSliceWhereChecked(&masked_norm_input, &masked_norm_output, positiveF32, 0.5, -1.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.normalizeMinMaxSliceWhereChecked(&masked_norm_input, masked_norm_output[0..4], positiveF32, 0.5, -1.0));
     var masked_constant_output = [_]f32{0} ** constant_norm.len;
     try std.testing.expectEqual(constant_norm.len, FV.normalizeMinMaxSliceWhere(&constant_norm, &masked_constant_output, positiveF32, 0.25, -1.0));
     try std.testing.expectEqual([_]f32{ 0.25, 0.25, 0.25 }, masked_constant_output);
     try std.testing.expectEqual(@as(usize, 0), FV.normalizeMinMaxSliceWhere(&[_]f32{ -3.0, -1.0 }, &masked_norm_output, positiveF32, 0.5, -1.0));
+    try std.testing.expectEqual(@as(?usize, 0), FV.normalizeMinMaxSliceWhereChecked(&[_]f32{ -3.0, -1.0 }, masked_norm_output[0..2], positiveF32, 0.5, -1.0));
     const softmax_input = [_]f32{ 1.0, 2.0, 3.0 };
     var softmax_output = [_]f32{0} ** softmax_input.len;
     try std.testing.expectEqual(softmax_input.len, FV.softmaxSlice(&softmax_input, &softmax_output));
