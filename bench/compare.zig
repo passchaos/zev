@@ -1795,9 +1795,13 @@ noinline fn zevF32PositiveQuinticSum(data: []const f32) f32 {
     var acc1 = zero;
     var acc2 = zero;
     var acc3 = zero;
+    var acc4 = zero;
+    var acc5 = zero;
+    var acc6 = zero;
+    var acc7 = zero;
     var i: usize = 0;
-    while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
-        inline for (0..4) |chunk| {
+    while (i + V.lane_count * 8 <= data.len) : (i += V.lane_count * 8) {
+        inline for (0..8) |chunk| {
             const j = i + chunk * V.lane_count;
             const v = V.load(data[j..]);
             const squared = v.mul(v);
@@ -1807,11 +1811,15 @@ noinline fn zevF32PositiveQuinticSum(data: []const f32) f32 {
                 1 => acc1 = acc1.add(selected),
                 2 => acc2 = acc2.add(selected),
                 3 => acc3 = acc3.add(selected),
+                4 => acc4 = acc4.add(selected),
+                5 => acc5 = acc5.add(selected),
+                6 => acc6 = acc6.add(selected),
+                7 => acc7 = acc7.add(selected),
                 else => unreachable,
             }
         }
     }
-    var acc = acc0.add(acc1).add(acc2).add(acc3);
+    var acc = acc0.add(acc1).add(acc2).add(acc3).add(acc4).add(acc5).add(acc6).add(acc7);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         const squared = v.mul(v);
