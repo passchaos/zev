@@ -4104,6 +4104,29 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn BinaryAveragePrecisionAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "BinaryAveragePrecisionAtK");
+            return struct {
+                k: usize,
+                selected_count: usize,
+                true_positive: usize,
+                total_positive: usize,
+                average_precision: U,
+            };
+        }
+
+        pub fn WeightedBinaryAveragePrecisionAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedBinaryAveragePrecisionAtK");
+            return struct {
+                k: usize,
+                selected_count: usize,
+                true_positive_weight: U,
+                ideal_positive_weight: U,
+                total_positive_weight: U,
+                average_precision: U,
+            };
+        }
+
         pub fn BinaryReciprocalRankAtK(comptime U: type) type {
             comptime requireFloatLane(U, "BinaryReciprocalRankAtK");
             return struct {
@@ -7970,6 +7993,125 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return best;
+        }
+
+        /// Average precision at top-k for scored binary labels.
+        ///
+        /// Scores are sorted descending with the stable top-k semantics of
+        /// `topKSliceIndexesDesc`. Precision is accumulated at each positive
+        /// row in the selected prefix and normalized by `min(k, positives)`.
+        pub inline fn averagePrecisionAtKSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?BinaryAveragePrecisionAtK(U) {
+            comptime requireFloatLane(T, "averagePrecisionAtKSliceAs");
+            comptime requireFloatLane(U, "averagePrecisionAtKSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or k == 0) return null;
+            if (scratch_scores.len < scores.len or scratch_indexes.len < scores.len or scratch_top_indexes.len < @min(k, scores.len)) return null;
+
+            var total_positive: usize = 0;
+            for (expected_positive[0..scores.len]) |is_positive| {
+                total_positive += @intFromBool(is_positive);
+            }
+            if (total_positive == 0) return null;
+
+            const selected_count = topKSliceIndexesDesc(scores, scratch_scores, scratch_indexes, scratch_top_indexes, k);
+            var true_positive: usize = 0;
+            var precision_sum: U = 0;
+            for (scratch_top_indexes[0..selected_count], 0..) |index, rank| {
+                if (expected_positive[index]) {
+                    true_positive += 1;
+                    precision_sum += @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(rank + 1));
+                }
+            }
+            const normalizer: U = @floatFromInt(@min(total_positive, selected_count));
+            return .{
+                .k = k,
+                .selected_count = selected_count,
+                .true_positive = true_positive,
+                .total_positive = total_positive,
+                .average_precision = precision_sum / normalizer,
+            };
+        }
+
+        /// Sample-weighted average precision at top-k for scored binary labels.
+        ///
+        /// Positive rows contribute their sample weight. The accumulated weighted
+        /// precision is normalized by the ideal sum of the largest positive
+        /// weights that could fit in the selected top-k prefix.
+        pub inline fn weightedAveragePrecisionAtKSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            weights: []const T,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?WeightedBinaryAveragePrecisionAtK(U) {
+            comptime requireFloatLane(T, "weightedAveragePrecisionAtKSliceAs");
+            comptime requireFloatLane(U, "weightedAveragePrecisionAtKSliceAs");
+            if (scores.len == 0 or expected_positive.len < scores.len or weights.len < scores.len or k == 0) return null;
+            if (scratch_scores.len < scores.len or scratch_indexes.len < scores.len or scratch_top_indexes.len < @min(k, scores.len)) return null;
+
+            var total_positive_weight: U = 0;
+            var positive_count: usize = 0;
+            for (expected_positive[0..scores.len], weights[0..scores.len]) |is_positive, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (is_positive) {
+                    total_positive_weight += weight_wide;
+                    positive_count += 1;
+                }
+            }
+            if (total_positive_weight == 0) return null;
+
+            const selected_count = topKSliceIndexesDesc(scores, scratch_scores, scratch_indexes, scratch_top_indexes, k);
+            var selected_weight: U = 0;
+            var true_positive_weight: U = 0;
+            var precision_sum: U = 0;
+            for (scratch_top_indexes[0..selected_count]) |index| {
+                const weight_wide: U = @floatCast(weights[index]);
+                selected_weight += weight_wide;
+                if (expected_positive[index] and weight_wide > 0) {
+                    true_positive_weight += weight_wide;
+                    if (selected_weight != 0) precision_sum += (true_positive_weight / selected_weight) * weight_wide;
+                }
+            }
+
+            const ideal_scratch_scores = scratch_scores[0..positive_count];
+            var out_index: usize = 0;
+            for (expected_positive[0..scores.len], weights[0..scores.len]) |is_positive, weight| {
+                if (is_positive) {
+                    ideal_scratch_scores[out_index] = weight;
+                    out_index += 1;
+                }
+            }
+            var ideal_positive_weight: U = 0;
+            var ideal_rank: usize = 0;
+            while (ideal_rank < @min(selected_count, positive_count)) : (ideal_rank += 1) {
+                var best_index = ideal_rank;
+                var scan = ideal_rank + 1;
+                while (scan < positive_count) : (scan += 1) {
+                    if (ideal_scratch_scores[scan] > ideal_scratch_scores[best_index]) best_index = scan;
+                }
+                if (best_index != ideal_rank) std.mem.swap(T, &ideal_scratch_scores[ideal_rank], &ideal_scratch_scores[best_index]);
+                ideal_positive_weight += @floatCast(ideal_scratch_scores[ideal_rank]);
+            }
+            if (ideal_positive_weight == 0) return null;
+            return .{
+                .k = k,
+                .selected_count = selected_count,
+                .true_positive_weight = true_positive_weight,
+                .ideal_positive_weight = ideal_positive_weight,
+                .total_positive_weight = total_positive_weight,
+                .average_precision = precision_sum / ideal_positive_weight,
+            };
         }
 
         /// Reciprocal rank at top-k for scored binary labels.
@@ -17241,6 +17383,23 @@ test "slice pipeline helpers" {
     var score_topk_scratch = [_]f32{0} ** threshold_scores.len;
     var score_topk_index_scratch = [_]usize{0} ** threshold_scores.len;
     var score_topk_indexes = [_]usize{0} ** threshold_scores.len;
+    const ap_at_3 = FV.averagePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), ap_at_3.k);
+    try std.testing.expectEqual(@as(usize, 3), ap_at_3.selected_count);
+    try std.testing.expectEqual(@as(usize, 2), ap_at_3.true_positive);
+    try std.testing.expectEqual(@as(usize, 5), ap_at_3.total_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), ap_at_3.average_precision, 0.00001);
+    const ap_at_large_k = FV.averagePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, threshold_scores.len + 5, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 418.0 / 525.0), ap_at_large_k.average_precision, 0.00001);
+    const weighted_ap_at_3 = FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), weighted_ap_at_3.k);
+    try std.testing.expectEqual(@as(usize, 3), weighted_ap_at_3.selected_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5), weighted_ap_at_3.true_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.5), weighted_ap_at_3.ideal_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.5), weighted_ap_at_3.total_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_ap_at_3.average_precision, 0.00001);
+    const weighted_ap_unit_at_3 = FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{1.0} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64).?;
+    try std.testing.expectApproxEqAbs(ap_at_3.average_precision, weighted_ap_unit_at_3.average_precision, 0.00001);
     const rr_scores = [_]f32{ 0.9, 0.8, 0.7, 0.6 };
     const rr_labels = [_]bool{ false, false, true, true };
     const rr_weights = [_]f32{ 1.0, 1.0, 2.0, 1.0 };
@@ -17666,6 +17825,22 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, &weighted_precision_recall_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedPrecisionRecallCurveSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, f64, &auc_scratch_scores, &auc_scratch_labels, &weighted_ap_scratch, weighted_precision_recall_curve[0..8]));
+    try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&[_]f32{}, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, 0, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, score_topk_scratch[0..8], &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, score_topk_index_scratch[0..8], &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.BinaryAveragePrecisionAtK(f64), null), FV.averagePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, score_topk_indexes[0..2], f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&[_]f32{}, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, threshold_weights[0..8], 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, &negative_threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &[_]bool{false} ** threshold_scores.len, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, &[_]f32{0.0} ** threshold_scores.len, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, score_topk_scratch[0..8], &score_topk_index_scratch, &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, score_topk_index_scratch[0..8], &score_topk_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedBinaryAveragePrecisionAtK(f64), null), FV.weightedAveragePrecisionAtKSliceAs(&threshold_scores, &expected_positive_flags, &threshold_weights, 3, &score_topk_scratch, &score_topk_index_scratch, score_topk_indexes[0..2], f64));
     try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&[_]f32{}, &expected_positive_flags, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
     try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&threshold_scores, &expected_positive_flags, 0, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
     try std.testing.expectEqual(@as(?FV.BinaryReciprocalRankAtK(f64), null), FV.reciprocalRankAtKSliceAs(&threshold_scores, &[_]bool{ true, false }, 3, &score_topk_scratch, &score_topk_index_scratch, &score_topk_indexes, f64));
