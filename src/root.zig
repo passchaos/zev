@@ -1347,16 +1347,38 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return carry;
         }
 
+        pub inline fn scanSliceChecked(
+            input: []const T,
+            output: []T,
+            comptime op: std.builtin.ReduceOp,
+            initial: T,
+        ) ?T {
+            if (output.len < input.len) return null;
+            return scanSlice(input, output, op, initial);
+        }
+
         pub inline fn scanSliceAdd(input: []const T, output: []T, initial: T) T {
             return scanSlice(input, output, .Add, initial);
+        }
+
+        pub inline fn scanSliceAddChecked(input: []const T, output: []T, initial: T) ?T {
+            return scanSliceChecked(input, output, .Add, initial);
         }
 
         pub inline fn scanSliceMin(input: []const T, output: []T, initial: T) T {
             return scanSlice(input, output, .Min, initial);
         }
 
+        pub inline fn scanSliceMinChecked(input: []const T, output: []T, initial: T) ?T {
+            return scanSliceChecked(input, output, .Min, initial);
+        }
+
         pub inline fn scanSliceMax(input: []const T, output: []T, initial: T) T {
             return scanSlice(input, output, .Max, initial);
+        }
+
+        pub inline fn scanSliceMaxChecked(input: []const T, output: []T, initial: T) ?T {
+            return scanSliceChecked(input, output, .Max, initial);
         }
 
         pub inline fn scanSliceAnd(input: []const T, output: []T, initial: T) T {
@@ -1364,14 +1386,29 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return scanSlice(input, output, .And, initial);
         }
 
+        pub inline fn scanSliceAndChecked(input: []const T, output: []T, initial: T) ?T {
+            comptime requireIntLane(T, "scanSliceAndChecked");
+            return scanSliceChecked(input, output, .And, initial);
+        }
+
         pub inline fn scanSliceOr(input: []const T, output: []T, initial: T) T {
             comptime requireIntLane(T, "scanSliceOr");
             return scanSlice(input, output, .Or, initial);
         }
 
+        pub inline fn scanSliceOrChecked(input: []const T, output: []T, initial: T) ?T {
+            comptime requireIntLane(T, "scanSliceOrChecked");
+            return scanSliceChecked(input, output, .Or, initial);
+        }
+
         pub inline fn scanSliceXor(input: []const T, output: []T, initial: T) T {
             comptime requireIntLane(T, "scanSliceXor");
             return scanSlice(input, output, .Xor, initial);
+        }
+
+        pub inline fn scanSliceXorChecked(input: []const T, output: []T, initial: T) ?T {
+            comptime requireIntLane(T, "scanSliceXorChecked");
+            return scanSliceChecked(input, output, .Xor, initial);
         }
 
         pub inline fn reduceAddCompensatedAs(self: Self, comptime U: type) U {
@@ -10283,12 +10320,19 @@ test "slice pipeline helpers" {
     var scanned_add = [_]i32{0} ** input.len;
     try std.testing.expectEqual(@as(i32, 21), V.scanSliceAdd(&input, &scanned_add, 1));
     try std.testing.expectEqual([_]i32{ -2, -2, 2, -3, 3, 10, 2, 11, 21 }, scanned_add);
+    try std.testing.expectEqual(@as(?i32, 21), V.scanSliceAddChecked(&input, &scanned_add, 1));
+    try std.testing.expectEqual(@as(?i32, null), V.scanSliceAddChecked(&input, scanned_add[0 .. input.len - 1], 1));
+    try std.testing.expectEqual(@as(?i32, 7), V.scanSliceAddChecked(&[_]i32{}, scanned_add[0..0], 7));
     var scanned_min = [_]i32{0} ** input.len;
     try std.testing.expectEqual(@as(i32, -8), V.scanSliceMin(&input, &scanned_min, 5));
     try std.testing.expectEqual([_]i32{ -3, -3, -3, -5, -5, -5, -8, -8, -8 }, scanned_min);
+    try std.testing.expectEqual(@as(?i32, -8), V.scanSliceMinChecked(&input, &scanned_min, 5));
+    try std.testing.expectEqual(@as(?i32, null), V.scanSliceMinChecked(&input, scanned_min[0 .. input.len - 1], 5));
     var scanned_max = [_]i32{0} ** input.len;
     try std.testing.expectEqual(@as(i32, 10), V.scanSliceMax(&input, &scanned_max, -10));
     try std.testing.expectEqual([_]i32{ -3, 0, 4, 4, 6, 7, 7, 9, 10 }, scanned_max);
+    try std.testing.expectEqual(@as(?i32, 10), V.scanSliceMaxChecked(&input, &scanned_max, -10));
+    try std.testing.expectEqual(@as(?i32, null), V.scanSliceMaxChecked(&input, scanned_max[0 .. input.len - 1], -10));
     try std.testing.expectEqual(@as(usize, 5), V.countSliceWhere(&input, isPositiveBoolI32));
     try std.testing.expect(V.anySliceWhere(&input, isPositiveBoolI32));
     try std.testing.expect(!V.allSliceWhere(&input, isPositiveBoolI32));
@@ -10991,15 +11035,23 @@ test "slice pipeline helpers" {
     var scanned_and = [_]u8{0} ** bytes.len;
     try std.testing.expectEqual(@as(u8, 0), B.scanSlice(&bytes, &scanned_and, .And, 0xff));
     try std.testing.expectEqual([_]u8{ 250, 10, 0, 0, 0, 0, 0, 0, 0 }, scanned_and);
+    try std.testing.expectEqual(@as(?u8, 0), B.scanSliceChecked(&bytes, &scanned_and, .And, 0xff));
+    try std.testing.expectEqual(@as(?u8, null), B.scanSliceChecked(&bytes, scanned_and[0 .. bytes.len - 1], .And, 0xff));
     @memset(&scanned_and, 0);
     try std.testing.expectEqual(@as(u8, 0), B.scanSliceAnd(&bytes, &scanned_and, 0xff));
     try std.testing.expectEqual([_]u8{ 250, 10, 0, 0, 0, 0, 0, 0, 0 }, scanned_and);
+    try std.testing.expectEqual(@as(?u8, 0), B.scanSliceAndChecked(&bytes, &scanned_and, 0xff));
+    try std.testing.expectEqual(@as(?u8, null), B.scanSliceAndChecked(&bytes, scanned_and[0 .. bytes.len - 1], 0xff));
     var scanned_or = [_]u8{0} ** bytes.len;
     try std.testing.expectEqual(@as(u8, 254), B.scanSliceOr(&bytes, &scanned_or, 0));
     try std.testing.expectEqual([_]u8{ 250, 250, 254, 254, 254, 254, 254, 254, 254 }, scanned_or);
+    try std.testing.expectEqual(@as(?u8, 254), B.scanSliceOrChecked(&bytes, &scanned_or, 0));
+    try std.testing.expectEqual(@as(?u8, null), B.scanSliceOrChecked(&bytes, scanned_or[0 .. bytes.len - 1], 0));
     var scanned_xor = [_]u8{0} ** bytes.len;
     try std.testing.expectEqual(@as(u8, 202), B.scanSliceXor(&bytes, &scanned_xor, 0));
     try std.testing.expectEqual([_]u8{ 250, 240, 228, 250, 210, 224, 220, 154, 202 }, scanned_xor);
+    try std.testing.expectEqual(@as(?u8, 202), B.scanSliceXorChecked(&bytes, &scanned_xor, 0));
+    try std.testing.expectEqual(@as(?u8, null), B.scanSliceXorChecked(&bytes, scanned_xor[0 .. bytes.len - 1], 0));
 
     const floats = [_]f32{ 1.0e20, 1.0, -1.0e20, 3.0, 4.0 };
     const ones = [_]f32{ 1.0, 1.0, 1.0, 1.0, 1.0 };
