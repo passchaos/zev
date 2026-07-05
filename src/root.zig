@@ -5312,6 +5312,112 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return true;
         }
 
+        inline fn anySliceCompare(input: []const T, value: T, comptime op: enum { eq, ne, lt, le, gt, ge }) bool {
+            const value_v = splat(value);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = switch (op) {
+                    .eq => v.eq(value_v),
+                    .ne => v.ne(value_v),
+                    .lt => v.lt(value_v),
+                    .le => v.le(value_v),
+                    .gt => v.gt(value_v),
+                    .ge => v.ge(value_v),
+                };
+                if (mask.any()) return true;
+            }
+            while (i < input.len) : (i += 1) {
+                const matched = switch (op) {
+                    .eq => input[i] == value,
+                    .ne => input[i] != value,
+                    .lt => input[i] < value,
+                    .le => input[i] <= value,
+                    .gt => input[i] > value,
+                    .ge => input[i] >= value,
+                };
+                if (matched) return true;
+            }
+            return false;
+        }
+
+        inline fn allSliceCompare(input: []const T, value: T, comptime op: enum { eq, ne, lt, le, gt, ge }) bool {
+            const value_v = splat(value);
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const v = load(input[i..]);
+                const mask = switch (op) {
+                    .eq => v.eq(value_v),
+                    .ne => v.ne(value_v),
+                    .lt => v.lt(value_v),
+                    .le => v.le(value_v),
+                    .gt => v.gt(value_v),
+                    .ge => v.ge(value_v),
+                };
+                if (!mask.all()) return false;
+            }
+            while (i < input.len) : (i += 1) {
+                const matched = switch (op) {
+                    .eq => input[i] == value,
+                    .ne => input[i] != value,
+                    .lt => input[i] < value,
+                    .le => input[i] <= value,
+                    .gt => input[i] > value,
+                    .ge => input[i] >= value,
+                };
+                if (!matched) return false;
+            }
+            return true;
+        }
+
+        pub inline fn anySliceEq(input: []const T, value: T) bool {
+            return anySliceCompare(input, value, .eq);
+        }
+
+        pub inline fn anySliceNe(input: []const T, value: T) bool {
+            return anySliceCompare(input, value, .ne);
+        }
+
+        pub inline fn anySliceLt(input: []const T, value: T) bool {
+            return anySliceCompare(input, value, .lt);
+        }
+
+        pub inline fn anySliceLe(input: []const T, value: T) bool {
+            return anySliceCompare(input, value, .le);
+        }
+
+        pub inline fn anySliceGt(input: []const T, value: T) bool {
+            return anySliceCompare(input, value, .gt);
+        }
+
+        pub inline fn anySliceGe(input: []const T, value: T) bool {
+            return anySliceCompare(input, value, .ge);
+        }
+
+        pub inline fn allSliceEq(input: []const T, value: T) bool {
+            return allSliceCompare(input, value, .eq);
+        }
+
+        pub inline fn allSliceNe(input: []const T, value: T) bool {
+            return allSliceCompare(input, value, .ne);
+        }
+
+        pub inline fn allSliceLt(input: []const T, value: T) bool {
+            return allSliceCompare(input, value, .lt);
+        }
+
+        pub inline fn allSliceLe(input: []const T, value: T) bool {
+            return allSliceCompare(input, value, .le);
+        }
+
+        pub inline fn allSliceGt(input: []const T, value: T) bool {
+            return allSliceCompare(input, value, .gt);
+        }
+
+        pub inline fn allSliceGe(input: []const T, value: T) bool {
+            return allSliceCompare(input, value, .ge);
+        }
+
         pub inline fn firstSliceIndexWhere(input: []const T, comptime predicate: fn (T) bool) ?usize {
             var i: usize = 0;
             while (i + lanes <= input.len) : (i += lanes) {
@@ -8995,6 +9101,23 @@ test "slice pipeline helpers" {
     try std.testing.expect(V.anySliceWhere(&input, isPositiveBoolI32));
     try std.testing.expect(!V.allSliceWhere(&input, isPositiveBoolI32));
     try std.testing.expect(V.allSliceWhere(&[_]i32{ 1, 2, 3, 4, 5 }, isPositiveBoolI32));
+    try std.testing.expect(V.anySliceEq(&input, 6));
+    try std.testing.expect(!V.anySliceEq(&input, 42));
+    try std.testing.expect(V.anySliceNe(&input, 0));
+    try std.testing.expect(!V.anySliceNe(&[_]i32{ 7, 7, 7 }, 7));
+    try std.testing.expect(V.anySliceLt(&input, -7));
+    try std.testing.expect(V.anySliceLe(&input, -8));
+    try std.testing.expect(V.anySliceGt(&input, 9));
+    try std.testing.expect(V.anySliceGe(&input, 10));
+    try std.testing.expect(V.allSliceEq(&[_]i32{ 5, 5, 5 }, 5));
+    try std.testing.expect(!V.allSliceEq(&input, 0));
+    try std.testing.expect(V.allSliceNe(&[_]i32{ 1, 2, 3 }, 0));
+    try std.testing.expect(V.allSliceLt(&[_]i32{ -3, -2, -1 }, 0));
+    try std.testing.expect(V.allSliceLe(&[_]i32{ -3, 0, 0 }, 0));
+    try std.testing.expect(V.allSliceGt(&[_]i32{ 1, 2, 3 }, 0));
+    try std.testing.expect(V.allSliceGe(&[_]i32{ 0, 2, 3 }, 0));
+    try std.testing.expect(V.allSliceEq(&[_]i32{}, 5));
+    try std.testing.expect(!V.anySliceEq(&[_]i32{}, 5));
     try std.testing.expectEqual(@as(?usize, 2), V.firstSliceIndexWhere(&input, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?usize, 8), V.lastSliceIndexWhere(&input, isPositiveBoolI32));
     try std.testing.expectEqual(@as(?usize, 4), V.firstSliceIndexEq(&input, 6));
