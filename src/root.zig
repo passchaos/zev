@@ -2658,6 +2658,20 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn WeightedSummaryStats(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedSummaryStats");
+            return struct {
+                count: usize,
+                weight_sum: U,
+                min: T,
+                max: T,
+                weighted_sum: U,
+                mean: U,
+                variance: U,
+                stddev: U,
+            };
+        }
+
         /// Fused population summary statistics in one vectorized slice pass.
         ///
         /// The accumulator/result lane `U` is floating-point, so integer input
@@ -2703,6 +2717,94 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 .min = min_value,
                 .max = max_value,
                 .sum = sum,
+                .mean = mean,
+                .variance = variance,
+                .stddev = @sqrt(variance),
+            };
+        }
+
+        /// Fused weighted population summary statistics in one vectorized
+        /// slice pass.
+        ///
+        /// Weights share the input lane type and are accumulated as `U`.
+        /// Negative weights are invalid and return null. Zero-weight lanes do
+        /// not contribute to `count`, min/max, weighted sum, mean, or variance.
+        /// Returns null for empty input, insufficient weights, all-zero
+        /// weights, or any negative weight.
+        pub inline fn weightedSummaryStatsSliceAs(input: []const T, weights: []const T, comptime U: type) ?WeightedSummaryStats(U) {
+            comptime requireFloatLane(U, "weightedSummaryStatsSliceAs");
+            if (input.len == 0 or weights.len < input.len) return null;
+
+            const Wide = Vec(U, lanes);
+            const zero_t = zero();
+            var count: usize = 0;
+            var weight_sum_v = Wide.zero();
+            var weighted_sum_v = Wide.zero();
+            var weighted_sq_sum_v = Wide.zero();
+            var min_value: T = undefined;
+            var max_value: T = undefined;
+
+            var i: usize = 0;
+            while (i + lanes <= input.len) : (i += lanes) {
+                const values = load(input[i..]);
+                const w = load(weights[i..]);
+                if (w.lt(zero_t).any()) return null;
+
+                const active = w.gt(zero_t);
+                if (active.any()) {
+                    const first = values.extractRuntime(active.firstTrue().?);
+                    const chunk_min = values.reduceMinWhere(active, first);
+                    const chunk_max = values.reduceMaxWhere(active, first);
+                    if (count == 0) {
+                        min_value = chunk_min;
+                        max_value = chunk_max;
+                    } else {
+                        min_value = @min(min_value, chunk_min);
+                        max_value = @max(max_value, chunk_max);
+                    }
+                    count += active.count();
+
+                    const wide_values = values.cast(U);
+                    const selected_weights = active.select(U, w.cast(U), Wide.zero());
+                    weight_sum_v = weight_sum_v.add(selected_weights);
+                    weighted_sum_v = weighted_sum_v.add(wide_values.mul(selected_weights));
+                    weighted_sq_sum_v = weighted_sq_sum_v.add(wide_values.mul(wide_values).mul(selected_weights));
+                }
+            }
+
+            var weight_sum = weight_sum_v.reduceAdd();
+            var weighted_sum = weighted_sum_v.reduceAdd();
+            var weighted_sq_sum = weighted_sq_sum_v.reduceAdd();
+            while (i < input.len) : (i += 1) {
+                const weight = weights[i];
+                if (weight < zeroScalar(T)) return null;
+                if (weight > zeroScalar(T)) {
+                    if (count == 0) {
+                        min_value = input[i];
+                        max_value = input[i];
+                    } else {
+                        min_value = @min(min_value, input[i]);
+                        max_value = @max(max_value, input[i]);
+                    }
+                    count += 1;
+
+                    const value_wide = castScalar(U, input[i]);
+                    const weight_wide = castScalar(U, weight);
+                    weight_sum += weight_wide;
+                    weighted_sum += value_wide * weight_wide;
+                    weighted_sq_sum += value_wide * value_wide * weight_wide;
+                }
+            }
+            if (count == 0 or weight_sum == 0) return null;
+
+            const mean = weighted_sum / weight_sum;
+            const variance = @max(@as(U, 0), weighted_sq_sum / weight_sum - mean * mean);
+            return .{
+                .count = count,
+                .weight_sum = weight_sum,
+                .min = min_value,
+                .max = max_value,
+                .weighted_sum = weighted_sum,
                 .mean = mean,
                 .variance = variance,
                 .stddev = @sqrt(variance),
@@ -8824,12 +8926,30 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), stats_summary.mean, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.25), stats_summary.variance, 0.00001);
     try std.testing.expectApproxEqAbs(@sqrt(@as(f64, 1.25)), stats_summary.stddev, 0.00001);
+    const stats_weights = [_]f32{ 1.0, 0.0, 3.0, 2.0 };
+    const weighted_stats_summary = FV.weightedSummaryStatsSliceAs(&stats_input, &stats_weights, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), weighted_stats_summary.count);
+    try std.testing.expectEqual(@as(f32, 1.0), weighted_stats_summary.min);
+    try std.testing.expectEqual(@as(f32, 4.0), weighted_stats_summary.max);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), weighted_stats_summary.weight_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 18.0), weighted_stats_summary.weighted_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), weighted_stats_summary.mean, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_stats_summary.variance, 0.00001);
     const byte_summary = B.summaryStatsSliceAs(&bytes, f64).?;
     try std.testing.expectEqual(bytes.len, byte_summary.count);
     try std.testing.expectEqual(@as(u8, 10), byte_summary.min);
     try std.testing.expectEqual(@as(u8, 250), byte_summary.max);
     try std.testing.expectApproxEqAbs(@as(f64, 610.0), byte_summary.sum, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 610.0 / 9.0), byte_summary.mean, 0.00001);
+    const byte_summary_weights = [_]u8{ 0, 1, 1, 0, 2, 0, 0, 1, 0 };
+    const weighted_byte_summary = B.weightedSummaryStatsSliceAs(&bytes, &byte_summary_weights, f64).?;
+    try std.testing.expectEqual(@as(usize, 4), weighted_byte_summary.count);
+    try std.testing.expectEqual(@as(u8, 10), weighted_byte_summary.min);
+    try std.testing.expectEqual(@as(u8, 70), weighted_byte_summary.max);
+    try std.testing.expectApproxEqAbs(@as(f64, 5.0), weighted_byte_summary.weight_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 180.0), weighted_byte_summary.weighted_sum, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 36.0), weighted_byte_summary.mean, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 424.0), weighted_byte_summary.variance, 0.00001);
     const small_byte_summary = B.summaryStatsSliceWhereAs(&bytes, lessThan100U8, f64).?;
     try std.testing.expectEqual(@as(usize, 8), small_byte_summary.count);
     try std.testing.expectEqual(@as(u8, 10), small_byte_summary.min);
@@ -8839,6 +8959,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.varianceSliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?FV.SummaryStats(f64), null), FV.summaryStatsSliceAs(&[_]f32{}, f64));
     try std.testing.expectEqual(@as(?FV.SummaryStats(f64), null), FV.summaryStatsSliceWhereAs(&[_]f32{ -1.0, -2.0 }, positiveF32, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedSummaryStats(f64), null), FV.weightedSummaryStatsSliceAs(&[_]f32{}, &stats_weights, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedSummaryStats(f64), null), FV.weightedSummaryStatsSliceAs(&stats_input, &[_]f32{ 0.0, 0.0, 0.0, 0.0 }, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedSummaryStats(f64), null), FV.weightedSummaryStatsSliceAs(&stats_input, &[_]f32{ 1.0, -1.0, 1.0, 1.0 }, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedSummaryStats(f64), null), FV.weightedSummaryStatsSliceAs(&stats_input, &[_]f32{ 1.0, 1.0 }, f64));
     const stats_double = [_]f32{ 2.0, 4.0, 6.0, 8.0 };
     const stats_inverse = [_]f32{ 8.0, 6.0, 4.0, 2.0 };
     const predicted = [_]f32{ 1.0, 3.0, 2.0, 5.0 };
