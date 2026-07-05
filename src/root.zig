@@ -8013,6 +8013,23 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return Vec(usize, lanes).multiclassClassMetricsFromConfusionMatrixAs(scratch_confusion_matrix, class_count, U, output);
         }
 
+        /// Builds a multiclass confusion matrix from row-major scores and
+        /// writes normalized rates.
+        pub inline fn multiclassConfusionMatrixRatesFromScoreRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            scratch_confusion_matrix: []usize,
+            comptime U: type,
+            normalization: ConfusionMatrixNormalization,
+            output: []U,
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassConfusionMatrixRatesFromScoreRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassConfusionMatrixRatesFromScoreRowsSliceAs");
+            _ = multiclassConfusionMatrixFromScoreRowsSlice(scores, expected_labels, class_count, scratch_confusion_matrix) orelse return null;
+            return Vec(usize, lanes).multiclassConfusionMatrixRatesFromConfusionMatrixAs(scratch_confusion_matrix, class_count, U, normalization, output);
+        }
+
         /// Builds a sample-weighted multiclass confusion matrix from row-major
         /// scores and immediately computes the derived weighted metrics.
         pub inline fn weightedMulticlassMetricsFromScoreRowsSliceAs(
@@ -8044,6 +8061,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             comptime requireFloatLane(U, "weightedMulticlassClassMetricsFromScoreRowsSliceAs");
             _ = weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(scores, expected_labels, row_weights, class_count, U, scratch_confusion_weights) orelse return null;
             return weightedMulticlassClassMetricsFromConfusionMatrixAs(U, scratch_confusion_weights, class_count, output);
+        }
+
+        /// Builds a sample-weighted multiclass confusion matrix from row-major
+        /// scores and writes normalized rates.
+        pub inline fn weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_confusion_weights: []U,
+            normalization: ConfusionMatrixNormalization,
+            output: []U,
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs");
+            _ = weightedMulticlassConfusionMatrixFromScoreRowsSliceAs(scores, expected_labels, row_weights, class_count, U, scratch_confusion_weights) orelse return null;
+            return weightedMulticlassConfusionMatrixRatesFromConfusionMatrixAs(U, scratch_confusion_weights, class_count, normalization, output);
         }
 
         /// Builds a sample-weighted multiclass confusion matrix from row-major scores.
@@ -18143,6 +18178,13 @@ test "slice pipeline helpers" {
     const score_metrics_from_scores = FV.multiclassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), score_metrics_from_scores.accuracy, 0.00001);
     try std.testing.expectApproxEqAbs(B.multiclassMetricsFromConfusionMatrixAs(&score_confusion_matrix, 3, f64).?.macro_f1_score.?, score_metrics_from_scores.macro_f1_score.?, 0.00001);
+    var score_confusion_rates = [_]f64{0} ** 9;
+    try std.testing.expectEqual(@as(?usize, 9), FV.multiclassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64, .total, &score_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0 / 4.0, 0.0, 0.0, 0.0, 1.0 / 4.0, 0.0, 1.0 / 4.0, 1.0 / 4.0, 0.0 }, &score_confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), FV.multiclassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64, .row, &score_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0 / 2.0, 1.0 / 2.0, 0.0 }, &score_confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), FV.multiclassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64, .column, &score_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0 / 2.0, 0.0, 0.0, 0.0, 1.0 / 2.0, 0.0, 1.0 / 2.0, 1.0 / 2.0, 0.0 }, &score_confusion_rates);
     var score_class_metrics: [3]FV.MulticlassClassMetrics(f64) = undefined;
     try std.testing.expectEqual(@as(?usize, 3), FV.multiclassClassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64, &score_class_metrics));
     try std.testing.expectEqual(@as(usize, 0), score_class_metrics[0].class_index);
@@ -18171,6 +18213,13 @@ test "slice pipeline helpers" {
     const weighted_score_metrics_from_scores = FV.weightedMulticlassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix).?;
     try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_score_metrics_from_scores.accuracy, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_score_metrics_from_scores.weighted_support, 0.00001);
+    var weighted_score_confusion_rates = [_]f64{0} ** 9;
+    try std.testing.expectEqual(@as(?usize, 9), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, .total, &weighted_score_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 3.0 / 10.0, 0.0, 0.0, 0.0, 1.0 / 10.0, 0.0, 2.0 / 10.0, 4.0 / 10.0, 0.0 }, &weighted_score_confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, .row, &weighted_score_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 0.0 }, &weighted_score_confusion_rates);
+    try std.testing.expectEqual(@as(?usize, 9), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, .column, &weighted_score_confusion_rates));
+    try std.testing.expectEqualSlices(f64, &.{ 3.0 / 5.0, 0.0, 0.0, 0.0, 1.0 / 5.0, 0.0, 2.0 / 5.0, 4.0 / 5.0, 0.0 }, &weighted_score_confusion_rates);
     var weighted_score_class_metrics: [3]FV.WeightedMulticlassClassMetrics(f64) = undefined;
     try std.testing.expectEqual(@as(?usize, 3), FV.weightedMulticlassClassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, &weighted_score_class_metrics));
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), weighted_score_class_metrics[0].true_positive, 0.00001);
@@ -18212,6 +18261,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassClassMetricsFromScoreRowsSliceAs(&class_scores, &[_]usize{3}, 3, &score_confusion_matrix, f64, &score_class_metrics));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassClassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, score_confusion_matrix[0..8], f64, &score_class_metrics));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassClassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64, score_class_metrics[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixRatesFromScoreRowsSliceAs(&[_]f32{}, &topk_expected_labels, 3, &score_confusion_matrix, f64, .total, &score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixRatesFromScoreRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, &score_confusion_matrix, f64, .total, &score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &[_]usize{3}, 3, &score_confusion_matrix, f64, .total, &score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, score_confusion_matrix[0..8], f64, .total, &score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, 3, &score_confusion_matrix, f64, .total, score_confusion_rates[0..8]));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassClassMetricsFromScoreRowsSliceAs(&[_]f32{}, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, &weighted_score_class_metrics));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassClassMetricsFromScoreRowsSliceAs(class_scores[0..11], &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, &weighted_score_class_metrics));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassClassMetricsFromScoreRowsSliceAs(&class_scores, &[_]usize{3}, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, &weighted_score_class_metrics));
@@ -18220,6 +18274,14 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassClassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &weighted_score_confusion_matrix, &weighted_score_class_metrics));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassClassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, weighted_score_confusion_matrix[0..8], &weighted_score_class_metrics));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassClassMetricsFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, weighted_score_class_metrics[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&[_]f32{}, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, .total, &weighted_score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(class_scores[0..11], &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, .total, &weighted_score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &[_]usize{3}, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, .total, &weighted_score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, f64, &weighted_score_confusion_matrix, .total, &weighted_score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, f64, &weighted_score_confusion_matrix, .total, &weighted_score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &weighted_score_confusion_matrix, .total, &weighted_score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, weighted_score_confusion_matrix[0..8], .total, &weighted_score_confusion_rates));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassConfusionMatrixRatesFromScoreRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &weighted_score_confusion_matrix, .total, weighted_score_confusion_rates[0..8]));
     var label_ranks = [_]usize{0} ** topk_expected_labels.len;
     try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.labelRanksRowsSlice(&class_scores, &topk_expected_labels, 3, &label_ranks));
     try std.testing.expectEqualSlices(usize, &.{ 1, 2, 1, 2 }, &label_ranks);
