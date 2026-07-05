@@ -17,21 +17,6 @@ taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/hig
 - Target summary reported by benchmark: `x86_64-linux`
 - Highway checkout path: `/tmp/highway`
 - CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
-- Benchmark note: this validation adds `f32_negative_cube_sum` and `f64_negative_cube_sum`, covering floating `sum(x * x * x) where x < 0` masked cubic reductions against real Google Highway. The zev side uses typed compare masks, `blend`, and scalar tails; the f32 path uses native-width four independent accumulators, while the f64 path uses a Zig-style `Fixed(f64, 1024)` accumulator. The Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Lt`, `IfThenElse`, two `Mul` operations, `Add`, and `ReduceSum`. Accepted focused gate-configuration rows for `f32_negative_cube_sum` were `1.141` / `1.152` at 1024, `1.084` / `1.065` at 4096, and `1.096` / `1.094` at 16384; `f64_negative_cube_sum` rows were `1.137` / `1.158`, `1.106` / `1.105`, and `1.128` / `1.127` for `highway_over_zev` / `avg_highway_over_zev`. The full `bench-gate` invocation exited successfully; a rerun retained 16384 rows of `1.153` / `1.173` for `f32_negative_cube_sum` and `1.127` / `1.143` for `f64_negative_cube_sum`. This extends the corpus to 254 unique kernels / 762 benchmark rows. The full gate still does not prove overall zev superiority over Highway: low average-time rows retained in the clean rerun included `f32_sqrt_store=0.986` and `u64_gather_stride_sum=0.994` at 16384. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
-
-## 2026-07-05 negative cube coverage validation
-
-- Command:
-
-```bash
-taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --summary all
-```
-
-- Gate threshold: `bench-gate` default `min_ratio=0.90`
-- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
-- Target summary reported by benchmark: `x86_64-linux`
-- Highway checkout path: `/tmp/highway`
-- CPU-affinity note: the benchmark process was pinned to CPU 0 (`taskset -c 0`).
 - Benchmark note: this validation adds `f32_negative_cube_sum` and `f64_negative_cube_sum`, covering floating `sum(x * x * x) where x < 0` masked cubic reductions against real Google Highway. The zev side uses typed compare masks, `blend`, and scalar tails; the f32 path uses native-width four independent accumulators, while the f64 path uses a Zig-style `Fixed(f64, 1024)` accumulator. The Highway baselines use `ScalableTag<float>` / `ScalableTag<double>`, `Lt`, `IfThenElse`, two `Mul` operations, `Add`, and `ReduceSum`. Accepted rerun rows for `f32_negative_cube_sum` were `1.143` / `1.147` at 1024, `1.093` / `1.115` at 4096, and `1.212` / `1.199` at 16384; `f64_negative_cube_sum` rows were `1.143` / `1.117`, `1.108` / `1.109`, and `1.133` / `1.131` for `highway_over_zev` / `avg_highway_over_zev`. The final full `bench-gate` invocation exited successfully; its retained 16384 rows were `1.127` / `1.170` for `f32_negative_cube_sum` and `1.127` / `1.138` for `f64_negative_cube_sum`. This extends the corpus to 254 unique kernels / 762 benchmark rows. The full gate still does not prove overall zev superiority over Highway: a retained sub-1 best-run row included `f64_sqrt_store=0.999` at 16384, and a low average-time row included `u64_gather_stride_sum=0.978` at 16384. Sqrt/store, gather/scatter, count, minmax, and other low-margin rows still need stabilization, and broad cross-target/full-kernel superiority remains unproven.
 
 ## 2026-07-05 positive cube coverage validation
