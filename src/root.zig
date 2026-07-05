@@ -2604,6 +2604,21 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return rows;
         }
 
+        pub inline fn scoreSquaredDistanceRowsSliceCheckedAs(
+            query: []const T,
+            candidates: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []U,
+        ) ?usize {
+            comptime requireFloatLane(T, "scoreSquaredDistanceRowsSliceCheckedAs");
+            comptime requireFloatLane(U, "scoreSquaredDistanceRowsSliceCheckedAs");
+            if (dimension == 0 or query.len < dimension or candidates.len < dimension or candidates.len % dimension != 0) return 0;
+            const rows = candidates.len / dimension;
+            if (output.len < rows) return null;
+            return scoreSquaredDistanceRowsSliceAs(query, candidates, dimension, U, output);
+        }
+
         /// Scores every row in a flat row-major candidate matrix by cosine
         /// similarity from `query`.
         ///
@@ -2641,6 +2656,22 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 }
             }
             return rows;
+        }
+
+        pub inline fn scoreCosineSimilarityRowsSliceCheckedAs(
+            query: []const T,
+            candidates: []const T,
+            dimension: usize,
+            comptime U: type,
+            output: []U,
+            zero_norm_fill: U,
+        ) ?usize {
+            comptime requireFloatLane(T, "scoreCosineSimilarityRowsSliceCheckedAs");
+            comptime requireFloatLane(U, "scoreCosineSimilarityRowsSliceCheckedAs");
+            if (dimension == 0 or query.len < dimension or candidates.len < dimension or candidates.len % dimension != 0) return 0;
+            const rows = candidates.len / dimension;
+            if (output.len < rows) return null;
+            return scoreCosineSimilarityRowsSliceAs(query, candidates, dimension, U, output, zero_norm_fill);
         }
 
         /// Scores every query row against every candidate row by squared
@@ -11178,6 +11209,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 25.0), l2_scores[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), l2_scores[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 100.0), l2_scores[3], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 4), FV.scoreSquaredDistanceRowsSliceCheckedAs(&l2_query, &l2_candidates, 2, f64, &l2_scores));
+    try std.testing.expectEqual(@as(?usize, null), FV.scoreSquaredDistanceRowsSliceCheckedAs(&l2_query, &l2_candidates, 2, f64, l2_scores[0..3]));
+    try std.testing.expectEqual(@as(?usize, 0), FV.scoreSquaredDistanceRowsSliceCheckedAs(&l2_query, &l2_candidates, 0, f64, l2_scores[0..0]));
     const l2_queries = [_]f32{
         3.0,  4.0,
         -3.0, -4.0,
@@ -11225,6 +11259,9 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), cosine_scores[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, -2.0), cosine_scores[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 33.0 / @sqrt(@as(f64, 1170.0))), cosine_scores[3], 0.00001);
+    try std.testing.expectEqual(@as(?usize, 4), FV.scoreCosineSimilarityRowsSliceCheckedAs(&stats_input, &cosine_candidates, stats_input.len, f64, &cosine_scores, -2.0));
+    try std.testing.expectEqual(@as(?usize, null), FV.scoreCosineSimilarityRowsSliceCheckedAs(&stats_input, &cosine_candidates, stats_input.len, f64, cosine_scores[0..3], -2.0));
+    try std.testing.expectEqual(@as(?usize, 0), FV.scoreCosineSimilarityRowsSliceCheckedAs(&stats_input, &cosine_candidates, 0, f64, cosine_scores[0..0], -2.0));
     const cosine_queries = [_]f32{
         1.0, 2.0, 3.0, 4.0,
         8.0, 6.0, 4.0, 2.0,
