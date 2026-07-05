@@ -7703,6 +7703,24 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return .{ .value = best_value, .count = best_count };
         }
 
+        pub inline fn modeSortedSliceChecked(input: []const T) ?Mode {
+            if (!isSortedSliceAsc(input)) return null;
+            return modeSortedSlice(input);
+        }
+
+        /// Descending-order counterpart to `modeSortedSlice`.
+        ///
+        /// Ties are resolved by the first run in descending order, so
+        /// descending inputs choose the largest tied value.
+        pub inline fn modeSortedSliceDesc(input: []const T) ?Mode {
+            return modeSortedSlice(input);
+        }
+
+        pub inline fn modeSortedSliceDescChecked(input: []const T) ?Mode {
+            if (!isSortedSliceDesc(input)) return null;
+            return modeSortedSliceDesc(input);
+        }
+
         /// Sorts a copy of `input` in `scratch` and returns the most frequent
         /// value. Ties are resolved by ascending value after sorting.
         pub inline fn modeSlice(input: []const T, scratch: []T) ?Mode {
@@ -10045,6 +10063,19 @@ test "slice pipeline helpers" {
     try std.testing.expect(sorted_mode != null);
     try std.testing.expectEqual(@as(i32, 4), sorted_mode.?.value);
     try std.testing.expectEqual(@as(usize, 3), sorted_mode.?.count);
+    const checked_sorted_mode = V.modeSortedSliceChecked(&histogram_scratch);
+    try std.testing.expect(checked_sorted_mode != null);
+    try std.testing.expectEqual(@as(i32, 4), checked_sorted_mode.?.value);
+    try std.testing.expectEqual(@as(?V.Mode, null), V.modeSortedSliceChecked(&[_]i32{ 4, -1, 4 }));
+    const sorted_desc_mode_input = [_]i32{ 7, 7, 7, 4, 4, 4, 2, 2, -1, -1 };
+    const sorted_desc_mode = V.modeSortedSliceDesc(&sorted_desc_mode_input);
+    try std.testing.expect(sorted_desc_mode != null);
+    try std.testing.expectEqual(@as(i32, 7), sorted_desc_mode.?.value);
+    try std.testing.expectEqual(@as(usize, 3), sorted_desc_mode.?.count);
+    const checked_sorted_desc_mode = V.modeSortedSliceDescChecked(&sorted_desc_mode_input);
+    try std.testing.expect(checked_sorted_desc_mode != null);
+    try std.testing.expectEqual(@as(i32, 7), checked_sorted_desc_mode.?.value);
+    try std.testing.expectEqual(@as(?V.Mode, null), V.modeSortedSliceDescChecked(&[_]i32{ 7, 4, 7 }));
     var unique_scratch = [_]i32{0} ** histogram_input.len;
     var unique_values = [_]i32{0} ** histogram_input.len;
     const unique_count = V.uniqueSlice(&histogram_input, &unique_scratch, &unique_values);
