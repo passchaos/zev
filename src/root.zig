@@ -4178,6 +4178,47 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn MultilabelRankingSummaryAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "MultilabelRankingSummaryAtK");
+            return struct {
+                k: usize,
+                top_count: usize,
+                selected_count: usize,
+                row_count: usize,
+                positive_row_count: usize,
+                true_positive: usize,
+                total_positive: usize,
+                precision: U,
+                recall: U,
+                mean_average_precision: U,
+                mean_reciprocal_rank: U,
+                dcg: U,
+                ideal_dcg: U,
+                ndcg: U,
+            };
+        }
+
+        pub fn WeightedMultilabelRankingSummaryAtK(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedMultilabelRankingSummaryAtK");
+            return struct {
+                k: usize,
+                top_count: usize,
+                selected_count: usize,
+                row_count: usize,
+                positive_row_weight: U,
+                selected_weight: U,
+                true_positive_weight: U,
+                total_positive_weight: U,
+                precision: U,
+                recall: U,
+                mean_average_precision: U,
+                mean_reciprocal_rank: U,
+                dcg: U,
+                ideal_dcg: U,
+                ndcg: U,
+            };
+        }
+
         pub fn MulticlassRankingSummaryAtK(comptime U: type) type {
             comptime requireFloatLane(U, "MulticlassRankingSummaryAtK");
             return struct {
@@ -5148,6 +5189,189 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 dest.recall = dest.true_positive_weight / total_positive_weight;
             }
             return k_values.len;
+        }
+
+        /// Fused top-k ranking summary for multilabel row-major scores.
+        ///
+        /// Each row may have zero or more expected positive labels. Precision
+        /// and recall are micro-averaged over selected label positions; MAP,
+        /// MRR, and NDCG are averaged/normalized over rows that have at least
+        /// one expected positive label.
+        pub inline fn multilabelRankingSummaryAtKRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?MultilabelRankingSummaryAtK(U) {
+            comptime requireFloatLane(T, "multilabelRankingSummaryAtKRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelRankingSummaryAtKRowsSliceAs");
+            if (label_count == 0 or k == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len) return null;
+            const row_count = scores.len / label_count;
+            const top_count = @min(k, label_count);
+            if (scratch_scores.len < label_count or scratch_indexes.len < label_count or scratch_top_indexes.len < top_count) return null;
+
+            var total_positive: usize = 0;
+            var positive_row_count: usize = 0;
+            var true_positive: usize = 0;
+            var average_precision_sum: U = 0;
+            var reciprocal_rank_sum: U = 0;
+            var dcg: U = 0;
+            var ideal_dcg: U = 0;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_scores = scores[row * label_count ..][0..label_count];
+                const row_expected = expected_positive[row * label_count ..][0..label_count];
+                var row_positive_count: usize = 0;
+                for (row_expected) |is_positive| {
+                    row_positive_count += @intFromBool(is_positive);
+                }
+                total_positive += row_positive_count;
+                if (row_positive_count == 0) continue;
+                positive_row_count += 1;
+
+                const ideal_count = @min(top_count, row_positive_count);
+                var ideal_rank: usize = 0;
+                while (ideal_rank < ideal_count) : (ideal_rank += 1) {
+                    ideal_dcg += rankingDiscountAt(U, ideal_rank);
+                }
+
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, top_count);
+                var row_true_positive: usize = 0;
+                var row_precision_sum: U = 0;
+                var first_positive_rank: ?usize = null;
+                var top_index: usize = 0;
+                while (top_index < top_count) : (top_index += 1) {
+                    if (!row_expected[scratch_top_indexes[top_index]]) continue;
+                    true_positive += 1;
+                    row_true_positive += 1;
+                    const one_based_rank = top_index + 1;
+                    if (first_positive_rank == null) first_positive_rank = one_based_rank;
+                    row_precision_sum += @as(U, @floatFromInt(row_true_positive)) / @as(U, @floatFromInt(one_based_rank));
+                    dcg += rankingDiscountAt(U, top_index);
+                }
+                average_precision_sum += row_precision_sum / @as(U, @floatFromInt(ideal_count));
+                if (first_positive_rank) |rank_value| {
+                    reciprocal_rank_sum += 1 / @as(U, @floatFromInt(rank_value));
+                }
+            }
+            if (total_positive == 0 or positive_row_count == 0 or ideal_dcg == 0) return null;
+
+            const selected_count = std.math.mul(usize, row_count, top_count) catch return null;
+            const positive_row_count_wide: U = @floatFromInt(positive_row_count);
+            return .{
+                .k = k,
+                .top_count = top_count,
+                .selected_count = selected_count,
+                .row_count = row_count,
+                .positive_row_count = positive_row_count,
+                .true_positive = true_positive,
+                .total_positive = total_positive,
+                .precision = @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(selected_count)),
+                .recall = @as(U, @floatFromInt(true_positive)) / @as(U, @floatFromInt(total_positive)),
+                .mean_average_precision = average_precision_sum / positive_row_count_wide,
+                .mean_reciprocal_rank = reciprocal_rank_sum / positive_row_count_wide,
+                .dcg = dcg,
+                .ideal_dcg = ideal_dcg,
+                .ndcg = dcg / ideal_dcg,
+            };
+        }
+
+        /// Sample-weighted multilabel top-k ranking summary.
+        pub inline fn weightedMultilabelRankingSummaryAtKRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            row_weights: []const T,
+            label_count: usize,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+        ) ?WeightedMultilabelRankingSummaryAtK(U) {
+            comptime requireFloatLane(T, "weightedMultilabelRankingSummaryAtKRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelRankingSummaryAtKRowsSliceAs");
+            if (label_count == 0 or k == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len) return null;
+            const row_count = scores.len / label_count;
+            if (row_weights.len < row_count) return null;
+            const top_count = @min(k, label_count);
+            if (scratch_scores.len < label_count or scratch_indexes.len < label_count or scratch_top_indexes.len < top_count) return null;
+
+            var total_weight: U = 0;
+            var positive_row_weight: U = 0;
+            var total_positive_weight: U = 0;
+            var true_positive_weight: U = 0;
+            var weighted_average_precision_sum: U = 0;
+            var weighted_reciprocal_rank_sum: U = 0;
+            var dcg: U = 0;
+            var ideal_dcg: U = 0;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                total_weight += weight_wide;
+                const row_scores = scores[row * label_count ..][0..label_count];
+                const row_expected = expected_positive[row * label_count ..][0..label_count];
+                var row_positive_count: usize = 0;
+                for (row_expected) |is_positive| {
+                    row_positive_count += @intFromBool(is_positive);
+                }
+                if (row_positive_count == 0) continue;
+                positive_row_weight += weight_wide;
+                total_positive_weight += weight_wide * @as(U, @floatFromInt(row_positive_count));
+
+                const ideal_count = @min(top_count, row_positive_count);
+                var ideal_rank: usize = 0;
+                while (ideal_rank < ideal_count) : (ideal_rank += 1) {
+                    ideal_dcg += weight_wide * rankingDiscountAt(U, ideal_rank);
+                }
+
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, top_count);
+                var row_true_positive: usize = 0;
+                var row_precision_sum: U = 0;
+                var first_positive_rank: ?usize = null;
+                var top_index: usize = 0;
+                while (top_index < top_count) : (top_index += 1) {
+                    if (!row_expected[scratch_top_indexes[top_index]]) continue;
+                    true_positive_weight += weight_wide;
+                    row_true_positive += 1;
+                    const one_based_rank = top_index + 1;
+                    if (first_positive_rank == null) first_positive_rank = one_based_rank;
+                    row_precision_sum += @as(U, @floatFromInt(row_true_positive)) / @as(U, @floatFromInt(one_based_rank));
+                    dcg += weight_wide * rankingDiscountAt(U, top_index);
+                }
+                weighted_average_precision_sum += weight_wide * row_precision_sum / @as(U, @floatFromInt(ideal_count));
+                if (first_positive_rank) |rank_value| {
+                    weighted_reciprocal_rank_sum += weight_wide / @as(U, @floatFromInt(rank_value));
+                }
+            }
+            if (total_weight == 0 or positive_row_weight == 0 or total_positive_weight == 0 or ideal_dcg == 0) return null;
+
+            const selected_count = std.math.mul(usize, row_count, top_count) catch return null;
+            const selected_weight = total_weight * @as(U, @floatFromInt(top_count));
+            return .{
+                .k = k,
+                .top_count = top_count,
+                .selected_count = selected_count,
+                .row_count = row_count,
+                .positive_row_weight = positive_row_weight,
+                .selected_weight = selected_weight,
+                .true_positive_weight = true_positive_weight,
+                .total_positive_weight = total_positive_weight,
+                .precision = true_positive_weight / selected_weight,
+                .recall = true_positive_weight / total_positive_weight,
+                .mean_average_precision = weighted_average_precision_sum / positive_row_weight,
+                .mean_reciprocal_rank = weighted_reciprocal_rank_sum / positive_row_weight,
+                .dcg = dcg,
+                .ideal_dcg = ideal_dcg,
+                .ndcg = dcg / ideal_dcg,
+            };
         }
 
         /// Macro and support-weighted multilabel precision/recall/F1 by label
@@ -20481,6 +20705,73 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 14.0), weighted_multilabel_topk_pr_sweep[2].true_positive_weight, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 15.0), weighted_multilabel_topk_pr_sweep[2].precision, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_multilabel_topk_pr_sweep[2].recall, 0.00001);
+    const multilabel_ranking_scores = [_]f32{
+        0.9, 0.8, 0.7, 0.1,
+        0.6, 0.5, 0.4, 0.3,
+        0.1, 0.2, 0.3, 0.4,
+    };
+    const multilabel_ranking_expected = [_]bool{
+        false, true,  true,  false,
+        true,  false, false, false,
+        true,  false, true,  false,
+    };
+    const multilabel_ranking_weights = [_]f32{ 1.0, 2.0, 3.0 };
+    const negative_multilabel_ranking_weights = [_]f32{ 1.0, -2.0, 3.0 };
+    var multilabel_ranking_score_scratch = [_]f32{0} ** 4;
+    var multilabel_ranking_index_scratch = [_]usize{0} ** 4;
+    var multilabel_ranking_top_indexes = [_]usize{0} ** 4;
+    const multilabel_rank_discount_at_2 = 1 / @log2(@as(f64, 3.0));
+    const multilabel_ranking_1 = FV.multilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 1), multilabel_ranking_1.k);
+    try std.testing.expectEqual(@as(usize, 1), multilabel_ranking_1.top_count);
+    try std.testing.expectEqual(@as(usize, 3), multilabel_ranking_1.selected_count);
+    try std.testing.expectEqual(@as(usize, 3), multilabel_ranking_1.row_count);
+    try std.testing.expectEqual(@as(usize, 3), multilabel_ranking_1.positive_row_count);
+    try std.testing.expectEqual(@as(usize, 1), multilabel_ranking_1.true_positive);
+    try std.testing.expectEqual(@as(usize, 5), multilabel_ranking_1.total_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), multilabel_ranking_1.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 5.0), multilabel_ranking_1.recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), multilabel_ranking_1.mean_average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), multilabel_ranking_1.mean_reciprocal_rank, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), multilabel_ranking_1.dcg, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), multilabel_ranking_1.ideal_dcg, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), multilabel_ranking_1.ndcg, 0.00001);
+    const multilabel_ranking_2 = FV.multilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, 4, 2, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 2), multilabel_ranking_2.top_count);
+    try std.testing.expectEqual(@as(usize, 6), multilabel_ranking_2.selected_count);
+    try std.testing.expectEqual(@as(usize, 3), multilabel_ranking_2.true_positive);
+    try std.testing.expectEqual(@as(usize, 5), multilabel_ranking_2.total_positive);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), multilabel_ranking_2.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 5.0), multilabel_ranking_2.recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), multilabel_ranking_2.mean_average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), multilabel_ranking_2.mean_reciprocal_rank, 0.00001);
+    try std.testing.expectApproxEqAbs(1.0 + 2.0 * multilabel_rank_discount_at_2, multilabel_ranking_2.dcg, 0.00001);
+    try std.testing.expectApproxEqAbs(3.0 + 2.0 * multilabel_rank_discount_at_2, multilabel_ranking_2.ideal_dcg, 0.00001);
+    try std.testing.expectApproxEqAbs((1.0 + 2.0 * multilabel_rank_discount_at_2) / (3.0 + 2.0 * multilabel_rank_discount_at_2), multilabel_ranking_2.ndcg, 0.00001);
+    const weighted_multilabel_ranking_1 = FV.weightedMultilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, &multilabel_ranking_weights, 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64).?;
+    try std.testing.expectEqual(@as(usize, 3), weighted_multilabel_ranking_1.selected_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), weighted_multilabel_ranking_1.positive_row_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), weighted_multilabel_ranking_1.selected_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), weighted_multilabel_ranking_1.true_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multilabel_ranking_1.total_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), weighted_multilabel_ranking_1.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 5.0), weighted_multilabel_ranking_1.recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), weighted_multilabel_ranking_1.mean_average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), weighted_multilabel_ranking_1.mean_reciprocal_rank, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0), weighted_multilabel_ranking_1.dcg, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), weighted_multilabel_ranking_1.ideal_dcg, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), weighted_multilabel_ranking_1.ndcg, 0.00001);
+    const weighted_multilabel_ranking_2 = FV.weightedMultilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, &multilabel_ranking_weights, 4, 2, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 12.0), weighted_multilabel_ranking_2.selected_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), weighted_multilabel_ranking_2.true_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multilabel_ranking_2.total_positive_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), weighted_multilabel_ranking_2.precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0 / 5.0), weighted_multilabel_ranking_2.recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), weighted_multilabel_ranking_2.mean_average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), weighted_multilabel_ranking_2.mean_reciprocal_rank, 0.00001);
+    try std.testing.expectApproxEqAbs(2.0 + 4.0 * multilabel_rank_discount_at_2, weighted_multilabel_ranking_2.dcg, 0.00001);
+    try std.testing.expectApproxEqAbs(6.0 + 4.0 * multilabel_rank_discount_at_2, weighted_multilabel_ranking_2.ideal_dcg, 0.00001);
+    try std.testing.expectApproxEqAbs((2.0 + 4.0 * multilabel_rank_discount_at_2) / (6.0 + 4.0 * multilabel_rank_discount_at_2), weighted_multilabel_ranking_2.ndcg, 0.00001);
     const multilabel_threshold_macro_metrics = FV.multilabelMacroMetricsFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, 0.5, f64).?;
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), multilabel_threshold_macro_metrics.macro_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 2.0 / 3.0), multilabel_threshold_macro_metrics.macro_recall.?, 0.00001);
@@ -20606,6 +20897,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMultilabelTopKPrecisionRecallSweepRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, multilabel_probability_row_weights[0..3], 3, &multilabel_topk_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, f64, &weighted_multilabel_topk_pr_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMultilabelTopKPrecisionRecallSweepRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &negative_multilabel_probability_weights, 3, &multilabel_topk_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, f64, &weighted_multilabel_topk_pr_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.weightedMultilabelTopKPrecisionRecallSweepRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &[_]f32{0.0} ** 4, 3, &multilabel_topk_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, f64, &weighted_multilabel_topk_pr_sweep));
+    try std.testing.expectEqual(@as(?FV.MultilabelRankingSummaryAtK(f64), null), FV.multilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, 4, 0, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.MultilabelRankingSummaryAtK(f64), null), FV.multilabelRankingSummaryAtKRowsSliceAs(multilabel_ranking_scores[0..11], &multilabel_ranking_expected, 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.MultilabelRankingSummaryAtK(f64), null), FV.multilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, multilabel_ranking_expected[0..11], 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.MultilabelRankingSummaryAtK(f64), null), FV.multilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, 4, 1, multilabel_ranking_score_scratch[0..3], &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.MultilabelRankingSummaryAtK(f64), null), FV.multilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &[_]bool{false} ** multilabel_ranking_scores.len, 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedMultilabelRankingSummaryAtK(f64), null), FV.weightedMultilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, multilabel_ranking_weights[0..2], 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedMultilabelRankingSummaryAtK(f64), null), FV.weightedMultilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, &negative_multilabel_ranking_weights, 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedMultilabelRankingSummaryAtK(f64), null), FV.weightedMultilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &multilabel_ranking_expected, &[_]f32{0.0} ** 3, 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
+    try std.testing.expectEqual(@as(?FV.WeightedMultilabelRankingSummaryAtK(f64), null), FV.weightedMultilabelRankingSummaryAtKRowsSliceAs(&multilabel_ranking_scores, &[_]bool{false} ** multilabel_ranking_scores.len, &multilabel_ranking_weights, 4, 1, &multilabel_ranking_score_scratch, &multilabel_ranking_index_scratch, &multilabel_ranking_top_indexes, f64));
     try std.testing.expectEqual(@as(?FV.MultilabelMacroMetrics(f64), null), FV.multilabelMacroMetricsFromScoreThresholdRowsSliceAs(&multilabel_probabilities, multilabel_expected_flags[0..11], 3, 0.5, f64));
     try std.testing.expectEqual(@as(?FV.MultilabelMacroMetrics(f64), null), FV.multilabelMacroMetricsFromScoreThresholdRowsSliceAs(&[_]f32{ 0.1, 0.2, 0.3 }, &[_]bool{ false, false, false }, 3, 0.5, f64));
     try std.testing.expectEqual(@as(?FV.WeightedMultilabelMacroMetrics(f64), null), FV.weightedMultilabelMacroMetricsFromScoreThresholdRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 0, 0.5, f64));
