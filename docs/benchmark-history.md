@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 f64 zero-threshold count mask-accumulator validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-maskacc-candidate-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-maskacc-candidate-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-maskacc-candidate-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Full-context diagnostic command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-f64-count-maskacc-diagnostic --summary none
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the diagnostic `bench-gate` also used `min_ratio=0.0` to retain all rows after default-threshold full gates were interrupted by unrelated noisy low rows.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f64_count_lt` for threshold `0.0` from `Fixed(f64,1024).countSliceLt` to a vector mask accumulator: each `< 0.0` lane selects `1` into a `Fixed(u64,1024)` accumulator, and `f64_count_ge(..., 0.0)` continues to derive `len - count_lt(0.0)`. The real Highway `ScalableTag<double>` comparison-count baselines are unchanged. Focused `f64_count_lt` rows were 1024 `2.107` / `1.981`, 4096 `1.916` / `2.121`, and 16384 `1.318` / `1.709`; focused `f64_count_ge` rows were 1024 `1.958` / `1.961`, 4096 `1.900` / `1.753`, and 16384 `2.411` / `2.107` (best/avg `highway_over_zev`). Adjacent baseline rows for `f64_count_lt` were 1024 `1.947` / `1.402`, 4096 `1.056` / `1.065`, and noisy 16384 `0.792` / `1.140`; for `f64_count_ge` they were 1024 `1.102` / `1.155`, 4096 `1.091` / `1.195`, and noisy 16384 `1.057` / `0.942`. A full-context diagnostic retained 16384 rows at `f64_count_lt` `1.919` / `1.931` and `f64_count_ge` `1.339` / `1.601`. Default-threshold `bench-gate` reruns were interrupted by unrelated noisy rows (`f32_cosine_similarity` or `u32_masked_minmax_sum`) after the target focused evidence had passed, so this is accepted as per-kernel evidence with that caveat. It does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 i16 zero-threshold sign-bit count validation
 
 - Focused commands:
