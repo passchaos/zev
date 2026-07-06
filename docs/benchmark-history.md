@@ -4,6 +4,31 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 f32 zero-threshold count mask-accumulator validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-zero-mask-focused -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-zero-mask-focused -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-zero-mask-focused -- 16384 200 7 0.0 --summary none
+```
+
+- Adjacent same-worktree baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-zero-baseline -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-zero-baseline -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-zero-baseline -- 16384 200 7 0.0 --summary none
+```
+
+- Gate threshold: focused and adjacent baseline runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f32_count_lt` for threshold `0.0` from `Fixed(f32,1024).countSliceLt` to a vector mask accumulator: each `< 0.0` lane selects `1` into a `Fixed(u32,1024)` accumulator, then widens the final reduction to `u64`. `f32_count_ge(..., 0.0)` now derives `len - count_lt(0.0)`. The scalar tail and real Highway `ScalableTag<float>` comparison-count baselines are unchanged. Focused candidate `f32_count_lt` rows were 1024 `1.634` / `1.658`, 4096 `1.691` / `1.802`, and 16384 `1.219` / `1.393`; focused `f32_count_ge` rows were 1024 `1.643` / `1.690`, 4096 `1.627` / `1.691`, and 16384 `1.268` / `1.254` (best/avg `highway_over_zev`). Adjacent same-worktree baseline rows for `f32_count_lt` were 1024 `1.353` / `1.244`, 4096 `1.211` / `1.276`, and 16384 `1.200` / `1.199`; for `f32_count_ge` they were 1024 `1.348` / `1.310`, 4096 `1.466` / `1.471`, and 16384 `1.206` / `1.230`. This improves the zero-threshold f32 less-than and greater-or-equal count benchmark rows, but it is per-kernel evidence only; sqrt/store, gather/scatter, masked/minmax, count and other low-margin/noisy rows still prevent any broad zev superiority claim.
+
 ## 2026-07-07 f64 zero-threshold count mask-accumulator validation
 
 - Focused commands:

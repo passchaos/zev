@@ -1861,6 +1861,23 @@ inline fn zevF32CountNe(data: []const f32, value: f32) u64 {
 }
 
 inline fn zevF32CountLt(data: []const f32, threshold: f32) u64 {
+    if (threshold == 0.0) {
+        const V = zev.Fixed(f32, 1024);
+        const U = zev.Fixed(u32, 1024);
+        const one = U.splat(1);
+        const zero_u = U.zero();
+        const zero_f = V.zero();
+        var acc = zero_u;
+        var i: usize = 0;
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            acc = acc.add(V.load(data[i..]).lt(zero_f).select(u32, one, zero_u));
+        }
+        var total = acc.reduceAddAs(u64);
+        while (i < data.len) : (i += 1) {
+            total += @intFromBool(data[i] < threshold);
+        }
+        return total;
+    }
     return zev.Fixed(f32, 1024).countSliceLt(data, threshold);
 }
 
@@ -1873,6 +1890,7 @@ inline fn zevF32CountLe(data: []const f32, threshold: f32) u64 {
 }
 
 inline fn zevF32CountGe(data: []const f32, threshold: f32) u64 {
+    if (threshold == 0.0) return @as(u64, @intCast(data.len)) - zevF32CountLt(data, threshold);
     return zev.Fixed(f32, 1024).countSliceGe(data, threshold);
 }
 
