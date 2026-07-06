@@ -6694,7 +6694,7 @@ noinline fn zevU8ClampSum(data: []const u8, lo: u8, hi: u8) u64 {
 
 noinline fn zevU8MaskedClampSum(data: []const u8, lo: u8, hi: u8, threshold: u8) u64 {
     @setEvalBranchQuota(4096);
-    const V = zev.Native(u8);
+    const V = zev.Fixed(u8, 1024);
     const lo_v = V.splat(lo);
     const hi_v = V.splat(hi);
     const threshold_v = V.splat(threshold);

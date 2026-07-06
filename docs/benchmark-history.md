@@ -4,6 +4,39 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 u8 masked clamp fixed1024 validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-u8-masked-clamp-fixed1024-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-u8-masked-clamp-fixed1024-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-u8-masked-clamp-fixed1024-16384 -- 16384 200 11 0.0 --summary none
+```
+
+- Adjacent same-worktree baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u8-masked-clamp-baseline-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u8-masked-clamp-baseline-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u8-masked-clamp-baseline-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Stability/diagnostic commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u8-masked-clamp-fixed1024-repeat-16384 -- 16384 200 11 0.0 --summary none
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-main-u8-masked-clamp-fixed1024-gate-min0 --summary none
+```
+
+- Gate threshold: focused and diagnostic runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Validation commands: `git diff --check`, `zig build test`, the focused real-Highway rows above, and the full `bench-gate` diagnostic with `-Dbench-min-ratio=0.0`.
+- Benchmark note: this validation changes benchmark-local `u8_masked_clamp_sum` from `Native(u8)` to `Fixed(u8,1024)`, aligning the masked unsigned-byte clamp reduction with the fixed-width strategy already accepted for `u8_clamp_sum`. Scalar tail semantics and the real Highway `ScalableTag<uint8_t>` + `Lt`/`IfThenElse` + `Min`/`Max` + `SumsOf8` baseline are unchanged. Adjacent baseline rows were 1024 `1.168` / `1.193`, 4096 `1.131` / `1.116`, and 16384 `1.107` / `1.117` for best/avg `highway_over_zev`. Focused candidate rows were 1024 `1.466` / `1.434`, 4096 `1.618` / `1.580`, and 16384 `1.569` / `1.501`; the additional 16384 stability rerun was `1.639` / `1.628`. The full diagnostic retained `u8_masked_clamp_sum` rows of 1024 `1.693` / `1.811`, 4096 `1.471` / `1.463`, and 16384 `1.634` / `1.605`. This is per-kernel evidence only: the full diagnostic still had unrelated low/noisy rows such as `f32_complex_mul_abs2_sum` best-run noise at 1024 and `u32_masked_minmax_sum` noise at 16384, plus sqrt/scatter/gather/count near-parity rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 u64 bitmix fixed1024 two-accumulator validation
 
 - Focused candidate commands:
