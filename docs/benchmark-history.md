@@ -4,6 +4,40 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 f64 negative squared-distance size-gated fixed3 validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f64-neg-sqdist-fixed3-gated-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f64-neg-sqdist-fixed3-gated-4096 -- 4096 1000 13 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f64-neg-sqdist-fixed3-gated-16384 -- 16384 200 11 0.0 --summary none
+```
+
+- Adjacent same-worktree baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-neg-sqdist-baseline-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-neg-sqdist-baseline-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-neg-sqdist-baseline-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Stability/diagnostic commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-neg-sqdist-fixed3-gated-stab-4096 -- 4096 1000 13 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-neg-sqdist-fixed3-gated-stab-16384 -- 16384 200 11 0.0 --summary none
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-main-f64-neg-sqdist-fixed3-gate-min0 --summary none
+```
+
+- Gate threshold: focused and diagnostic runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Validation commands: `git diff --check`, `zig build test`, the focused real-Highway rows above, and the full `bench-gate` diagnostic with `-Dbench-min-ratio=0.0`.
+- Benchmark note: this validation changes benchmark-local `f64_negative_squared_distance_sum` so 1024-size inputs keep the accepted four independent `Fixed(f64,512)` negative-mask squared-distance accumulators, while 2048+ inputs use three independent fixed512 accumulators. The scalar tail, negative-mask semantics, and real Highway `ScalableTag<double>` + `Lt`/`IfThenElse` + `Sub`/`Mul` + `Add`/`ReduceSum` baseline are unchanged. This is distinct from the rejected all-size fixed1024 width, native-width four-accumulator, and pre-blend-diff-before-square variants. Adjacent baseline rows were 1024 `1.021` / `1.071`, 4096 `1.289` / noisy `1.249`, and 16384 `1.334` / `1.316` for best/avg `highway_over_zev`. Main-tree focused candidate rows were 1024 `1.038` / `1.078`, 4096 `1.335` / `1.315`, and 16384 `1.418` / `1.403`; extra stability rows were 4096 `1.276` / `1.281` and 16384 `1.421` / `1.404`. The full diagnostic retained rows of 1024 `1.015` / `1.189`, 4096 `1.299` / `1.301`, and 16384 `1.405` / `1.332`. This is per-kernel evidence only: full diagnostic rows still included sqrt-store parity and u64 gather average noise, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 u8 masked clamp fixed1024 validation
 
 - Focused candidate commands:
