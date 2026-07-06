@@ -4166,6 +4166,17 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn MulticlassConfidenceMargin(comptime U: type) type {
+            comptime requireFloatLane(U, "MulticlassConfidenceMargin");
+            return struct {
+                label: usize,
+                confidence: U,
+                runner_up_label: usize,
+                runner_up_confidence: U,
+                margin: U,
+            };
+        }
+
         pub const ConfusionMatrixNormalization = enum {
             /// Divide every cell by the full matrix total.
             total,
@@ -7958,6 +7969,126 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 if (weight_wide < 0) return null;
                 if (weight_wide == 0) continue;
                 const value = decision.expected_cost * weight_wide;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+                total_weight += weight_wide;
+            }
+            if (total_weight == 0) return null;
+            return (sum + correction) / total_weight;
+        }
+
+        /// Writes top-1/top-2 confidence margins for probability rows.
+        ///
+        /// For each row this records the argmax label, its confidence, the
+        /// runner-up label/confidence, and `top_confidence - runner_up`.
+        /// Ties keep the earliest class index for both top and runner-up.
+        pub inline fn multiclassConfidenceMarginsRowsSliceAs(
+            probabilities: []const T,
+            class_count: usize,
+            comptime U: type,
+            output: []MulticlassConfidenceMargin(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassConfidenceMarginsRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassConfidenceMarginsRowsSliceAs");
+            if (class_count < 2 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            const row_count = probabilities.len / class_count;
+            if (output.len < row_count) return null;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_probabilities = probabilities[row * class_count ..][0..class_count];
+                const first_probability = row_probabilities[0];
+                const second_probability = row_probabilities[1];
+                if (first_probability < 0 or first_probability > 1 or second_probability < 0 or second_probability > 1) return null;
+
+                var top_label: usize = 0;
+                var top_confidence: U = @floatCast(first_probability);
+                var runner_up_label: usize = 1;
+                var runner_up_confidence: U = @floatCast(second_probability);
+                if (runner_up_confidence > top_confidence) {
+                    top_label = 1;
+                    runner_up_label = 0;
+                    const tmp = top_confidence;
+                    top_confidence = runner_up_confidence;
+                    runner_up_confidence = tmp;
+                }
+
+                var class_index: usize = 2;
+                while (class_index < class_count) : (class_index += 1) {
+                    const probability = row_probabilities[class_index];
+                    if (probability < 0 or probability > 1) return null;
+                    const confidence: U = @floatCast(probability);
+                    if (confidence > top_confidence) {
+                        runner_up_label = top_label;
+                        runner_up_confidence = top_confidence;
+                        top_label = class_index;
+                        top_confidence = confidence;
+                    } else if (confidence > runner_up_confidence) {
+                        runner_up_label = class_index;
+                        runner_up_confidence = confidence;
+                    }
+                }
+
+                output[row] = .{
+                    .label = top_label,
+                    .confidence = top_confidence,
+                    .runner_up_label = runner_up_label,
+                    .runner_up_confidence = runner_up_confidence,
+                    .margin = top_confidence - runner_up_confidence,
+                };
+            }
+            return row_count;
+        }
+
+        /// Mean top-1/top-2 confidence margin for probability rows.
+        pub inline fn meanMulticlassConfidenceMarginRowsSliceAs(
+            probabilities: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_margins: []MulticlassConfidenceMargin(U),
+        ) ?U {
+            const row_count = multiclassConfidenceMarginsRowsSliceAs(probabilities, class_count, U, scratch_margins) orelse return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (scratch_margins[0..row_count]) |margin_summary| {
+                const value = margin_summary.margin;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(row_count));
+        }
+
+        /// Sample-weighted mean top-1/top-2 confidence margin.
+        pub inline fn weightedMeanMulticlassConfidenceMarginRowsSliceAs(
+            probabilities: []const T,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_margins: []MulticlassConfidenceMargin(U),
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMeanMulticlassConfidenceMarginRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMeanMulticlassConfidenceMarginRowsSliceAs");
+            const row_count = multiclassConfidenceMarginsRowsSliceAs(probabilities, class_count, U, scratch_margins) orelse return null;
+            if (row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var total_weight: U = 0;
+            for (scratch_margins[0..row_count], row_weights[0..row_count]) |margin_summary, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                const value = margin_summary.margin * weight_wide;
                 const next = sum + value;
                 if (@abs(sum) >= @abs(value)) {
                     correction += (sum - next) + value;
@@ -19301,6 +19432,26 @@ test "slice pipeline helpers" {
         FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &topk_unit_weights, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions).?,
         0.00001,
     );
+    var multiclass_confidence_margins: [topk_expected_labels.len]FV.MulticlassConfidenceMargin(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassConfidenceMarginsRowsSliceAs(&class_probabilities, 3, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(usize, 1), multiclass_confidence_margins[0].label);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5017131981555416), multiclass_confidence_margins[0].confidence, 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), multiclass_confidence_margins[0].runner_up_label);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.24914340092222922), multiclass_confidence_margins[0].runner_up_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.2525697972333124), multiclass_confidence_margins[0].margin, 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), multiclass_confidence_margins[1].label);
+    try std.testing.expectEqual(@as(usize, 2), multiclass_confidence_margins[1].runner_up_label);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0369540827276551), multiclass_confidence_margins[1].margin, 0.00001);
+    try std.testing.expectEqual(@as(usize, 0), multiclass_confidence_margins[2].label);
+    try std.testing.expectEqual(@as(usize, 1), multiclass_confidence_margins[2].runner_up_label);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), multiclass_confidence_margins[2].margin, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.08111607188463643), FV.meanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, 3, f64, &multiclass_confidence_margins).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.04662395929989355), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &topk_row_weights, 3, f64, &multiclass_confidence_margins).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.meanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, 3, f64, &multiclass_confidence_margins).?,
+        FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &topk_unit_weights, 3, f64, &multiclass_confidence_margins).?,
+        0.00001,
+    );
     try std.testing.expectApproxEqAbs(@as(f64, 0.5773397107522754), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(
         FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?,
@@ -19437,6 +19588,14 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, topk_row_weights[0..3], 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &negative_topk_row_weights, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsRowsSliceAs(&[_]f32{}, 3, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsRowsSliceAs(class_probabilities[0..11], 3, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsRowsSliceAs(&class_probabilities, 1, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsRowsSliceAs(&class_probabilities, 3, f64, multiclass_confidence_margins[0..3]));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsRowsSliceAs(&invalid_class_probabilities, 3, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, topk_row_weights[0..3], 3, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &negative_topk_row_weights, 3, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &multiclass_confidence_margins));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, f64));
