@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 i64 masked shiftmix unsigned sign-mask validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i64-masked-shiftmix-signmask-cache-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i64-masked-shiftmix-signmask-cache-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i64-masked-shiftmix-signmask-cache-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i64-masked-shiftmix-signmask-full-gate-cache --summary none
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full `bench-gate` used the default `min_ratio=0.90` and exited successfully.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `i64_masked_shiftmix_sum` so the vector path forms the negative-pair selector in the unsigned domain with `0 - ((@bitCast(a) & @bitCast(b)) >> 63)` and masks the shifted mix directly, instead of building two signed `< 0` masks and using `select`. The scalar tail and real Highway `ScalableTag<int64_t>` + `RebindToUnsigned`/`BitCast` + sign-bit masks + `IfThenElse` + `ShiftLeft<3>`/`ShiftRight<5>` + `Xor`/`And` + unsigned vector reduction baseline are unchanged. Focused rows were `1.259` / `1.265` at 1024, `1.189` / `1.195` at 4096, and `1.159` / `1.171` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; adjacent clean baseline rows were `1.244` / `1.252`, `1.147` / `1.157`, and `1.134` / `1.168`. The full `bench-gate` retained the 16384 row at `1.185` / `1.173`. The same unsigned sign-mask lowering was not accepted for `i64_masked_bitmix_sum` or `i64_masked_rotmix_sum` because it lowered the 16384 evidence for those kernels. This keeps the corpus at 273 unique kernels / 819 benchmark rows and is a per-kernel improvement only: full-gate low/parity rows still included sqrt/store plus gather/scatter/count near-parity rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 f64 squared-distance large-input two-accumulator validation
 
 - Focused commands:

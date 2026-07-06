@@ -6183,7 +6183,6 @@ noinline fn zevI64MaskedShiftmixSum(a: []const i64, b: []const i64) u64 {
     const V = zev.Fixed(i64, 1024);
     const U = zev.Fixed(u64, 1024);
     const bit_mask = U.splat(0x0000_ffff_ffff_ffff);
-    const zero_i = V.zero();
     const zero_u = U.zero();
     var total: u64 = 0;
     var acc0 = zero_u;
@@ -6194,26 +6193,22 @@ noinline fn zevI64MaskedShiftmixSum(a: []const i64, b: []const i64) u64 {
     const flush_chunks: usize = 4096;
     var i: usize = 0;
     while (i + 4 * V.lane_count <= a.len) : (i += 4 * V.lane_count) {
-        const ai0 = V.load(a[i..]);
-        const bi0 = V.load(b[i..]);
-        const ai1 = V.load(a[i + V.lane_count ..]);
-        const bi1 = V.load(b[i + V.lane_count ..]);
-        const ai2 = V.load(a[i + 2 * V.lane_count ..]);
-        const bi2 = V.load(b[i + 2 * V.lane_count ..]);
-        const ai3 = V.load(a[i + 3 * V.lane_count ..]);
-        const bi3 = V.load(b[i + 3 * V.lane_count ..]);
-        const a0 = ai0.bitCast(u64);
-        const b0 = bi0.bitCast(u64);
-        const a1 = ai1.bitCast(u64);
-        const b1 = bi1.bitCast(u64);
-        const a2 = ai2.bitCast(u64);
-        const b2 = bi2.bitCast(u64);
-        const a3 = ai3.bitCast(u64);
-        const b3 = bi3.bitCast(u64);
-        acc0 = acc0.addWrap(ai0.lt(zero_i).bitAnd(bi0.lt(zero_i)).select(u64, a0.bitShiftLeft(3).bitXor(b0.bitShiftRight(5)).bitAnd(bit_mask), zero_u));
-        acc1 = acc1.addWrap(ai1.lt(zero_i).bitAnd(bi1.lt(zero_i)).select(u64, a1.bitShiftLeft(3).bitXor(b1.bitShiftRight(5)).bitAnd(bit_mask), zero_u));
-        acc2 = acc2.addWrap(ai2.lt(zero_i).bitAnd(bi2.lt(zero_i)).select(u64, a2.bitShiftLeft(3).bitXor(b2.bitShiftRight(5)).bitAnd(bit_mask), zero_u));
-        acc3 = acc3.addWrap(ai3.lt(zero_i).bitAnd(bi3.lt(zero_i)).select(u64, a3.bitShiftLeft(3).bitXor(b3.bitShiftRight(5)).bitAnd(bit_mask), zero_u));
+        const a0 = V.load(a[i..]).bitCast(u64);
+        const b0 = V.load(b[i..]).bitCast(u64);
+        const a1 = V.load(a[i + V.lane_count ..]).bitCast(u64);
+        const b1 = V.load(b[i + V.lane_count ..]).bitCast(u64);
+        const a2 = V.load(a[i + 2 * V.lane_count ..]).bitCast(u64);
+        const b2 = V.load(b[i + 2 * V.lane_count ..]).bitCast(u64);
+        const a3 = V.load(a[i + 3 * V.lane_count ..]).bitCast(u64);
+        const b3 = V.load(b[i + 3 * V.lane_count ..]).bitCast(u64);
+        const selected0 = zero_u.subWrap(a0.bitAnd(b0).bitShiftRight(63));
+        const selected1 = zero_u.subWrap(a1.bitAnd(b1).bitShiftRight(63));
+        const selected2 = zero_u.subWrap(a2.bitAnd(b2).bitShiftRight(63));
+        const selected3 = zero_u.subWrap(a3.bitAnd(b3).bitShiftRight(63));
+        acc0 = acc0.addWrap(a0.bitShiftLeft(3).bitXor(b0.bitShiftRight(5)).bitAnd(bit_mask).bitAnd(selected0));
+        acc1 = acc1.addWrap(a1.bitShiftLeft(3).bitXor(b1.bitShiftRight(5)).bitAnd(bit_mask).bitAnd(selected1));
+        acc2 = acc2.addWrap(a2.bitShiftLeft(3).bitXor(b2.bitShiftRight(5)).bitAnd(bit_mask).bitAnd(selected2));
+        acc3 = acc3.addWrap(a3.bitShiftLeft(3).bitXor(b3.bitShiftRight(5)).bitAnd(bit_mask).bitAnd(selected3));
         chunks_since_flush += 4;
         if (chunks_since_flush == flush_chunks) {
             total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).reduceAdd();
@@ -6226,13 +6221,11 @@ noinline fn zevI64MaskedShiftmixSum(a: []const i64, b: []const i64) u64 {
     }
     var acc = acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
-        const ai = V.load(a[i..]);
-        const bi = V.load(b[i..]);
-        const av = ai.bitCast(u64);
-        const bv = bi.bitCast(u64);
-        const selected = ai.lt(zero_i).bitAnd(bi.lt(zero_i));
-        const mixed = av.bitShiftLeft(3).bitXor(bv.bitShiftRight(5)).bitAnd(bit_mask);
-        acc = acc.addWrap(selected.select(u64, mixed, zero_u));
+        const av = V.load(a[i..]).bitCast(u64);
+        const bv = V.load(b[i..]).bitCast(u64);
+        const selected = zero_u.subWrap(av.bitAnd(bv).bitShiftRight(63));
+        const mixed = av.bitShiftLeft(3).bitXor(bv.bitShiftRight(5)).bitAnd(bit_mask).bitAnd(selected);
+        acc = acc.addWrap(mixed);
     }
     total +%= acc.reduceAdd();
     while (i < a.len) : (i += 1) {
