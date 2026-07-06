@@ -1875,8 +1875,30 @@ noinline fn zevF32SquareSum(data: []const f32) f32 {
 
 noinline fn zevF32CubeSum(data: []const f32) f32 {
     const V = zev.Fixed(f32, 1024);
-    var acc = V.zero();
+    if (data.len < 8192) {
+        var acc = V.zero();
+        var i: usize = 0;
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            const v = V.load(data[i..]);
+            acc = acc.add(v.mul(v).mul(v));
+        }
+        var total = acc.reduceAdd();
+        while (i < data.len) : (i += 1) {
+            total += data[i] * data[i] * data[i];
+        }
+        return total;
+    }
+
+    var acc0 = V.zero();
+    var acc1 = V.zero();
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const v0 = V.load(data[i..]);
+        acc0 = acc0.add(v0.mul(v0).mul(v0));
+        const v1 = V.load(data[i + V.lane_count ..]);
+        acc1 = acc1.add(v1.mul(v1).mul(v1));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         acc = acc.add(v.mul(v).mul(v));
