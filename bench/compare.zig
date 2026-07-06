@@ -909,9 +909,9 @@ noinline fn zevF64PositiveQuarticSum(data: []const f64) f64 {
     var acc = zero;
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
+        const v = V.load(data[i..]).max(zero);
         const squared = v.mul(v);
-        acc = acc.add(V.blend(v.gt(zero), squared.mul(squared), zero));
+        acc = acc.add(squared.mul(squared));
     }
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
@@ -929,9 +929,9 @@ noinline fn zevF64NegativeQuarticSum(data: []const f64) f64 {
     var acc = zero;
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
+        const v = V.load(data[i..]).min(zero);
         const squared = v.mul(v);
-        acc = acc.add(V.blend(v.lt(zero), squared.mul(squared), zero));
+        acc = acc.add(squared.mul(squared));
     }
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
