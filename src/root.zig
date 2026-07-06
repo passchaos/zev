@@ -4451,6 +4451,33 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn MulticlassCalibrationSummary(comptime U: type) type {
+            comptime requireFloatLane(U, "MulticlassCalibrationSummary");
+            return struct {
+                expected_calibration_error: U,
+                maximum_calibration_error: U,
+                brier_score: U,
+                average_confidence: U,
+                accuracy: U,
+                row_count: usize,
+                populated_bin_count: usize,
+            };
+        }
+
+        pub fn WeightedMulticlassCalibrationSummary(comptime U: type) type {
+            comptime requireFloatLane(U, "WeightedMulticlassCalibrationSummary");
+            return struct {
+                expected_calibration_error: U,
+                maximum_calibration_error: U,
+                brier_score: U,
+                average_confidence: U,
+                accuracy: U,
+                weight_sum: U,
+                row_count: usize,
+                populated_bin_count: usize,
+            };
+        }
+
         pub fn MulticlassReliabilityPoint(comptime U: type) type {
             comptime requireFloatLane(U, "MulticlassReliabilityPoint");
             return struct {
@@ -7896,6 +7923,212 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 calibration_error += (bin_weight / total_weight) * @abs(average_confidence - accuracy);
             }
             return calibration_error;
+        }
+
+        /// Multiclass calibration summary from row-major probabilities.
+        ///
+        /// This fuses top-label confidence, accuracy, ECE/MCE, and multiclass
+        /// Brier score into one Zig-style pass over probability rows.
+        pub inline fn multiclassCalibrationSummaryRowsSliceAs(
+            probabilities: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            bin_count: usize,
+            comptime U: type,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_correct_count: []usize,
+            scratch_bin_count: []usize,
+        ) ?MulticlassCalibrationSummary(U) {
+            comptime requireFloatLane(T, "multiclassCalibrationSummaryRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassCalibrationSummaryRowsSliceAs");
+            if (class_count == 0 or bin_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            const row_count = probabilities.len / class_count;
+            if (expected_labels.len < row_count) return null;
+            if (scratch_bin_confidence_sum.len < bin_count or scratch_bin_correct_count.len < bin_count or scratch_bin_count.len < bin_count) return null;
+
+            @memset(scratch_bin_confidence_sum[0..bin_count], 0);
+            @memset(scratch_bin_correct_count[0..bin_count], 0);
+            @memset(scratch_bin_count[0..bin_count], 0);
+
+            var confidence_sum: U = 0;
+            var confidence_correction: U = 0;
+            var brier_sum: U = 0;
+            var brier_correction: U = 0;
+            var correct_count: usize = 0;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_probabilities = probabilities[row * class_count ..][0..class_count];
+
+                var best_label: usize = 0;
+                var best_probability: T = 0;
+                var row_loss: U = 0;
+                var class_index: usize = 0;
+                while (class_index < class_count) : (class_index += 1) {
+                    const probability = row_probabilities[class_index];
+                    if (!(probability >= 0 and probability <= 1)) return null;
+                    if (class_index == 0 or probability > best_probability) {
+                        best_probability = probability;
+                        best_label = class_index;
+                    }
+                    const target: U = if (class_index == expected_label) 1 else 0;
+                    const diff = @as(U, @floatCast(probability)) - target;
+                    row_loss += diff * diff;
+                }
+
+                const confidence: U = @floatCast(best_probability);
+                const confidence_next = confidence_sum + confidence;
+                if (@abs(confidence_sum) >= @abs(confidence)) {
+                    confidence_correction += (confidence_sum - confidence_next) + confidence;
+                } else {
+                    confidence_correction += (confidence - confidence_next) + confidence_sum;
+                }
+                confidence_sum = confidence_next;
+
+                const brier_next = brier_sum + row_loss;
+                if (@abs(brier_sum) >= @abs(row_loss)) {
+                    brier_correction += (brier_sum - brier_next) + row_loss;
+                } else {
+                    brier_correction += (row_loss - brier_next) + brier_sum;
+                }
+                brier_sum = brier_next;
+
+                var bin_index: usize = @intFromFloat(@floor(confidence * @as(U, @floatFromInt(bin_count))));
+                if (bin_index >= bin_count) bin_index = bin_count - 1;
+                scratch_bin_confidence_sum[bin_index] += confidence;
+                scratch_bin_correct_count[bin_index] += @intFromBool(best_label == expected_label);
+                scratch_bin_count[bin_index] += 1;
+                correct_count += @intFromBool(best_label == expected_label);
+            }
+
+            const n: U = @floatFromInt(row_count);
+            var expected_calibration_error: U = 0;
+            var maximum_calibration_error: U = 0;
+            var populated_bin_count: usize = 0;
+            var bin_index: usize = 0;
+            while (bin_index < bin_count) : (bin_index += 1) {
+                const count = scratch_bin_count[bin_index];
+                if (count == 0) continue;
+                populated_bin_count += 1;
+                const count_float: U = @floatFromInt(count);
+                const average_confidence = scratch_bin_confidence_sum[bin_index] / count_float;
+                const accuracy = @as(U, @floatFromInt(scratch_bin_correct_count[bin_index])) / count_float;
+                const gap = @abs(average_confidence - accuracy);
+                expected_calibration_error += (count_float / n) * gap;
+                maximum_calibration_error = @max(maximum_calibration_error, gap);
+            }
+
+            return .{
+                .expected_calibration_error = expected_calibration_error,
+                .maximum_calibration_error = maximum_calibration_error,
+                .brier_score = (brier_sum + brier_correction) / n,
+                .average_confidence = (confidence_sum + confidence_correction) / n,
+                .accuracy = @as(U, @floatFromInt(correct_count)) / n,
+                .row_count = row_count,
+                .populated_bin_count = populated_bin_count,
+            };
+        }
+
+        /// Sample-weighted multiclass calibration summary.
+        ///
+        /// Negative weights are rejected; zero-weight rows validate inputs but
+        /// do not contribute to weighted metrics or populated bins.
+        pub inline fn weightedMulticlassCalibrationSummaryRowsSliceAs(
+            probabilities: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            bin_count: usize,
+            comptime U: type,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_correct_sum: []U,
+            scratch_bin_weight_sum: []U,
+        ) ?WeightedMulticlassCalibrationSummary(U) {
+            comptime requireFloatLane(T, "weightedMulticlassCalibrationSummaryRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassCalibrationSummaryRowsSliceAs");
+            if (class_count == 0 or bin_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            const row_count = probabilities.len / class_count;
+            if (expected_labels.len < row_count or row_weights.len < row_count) return null;
+            if (scratch_bin_confidence_sum.len < bin_count or scratch_bin_correct_sum.len < bin_count or scratch_bin_weight_sum.len < bin_count) return null;
+
+            @memset(scratch_bin_confidence_sum[0..bin_count], 0);
+            @memset(scratch_bin_correct_sum[0..bin_count], 0);
+            @memset(scratch_bin_weight_sum[0..bin_count], 0);
+
+            var confidence_sum: U = 0;
+            var brier_sum: U = 0;
+            var correct_sum: U = 0;
+            var total_weight: U = 0;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+
+                const row_probabilities = probabilities[row * class_count ..][0..class_count];
+                var best_label: usize = 0;
+                var best_probability: T = 0;
+                var row_loss: U = 0;
+                var class_index: usize = 0;
+                while (class_index < class_count) : (class_index += 1) {
+                    const probability = row_probabilities[class_index];
+                    if (!(probability >= 0 and probability <= 1)) return null;
+                    if (class_index == 0 or probability > best_probability) {
+                        best_probability = probability;
+                        best_label = class_index;
+                    }
+                    const target: U = if (class_index == expected_label) 1 else 0;
+                    const diff = @as(U, @floatCast(probability)) - target;
+                    row_loss += diff * diff;
+                }
+                if (weight_wide == 0) continue;
+
+                const confidence: U = @floatCast(best_probability);
+                const correct = @as(U, @floatFromInt(@intFromBool(best_label == expected_label)));
+                const weighted_confidence = confidence * weight_wide;
+                const weighted_correct = correct * weight_wide;
+                confidence_sum += weighted_confidence;
+                brier_sum += row_loss * weight_wide;
+                correct_sum += weighted_correct;
+                total_weight += weight_wide;
+
+                var bin_index: usize = @intFromFloat(@floor(confidence * @as(U, @floatFromInt(bin_count))));
+                if (bin_index >= bin_count) bin_index = bin_count - 1;
+                scratch_bin_confidence_sum[bin_index] += weighted_confidence;
+                scratch_bin_correct_sum[bin_index] += weighted_correct;
+                scratch_bin_weight_sum[bin_index] += weight_wide;
+            }
+            if (total_weight == 0) return null;
+
+            var expected_calibration_error: U = 0;
+            var maximum_calibration_error: U = 0;
+            var populated_bin_count: usize = 0;
+            var bin_index: usize = 0;
+            while (bin_index < bin_count) : (bin_index += 1) {
+                const bin_weight = scratch_bin_weight_sum[bin_index];
+                if (bin_weight == 0) continue;
+                populated_bin_count += 1;
+                const average_confidence = scratch_bin_confidence_sum[bin_index] / bin_weight;
+                const accuracy = scratch_bin_correct_sum[bin_index] / bin_weight;
+                const gap = @abs(average_confidence - accuracy);
+                expected_calibration_error += (bin_weight / total_weight) * gap;
+                maximum_calibration_error = @max(maximum_calibration_error, gap);
+            }
+
+            return .{
+                .expected_calibration_error = expected_calibration_error,
+                .maximum_calibration_error = maximum_calibration_error,
+                .brier_score = brier_sum / total_weight,
+                .average_confidence = confidence_sum / total_weight,
+                .accuracy = correct_sum / total_weight,
+                .weight_sum = total_weight,
+                .row_count = row_count,
+                .populated_bin_count = populated_bin_count,
+            };
         }
 
         /// Multiclass reliability/calibration curve from row-major probabilities.
@@ -19696,6 +19929,28 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 3.811335158027714), weighted_multiclass_calibration_confidence_sum[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_multiclass_calibration_correct_sum[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multiclass_calibration_weight_sum[1], 0.00001);
+    const multiclass_calibration_summary = FV.multiclassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.09700650656293752), multiclass_calibration_summary.expected_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.09700650656293752), multiclass_calibration_summary.maximum_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5773397107522754), multiclass_calibration_summary.brier_score, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4029934934370625), multiclass_calibration_summary.average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), multiclass_calibration_summary.accuracy, 0.00001);
+    try std.testing.expectEqual(topk_expected_labels.len, multiclass_calibration_summary.row_count);
+    try std.testing.expectEqual(@as(usize, 1), multiclass_calibration_summary.populated_bin_count);
+    const weighted_multiclass_calibration_summary = FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 0.018866484197228583), weighted_multiclass_calibration_summary.expected_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.018866484197228583), weighted_multiclass_calibration_summary.maximum_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.621503433565101), weighted_multiclass_calibration_summary.brier_score, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.38113351580277144), weighted_multiclass_calibration_summary.average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_multiclass_calibration_summary.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multiclass_calibration_summary.weight_sum, 0.00001);
+    try std.testing.expectEqual(topk_expected_labels.len, weighted_multiclass_calibration_summary.row_count);
+    try std.testing.expectEqual(@as(usize, 1), weighted_multiclass_calibration_summary.populated_bin_count);
+    const unit_weighted_multiclass_calibration_summary = FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_unit_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum).?;
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.expected_calibration_error, unit_weighted_multiclass_calibration_summary.expected_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.brier_score, unit_weighted_multiclass_calibration_summary.brier_score, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.average_confidence, unit_weighted_multiclass_calibration_summary.average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.accuracy, unit_weighted_multiclass_calibration_summary.accuracy, 0.00001);
     var multiclass_reliability_confidence_sum = [_]f64{0} ** 4;
     var multiclass_reliability_correct_count = [_]usize{0} ** 4;
     var multiclass_reliability_count_scratch = [_]usize{0} ** 4;
@@ -19911,6 +20166,21 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 0, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 3, f64, weighted_multiclass_calibration_confidence_sum[0..2], &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassExpectedCalibrationErrorRowsSliceAs(&invalid_class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.MulticlassCalibrationSummary(f64), null), FV.multiclassCalibrationSummaryRowsSliceAs(&[_]f32{}, &topk_expected_labels, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?FV.MulticlassCalibrationSummary(f64), null), FV.multiclassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, 0, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?FV.MulticlassCalibrationSummary(f64), null), FV.multiclassCalibrationSummaryRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?FV.MulticlassCalibrationSummary(f64), null), FV.multiclassCalibrationSummaryRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?FV.MulticlassCalibrationSummary(f64), null), FV.multiclassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, 3, f64, calibration_confidence_sum[0..2], &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?FV.MulticlassCalibrationSummary(f64), null), FV.multiclassCalibrationSummaryRowsSliceAs(&invalid_class_probabilities, &topk_expected_labels, 3, 3, f64, &calibration_confidence_sum, &calibration_correct_count, &calibration_count));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&[_]f32{}, &topk_expected_labels, &topk_row_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, &topk_row_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&class_probabilities, &[_]usize{3}, &topk_row_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, topk_row_weights[0..3], 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, &negative_topk_row_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 0, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 3, f64, weighted_multiclass_calibration_confidence_sum[0..2], &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?FV.WeightedMulticlassCalibrationSummary(f64), null), FV.weightedMulticlassCalibrationSummaryRowsSliceAs(&invalid_class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassReliabilityCurveRowsSliceAs(&[_]f32{}, &topk_expected_labels, 3, 4, f64, &multiclass_reliability_confidence_sum, &multiclass_reliability_correct_count, &multiclass_reliability_count_scratch, &multiclass_reliability_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassReliabilityCurveRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, 4, f64, &multiclass_reliability_confidence_sum, &multiclass_reliability_correct_count, &multiclass_reliability_count_scratch, &multiclass_reliability_curve));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassReliabilityCurveRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, 4, f64, &multiclass_reliability_confidence_sum, &multiclass_reliability_correct_count, &multiclass_reliability_count_scratch, &multiclass_reliability_curve));
