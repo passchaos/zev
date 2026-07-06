@@ -1813,8 +1813,8 @@ noinline fn zevF32PositiveCubeSum(data: []const f32) f32 {
     while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
         inline for (0..4) |chunk| {
             const j = i + chunk * V.lane_count;
-            const v = V.load(data[j..]);
-            const selected = V.blend(v.gt(zero), v.mul(v).mul(v), zero);
+            const v = V.load(data[j..]).max(zero);
+            const selected = v.mul(v).mul(v);
             switch (chunk) {
                 0 => acc0 = acc0.add(selected),
                 1 => acc1 = acc1.add(selected),
@@ -1826,8 +1826,8 @@ noinline fn zevF32PositiveCubeSum(data: []const f32) f32 {
     }
     var acc = acc0.add(acc1).add(acc2).add(acc3);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
-        acc = acc.add(V.blend(v.gt(zero), v.mul(v).mul(v), zero));
+        const v = V.load(data[i..]).max(zero);
+        acc = acc.add(v.mul(v).mul(v));
     }
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
@@ -1847,8 +1847,8 @@ noinline fn zevF32NegativeCubeSum(data: []const f32) f32 {
     while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
         inline for (0..4) |chunk| {
             const j = i + chunk * V.lane_count;
-            const v = V.load(data[j..]);
-            const selected = V.blend(v.lt(zero), v.mul(v).mul(v), zero);
+            const v = V.load(data[j..]).min(zero);
+            const selected = v.mul(v).mul(v);
             switch (chunk) {
                 0 => acc0 = acc0.add(selected),
                 1 => acc1 = acc1.add(selected),
@@ -1860,8 +1860,8 @@ noinline fn zevF32NegativeCubeSum(data: []const f32) f32 {
     }
     var acc = acc0.add(acc1).add(acc2).add(acc3);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
-        acc = acc.add(V.blend(v.lt(zero), v.mul(v).mul(v), zero));
+        const v = V.load(data[i..]).min(zero);
+        acc = acc.add(v.mul(v).mul(v));
     }
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
