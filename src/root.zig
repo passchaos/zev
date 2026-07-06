@@ -4158,6 +4158,14 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        pub fn MulticlassCostDecision(comptime U: type) type {
+            comptime requireFloatLane(U, "MulticlassCostDecision");
+            return struct {
+                label: usize,
+                expected_cost: U,
+            };
+        }
+
         pub const ConfusionMatrixNormalization = enum {
             /// Divide every cell by the full matrix total.
             total,
@@ -7851,6 +7859,116 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 calibration_error += (bin_weight / total_weight) * @abs(average_confidence - accuracy);
             }
             return calibration_error;
+        }
+
+        /// Chooses the minimum expected-cost label for each probability row.
+        ///
+        /// `cost_matrix[expected * class_count + predicted]` stores the cost of
+        /// predicting `predicted` when the true class is `expected`. For each
+        /// row, this computes `sum(expected_probability * cost)` for every
+        /// possible predicted class and writes the lowest-cost decision. Ties
+        /// keep the earliest class index.
+        pub inline fn multiclassCostDecisionRowsSliceAs(
+            probabilities: []const T,
+            class_count: usize,
+            comptime U: type,
+            cost_matrix: []const U,
+            output: []MulticlassCostDecision(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassCostDecisionRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassCostDecisionRowsSliceAs");
+            if (class_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            const row_count = probabilities.len / class_count;
+            const matrix_len = std.math.mul(usize, class_count, class_count) catch return null;
+            if (cost_matrix.len < matrix_len or output.len < row_count) return null;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_probabilities = probabilities[row * class_count ..][0..class_count];
+                for (row_probabilities) |probability| {
+                    if (probability < 0 or probability > 1) return null;
+                }
+
+                var best_label: usize = 0;
+                var best_cost: U = 0;
+                var predicted_label: usize = 0;
+                while (predicted_label < class_count) : (predicted_label += 1) {
+                    var expected_cost: U = 0;
+                    var expected_label: usize = 0;
+                    while (expected_label < class_count) : (expected_label += 1) {
+                        expected_cost += @as(U, @floatCast(row_probabilities[expected_label])) * cost_matrix[expected_label * class_count + predicted_label];
+                    }
+                    if (predicted_label == 0 or expected_cost < best_cost) {
+                        best_cost = expected_cost;
+                        best_label = predicted_label;
+                    }
+                }
+
+                output[row] = .{
+                    .label = best_label,
+                    .expected_cost = best_cost,
+                };
+            }
+            return row_count;
+        }
+
+        /// Mean expected cost of minimum-cost decisions for probability rows.
+        pub inline fn meanMulticlassCostDecisionRowsSliceAs(
+            probabilities: []const T,
+            class_count: usize,
+            comptime U: type,
+            cost_matrix: []const U,
+            scratch_decisions: []MulticlassCostDecision(U),
+        ) ?U {
+            const row_count = multiclassCostDecisionRowsSliceAs(probabilities, class_count, U, cost_matrix, scratch_decisions) orelse return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (scratch_decisions[0..row_count]) |decision| {
+                const value = decision.expected_cost;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(row_count));
+        }
+
+        /// Sample-weighted mean expected cost of minimum-cost decisions.
+        pub inline fn weightedMeanMulticlassCostDecisionRowsSliceAs(
+            probabilities: []const T,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            cost_matrix: []const U,
+            scratch_decisions: []MulticlassCostDecision(U),
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMeanMulticlassCostDecisionRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMeanMulticlassCostDecisionRowsSliceAs");
+            const row_count = multiclassCostDecisionRowsSliceAs(probabilities, class_count, U, cost_matrix, scratch_decisions) orelse return null;
+            if (row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var total_weight: U = 0;
+            for (scratch_decisions[0..row_count], row_weights[0..row_count]) |decision, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                const value = decision.expected_cost * weight_wide;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+                total_weight += weight_wide;
+            }
+            if (total_weight == 0) return null;
+            return (sum + correction) / total_weight;
         }
 
         /// Mean multiclass Brier score from row-major probabilities and labels.
@@ -19168,6 +19286,21 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 3.811335158027714), weighted_multiclass_calibration_confidence_sum[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_multiclass_calibration_correct_sum[1], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multiclass_calibration_weight_sum[1], 0.00001);
+    var multiclass_cost_decisions: [topk_expected_labels.len]FV.MulticlassCostDecision(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassCostDecisionRowsSliceAs(&class_probabilities, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(usize, 1), multiclass_cost_decisions[0].label);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.7371510138334387), multiclass_cost_decisions[0].expected_cost, 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), multiclass_cost_decisions[1].label);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.7637466669416826), multiclass_cost_decisions[1].expected_cost, 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), multiclass_cost_decisions[2].label);
+    try std.testing.expectEqual(@as(usize, 2), multiclass_cost_decisions[3].label);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.957834698227273), FV.meanMulticlassCostDecisionRowsSliceAs(&class_probabilities, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0329173518673835), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &topk_row_weights, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.meanMulticlassCostDecisionRowsSliceAs(&class_probabilities, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions).?,
+        FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &topk_unit_weights, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions).?,
+        0.00001,
+    );
     try std.testing.expectApproxEqAbs(@as(f64, 0.5773397107522754), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(
         FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?,
@@ -19295,6 +19428,15 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 0, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassExpectedCalibrationErrorRowsSliceAs(&class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 3, f64, weighted_multiclass_calibration_confidence_sum[0..2], &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMulticlassExpectedCalibrationErrorRowsSliceAs(&invalid_class_probabilities, &topk_expected_labels, &topk_row_weights, 3, 3, f64, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassCostDecisionRowsSliceAs(&[_]f32{}, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassCostDecisionRowsSliceAs(class_probabilities[0..11], 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassCostDecisionRowsSliceAs(&class_probabilities, 0, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassCostDecisionRowsSliceAs(&class_probabilities, 3, f64, multiclass_cost_matrix[0..8], &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassCostDecisionRowsSliceAs(&class_probabilities, 3, f64, &multiclass_cost_matrix, multiclass_cost_decisions[0..3]));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassCostDecisionRowsSliceAs(&invalid_class_probabilities, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, topk_row_weights[0..3], 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &negative_topk_row_weights, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, f64));
