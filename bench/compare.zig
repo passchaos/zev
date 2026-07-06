@@ -3360,7 +3360,33 @@ fn zevI16AbsdiffAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorith
     };
 }
 
+noinline fn zevI16CountNegative(data: []const i16) u64 {
+    @setEvalBranchQuota(4096);
+    const V = zev.Fixed(i16, 1024);
+    const U = zev.Fixed(u16, 1024);
+    var total: u64 = 0;
+    var acc = U.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks = std.math.maxInt(u16);
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        acc = acc.add(V.load(data[i..]).bitCast(u16).bitShiftRight(15));
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            total += acc.reduceAddAs(u64);
+            acc = U.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    total += acc.reduceAddAs(u64);
+    while (i < data.len) : (i += 1) {
+        total += @as(u64, @intCast(@as(u16, @bitCast(data[i])) >> 15));
+    }
+    return total;
+}
+
 inline fn zevI16CountLt(data: []const i16, threshold: i16) u64 {
+    if (threshold == 0) return zevI16CountNegative(data);
     return zev.Fixed(i16, 1024).countSliceLt(data, threshold);
 }
 
@@ -3381,6 +3407,7 @@ inline fn zevI16CountLe(data: []const i16, threshold: i16) u64 {
 }
 
 inline fn zevI16CountGe(data: []const i16, threshold: i16) u64 {
+    if (threshold == 0) return @as(u64, @intCast(data.len)) - zevI16CountNegative(data);
     return zev.Fixed(i16, 1024).countSliceGe(data, threshold);
 }
 

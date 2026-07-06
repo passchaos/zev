@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 i16 zero-threshold sign-bit count validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i16-count-signbit-allsize-final-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i16-count-signbit-allsize-final-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i16-count-signbit-allsize-final-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i16-count-signbit-allsize-final-gate-default --summary none
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full `bench-gate` used the default `min_ratio=0.90` and exited successfully.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `i16_count_lt` / `i16_count_ge` for threshold `0` to count negative lanes via the sign bit (`@bitCast(i16 -> u16) >> 15`) and derive non-negative lanes as `len - negative_count`. The scalar tail and real Highway `ScalableTag<int16_t>` comparison-count baselines are unchanged. Focused `i16_count_lt` rows were 1024 `1.990` / `1.990`, 4096 `1.506` / `1.544`, and 16384 `1.895` / `1.924` for `highway_over_zev` / `avg_highway_over_zev`; focused `i16_count_ge` rows were 1024 `2.042` / `2.095`, 4096 `2.358` / `2.289`, and 16384 `2.912` / `2.421`. The full `bench-gate` retained 16384 rows were `i16_count_lt` `1.895` / `1.935` and `i16_count_ge` `1.897` / `2.023`. Adjacent generic mask-count baseline rows for `i16_count_lt` were about 1024 `1.936` / `1.903`, 4096 `1.080` / `1.080`, and 16384 `1.276` / `1.260`; for `i16_count_ge`, they were about 4096 `1.134` / `1.112` and 16384 `1.820` / `1.473` (1024 average was noisy). This improves the zero-threshold i16 predicate-count rows, but it is per-kernel evidence only: full-gate low/parity rows still included sqrt/store, gather/scatter, count and masked/minmax outliers, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 f32 muladd-store native6 validation
 
 - Focused commands:
