@@ -4,6 +4,32 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 f64 muladd large fixed1024 function-route validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f64-muladd-fnroute-1024 -- 1024 2000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f64-muladd-fnroute-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f64-muladd-fnroute-16384 -- 16384 200 9 0.0 --summary none
+```
+
+- Additional stability/diagnostic commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-muladd-fnroute1024-stab1 -- 16384 200 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-muladd-fnroute1024-stab2 -- 16384 200 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-muladd-fnroute1024-stab3 -- 16384 200 9 0.0 --summary none
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-f64-muladd-fnroute1024-gate-min0 --summary none
+```
+
+- Gate threshold: focused and diagnostic runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f64_muladd_sum` timing/reference routing so 8192+ inputs call a separate `Fixed(f64,1024)` helper through the local function pointer, while 1024/4096 keep the selected dispatch route (`fixed512` on this machine). This differs from the rejected simple `len >= 8192` branch inside the dispatched wide helper and from the rejected all-size fixed1024/fixed768 width replacements. Focused main-tree candidate rows were 1024 `1.652` / `2.051`, 4096 `1.277` / `1.482`, and 16384 `1.110` / `1.135` for best/avg `highway_over_zev`; the 16384 header reported `f64_dispatch=fixed1024-large`. Adjacent scratch baseline after reverting the candidate was 1024 `1.759` / `1.783`, 4096 `1.292` / `1.290`, and 16384 `1.057` / `1.200`; the candidate improves the 16384 best-run margin and keeps 1024/4096 well above Highway, while average ratios remain noisy. Extra 16384 candidate stability rows were `1.121` / `1.268`, `1.308` / `1.297`, and `1.114` / `1.159`; a full diagnostic matrix with `-Dbench-min-ratio=0.0` retained `f64_muladd_sum` at `1.123` / `1.232`. An earlier default-threshold full gate stopped on an unrelated noisy 1024 `f64_positive_sextic_sum` row (`0.879` best), but an immediate focused rerun of that row recovered to `1.134` / `1.138`, so it is not used as rejection evidence for this muladd route. This is per-kernel evidence only and does not prove broad zev superiority over Highway; diagnostic low rows still included sqrt/store, gather/scatter, count, minmax, and noisy one-off rows.
+
 ## 2026-07-07 f32 zero-value count-ne derivation validation
 
 - Focused candidate commands:

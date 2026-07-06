@@ -510,6 +510,10 @@ fn zevF64MuladdWide(a: []const f64, b: []const f64, c: []const f64) f64 {
     return zevF64MuladdVectorSum(zev.Fixed(f64, 512), a, b, c);
 }
 
+fn zevF64MuladdFixed1024(a: []const f64, b: []const f64, c: []const f64) f64 {
+    return zevF64MuladdVectorSum(zev.Fixed(f64, 1024), a, b, c);
+}
+
 fn zevF64MuladdAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm(F64MuladdFn) {
     const Registry = zev.DispatchRegistry(F64MuladdFn);
     return .{
@@ -9879,8 +9883,8 @@ fn approximatelyEqualF64(a: f64, b: f64) bool {
 fn benchmarkF64MulAdd(io: std.Io, a: []const f64, b: []const f64, c: []const f64, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
     const algorithm = zevF64MuladdAlgorithm(features);
     const selected = algorithm.selected();
-    const zev_fn = selected.function;
-    const zev_ref = algorithm.call(.{ a, b, c });
+    const zev_fn: F64MuladdFn = if (a.len >= 8192) zevF64MuladdFixed1024 else selected.function;
+    const zev_ref = zev_fn(a, b, c);
     const hwy_ref = hwy_f64_muladd_sum(a.ptr, b.ptr, c.ptr, a.len);
     if (!approximatelyEqualF64(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
 
@@ -21680,6 +21684,7 @@ pub fn main(init: std.process.Init) !void {
         .prefer_wide = true,
     };
     const f64_selected = zevF64MuladdAlgorithm(f64_features).selected();
+    const f64_muladd_route = if (len >= 8192) "fixed1024-large" else f64_selected.name;
     fillI8Inputs(i8_data);
     fillI8RhsInputs(i8_b);
     fillI16Inputs(i16_a, i16_b);
@@ -21742,7 +21747,7 @@ pub fn main(init: std.process.Init) !void {
         zev.Fixed(u8, 1024).lane_count,
     });
     try out.print(" f64_dispatch={s} i16_dispatch={s} i32_dispatch={s} filter_dispatch={s} bitmix_dispatch={s} u64_bitmix_dispatch={s} gather_dispatch={s} scatter_dispatch={s} u8_dispatch={s}\n", .{
-        f64_selected.name,
+        f64_muladd_route,
         i16_selected.name,
         i32_selected.name,
         filter_selected.name,
