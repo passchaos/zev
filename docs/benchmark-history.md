@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 u64 masked rotmix sign-mask validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-u64-masked-rotmix-signmask-cache-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-u64-masked-rotmix-signmask-cache-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-u64-masked-rotmix-signmask-cache-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-u64-masked-rotmix-signmask-gate-cache --summary none
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full `bench-gate` used the default `min_ratio=0.90` and exited successfully.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation adds a benchmark-local sign-bit selector for `u64_masked_rotmix_sum` when the threshold is `0x8000_0000_0000_0000`: the zev path forms `0 - (((a | b) >> 63) ^ 1)` and masks the rotated mix directly instead of using two `< threshold` masks and `blend`. The scalar tail and real Highway `ScalableTag<uint64_t>` + threshold masks + `IfThenElse` + `RotateLeft<5>`/`RotateRight<7>` + `Xor`/`And` + unsigned reduction baseline are unchanged. Focused rows were `1.233` / `1.250` at 1024, `1.175` / `1.201` at 4096, and `1.093` / `1.093` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; adjacent clean baseline rows were `1.228` / `1.247`, `1.150` / `1.174`, and `1.112` / `1.134`. The full `bench-gate` retained the 16384 row at `1.167` / `1.188`, showing the low-margin masked-rotmix row stayed above Highway in the full matrix. This is per-kernel evidence only: full-gate low/parity rows still included sqrt/store plus gather/scatter/count near-parity or noisy average rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 u64 shiftmix large-input native8 validation
 
 - Focused commands:

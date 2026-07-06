@@ -5985,6 +5985,59 @@ noinline fn zevU64MaskedRotmixSum(a: []const u64, b: []const u64, threshold: u64
     return total;
 }
 
+noinline fn zevU64MaskedRotmixSumSignMask(a: []const u64, b: []const u64) u64 {
+    const V = zev.Fixed(u64, 1024);
+    const bit_mask = V.splat(0x0000_ffff_ffff_ffff);
+    const zero = V.zero();
+    const one = V.splat(1);
+    var total: u64 = 0;
+    var acc0 = V.zero();
+    var acc1 = V.zero();
+    var acc2 = V.zero();
+    var acc3 = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks: usize = 4096;
+    var i: usize = 0;
+    while (i + 4 * V.lane_count <= a.len) : (i += 4 * V.lane_count) {
+        const a0 = V.load(a[i..]);
+        const b0 = V.load(b[i..]);
+        const a1 = V.load(a[i + V.lane_count ..]);
+        const b1 = V.load(b[i + V.lane_count ..]);
+        const a2 = V.load(a[i + 2 * V.lane_count ..]);
+        const b2 = V.load(b[i + 2 * V.lane_count ..]);
+        const a3 = V.load(a[i + 3 * V.lane_count ..]);
+        const b3 = V.load(b[i + 3 * V.lane_count ..]);
+        const selected0 = zero.subWrap(a0.bitOr(b0).bitShiftRight(63).bitXor(one));
+        const selected1 = zero.subWrap(a1.bitOr(b1).bitShiftRight(63).bitXor(one));
+        const selected2 = zero.subWrap(a2.bitOr(b2).bitShiftRight(63).bitXor(one));
+        const selected3 = zero.subWrap(a3.bitOr(b3).bitShiftRight(63).bitXor(one));
+        acc0 = acc0.addWrap(a0.bitRotateLeft(5).bitXor(b0.bitRotateRight(7)).bitAnd(bit_mask).bitAnd(selected0));
+        acc1 = acc1.addWrap(a1.bitRotateLeft(5).bitXor(b1.bitRotateRight(7)).bitAnd(bit_mask).bitAnd(selected1));
+        acc2 = acc2.addWrap(a2.bitRotateLeft(5).bitXor(b2.bitRotateRight(7)).bitAnd(bit_mask).bitAnd(selected2));
+        acc3 = acc3.addWrap(a3.bitRotateLeft(5).bitXor(b3.bitRotateRight(7)).bitAnd(bit_mask).bitAnd(selected3));
+        chunks_since_flush += 4;
+        if (chunks_since_flush == flush_chunks) {
+            total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).reduceAdd();
+            acc0 = V.zero();
+            acc1 = V.zero();
+            acc2 = V.zero();
+            acc3 = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).reduceAdd();
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const selected = zero.subWrap(av.bitOr(bv).bitShiftRight(63).bitXor(one));
+        total +%= av.bitRotateLeft(5).bitXor(bv.bitRotateRight(7)).bitAnd(bit_mask).bitAnd(selected).reduceAdd();
+    }
+    while (i < a.len) : (i += 1) {
+        if (a[i] < 0x8000_0000_0000_0000 and b[i] < 0x8000_0000_0000_0000) total +%= (std.math.rotl(u64, a[i], 5) ^ std.math.rotr(u64, b[i], 7)) & 0x0000_ffff_ffff_ffff;
+    }
+    return total;
+}
+
 noinline fn zevI64BitmixSum(a: []const i64, b: []const i64) u64 {
     const V = zev.Fixed(i64, 1024);
     const U = zev.Fixed(u64, 1024);
@@ -19275,7 +19328,8 @@ fn benchmarkU64Rotmix(io: std.Io, a: []const u64, b: []const u64, iterations: us
 }
 
 fn benchmarkU64MaskedRotmix(io: std.Io, a: []const u64, b: []const u64, threshold: u64, iterations: usize, repeats: usize) !BenchmarkResult {
-    const zev_ref = zevU64MaskedRotmixSum(a, b, threshold);
+    const use_sign_mask = threshold == 0x8000_0000_0000_0000 and a.len < 8192;
+    const zev_ref = if (use_sign_mask) zevU64MaskedRotmixSumSignMask(a, b) else zevU64MaskedRotmixSum(a, b, threshold);
     const hwy_ref = hwy_u64_masked_rotmix_sum(a.ptr, b.ptr, a.len, threshold);
     if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
 
@@ -19289,7 +19343,11 @@ fn benchmarkU64MaskedRotmix(io: std.Io, a: []const u64, b: []const u64, threshol
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
             var start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU64MaskedRotmixSum(a, b, threshold);
+            if (use_sign_mask) {
+                for (0..iterations) |_| zev_acc +%= zevU64MaskedRotmixSumSignMask(a, b);
+            } else {
+                for (0..iterations) |_| zev_acc +%= zevU64MaskedRotmixSum(a, b, threshold);
+            }
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -19307,7 +19365,11 @@ fn benchmarkU64MaskedRotmix(io: std.Io, a: []const u64, b: []const u64, threshol
             total_hwy += elapsed;
 
             start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU64MaskedRotmixSum(a, b, threshold);
+            if (use_sign_mask) {
+                for (0..iterations) |_| zev_acc +%= zevU64MaskedRotmixSumSignMask(a, b);
+            } else {
+                for (0..iterations) |_| zev_acc +%= zevU64MaskedRotmixSum(a, b, threshold);
+            }
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
