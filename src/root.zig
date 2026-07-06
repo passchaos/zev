@@ -5231,6 +5231,50 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return label_count;
         }
 
+        /// Macro and support-weighted multilabel metrics from top-k predictions.
+        ///
+        /// This fuses score rows -> top-k predicted label sets -> per-label
+        /// confusion counts -> macro/support-weighted precision, recall, and
+        /// F1 without requiring callers to materialize a predicted indicator
+        /// matrix.
+        pub inline fn multilabelTopKMacroMetricsRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            scratch_counts: []BinaryClassificationCounts,
+            comptime U: type,
+        ) ?MultilabelMacroMetrics(U) {
+            comptime requireFloatLane(T, "multilabelTopKMacroMetricsRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelTopKMacroMetricsRowsSliceAs");
+            if (scratch_counts.len < label_count) return null;
+            _ = multilabelTopKLabelCountsRowsSlice(scores, expected_positive, label_count, k, scratch_scores, scratch_indexes, scratch_top_indexes, scratch_counts) orelse return null;
+            return multilabelMacroMetricsFromLabelCountsAs(scratch_counts[0..label_count], U);
+        }
+
+        /// Sample-weighted macro/support-weighted metrics from top-k predictions.
+        pub inline fn weightedMultilabelTopKMacroMetricsRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            row_weights: []const T,
+            label_count: usize,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+            scratch_counts: []WeightedBinaryClassificationCounts(U),
+        ) ?WeightedMultilabelMacroMetrics(U) {
+            comptime requireFloatLane(T, "weightedMultilabelTopKMacroMetricsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelTopKMacroMetricsRowsSliceAs");
+            if (scratch_counts.len < label_count) return null;
+            _ = weightedMultilabelTopKLabelCountsRowsSliceAs(scores, expected_positive, row_weights, label_count, k, scratch_scores, scratch_indexes, scratch_top_indexes, U, scratch_counts) orelse return null;
+            return weightedMultilabelMacroMetricsFromLabelCountsAs(U, scratch_counts[0..label_count]);
+        }
+
         /// Multilabel set metrics from each row's top-k labels.
         ///
         /// The selected set is the row's largest `min(k, label_count)` scores.
@@ -7114,6 +7158,76 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             };
         }
 
+        /// Macro/support-weighted multilabel precision/recall/F1 from per-label counts.
+        pub inline fn multilabelMacroMetricsFromLabelCountsAs(label_counts: []const BinaryClassificationCounts, comptime U: type) ?MultilabelMacroMetrics(U) {
+            comptime requireFloatLane(U, "multilabelMacroMetricsFromLabelCountsAs");
+            if (label_counts.len == 0) return null;
+
+            var precision_sum: U = 0;
+            var precision_count: usize = 0;
+            var recall_sum: U = 0;
+            var recall_count: usize = 0;
+            var f1_sum: U = 0;
+            var f1_count: usize = 0;
+            var weighted_precision_sum: U = 0;
+            var weighted_precision_support: usize = 0;
+            var weighted_recall_sum: U = 0;
+            var weighted_recall_support: usize = 0;
+            var weighted_f1_sum: U = 0;
+            var weighted_f1_support: usize = 0;
+            var valid_label_count: usize = 0;
+
+            for (label_counts) |counts| {
+                const expected_support = counts.true_positive + counts.false_negative;
+                if (expected_support > 0) valid_label_count += 1;
+                const support: U = @floatFromInt(expected_support);
+                const precision_den = counts.true_positive + counts.false_positive;
+                const recall_den = expected_support;
+                const precision: ?U = if (precision_den == 0) null else @as(U, @floatFromInt(counts.true_positive)) / @as(U, @floatFromInt(precision_den));
+                const recall: ?U = if (recall_den == 0) null else @as(U, @floatFromInt(counts.true_positive)) / @as(U, @floatFromInt(recall_den));
+
+                if (precision) |precision_value| {
+                    precision_sum += precision_value;
+                    precision_count += 1;
+                    if (expected_support > 0) {
+                        weighted_precision_sum += precision_value * support;
+                        weighted_precision_support += expected_support;
+                    }
+                    if (recall) |recall_value| {
+                        if (precision_value + recall_value != 0) {
+                            const f1_value = (2 * precision_value * recall_value) / (precision_value + recall_value);
+                            f1_sum += f1_value;
+                            f1_count += 1;
+                            if (expected_support > 0) {
+                                weighted_f1_sum += f1_value * support;
+                                weighted_f1_support += expected_support;
+                            }
+                        }
+                    }
+                }
+                if (recall) |recall_value| {
+                    recall_sum += recall_value;
+                    recall_count += 1;
+                    if (expected_support > 0) {
+                        weighted_recall_sum += recall_value * support;
+                        weighted_recall_support += expected_support;
+                    }
+                }
+            }
+
+            if (valid_label_count == 0) return null;
+            return .{
+                .macro_precision = if (precision_count == 0) null else precision_sum / @as(U, @floatFromInt(precision_count)),
+                .macro_recall = if (recall_count == 0) null else recall_sum / @as(U, @floatFromInt(recall_count)),
+                .macro_f1_score = if (f1_count == 0) null else f1_sum / @as(U, @floatFromInt(f1_count)),
+                .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / @as(U, @floatFromInt(weighted_precision_support)),
+                .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / @as(U, @floatFromInt(weighted_recall_support)),
+                .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / @as(U, @floatFromInt(weighted_f1_support)),
+                .valid_label_count = valid_label_count,
+                .weighted_support = weighted_recall_support,
+            };
+        }
+
         /// Macro and support-weighted multilabel precision/recall/F1 by label.
         ///
         /// Each label column is treated as a one-vs-rest binary problem.
@@ -7422,6 +7536,75 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
                 weighted_f1_score: ?U,
                 valid_label_count: usize,
                 weighted_support: U,
+            };
+        }
+
+        /// Sample-weighted macro/support-weighted multilabel metrics from per-label counts.
+        pub inline fn weightedMultilabelMacroMetricsFromLabelCountsAs(comptime U: type, label_counts: []const WeightedBinaryClassificationCounts(U)) ?WeightedMultilabelMacroMetrics(U) {
+            comptime requireFloatLane(U, "weightedMultilabelMacroMetricsFromLabelCountsAs");
+            if (label_counts.len == 0) return null;
+
+            var precision_sum: U = 0;
+            var precision_count: usize = 0;
+            var recall_sum: U = 0;
+            var recall_count: usize = 0;
+            var f1_sum: U = 0;
+            var f1_count: usize = 0;
+            var weighted_precision_sum: U = 0;
+            var weighted_precision_support: U = 0;
+            var weighted_recall_sum: U = 0;
+            var weighted_recall_support: U = 0;
+            var weighted_f1_sum: U = 0;
+            var weighted_f1_support: U = 0;
+            var valid_label_count: usize = 0;
+
+            for (label_counts) |counts| {
+                const expected_support = counts.true_positive + counts.false_negative;
+                if (expected_support > 0) valid_label_count += 1;
+                const precision_den = counts.true_positive + counts.false_positive;
+                const recall_den = expected_support;
+                const precision: ?U = if (precision_den == 0) null else counts.true_positive / precision_den;
+                const recall: ?U = if (recall_den == 0) null else counts.true_positive / recall_den;
+
+                if (precision) |precision_value| {
+                    precision_sum += precision_value;
+                    precision_count += 1;
+                    if (expected_support > 0) {
+                        weighted_precision_sum += precision_value * expected_support;
+                        weighted_precision_support += expected_support;
+                    }
+                    if (recall) |recall_value| {
+                        if (precision_value + recall_value != 0) {
+                            const f1_value = (2 * precision_value * recall_value) / (precision_value + recall_value);
+                            f1_sum += f1_value;
+                            f1_count += 1;
+                            if (expected_support > 0) {
+                                weighted_f1_sum += f1_value * expected_support;
+                                weighted_f1_support += expected_support;
+                            }
+                        }
+                    }
+                }
+                if (recall) |recall_value| {
+                    recall_sum += recall_value;
+                    recall_count += 1;
+                    if (expected_support > 0) {
+                        weighted_recall_sum += recall_value * expected_support;
+                        weighted_recall_support += expected_support;
+                    }
+                }
+            }
+
+            if (valid_label_count == 0) return null;
+            return .{
+                .macro_precision = if (precision_count == 0) null else precision_sum / @as(U, @floatFromInt(precision_count)),
+                .macro_recall = if (recall_count == 0) null else recall_sum / @as(U, @floatFromInt(recall_count)),
+                .macro_f1_score = if (f1_count == 0) null else f1_sum / @as(U, @floatFromInt(f1_count)),
+                .weighted_precision = if (weighted_precision_support == 0) null else weighted_precision_sum / weighted_precision_support,
+                .weighted_recall = if (weighted_recall_support == 0) null else weighted_recall_sum / weighted_recall_support,
+                .weighted_f1_score = if (weighted_f1_support == 0) null else weighted_f1_sum / weighted_f1_support,
+                .valid_label_count = valid_label_count,
+                .weighted_support = weighted_recall_support,
             };
         }
 
@@ -21607,6 +21790,28 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 7.0), weighted_multilabel_topk_label_metrics[2].precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 5.0 / 6.0), weighted_multilabel_topk_label_metrics[2].f1_score.?, 0.00001);
     try std.testing.expectApproxEqAbs(3 / @sqrt(@as(f64, 21.0)), weighted_multilabel_topk_label_metrics[2].matthews_correlation.?, 0.00001);
+    const multilabel_topk_macro_metrics = FV.multilabelTopKMacroMetricsRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, 2, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_label_counts, f64).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 9.0), multilabel_topk_macro_metrics.macro_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), multilabel_topk_macro_metrics.macro_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 15.0), multilabel_topk_macro_metrics.macro_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 7.0 / 9.0), multilabel_topk_macro_metrics.weighted_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), multilabel_topk_macro_metrics.weighted_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 13.0 / 15.0), multilabel_topk_macro_metrics.weighted_f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), multilabel_topk_macro_metrics.valid_label_count);
+    try std.testing.expectEqual(@as(usize, 6), multilabel_topk_macro_metrics.weighted_support);
+    const multilabel_topk_macro_from_counts = FV.multilabelMacroMetricsFromLabelCountsAs(&multilabel_topk_label_counts, f64).?;
+    try std.testing.expectApproxEqAbs(multilabel_topk_macro_metrics.macro_f1_score.?, multilabel_topk_macro_from_counts.macro_f1_score.?, 0.00001);
+    const weighted_multilabel_topk_macro_metrics = FV.weightedMultilabelTopKMacroMetricsRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, 2, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, f64, &weighted_multilabel_topk_label_counts).?;
+    try std.testing.expectApproxEqAbs(@as(f64, 143.0 / 189.0), weighted_multilabel_topk_macro_metrics.macro_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_multilabel_topk_macro_metrics.macro_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 107.0 / 126.0), weighted_multilabel_topk_macro_metrics.macro_f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 326.0 / 441.0), weighted_multilabel_topk_macro_metrics.weighted_precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_multilabel_topk_macro_metrics.weighted_recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 493.0 / 588.0), weighted_multilabel_topk_macro_metrics.weighted_f1_score.?, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), weighted_multilabel_topk_macro_metrics.valid_label_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 14.0), weighted_multilabel_topk_macro_metrics.weighted_support, 0.00001);
+    const weighted_multilabel_topk_macro_from_counts = FV.weightedMultilabelMacroMetricsFromLabelCountsAs(f64, &weighted_multilabel_topk_label_counts).?;
+    try std.testing.expectApproxEqAbs(weighted_multilabel_topk_macro_metrics.weighted_f1_score.?, weighted_multilabel_topk_macro_from_counts.weighted_f1_score.?, 0.00001);
     const multilabel_topk_set_1 = FV.multilabelTopKSetMetricsRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, 1, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, f64).?;
     try std.testing.expectEqual(@as(usize, 1), multilabel_topk_set_1.k);
     try std.testing.expectEqual(@as(usize, 1), multilabel_topk_set_1.top_count);
