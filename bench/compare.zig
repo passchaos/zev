@@ -1774,20 +1774,19 @@ noinline fn zevF32MaskedDotSum(a: []const f32, b: []const f32) f32 {
     var acc3 = zero;
     var i: usize = 0;
     while (i + V.lane_count * 4 <= a.len) : (i += V.lane_count * 4) {
-        const a0 = V.load(a[i..]);
-        acc0 = acc0.add(V.blend(a0.gt(zero), a0.mul(V.load(b[i..])), zero));
-        const a1 = V.load(a[i + V.lane_count ..]);
-        acc1 = acc1.add(V.blend(a1.gt(zero), a1.mul(V.load(b[i + V.lane_count ..])), zero));
-        const a2 = V.load(a[i + V.lane_count * 2 ..]);
-        acc2 = acc2.add(V.blend(a2.gt(zero), a2.mul(V.load(b[i + V.lane_count * 2 ..])), zero));
-        const a3 = V.load(a[i + V.lane_count * 3 ..]);
-        acc3 = acc3.add(V.blend(a3.gt(zero), a3.mul(V.load(b[i + V.lane_count * 3 ..])), zero));
+        const a0 = V.load(a[i..]).max(zero);
+        acc0 = acc0.add(a0.mul(V.load(b[i..])));
+        const a1 = V.load(a[i + V.lane_count ..]).max(zero);
+        acc1 = acc1.add(a1.mul(V.load(b[i + V.lane_count ..])));
+        const a2 = V.load(a[i + V.lane_count * 2 ..]).max(zero);
+        acc2 = acc2.add(a2.mul(V.load(b[i + V.lane_count * 2 ..])));
+        const a3 = V.load(a[i + V.lane_count * 3 ..]).max(zero);
+        acc3 = acc3.add(a3.mul(V.load(b[i + V.lane_count * 3 ..])));
     }
     var acc = acc0.add(acc1).add(acc2).add(acc3);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
-        const av = V.load(a[i..]);
-        const product = av.mul(V.load(b[i..]));
-        acc = acc.add(V.blend(av.gt(zero), product, zero));
+        const av = V.load(a[i..]).max(zero);
+        acc = acc.add(av.mul(V.load(b[i..])));
     }
     var total = acc.reduceAdd();
     while (i < a.len) : (i += 1) {
