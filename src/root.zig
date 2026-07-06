@@ -14324,6 +14324,142 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return weightedMulticlassReliabilityCurveRowsSliceAs(scratch_probabilities[0..logits.len], expected_labels, row_weights, class_count, bin_count, U, scratch_bin_confidence_sum, scratch_bin_correct_sum, scratch_bin_weight_sum, output);
         }
 
+        /// Cost-sensitive multiclass decisions from row-major logits.
+        ///
+        /// Logits are transformed with row-wise softmax into
+        /// `scratch_probabilities`, then each probability row chooses the label
+        /// with the minimum expected cost.
+        pub inline fn multiclassCostDecisionWithLogitsRowsSliceAs(
+            logits: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            cost_matrix: []const U,
+            output: []MulticlassCostDecision(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassCostDecisionWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassCostDecisionWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return multiclassCostDecisionRowsSliceAs(scratch_probabilities[0..logits.len], class_count, U, cost_matrix, output);
+        }
+
+        /// Mean expected cost of minimum-cost decisions from row-major logits.
+        pub inline fn meanMulticlassCostDecisionWithLogitsRowsSliceAs(
+            logits: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            cost_matrix: []const U,
+            scratch_decisions: []MulticlassCostDecision(U),
+        ) ?U {
+            comptime requireFloatLane(T, "meanMulticlassCostDecisionWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "meanMulticlassCostDecisionWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return meanMulticlassCostDecisionRowsSliceAs(scratch_probabilities[0..logits.len], class_count, U, cost_matrix, scratch_decisions);
+        }
+
+        /// Sample-weighted mean expected cost of minimum-cost decisions from logits.
+        pub inline fn weightedMeanMulticlassCostDecisionWithLogitsRowsSliceAs(
+            logits: []const T,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            cost_matrix: []const U,
+            scratch_decisions: []MulticlassCostDecision(U),
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMeanMulticlassCostDecisionWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMeanMulticlassCostDecisionWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return weightedMeanMulticlassCostDecisionRowsSliceAs(scratch_probabilities[0..logits.len], row_weights, class_count, U, cost_matrix, scratch_decisions);
+        }
+
+        /// Top-1/top-2 confidence margins from row-major logits.
+        pub inline fn multiclassConfidenceMarginsWithLogitsRowsSliceAs(
+            logits: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            output: []MulticlassConfidenceMargin(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassConfidenceMarginsWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassConfidenceMarginsWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return multiclassConfidenceMarginsRowsSliceAs(scratch_probabilities[0..logits.len], class_count, U, output);
+        }
+
+        /// Mean top-1/top-2 confidence margin from row-major logits.
+        pub inline fn meanMulticlassConfidenceMarginWithLogitsRowsSliceAs(
+            logits: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            scratch_margins: []MulticlassConfidenceMargin(U),
+        ) ?U {
+            comptime requireFloatLane(T, "meanMulticlassConfidenceMarginWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "meanMulticlassConfidenceMarginWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return meanMulticlassConfidenceMarginRowsSliceAs(scratch_probabilities[0..logits.len], class_count, U, scratch_margins);
+        }
+
+        /// Sample-weighted mean top-1/top-2 confidence margin from logits.
+        pub inline fn weightedMeanMulticlassConfidenceMarginWithLogitsRowsSliceAs(
+            logits: []const T,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            scratch_margins: []MulticlassConfidenceMargin(U),
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMeanMulticlassConfidenceMarginWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMeanMulticlassConfidenceMarginWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return weightedMeanMulticlassConfidenceMarginRowsSliceAs(scratch_probabilities[0..logits.len], row_weights, class_count, U, scratch_margins);
+        }
+
+        /// Per-row Shannon entropy from row-major logits.
+        pub inline fn multiclassEntropyWithLogitsRowsSliceAs(
+            logits: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            output_entropy: []U,
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassEntropyWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassEntropyWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return multiclassEntropyRowsSliceAs(scratch_probabilities[0..logits.len], class_count, U, output_entropy);
+        }
+
+        /// Mean Shannon entropy from row-major logits.
+        pub inline fn meanMulticlassEntropyWithLogitsRowsSliceAs(
+            logits: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            scratch_entropy: []U,
+        ) ?U {
+            comptime requireFloatLane(T, "meanMulticlassEntropyWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "meanMulticlassEntropyWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return meanMulticlassEntropyRowsSliceAs(scratch_probabilities[0..logits.len], class_count, U, scratch_entropy);
+        }
+
+        /// Sample-weighted mean Shannon entropy from row-major logits.
+        pub inline fn weightedMeanMulticlassEntropyWithLogitsRowsSliceAs(
+            logits: []const T,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            scratch_entropy: []U,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMeanMulticlassEntropyWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMeanMulticlassEntropyWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return weightedMeanMulticlassEntropyRowsSliceAs(scratch_probabilities[0..logits.len], row_weights, class_count, U, scratch_entropy);
+        }
+
         /// Kullback-Leibler divergence `sum(p * log(p / q))`.
         ///
         /// Zero `p` values contribute zero. Returns null for empty input,
@@ -20146,6 +20282,20 @@ test "slice pipeline helpers" {
         FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &topk_unit_weights, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions).?,
         0.00001,
     );
+    var logits_multiclass_cost_decisions: [topk_expected_labels.len]FV.MulticlassCostDecision(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassCostDecisionWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, &multiclass_cost_matrix, &logits_multiclass_cost_decisions));
+    try std.testing.expectEqual(multiclass_cost_decisions[0].label, logits_multiclass_cost_decisions[0].label);
+    try std.testing.expectApproxEqAbs(multiclass_cost_decisions[0].expected_cost, logits_multiclass_cost_decisions[0].expected_cost, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.meanMulticlassCostDecisionRowsSliceAs(&class_probabilities, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions).?,
+        FV.meanMulticlassCostDecisionWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, &multiclass_cost_matrix, &logits_multiclass_cost_decisions).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(
+        FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &topk_row_weights, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions).?,
+        FV.weightedMeanMulticlassCostDecisionWithLogitsRowsSliceAs(&class_scores, &topk_row_weights, 3, f64, &logits_probability_scratch, &multiclass_cost_matrix, &logits_multiclass_cost_decisions).?,
+        0.00001,
+    );
     var multiclass_confidence_margins: [topk_expected_labels.len]FV.MulticlassConfidenceMargin(f64) = undefined;
     try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassConfidenceMarginsRowsSliceAs(&class_probabilities, 3, f64, &multiclass_confidence_margins));
     try std.testing.expectEqual(@as(usize, 1), multiclass_confidence_margins[0].label);
@@ -20166,6 +20316,20 @@ test "slice pipeline helpers" {
         FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &topk_unit_weights, 3, f64, &multiclass_confidence_margins).?,
         0.00001,
     );
+    var logits_multiclass_confidence_margins: [topk_expected_labels.len]FV.MulticlassConfidenceMargin(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassConfidenceMarginsWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, &logits_multiclass_confidence_margins));
+    try std.testing.expectEqual(multiclass_confidence_margins[0].label, logits_multiclass_confidence_margins[0].label);
+    try std.testing.expectApproxEqAbs(multiclass_confidence_margins[0].margin, logits_multiclass_confidence_margins[0].margin, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.meanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, 3, f64, &multiclass_confidence_margins).?,
+        FV.meanMulticlassConfidenceMarginWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, &logits_multiclass_confidence_margins).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(
+        FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &topk_row_weights, 3, f64, &multiclass_confidence_margins).?,
+        FV.weightedMeanMulticlassConfidenceMarginWithLogitsRowsSliceAs(&class_scores, &topk_row_weights, 3, f64, &logits_probability_scratch, &logits_multiclass_confidence_margins).?,
+        0.00001,
+    );
     var multiclass_entropy = [_]f64{0} ** topk_expected_labels.len;
     try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassEntropyRowsSliceAs(&class_probabilities, 3, f64, &multiclass_entropy));
     try std.testing.expectApproxEqAbs(@as(f64, 1.0385274022613376), multiclass_entropy[0], 0.00001);
@@ -20177,6 +20341,19 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(
         FV.meanMulticlassEntropyRowsSliceAs(&class_probabilities, 3, f64, &multiclass_entropy).?,
         FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, &topk_unit_weights, 3, f64, &multiclass_entropy).?,
+        0.00001,
+    );
+    var logits_multiclass_entropy = [_]f64{0} ** topk_expected_labels.len;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassEntropyWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, &logits_multiclass_entropy));
+    try std.testing.expectApproxEqAbs(multiclass_entropy[0], logits_multiclass_entropy[0], 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.meanMulticlassEntropyRowsSliceAs(&class_probabilities, 3, f64, &multiclass_entropy).?,
+        FV.meanMulticlassEntropyWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, &logits_multiclass_entropy).?,
+        0.00001,
+    );
+    try std.testing.expectApproxEqAbs(
+        FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, &topk_row_weights, 3, f64, &multiclass_entropy).?,
+        FV.weightedMeanMulticlassEntropyWithLogitsRowsSliceAs(&class_scores, &topk_row_weights, 3, f64, &logits_probability_scratch, &logits_multiclass_entropy).?,
         0.00001,
     );
     try std.testing.expectApproxEqAbs(@as(f64, 0.5773397107522754), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?, 0.00001);
@@ -20346,6 +20523,10 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, topk_row_weights[0..3], 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &negative_topk_row_weights, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionRowsSliceAs(&class_probabilities, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassCostDecisionWithLogitsRowsSliceAs(&class_scores, 3, f64, logits_probability_scratch[0..11], &multiclass_cost_matrix, &logits_multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassCostDecisionWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, multiclass_cost_matrix[0..8], &logits_multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionWithLogitsRowsSliceAs(&class_scores, topk_row_weights[0..3], 3, f64, &logits_probability_scratch, &multiclass_cost_matrix, &logits_multiclass_cost_decisions));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassCostDecisionWithLogitsRowsSliceAs(&class_scores, &negative_topk_row_weights, 3, f64, &logits_probability_scratch, &multiclass_cost_matrix, &logits_multiclass_cost_decisions));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsRowsSliceAs(&[_]f32{}, 3, f64, &multiclass_confidence_margins));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsRowsSliceAs(class_probabilities[0..11], 3, f64, &multiclass_confidence_margins));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsRowsSliceAs(&class_probabilities, 1, f64, &multiclass_confidence_margins));
@@ -20354,6 +20535,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, topk_row_weights[0..3], 3, f64, &multiclass_confidence_margins));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &negative_topk_row_weights, 3, f64, &multiclass_confidence_margins));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsWithLogitsRowsSliceAs(&class_scores, 3, f64, logits_probability_scratch[0..11], &logits_multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassConfidenceMarginsWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, logits_multiclass_confidence_margins[0..3]));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginWithLogitsRowsSliceAs(&class_scores, topk_row_weights[0..3], 3, f64, &logits_probability_scratch, &logits_multiclass_confidence_margins));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyRowsSliceAs(&[_]f32{}, 3, f64, &multiclass_entropy));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyRowsSliceAs(class_probabilities[0..11], 3, f64, &multiclass_entropy));
     try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyRowsSliceAs(&class_probabilities, 0, f64, &multiclass_entropy));
@@ -20362,6 +20546,9 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, topk_row_weights[0..3], 3, f64, &multiclass_entropy));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, &negative_topk_row_weights, 3, f64, &multiclass_entropy));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &multiclass_entropy));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyWithLogitsRowsSliceAs(&class_scores, 3, f64, logits_probability_scratch[0..11], &logits_multiclass_entropy));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyWithLogitsRowsSliceAs(&class_scores, 3, f64, &logits_probability_scratch, logits_multiclass_entropy[0..3]));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassEntropyWithLogitsRowsSliceAs(&class_scores, topk_row_weights[0..3], 3, f64, &logits_probability_scratch, &logits_multiclass_entropy));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, f64));
