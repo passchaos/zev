@@ -831,18 +831,15 @@ noinline fn zevF64MaskedDotSum(a: []const f64, b: []const f64) f64 {
     var acc1 = zero;
     var i: usize = 0;
     while (i + 2 * V.lane_count <= a.len) : (i += 2 * V.lane_count) {
-        const a0 = V.load(a[i..]);
-        const p0 = a0.mul(V.load(b[i..]));
-        acc0 = acc0.add(V.blend(a0.gt(zero), p0, zero));
-        const a1 = V.load(a[i + V.lane_count ..]);
-        const p1 = a1.mul(V.load(b[i + V.lane_count ..]));
-        acc1 = acc1.add(V.blend(a1.gt(zero), p1, zero));
+        const a0 = V.load(a[i..]).max(zero);
+        acc0 = acc0.add(a0.mul(V.load(b[i..])));
+        const a1 = V.load(a[i + V.lane_count ..]).max(zero);
+        acc1 = acc1.add(a1.mul(V.load(b[i + V.lane_count ..])));
     }
     var acc = acc0.add(acc1);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
-        const av = V.load(a[i..]);
-        const product = av.mul(V.load(b[i..]));
-        acc = acc.add(V.blend(av.gt(zero), product, zero));
+        const av = V.load(a[i..]).max(zero);
+        acc = acc.add(av.mul(V.load(b[i..])));
     }
     var total = acc.reduceAdd();
     while (i < a.len) : (i += 1) {
