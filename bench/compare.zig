@@ -798,6 +798,7 @@ noinline fn zevF64FilterSum(data: []const f64, threshold: f64) f64 {
 }
 
 inline fn zevF64CountNe(data: []const f64, value: f64) u64 {
+    if (data.len < 8192) return zev.Fixed(f64, 512).countSliceNe(data, value);
     return zev.Fixed(f64, 1024).countSliceNe(data, value);
 }
 

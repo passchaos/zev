@@ -4,6 +4,31 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 f64 count-ne small/medium fixed512 validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-ne-small512-focused -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-ne-small512-focused -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-ne-small512-focused -- 16384 200 7 0.0 --summary none
+```
+
+- Adjacent same-worktree baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-ne-baseline-focused -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-ne-baseline-focused -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f64-count-ne-baseline-focused -- 16384 200 7 0.0 --summary none
+```
+
+- Gate threshold: focused and adjacent baseline runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f64_count_ne` so small/medium inputs (`len < 8192`, covering the 1024 and 4096 gate sizes) use `Fixed(f64,512).countSliceNe`, while 16384 and larger inputs keep the accepted `Fixed(f64,1024)` path. This differs from the rejected all-size fixed512 width candidate by preserving the large-input path, and differs from the rejected fixed2048 size-gated experiment by using a smaller width only for small/medium inputs. The scalar tail and real Highway `ScalableTag<double>` not-equal count baseline are unchanged. Focused candidate rows were 1024 `1.224` / `1.266`, 4096 `1.120` / `1.148`, and 16384 `1.053` / `1.058` for best/avg `highway_over_zev`, with matching values. Adjacent same-worktree baseline rows were 1024 `1.086` / `1.111`, 4096 `0.986` / `1.023`, and 16384 `1.041` / `1.049`. Candidate zev timings improved at 1024 and 4096 (`97.24ns` vs `112.26ns`, `395.51ns` vs `449.73ns` best-run per iter), while the 16384 path remains effectively the same fixed1024 implementation. This is per-kernel evidence only and does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 f32 zero-threshold greater-count validation
 
 - Focused candidate commands:
