@@ -1859,9 +1859,52 @@ noinline fn zevF32MaskedDotSum(a: []const f32, b: []const f32) f32 {
 }
 
 noinline fn zevF32SquareSum(data: []const f32) f32 {
+    if (data.len < 8192) {
+        const V = zev.Native(f32);
+        var acc0 = V.zero();
+        var acc1 = V.zero();
+        var acc2 = V.zero();
+        var acc3 = V.zero();
+        var i: usize = 0;
+        while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
+            const v0 = V.load(data[i..]);
+            acc0 = acc0.add(v0.mul(v0));
+            const v1 = V.load(data[i + V.lane_count ..]);
+            acc1 = acc1.add(v1.mul(v1));
+            const v2 = V.load(data[i + V.lane_count * 2 ..]);
+            acc2 = acc2.add(v2.mul(v2));
+            const v3 = V.load(data[i + V.lane_count * 3 ..]);
+            acc3 = acc3.add(v3.mul(v3));
+        }
+        var acc = acc0.add(acc1).add(acc2).add(acc3);
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            const v = V.load(data[i..]);
+            acc = acc.add(v.mul(v));
+        }
+        var total = acc.reduceAdd();
+        while (i < data.len) : (i += 1) {
+            total += data[i] * data[i];
+        }
+        return total;
+    }
+
     const V = zev.Fixed(f32, 1024);
-    var acc = V.zero();
+    var acc0 = V.zero();
+    var acc1 = V.zero();
+    var acc2 = V.zero();
+    var acc3 = V.zero();
     var i: usize = 0;
+    while (i + 4 * V.lane_count <= data.len) : (i += 4 * V.lane_count) {
+        const v0 = V.load(data[i..]);
+        acc0 = acc0.add(v0.mul(v0));
+        const v1 = V.load(data[i + V.lane_count ..]);
+        acc1 = acc1.add(v1.mul(v1));
+        const v2 = V.load(data[i + 2 * V.lane_count ..]);
+        acc2 = acc2.add(v2.mul(v2));
+        const v3 = V.load(data[i + 3 * V.lane_count ..]);
+        acc3 = acc3.add(v3.mul(v3));
+    }
+    var acc = acc0.add(acc1).add(acc2).add(acc3);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         acc = acc.add(v.mul(v));
