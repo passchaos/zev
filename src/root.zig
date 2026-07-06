@@ -8102,6 +8102,102 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (sum + correction) / total_weight;
         }
 
+        /// Writes Shannon entropy for each row-major multiclass probability row.
+        ///
+        /// Entropy is `-sum(p * log(p))`; zero-probability classes contribute
+        /// zero. Probabilities must be in `[0, 1]`; rows are not required to be
+        /// exactly normalized so callers can decide their own tolerance policy.
+        pub inline fn multiclassEntropyRowsSliceAs(
+            probabilities: []const T,
+            class_count: usize,
+            comptime U: type,
+            output_entropy: []U,
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassEntropyRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassEntropyRowsSliceAs");
+            if (class_count == 0 or probabilities.len == 0 or probabilities.len % class_count != 0) return null;
+            const row_count = probabilities.len / class_count;
+            if (output_entropy.len < row_count) return null;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_probabilities = probabilities[row * class_count ..][0..class_count];
+                var entropy: U = 0;
+                var correction: U = 0;
+                for (row_probabilities) |probability| {
+                    if (probability < 0 or probability > 1) return null;
+                    const probability_wide: U = @floatCast(probability);
+                    if (probability_wide == 0) continue;
+                    const value = -(probability_wide * @log(probability_wide));
+                    const next = entropy + value;
+                    if (@abs(entropy) >= @abs(value)) {
+                        correction += (entropy - next) + value;
+                    } else {
+                        correction += (value - next) + entropy;
+                    }
+                    entropy = next;
+                }
+                output_entropy[row] = entropy + correction;
+            }
+            return row_count;
+        }
+
+        /// Mean Shannon entropy for row-major multiclass probability rows.
+        pub inline fn meanMulticlassEntropyRowsSliceAs(
+            probabilities: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_entropy: []U,
+        ) ?U {
+            const row_count = multiclassEntropyRowsSliceAs(probabilities, class_count, U, scratch_entropy) orelse return null;
+            var sum: U = 0;
+            var correction: U = 0;
+            for (scratch_entropy[0..row_count]) |entropy| {
+                const next = sum + entropy;
+                if (@abs(sum) >= @abs(entropy)) {
+                    correction += (sum - next) + entropy;
+                } else {
+                    correction += (entropy - next) + sum;
+                }
+                sum = next;
+            }
+            return (sum + correction) / @as(U, @floatFromInt(row_count));
+        }
+
+        /// Sample-weighted mean Shannon entropy for probability rows.
+        pub inline fn weightedMeanMulticlassEntropyRowsSliceAs(
+            probabilities: []const T,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_entropy: []U,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMeanMulticlassEntropyRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMeanMulticlassEntropyRowsSliceAs");
+            const row_count = multiclassEntropyRowsSliceAs(probabilities, class_count, U, scratch_entropy) orelse return null;
+            if (row_weights.len < row_count) return null;
+
+            var sum: U = 0;
+            var correction: U = 0;
+            var total_weight: U = 0;
+            for (scratch_entropy[0..row_count], row_weights[0..row_count]) |entropy, weight| {
+                const weight_wide: U = @floatCast(weight);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                const value = entropy * weight_wide;
+                const next = sum + value;
+                if (@abs(sum) >= @abs(value)) {
+                    correction += (sum - next) + value;
+                } else {
+                    correction += (value - next) + sum;
+                }
+                sum = next;
+                total_weight += weight_wide;
+            }
+            if (total_weight == 0) return null;
+            return (sum + correction) / total_weight;
+        }
+
         /// Mean multiclass Brier score from row-major probabilities and labels.
         ///
         /// For each row this computes the squared L2 distance between the
@@ -19452,6 +19548,19 @@ test "slice pipeline helpers" {
         FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &topk_unit_weights, 3, f64, &multiclass_confidence_margins).?,
         0.00001,
     );
+    var multiclass_entropy = [_]f64{0} ** topk_expected_labels.len;
+    try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassEntropyRowsSliceAs(&class_probabilities, 3, f64, &multiclass_entropy));
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0385274022613376), multiclass_entropy[0], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0851688705482958), multiclass_entropy[1], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.094378853483252), multiclass_entropy[2], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0952872686537243), multiclass_entropy[3], 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0783405987366523), FV.meanMulticlassEntropyRowsSliceAs(&class_probabilities, 3, f64, &multiclass_entropy).?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0873150778422582), FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, &topk_row_weights, 3, f64, &multiclass_entropy).?, 0.00001);
+    try std.testing.expectApproxEqAbs(
+        FV.meanMulticlassEntropyRowsSliceAs(&class_probabilities, 3, f64, &multiclass_entropy).?,
+        FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, &topk_unit_weights, 3, f64, &multiclass_entropy).?,
+        0.00001,
+    );
     try std.testing.expectApproxEqAbs(@as(f64, 0.5773397107522754), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?, 0.00001);
     try std.testing.expectApproxEqAbs(
         FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 3, f64).?,
@@ -19596,6 +19705,14 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, topk_row_weights[0..3], 3, f64, &multiclass_confidence_margins));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &negative_topk_row_weights, 3, f64, &multiclass_confidence_margins));
     try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassConfidenceMarginRowsSliceAs(&class_probabilities, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &multiclass_confidence_margins));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyRowsSliceAs(&[_]f32{}, 3, f64, &multiclass_entropy));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyRowsSliceAs(class_probabilities[0..11], 3, f64, &multiclass_entropy));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyRowsSliceAs(&class_probabilities, 0, f64, &multiclass_entropy));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyRowsSliceAs(&class_probabilities, 3, f64, multiclass_entropy[0..3]));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassEntropyRowsSliceAs(&invalid_class_probabilities, 3, f64, &multiclass_entropy));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, topk_row_weights[0..3], 3, f64, &multiclass_entropy));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, &negative_topk_row_weights, 3, f64, &multiclass_entropy));
+    try std.testing.expectEqual(@as(?f64, null), FV.weightedMeanMulticlassEntropyRowsSliceAs(&class_probabilities, &[_]f32{0.0} ** topk_expected_labels.len, 3, f64, &multiclass_entropy));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &topk_expected_labels, 0, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(class_probabilities[0..11], &topk_expected_labels, 3, f64));
     try std.testing.expectEqual(@as(?f64, null), FV.multiclassBrierScoreRowsSliceAs(&class_probabilities, &[_]usize{3}, 3, f64));
