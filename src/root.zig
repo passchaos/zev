@@ -9818,6 +9818,140 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return k_values.len;
         }
 
+        /// Evaluates top-k precision/recall for several k values in one pass.
+        ///
+        /// Each row is sorted once up to `max(k_values)`. Precision is
+        /// `hits / (rows * min(k, class_count))`; recall is the top-k hit rate.
+        pub inline fn topKPrecisionRecallSweepRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+            output: []MulticlassTopKPrecisionRecall(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "topKPrecisionRecallSweepRowsSliceAs");
+            comptime requireFloatLane(U, "topKPrecisionRecallSweepRowsSliceAs");
+            if (class_count == 0 or scores.len == 0 or scores.len % class_count != 0 or k_values.len == 0 or output.len < k_values.len) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count) return null;
+            var max_k: usize = 0;
+            for (k_values) |k| {
+                if (k == 0) return null;
+                max_k = @max(max_k, @min(k, class_count));
+            }
+            if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < max_k) return null;
+
+            for (k_values, output[0..k_values.len]) |k, *dest| {
+                dest.* = .{
+                    .k = k,
+                    .top_count = @min(k, class_count),
+                    .hit_count = 0,
+                    .row_count = row_count,
+                    .precision = 0,
+                    .recall = 0,
+                };
+            }
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, max_k);
+                for (output[0..k_values.len]) |*dest| {
+                    var hit = false;
+                    var top_index: usize = 0;
+                    while (top_index < dest.top_count) : (top_index += 1) {
+                        if (scratch_top_indexes[top_index] == expected_label) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if (hit) dest.hit_count += 1;
+                }
+            }
+
+            for (output[0..k_values.len]) |*dest| {
+                const selected_count = std.math.mul(usize, row_count, dest.top_count) catch return null;
+                dest.precision = @as(U, @floatFromInt(dest.hit_count)) / @as(U, @floatFromInt(selected_count));
+                dest.recall = @as(U, @floatFromInt(dest.hit_count)) / @as(U, @floatFromInt(row_count));
+            }
+            return k_values.len;
+        }
+
+        /// Sample-weighted top-k precision/recall sweep for several k values.
+        pub inline fn weightedTopKPrecisionRecallSweepRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+            output: []WeightedMulticlassTopKPrecisionRecall(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedTopKPrecisionRecallSweepRowsSliceAs");
+            comptime requireFloatLane(U, "weightedTopKPrecisionRecallSweepRowsSliceAs");
+            if (class_count == 0 or scores.len == 0 or scores.len % class_count != 0 or k_values.len == 0 or output.len < k_values.len) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count or row_weights.len < row_count) return null;
+            var max_k: usize = 0;
+            for (k_values) |k| {
+                if (k == 0) return null;
+                max_k = @max(max_k, @min(k, class_count));
+            }
+            if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < max_k) return null;
+
+            for (k_values, output[0..k_values.len]) |k, *dest| {
+                dest.* = .{
+                    .k = k,
+                    .top_count = @min(k, class_count),
+                    .hit_weight = 0,
+                    .total_weight = 0,
+                    .precision = 0,
+                    .recall = 0,
+                };
+            }
+
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                total_weight += weight_wide;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, max_k);
+                for (output[0..k_values.len]) |*dest| {
+                    var hit = false;
+                    var top_index: usize = 0;
+                    while (top_index < dest.top_count) : (top_index += 1) {
+                        if (scratch_top_indexes[top_index] == expected_label) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if (hit) dest.hit_weight += weight_wide;
+                }
+            }
+            if (total_weight == 0) return null;
+
+            for (output[0..k_values.len]) |*dest| {
+                dest.total_weight = total_weight;
+                dest.precision = dest.hit_weight / (total_weight * @as(U, @floatFromInt(dest.top_count)));
+                dest.recall = dest.hit_weight / total_weight;
+            }
+            return k_values.len;
+        }
+
         /// Computes top-k accuracy from row-major class scores.
         ///
         /// `scores` contains `row_count * class_count` scores, one row per
@@ -20254,6 +20388,12 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), weighted_topk_precision_recall_2.precision, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_topk_precision_recall_2.recall, 0.00001);
     const topk_accuracy_k_values = [_]usize{ 1, 2, 3 };
+    var topk_precision_recall_sweep: [topk_accuracy_k_values.len]FV.MulticlassTopKPrecisionRecall(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, topk_accuracy_k_values.len), FV.topKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_precision_recall_sweep));
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), topk_precision_recall_sweep[0].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), topk_precision_recall_sweep[0].recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), topk_precision_recall_sweep[1].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), topk_precision_recall_sweep[1].recall, 0.00001);
     var topk_accuracy_sweep: [topk_accuracy_k_values.len]FV.TopKAccuracyPoint(f64) = undefined;
     try std.testing.expectEqual(@as(?usize, topk_accuracy_k_values.len), FV.topKAccuracySweepRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_accuracy_sweep));
     try std.testing.expectEqual(@as(usize, 1), topk_accuracy_sweep[0].k);
@@ -20273,6 +20413,12 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?usize, topk_large_values.len), FV.topKAccuracySweepRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_large_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_large_sweep));
     try std.testing.expectEqual(@as(usize, 3), topk_large_sweep[1].top_count);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), topk_large_sweep[1].accuracy, 0.00001);
+    var weighted_topk_precision_recall_sweep: [topk_accuracy_k_values.len]FV.WeightedMulticlassTopKPrecisionRecall(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, topk_accuracy_k_values.len), FV.weightedTopKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &weighted_topk_precision_recall_sweep));
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_topk_precision_recall_sweep[0].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_topk_precision_recall_sweep[0].recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), weighted_topk_precision_recall_sweep[1].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_topk_precision_recall_sweep[1].recall, 0.00001);
     var weighted_topk_accuracy_sweep: [topk_accuracy_k_values.len]FV.WeightedTopKAccuracyPoint(f64) = undefined;
     try std.testing.expectEqual(@as(?usize, topk_accuracy_k_values.len), FV.weightedTopKAccuracySweepRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &weighted_topk_accuracy_sweep));
     try std.testing.expectEqual(@as(usize, 1), weighted_topk_accuracy_sweep[0].k);
@@ -20560,6 +20706,11 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.WeightedMulticlassTopKPrecisionRecall(f64), null), FV.weightedTopKPrecisionRecallRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?FV.WeightedMulticlassTopKPrecisionRecall(f64), null), FV.weightedTopKPrecisionRecallRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?FV.WeightedMulticlassTopKPrecisionRecall(f64), null), FV.weightedTopKPrecisionRecallRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?usize, null), FV.topKPrecisionRecallSweepRowsSliceAs(&[_]f32{}, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_precision_recall_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.topKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, 3, &[_]usize{0}, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_precision_recall_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.topKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_accuracy_k_values, topk_score_scratch[0..2], &topk_index_scratch, &topk_label_indexes, f64, &topk_precision_recall_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedTopKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &weighted_topk_precision_recall_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedTopKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &weighted_topk_precision_recall_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.topKAccuracySweepRowsSliceAs(&[_]f32{}, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_accuracy_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.topKAccuracySweepRowsSliceAs(&class_scores, &topk_expected_labels, 0, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_accuracy_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.topKAccuracySweepRowsSliceAs(class_scores[0..11], &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_accuracy_sweep));
