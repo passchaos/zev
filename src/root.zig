@@ -14207,6 +14207,123 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return (total_loss + correction) / weight_sum;
         }
 
+        /// Mean multiclass Brier score from row-major logits and labels.
+        ///
+        /// The logits are first transformed with row-wise softmax into
+        /// `scratch_probabilities`, then evaluated as probabilities. This keeps
+        /// the caller-owned scratch/nullable style while fusing the common
+        /// logits → probabilities → Brier pipeline into one API.
+        pub inline fn multiclassBrierScoreWithLogitsRowsSliceAs(
+            logits: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+        ) ?U {
+            comptime requireFloatLane(T, "multiclassBrierScoreWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassBrierScoreWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return multiclassBrierScoreRowsSliceAs(scratch_probabilities[0..logits.len], expected_labels, class_count, U);
+        }
+
+        /// Sample-weighted mean multiclass Brier score from row-major logits.
+        pub inline fn weightedMulticlassBrierScoreWithLogitsRowsSliceAs(
+            logits: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+        ) ?U {
+            comptime requireFloatLane(T, "weightedMulticlassBrierScoreWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassBrierScoreWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return weightedMulticlassBrierScoreRowsSliceAs(scratch_probabilities[0..logits.len], expected_labels, row_weights, class_count, U);
+        }
+
+        /// Multiclass calibration summary from row-major logits.
+        ///
+        /// This writes row-wise softmax probabilities into caller-provided
+        /// scratch storage, then computes the probability-space ECE/MCE,
+        /// Brier score, average confidence, and accuracy summary.
+        pub inline fn multiclassCalibrationSummaryWithLogitsRowsSliceAs(
+            logits: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            bin_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_correct_count: []usize,
+            scratch_bin_count: []usize,
+        ) ?MulticlassCalibrationSummary(U) {
+            comptime requireFloatLane(T, "multiclassCalibrationSummaryWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassCalibrationSummaryWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return multiclassCalibrationSummaryRowsSliceAs(scratch_probabilities[0..logits.len], expected_labels, class_count, bin_count, U, scratch_bin_confidence_sum, scratch_bin_correct_count, scratch_bin_count);
+        }
+
+        /// Sample-weighted multiclass calibration summary from row-major logits.
+        pub inline fn weightedMulticlassCalibrationSummaryWithLogitsRowsSliceAs(
+            logits: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            bin_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_correct_sum: []U,
+            scratch_bin_weight_sum: []U,
+        ) ?WeightedMulticlassCalibrationSummary(U) {
+            comptime requireFloatLane(T, "weightedMulticlassCalibrationSummaryWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassCalibrationSummaryWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return weightedMulticlassCalibrationSummaryRowsSliceAs(scratch_probabilities[0..logits.len], expected_labels, row_weights, class_count, bin_count, U, scratch_bin_confidence_sum, scratch_bin_correct_sum, scratch_bin_weight_sum);
+        }
+
+        /// Multiclass reliability/calibration curve from row-major logits.
+        ///
+        /// Emits one point per populated confidence bin after applying row-wise
+        /// softmax into `scratch_probabilities`.
+        pub inline fn multiclassReliabilityCurveWithLogitsRowsSliceAs(
+            logits: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            bin_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_correct_count: []usize,
+            scratch_bin_count: []usize,
+            output: []MulticlassReliabilityPoint(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassReliabilityCurveWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassReliabilityCurveWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return multiclassReliabilityCurveRowsSliceAs(scratch_probabilities[0..logits.len], expected_labels, class_count, bin_count, U, scratch_bin_confidence_sum, scratch_bin_correct_count, scratch_bin_count, output);
+        }
+
+        /// Sample-weighted multiclass reliability/calibration curve from logits.
+        pub inline fn weightedMulticlassReliabilityCurveWithLogitsRowsSliceAs(
+            logits: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            bin_count: usize,
+            comptime U: type,
+            scratch_probabilities: []T,
+            scratch_bin_confidence_sum: []U,
+            scratch_bin_correct_sum: []U,
+            scratch_bin_weight_sum: []U,
+            output: []WeightedMulticlassReliabilityPoint(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedMulticlassReliabilityCurveWithLogitsRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassReliabilityCurveWithLogitsRowsSliceAs");
+            _ = softmaxRowsSlice(logits, class_count, scratch_probabilities) orelse return null;
+            return weightedMulticlassReliabilityCurveRowsSliceAs(scratch_probabilities[0..logits.len], expected_labels, row_weights, class_count, bin_count, U, scratch_bin_confidence_sum, scratch_bin_correct_sum, scratch_bin_weight_sum, output);
+        }
+
         /// Kullback-Leibler divergence `sum(p * log(p / q))`.
         ///
         /// Zero `p` values contribute zero. Returns null for empty input,
@@ -19911,6 +20028,7 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[0] + class_probabilities[1] + class_probabilities[2], 0.00001);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), class_probabilities[3] + class_probabilities[4] + class_probabilities[5], 0.00001);
     try std.testing.expectApproxEqAbs(@log(@as(f32, class_probabilities[1])), class_log_probabilities[1], 0.00001);
+    var logits_probability_scratch = [_]f32{0} ** class_scores.len;
     var calibration_confidence_sum = [_]f64{0} ** 3;
     var calibration_correct_count = [_]usize{0} ** 3;
     var calibration_count = [_]usize{0} ** 3;
@@ -19951,6 +20069,20 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(multiclass_calibration_summary.brier_score, unit_weighted_multiclass_calibration_summary.brier_score, 0.00001);
     try std.testing.expectApproxEqAbs(multiclass_calibration_summary.average_confidence, unit_weighted_multiclass_calibration_summary.average_confidence, 0.00001);
     try std.testing.expectApproxEqAbs(multiclass_calibration_summary.accuracy, unit_weighted_multiclass_calibration_summary.accuracy, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.brier_score, FV.multiclassBrierScoreWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, f64, &logits_probability_scratch).?, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_calibration_summary.brier_score, FV.weightedMulticlassBrierScoreWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, f64, &logits_probability_scratch).?, 0.00001);
+    const logits_multiclass_calibration_summary = FV.multiclassCalibrationSummaryWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, 3, f64, &logits_probability_scratch, &calibration_confidence_sum, &calibration_correct_count, &calibration_count).?;
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.expected_calibration_error, logits_multiclass_calibration_summary.expected_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.maximum_calibration_error, logits_multiclass_calibration_summary.maximum_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.brier_score, logits_multiclass_calibration_summary.brier_score, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.average_confidence, logits_multiclass_calibration_summary.average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_calibration_summary.accuracy, logits_multiclass_calibration_summary.accuracy, 0.00001);
+    const weighted_logits_multiclass_calibration_summary = FV.weightedMulticlassCalibrationSummaryWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, 3, f64, &logits_probability_scratch, &weighted_multiclass_calibration_confidence_sum, &weighted_multiclass_calibration_correct_sum, &weighted_multiclass_calibration_weight_sum).?;
+    try std.testing.expectApproxEqAbs(weighted_multiclass_calibration_summary.expected_calibration_error, weighted_logits_multiclass_calibration_summary.expected_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_calibration_summary.maximum_calibration_error, weighted_logits_multiclass_calibration_summary.maximum_calibration_error, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_calibration_summary.brier_score, weighted_logits_multiclass_calibration_summary.brier_score, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_calibration_summary.average_confidence, weighted_logits_multiclass_calibration_summary.average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_calibration_summary.accuracy, weighted_logits_multiclass_calibration_summary.accuracy, 0.00001);
     var multiclass_reliability_confidence_sum = [_]f64{0} ** 4;
     var multiclass_reliability_correct_count = [_]usize{0} ** 4;
     var multiclass_reliability_count_scratch = [_]usize{0} ** 4;
@@ -19971,6 +20103,10 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.5017131981555416), multiclass_reliability_curve[1].average_confidence, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), multiclass_reliability_curve[1].accuracy, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.4982868018444584), multiclass_reliability_curve[1].calibration_error, 0.00001);
+    var logits_multiclass_reliability_curve: [4]FV.MulticlassReliabilityPoint(f64) = undefined;
+    try std.testing.expectEqual(multiclass_reliability_count, FV.multiclassReliabilityCurveWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, 3, 4, f64, &logits_probability_scratch, &multiclass_reliability_confidence_sum, &multiclass_reliability_correct_count, &multiclass_reliability_count_scratch, &logits_multiclass_reliability_curve).?);
+    try std.testing.expectApproxEqAbs(multiclass_reliability_curve[0].average_confidence, logits_multiclass_reliability_curve[0].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_reliability_curve[1].calibration_error, logits_multiclass_reliability_curve[1].calibration_error, 0.00001);
     var weighted_multiclass_reliability_confidence_sum = [_]f64{0} ** 4;
     var weighted_multiclass_reliability_correct_sum = [_]f64{0} ** 4;
     var weighted_multiclass_reliability_weight_sum = [_]f64{0} ** 4;
@@ -19991,6 +20127,10 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.5017131981555416), weighted_multiclass_reliability_curve[1].average_confidence, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_multiclass_reliability_curve[1].accuracy, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 0.4982868018444584), weighted_multiclass_reliability_curve[1].calibration_error, 0.00001);
+    var weighted_logits_multiclass_reliability_curve: [4]FV.WeightedMulticlassReliabilityPoint(f64) = undefined;
+    try std.testing.expectEqual(weighted_multiclass_reliability_count, FV.weightedMulticlassReliabilityCurveWithLogitsRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, 4, f64, &logits_probability_scratch, &weighted_multiclass_reliability_confidence_sum, &weighted_multiclass_reliability_correct_sum, &weighted_multiclass_reliability_weight_sum, &weighted_logits_multiclass_reliability_curve).?);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_reliability_curve[0].average_confidence, weighted_logits_multiclass_reliability_curve[0].average_confidence, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_reliability_curve[1].calibration_error, weighted_logits_multiclass_reliability_curve[1].calibration_error, 0.00001);
     var multiclass_cost_decisions: [topk_expected_labels.len]FV.MulticlassCostDecision(f64) = undefined;
     try std.testing.expectEqual(@as(?usize, topk_expected_labels.len), FV.multiclassCostDecisionRowsSliceAs(&class_probabilities, 3, f64, &multiclass_cost_matrix, &multiclass_cost_decisions));
     try std.testing.expectEqual(@as(usize, 1), multiclass_cost_decisions[0].label);
