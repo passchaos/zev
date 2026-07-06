@@ -4,6 +4,37 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 f32 zero-threshold greater-count validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-gtle-zero-mask-gated-focused -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-gtle-zero-mask-gated-focused -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-gtle-zero-mask-gated-focused -- 16384 200 7 0.0 --summary none
+```
+
+- Adjacent same-worktree baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-gtle-baseline-focused -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-gtle-baseline-focused -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-gtle-baseline-focused -- 16384 200 7 0.0 --summary none
+```
+
+- Extra 16384 stability command:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-gtle-zero-mask-gated-repeat16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Gate threshold: focused and adjacent baseline runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation extends the benchmark-local f32 zero-threshold count specialization. `f32_count_gt(..., 0.0)` now uses a `Fixed(f32,1024)` compare mask selecting `1` into a `Fixed(u32,1024)` accumulator only for 4096+ inputs, preserving the current generic path at 1024. `f32_count_le(..., 0.0)` uses the direct `<= 0.0` u32 mask accumulator at all gate sizes. The scalar tails and real Highway `ScalableTag<float>` comparison-count baselines are unchanged. Focused candidate rows were: `f32_count_gt` 1024 `1.428` / `1.450`, 4096 `1.500` / `1.567`, 16384 `1.260` / `1.268`; `f32_count_le` 1024 `1.577` / `1.587`, 4096 `1.498` / `1.651`, 16384 `1.239` / noisy `1.502` (best/avg `highway_over_zev`). The 16384 stability rerun gave `f32_count_gt` `1.291` / `1.288` and `f32_count_le` `1.259` / `1.278`. Adjacent baseline rows were: `f32_count_gt` 1024 `1.752` / `1.719`, 4096 `1.191` / `1.173`, 16384 `1.208` / `1.194`; `f32_count_le` 1024 `1.212` / `1.421`, 4096 `1.223` / `1.281`, 16384 `1.214` / noisy `1.406`. Candidate zev timings improved at the focused sizes despite some Highway-side timing noise. Earlier all-size `gt` mask plus `le = len - gt` was not accepted because 1024 `gt` zev timing regressed, and a hybrid `le = len - gt` attempt exceeded Zig's eval branch quota. This is per-kernel evidence only and does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 i32 masked-popcount size-gated unroll32 validation
 
 - Focused candidate commands:
