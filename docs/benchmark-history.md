@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 f32 muladd-store native6 validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-muladd-u6-candidate-gate-cache -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-muladd-u6-candidate-gate-cache -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-muladd-u6-candidate-gate-cache -- 16384 200 7 0.0 --summary none
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-muladd-u6-gate-full --summary none
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full `bench-gate` used the default `min_ratio=0.90` and exited successfully.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f32_muladd_store` from four to six native-width store chunks per hot-loop iteration, while keeping the scalar tail and real Highway `ScalableTag<float>` + `MulAdd` + `Store` baseline unchanged. Focused rows were `1.041` / `1.044` at 1024, `1.043` / `1.046` at 4096, and `1.060` / `1.050` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; adjacent same-worktree baseline rows were `1.036` / `1.075`, `1.045` / `1.031`, and `1.010` / `1.050`. The full `bench-gate` retained rows at `1.059` / `1.069`, `1.042` / `1.038`, and `1.040` / `1.041`. This mainly improves the previous low-margin 16384 store row and keeps the full matrix above the default threshold. It is per-kernel evidence only: sqrt/store, gather/scatter/count/minmax and other near-parity or noisy rows still prevent any broad zev superiority claim.
+
 ## 2026-07-06 u64 masked rotmix sign-mask validation
 
 - Focused commands:

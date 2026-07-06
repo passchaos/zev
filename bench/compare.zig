@@ -1497,8 +1497,8 @@ fn checksumF64(values: []const f64) f64 {
 noinline fn zevF32MuladdStore(a: []const f32, b: []const f32, c: []const f32, out: []f32) void {
     const V = zev.Native(f32);
     var i: usize = 0;
-    while (i + V.lane_count * 4 <= a.len) : (i += V.lane_count * 4) {
-        inline for (0..4) |chunk| {
+    while (i + V.lane_count * 6 <= a.len) : (i += V.lane_count * 6) {
+        inline for (0..6) |chunk| {
             const j = i + chunk * V.lane_count;
             const av = V.load(a[j..]);
             const bv = V.load(b[j..]);
