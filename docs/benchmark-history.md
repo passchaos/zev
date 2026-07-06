@@ -4,6 +4,31 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 i32 masked-popcount size-gated unroll32 validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i32-masked-popcount-unroll32-gated-focused -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i32-masked-popcount-unroll32-gated-focused -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i32-masked-popcount-unroll32-gated-focused -- 16384 200 7 0.0 --summary none
+```
+
+- Adjacent same-worktree baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i32-masked-popcount-baseline-focused -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i32-masked-popcount-baseline-focused -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-i32-masked-popcount-baseline-focused -- 16384 200 7 0.0 --summary none
+```
+
+- Gate threshold: focused and adjacent baseline runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `i32_masked_popcount_sum` so 1024-sized inputs keep the accepted eight-pair (16-lane) scalar pack loop, while 4096+ inputs use a wider sixteen-pair (32-lane) outer loop. The negative-lane bit selection (`value & (0 - sign)`) and packed `@popCount` semantics are unchanged, and the real Highway `ScalableTag<int32_t>` + sign-mask + `PopulationCount` baseline is unchanged. Focused size-gated candidate rows were 1024 `1.207` / `1.171`, 4096 `1.228` / `1.211`, and 16384 `1.227` / `1.221` for best/avg `highway_over_zev`, with matching values. Adjacent same-worktree baseline rows were 1024 `1.178` / `1.153`, 4096 `1.154` / `1.132`, and 16384 `1.161` / `1.241`; candidate zev timings improved at all three sizes (`228.07ns` vs `233.64ns`, `921.98ns` vs `987.94ns`, `3575.19ns` vs `3717.68ns` best-run per iter), while the 16384 average ratio was lower only because Highway's average was less noisy in the candidate run. An all-size 32-lane prototype was not accepted because it made 1024 zev timing slower than the baseline despite higher ratios. This is per-kernel evidence only and does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 f32 zero-threshold count mask-accumulator validation
 
 - Focused candidate commands:
