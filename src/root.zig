@@ -5038,6 +5038,52 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return row_count;
         }
 
+        /// Writes per-row top-k hit counts for several k values in one row pass.
+        ///
+        /// `output_hit_counts` is k-major: each requested k owns `row_count`
+        /// consecutive hit counts. Each score row is sorted once up to
+        /// `max(k_values)`.
+        pub inline fn multilabelTopKHitCountsSweepRowsSlice(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            output_hit_counts: []usize,
+        ) ?usize {
+            comptime requireFloatLane(T, "multilabelTopKHitCountsSweepRowsSlice");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len or k_values.len == 0) return null;
+            const row_count = scores.len / label_count;
+            const output_count = std.math.mul(usize, row_count, k_values.len) catch return null;
+            if (output_hit_counts.len < output_count) return null;
+            var max_k: usize = 0;
+            for (k_values) |k| {
+                if (k == 0) return null;
+                max_k = @max(max_k, @min(k, label_count));
+            }
+            if (scratch_scores.len < label_count or scratch_indexes.len < label_count or scratch_top_indexes.len < max_k) return null;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_scores = scores[row * label_count ..][0..label_count];
+                const row_expected = expected_positive[row * label_count ..][0..label_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, max_k);
+
+                for (k_values, 0..) |k, k_index| {
+                    const top_count = @min(k, label_count);
+                    var hit_count: usize = 0;
+                    var top_index: usize = 0;
+                    while (top_index < top_count) : (top_index += 1) {
+                        hit_count += @intFromBool(row_expected[scratch_top_indexes[top_index]]);
+                    }
+                    output_hit_counts[k_index * row_count + row] = hit_count;
+                }
+            }
+            return k_values.len;
+        }
+
         /// Exports each row's top-k labels and whether each label is expected-positive.
         ///
         /// `output_labels` and `output_hits` are row-major with
@@ -22152,6 +22198,12 @@ test "slice pipeline helpers" {
     var multilabel_topk_hit_counts = [_]usize{0} ** 4;
     try std.testing.expectEqual(@as(?usize, 4), FV.multilabelTopKHitCountsRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, 2, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_hit_counts));
     try std.testing.expectEqualSlices(usize, &.{ 2, 1, 2, 1 }, &multilabel_topk_hit_counts);
+    const multilabel_topk_count_k_values = [_]usize{ 1, 2, 3 };
+    var multilabel_topk_hit_count_sweep = [_]usize{0} ** (multilabel_topk_count_k_values.len * 4);
+    try std.testing.expectEqual(@as(?usize, multilabel_topk_count_k_values.len), FV.multilabelTopKHitCountsSweepRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, &multilabel_topk_count_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_hit_count_sweep));
+    try std.testing.expectEqualSlices(usize, &.{ 1, 1, 1, 1 }, multilabel_topk_hit_count_sweep[0..4]);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 1, 2, 1 }, multilabel_topk_hit_count_sweep[4..8]);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 1, 2, 1 }, multilabel_topk_hit_count_sweep[8..12]);
     var multilabel_topk_output_labels = [_]usize{0} ** multilabel_probabilities.len;
     var multilabel_topk_output_hits = [_]bool{false} ** multilabel_probabilities.len;
     var multilabel_topk_output_scores = [_]f32{0} ** multilabel_probabilities.len;
