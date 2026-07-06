@@ -9990,6 +9990,188 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return k_values.len;
         }
 
+        /// Fused top-k ranking summaries for several k values in one row pass.
+        ///
+        /// Each row is sorted once up to `max(k_values)`. For single-label
+        /// multiclass rows AP@K is equal to reciprocal rank@K, so
+        /// `average_precision` and `mean_reciprocal_rank` intentionally match.
+        pub inline fn multiclassRankingSummarySweepAtKRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            class_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+            output: []MulticlassRankingSummaryAtK(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "multiclassRankingSummarySweepAtKRowsSliceAs");
+            comptime requireFloatLane(U, "multiclassRankingSummarySweepAtKRowsSliceAs");
+            if (class_count == 0 or scores.len == 0 or scores.len % class_count != 0 or k_values.len == 0 or output.len < k_values.len) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count) return null;
+            var max_k: usize = 0;
+            for (k_values) |k| {
+                if (k == 0) return null;
+                max_k = @max(max_k, @min(k, class_count));
+            }
+            if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < max_k) return null;
+
+            for (k_values, output[0..k_values.len]) |k, *dest| {
+                dest.* = .{
+                    .k = k,
+                    .top_count = @min(k, class_count),
+                    .selected_count = 0,
+                    .row_count = row_count,
+                    .hit_count = 0,
+                    .precision = 0,
+                    .recall = 0,
+                    .average_precision = 0,
+                    .mean_reciprocal_rank = 0,
+                    .dcg = 0,
+                    .ideal_dcg = 0,
+                    .ndcg = 0,
+                };
+            }
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, max_k);
+                var hit_rank: ?usize = null;
+                var top_index: usize = 0;
+                while (top_index < max_k) : (top_index += 1) {
+                    if (scratch_top_indexes[top_index] == expected_label) {
+                        hit_rank = top_index;
+                        break;
+                    }
+                }
+                const rank = hit_rank orelse continue;
+                const reciprocal_rank = 1 / @as(U, @floatFromInt(rank + 1));
+                const discounted_gain = rankingDiscountAt(U, rank);
+                for (output[0..k_values.len]) |*dest| {
+                    if (rank >= dest.top_count) continue;
+                    dest.hit_count += 1;
+                    dest.average_precision += reciprocal_rank;
+                    dest.dcg += discounted_gain;
+                }
+            }
+
+            const row_count_wide: U = @floatFromInt(row_count);
+            const ideal_dcg = row_count_wide * rankingDiscountAt(U, 0);
+            if (ideal_dcg == 0) return null;
+            for (output[0..k_values.len]) |*dest| {
+                const selected_count = std.math.mul(usize, row_count, dest.top_count) catch return null;
+                const mean_reciprocal_rank = dest.average_precision / row_count_wide;
+                dest.selected_count = selected_count;
+                dest.precision = @as(U, @floatFromInt(dest.hit_count)) / @as(U, @floatFromInt(selected_count));
+                dest.recall = @as(U, @floatFromInt(dest.hit_count)) / row_count_wide;
+                dest.average_precision = mean_reciprocal_rank;
+                dest.mean_reciprocal_rank = mean_reciprocal_rank;
+                dest.ideal_dcg = ideal_dcg;
+                dest.ndcg = dest.dcg / ideal_dcg;
+            }
+            return k_values.len;
+        }
+
+        /// Sample-weighted fused top-k ranking summaries for several k values.
+        pub inline fn weightedMulticlassRankingSummarySweepAtKRowsSliceAs(
+            scores: []const T,
+            expected_labels: []const usize,
+            row_weights: []const T,
+            class_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+            output: []WeightedMulticlassRankingSummaryAtK(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedMulticlassRankingSummarySweepAtKRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMulticlassRankingSummarySweepAtKRowsSliceAs");
+            if (class_count == 0 or scores.len == 0 or scores.len % class_count != 0 or k_values.len == 0 or output.len < k_values.len) return null;
+            const row_count = scores.len / class_count;
+            if (expected_labels.len < row_count or row_weights.len < row_count) return null;
+            var max_k: usize = 0;
+            for (k_values) |k| {
+                if (k == 0) return null;
+                max_k = @max(max_k, @min(k, class_count));
+            }
+            if (scratch_scores.len < class_count or scratch_indexes.len < class_count or scratch_top_indexes.len < max_k) return null;
+
+            for (k_values, output[0..k_values.len]) |k, *dest| {
+                dest.* = .{
+                    .k = k,
+                    .top_count = @min(k, class_count),
+                    .selected_count = 0,
+                    .row_count = row_count,
+                    .selected_weight = 0,
+                    .hit_weight = 0,
+                    .total_weight = 0,
+                    .precision = 0,
+                    .recall = 0,
+                    .average_precision = 0,
+                    .mean_reciprocal_rank = 0,
+                    .dcg = 0,
+                    .ideal_dcg = 0,
+                    .ndcg = 0,
+                };
+            }
+
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const expected_label = expected_labels[row];
+                if (expected_label >= class_count) return null;
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                total_weight += weight_wide;
+                const row_scores = scores[row * class_count ..][0..class_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, max_k);
+                var hit_rank: ?usize = null;
+                var top_index: usize = 0;
+                while (top_index < max_k) : (top_index += 1) {
+                    if (scratch_top_indexes[top_index] == expected_label) {
+                        hit_rank = top_index;
+                        break;
+                    }
+                }
+                const rank = hit_rank orelse continue;
+                const weighted_reciprocal_rank = weight_wide / @as(U, @floatFromInt(rank + 1));
+                const discounted_gain = weight_wide * rankingDiscountAt(U, rank);
+                for (output[0..k_values.len]) |*dest| {
+                    if (rank >= dest.top_count) continue;
+                    dest.hit_weight += weight_wide;
+                    dest.average_precision += weighted_reciprocal_rank;
+                    dest.dcg += discounted_gain;
+                }
+            }
+            if (total_weight == 0) return null;
+
+            const ideal_dcg = total_weight * rankingDiscountAt(U, 0);
+            if (ideal_dcg == 0) return null;
+            for (output[0..k_values.len]) |*dest| {
+                const selected_count = std.math.mul(usize, row_count, dest.top_count) catch return null;
+                const selected_weight = total_weight * @as(U, @floatFromInt(dest.top_count));
+                if (selected_weight == 0) return null;
+                const mean_reciprocal_rank = dest.average_precision / total_weight;
+                dest.selected_count = selected_count;
+                dest.selected_weight = selected_weight;
+                dest.total_weight = total_weight;
+                dest.precision = dest.hit_weight / selected_weight;
+                dest.recall = dest.hit_weight / total_weight;
+                dest.average_precision = mean_reciprocal_rank;
+                dest.mean_reciprocal_rank = mean_reciprocal_rank;
+                dest.ideal_dcg = ideal_dcg;
+                dest.ndcg = dest.dcg / ideal_dcg;
+            }
+            return k_values.len;
+        }
+
         /// Computes top-k accuracy from row-major class scores.
         ///
         /// `scores` contains `row_count * class_count` scores, one row per
@@ -20619,6 +20801,41 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(multiclass_ranking_2.average_precision, unit_weighted_multiclass_ranking_2.average_precision, 0.00001);
     try std.testing.expectApproxEqAbs(multiclass_ranking_2.ndcg, unit_weighted_multiclass_ranking_2.ndcg, 0.00001);
     const topk_accuracy_k_values = [_]usize{ 1, 2, 3 };
+    var multiclass_ranking_sweep: [topk_accuracy_k_values.len]FV.MulticlassRankingSummaryAtK(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, topk_accuracy_k_values.len), FV.multiclassRankingSummarySweepAtKRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &multiclass_ranking_sweep));
+    try std.testing.expectEqual(@as(usize, 1), multiclass_ranking_sweep[0].top_count);
+    try std.testing.expectEqual(multiclass_ranking_1.selected_count, multiclass_ranking_sweep[0].selected_count);
+    try std.testing.expectEqual(multiclass_ranking_1.hit_count, multiclass_ranking_sweep[0].hit_count);
+    try std.testing.expectApproxEqAbs(multiclass_ranking_1.average_precision, multiclass_ranking_sweep[0].average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_ranking_1.ndcg, multiclass_ranking_sweep[0].ndcg, 0.00001);
+    try std.testing.expectEqual(@as(usize, 2), multiclass_ranking_sweep[1].top_count);
+    try std.testing.expectEqual(multiclass_ranking_2.selected_count, multiclass_ranking_sweep[1].selected_count);
+    try std.testing.expectEqual(multiclass_ranking_2.hit_count, multiclass_ranking_sweep[1].hit_count);
+    try std.testing.expectApproxEqAbs(multiclass_ranking_2.average_precision, multiclass_ranking_sweep[1].average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_ranking_2.ndcg, multiclass_ranking_sweep[1].ndcg, 0.00001);
+    try std.testing.expectEqual(@as(usize, 3), multiclass_ranking_sweep[2].top_count);
+    try std.testing.expectEqual(@as(usize, topk_expected_labels.len * 3), multiclass_ranking_sweep[2].selected_count);
+    try std.testing.expectEqual(@as(usize, 4), multiclass_ranking_sweep[2].hit_count);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), multiclass_ranking_sweep[2].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), multiclass_ranking_sweep[2].recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.75), multiclass_ranking_sweep[2].mean_reciprocal_rank, 0.00001);
+    try std.testing.expectApproxEqAbs(multiclass_ranking_2.ndcg, multiclass_ranking_sweep[2].ndcg, 0.00001);
+    var weighted_multiclass_ranking_sweep: [topk_accuracy_k_values.len]FV.WeightedMulticlassRankingSummaryAtK(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, topk_accuracy_k_values.len), FV.weightedMulticlassRankingSummarySweepAtKRowsSliceAs(&class_scores, &topk_expected_labels, &topk_row_weights, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &weighted_multiclass_ranking_sweep));
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_1.hit_weight, weighted_multiclass_ranking_sweep[0].hit_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_1.selected_weight, weighted_multiclass_ranking_sweep[0].selected_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_1.average_precision, weighted_multiclass_ranking_sweep[0].average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_1.ndcg, weighted_multiclass_ranking_sweep[0].ndcg, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_2.hit_weight, weighted_multiclass_ranking_sweep[1].hit_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_2.selected_weight, weighted_multiclass_ranking_sweep[1].selected_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_2.average_precision, weighted_multiclass_ranking_sweep[1].average_precision, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_2.ndcg, weighted_multiclass_ranking_sweep[1].ndcg, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 30.0), weighted_multiclass_ranking_sweep[2].selected_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0), weighted_multiclass_ranking_sweep[2].hit_weight, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0 / 3.0), weighted_multiclass_ranking_sweep[2].precision, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_multiclass_ranking_sweep[2].recall, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.7), weighted_multiclass_ranking_sweep[2].mean_reciprocal_rank, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multiclass_ranking_2.ndcg, weighted_multiclass_ranking_sweep[2].ndcg, 0.00001);
     var topk_precision_recall_sweep: [topk_accuracy_k_values.len]FV.MulticlassTopKPrecisionRecall(f64) = undefined;
     try std.testing.expectEqual(@as(?usize, topk_accuracy_k_values.len), FV.topKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_precision_recall_sweep));
     try std.testing.expectApproxEqAbs(@as(f64, 0.5), topk_precision_recall_sweep[0].precision, 0.00001);
@@ -20944,6 +21161,13 @@ test "slice pipeline helpers" {
     try std.testing.expectEqual(@as(?FV.WeightedMulticlassRankingSummaryAtK(f64), null), FV.weightedMulticlassRankingSummaryAtKRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?FV.WeightedMulticlassRankingSummaryAtK(f64), null), FV.weightedMulticlassRankingSummaryAtKRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
     try std.testing.expectEqual(@as(?FV.WeightedMulticlassRankingSummaryAtK(f64), null), FV.weightedMulticlassRankingSummaryAtKRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, 1, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassRankingSummarySweepAtKRowsSliceAs(&[_]f32{}, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &multiclass_ranking_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassRankingSummarySweepAtKRowsSliceAs(&class_scores, &topk_expected_labels, 3, &[_]usize{0}, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, multiclass_ranking_sweep[0..1]));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassRankingSummarySweepAtKRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_accuracy_k_values, topk_score_scratch[0..2], &topk_index_scratch, &topk_label_indexes, f64, &multiclass_ranking_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.multiclassRankingSummarySweepAtKRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, multiclass_ranking_sweep[0..2]));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassRankingSummarySweepAtKRowsSliceAs(&class_scores, &topk_expected_labels, topk_row_weights[0..3], 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &weighted_multiclass_ranking_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassRankingSummarySweepAtKRowsSliceAs(&class_scores, &topk_expected_labels, &negative_topk_row_weights, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &weighted_multiclass_ranking_sweep));
+    try std.testing.expectEqual(@as(?usize, null), FV.weightedMulticlassRankingSummarySweepAtKRowsSliceAs(&class_scores, &topk_expected_labels, &[_]f32{0.0} ** topk_expected_labels.len, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &weighted_multiclass_ranking_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.topKPrecisionRecallSweepRowsSliceAs(&[_]f32{}, &topk_expected_labels, 3, &topk_accuracy_k_values, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_precision_recall_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.topKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, 3, &[_]usize{0}, &topk_score_scratch, &topk_index_scratch, &topk_label_indexes, f64, &topk_precision_recall_sweep));
     try std.testing.expectEqual(@as(?usize, null), FV.topKPrecisionRecallSweepRowsSliceAs(&class_scores, &topk_expected_labels, 3, &topk_accuracy_k_values, topk_score_scratch[0..2], &topk_index_scratch, &topk_label_indexes, f64, &topk_precision_recall_sweep));
