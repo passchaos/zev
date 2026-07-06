@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 f64 negative sextic min-zero optimization validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-negative-sextic-minzero -- 1024 2000 9 0.0 --summary all
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-negative-sextic-minzero -- 4096 1000 9 0.0 --summary all
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-negative-sextic-minzero -- 16384 200 7 0.0 --summary all
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-negative-sextic-minzero-main-gate --summary all
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full `bench-gate` used the default `min_ratio=0.90` and exited successfully.
+- Expanded gate sizes reported by benchmark: 1024 (`iterations=2000`, `repeats=11` in the full gate), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f64_negative_sextic_sum` from a fixed1024 typed negative-mask `blend(v < 0, v^6, 0)` loop to an equivalent finite-input min-zero lowering: each vector chunk first clamps lanes with `min(v, 0)` and then computes `v^6` without a separate compare/blend. The scalar tail and real Highway `ScalableTag<double>` + `Lt`/`IfThenElse` + three-`Mul` baseline are unchanged. Focused rows were `1.150` / noisy `3.682` at 1024, `1.142` / noisy `1.629` at 4096, and `1.153` / `1.051` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; the final main-tree full `bench-gate` invocation retained rows of `1.150` / `1.147`, `1.142` / `1.147`, and `1.153` / `1.123`. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves the prior negative-sextic evidence (`1.079` / noisy `1.530`, `1.057` / `1.028`, and `1.061` / `1.032`). This is a per-kernel improvement only: full-gate low/parity rows still included sqrt/store, f64 count, gather/scatter, minmax, bitmix/shiftmix, and other near-parity/noisy rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 f32 negative L1 two-accumulator optimization validation
 
 - Command:
