@@ -2379,9 +2379,43 @@ noinline fn zevF32NegativeSquaredDistanceSum(a: []const f32, b: []const f32) f32
 }
 
 noinline fn zevF32L1DistanceSum(a: []const f32, b: []const f32) f32 {
+    if (a.len < 8192) {
+        const V = zev.Native(f32);
+        var acc0 = V.zero();
+        var acc1 = V.zero();
+        var acc2 = V.zero();
+        var acc3 = V.zero();
+        var i: usize = 0;
+        while (i + V.lane_count * 4 <= a.len) : (i += V.lane_count * 4) {
+            acc0 = acc0.add(V.load(a[i..]).sub(V.load(b[i..])).abs());
+            acc1 = acc1.add(V.load(a[i + V.lane_count ..]).sub(V.load(b[i + V.lane_count ..])).abs());
+            acc2 = acc2.add(V.load(a[i + V.lane_count * 2 ..]).sub(V.load(b[i + V.lane_count * 2 ..])).abs());
+            acc3 = acc3.add(V.load(a[i + V.lane_count * 3 ..]).sub(V.load(b[i + V.lane_count * 3 ..])).abs());
+        }
+        var acc = acc0.add(acc1).add(acc2).add(acc3);
+        while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+            acc = acc.add(V.load(a[i..]).sub(V.load(b[i..])).abs());
+        }
+        var total = acc.reduceAdd();
+        while (i < a.len) : (i += 1) {
+            total += @abs(a[i] - b[i]);
+        }
+        return total;
+    }
+
     const V = zev.Fixed(f32, 1024);
-    var acc = V.zero();
+    var acc0 = V.zero();
+    var acc1 = V.zero();
+    var acc2 = V.zero();
+    var acc3 = V.zero();
     var i: usize = 0;
+    while (i + 4 * V.lane_count <= a.len) : (i += 4 * V.lane_count) {
+        acc0 = acc0.add(V.load(a[i..]).sub(V.load(b[i..])).abs());
+        acc1 = acc1.add(V.load(a[i + V.lane_count ..]).sub(V.load(b[i + V.lane_count ..])).abs());
+        acc2 = acc2.add(V.load(a[i + 2 * V.lane_count ..]).sub(V.load(b[i + 2 * V.lane_count ..])).abs());
+        acc3 = acc3.add(V.load(a[i + 3 * V.lane_count ..]).sub(V.load(b[i + 3 * V.lane_count ..])).abs());
+    }
+    var acc = acc0.add(acc1).add(acc2).add(acc3);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         acc = acc.add(V.load(a[i..]).sub(V.load(b[i..])).abs());
     }
