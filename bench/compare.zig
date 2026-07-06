@@ -4859,8 +4859,8 @@ inline fn negativeI32Bits(value: i32) u32 {
 inline fn zevI32MaskedPopcountSum(data: []const i32) u64 {
     var total: u64 = 0;
     var i: usize = 0;
-    while (i + 8 <= data.len) : (i += 8) {
-        inline for (0..4) |pair_index| {
+    while (i + 16 <= data.len) : (i += 16) {
+        inline for (0..8) |pair_index| {
             const j = i + pair_index * 2;
             const a = negativeI32Bits(data[j]);
             const b = negativeI32Bits(data[j + 1]);
