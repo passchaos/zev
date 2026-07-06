@@ -860,8 +860,8 @@ noinline fn zevF64PositiveCubeSum(data: []const f64) f64 {
     var acc = zero;
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
-        acc = acc.add(V.blend(v.gt(zero), v.mul(v).mul(v), zero));
+        const v = V.load(data[i..]).max(zero);
+        acc = acc.add(v.mul(v).mul(v));
     }
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
@@ -876,8 +876,8 @@ noinline fn zevF64NegativeCubeSum(data: []const f64) f64 {
     var acc = zero;
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
-        acc = acc.add(V.blend(v.lt(zero), v.mul(v).mul(v), zero));
+        const v = V.load(data[i..]).min(zero);
+        acc = acc.add(v.mul(v).mul(v));
     }
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
