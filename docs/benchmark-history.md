@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 f64 positive-sum zero-threshold max-zero validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-positive-sum-sizegated -- 1024 2000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-positive-sum-sizegated -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-positive-sum-sizegated -- 16384 200 9 0.0 --summary none
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-positive-sum-sizegated-main-gate --summary none
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full `bench-gate` used the default `min_ratio=0.90` and exited successfully.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f64_positive_sum` only for the benchmark's zero-threshold small/medium cases: when `threshold == 0.0` and `len < 8192`, it now lowers `blend(v > 0, v, 0)` to `max(v, 0)` across the existing two fixed1024 accumulator chains. Non-zero thresholds, the scalar tail, the large-input `len >= 8192` path, and the real Highway `ScalableTag<double>` + `Gt`/`IfThenElse` + `Add`/`ReduceSum` baseline are unchanged. Focused rows were `2.126` / `2.245` at 1024, `2.420` / `2.402` at 4096, and `1.441` / `1.419` at 16384 for `highway_over_zev` / `avg_highway_over_zev`. The final main-tree full `bench-gate` invocation retained the 16384 row at `1.449` / `1.452`. This keeps the corpus at 273 unique kernels / 819 benchmark rows and improves the prior f64 positive-sum accepted evidence at 1024/4096 (`1.694` / `1.680`, `1.868` / `1.875`) while preserving large-input evidence around the previous full-gate row (`1.440` / `1.410`). This is a per-kernel improvement only: full-gate low/parity rows still included sqrt/store, gather/scatter, f64 count, minmax, bitmix/shiftmix, and other near-parity/noisy rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 f32 quartic min/max-zero optimization validation
 
 - Focused commands:

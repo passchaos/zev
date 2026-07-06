@@ -727,6 +727,21 @@ noinline fn zevF64PositiveSum(data: []const f64, threshold: f64) f64 {
     var acc0 = zero;
     var acc1 = zero;
     var i: usize = 0;
+    if (threshold == 0.0 and data.len < 8192) {
+        while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+            acc0 = acc0.add(V.load(data[i..]).max(zero));
+            acc1 = acc1.add(V.load(data[i + V.lane_count ..]).max(zero));
+        }
+        var acc = acc0.add(acc1);
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            acc = acc.add(V.load(data[i..]).max(zero));
+        }
+        var total = acc.reduceAdd();
+        while (i < data.len) : (i += 1) {
+            if (data[i] > 0.0) total += data[i];
+        }
+        return total;
+    }
     while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
         const v0 = V.load(data[i..]);
         acc0 = acc0.add(V.blend(v0.gt(threshold_v), v0, zero));
