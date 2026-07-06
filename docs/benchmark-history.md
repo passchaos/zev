@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 u64 shiftmix large-input native8 validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-u64-shiftmix-native8-benchbranch-cache-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-u64-shiftmix-native8-benchbranch-cache-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-u64-shiftmix-native8-benchbranch-cache-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-u64-shiftmix-native8-benchbranch-full-gate-cache --summary none
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full `bench-gate` used the default `min_ratio=0.90` and exited successfully.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation keeps the existing native-width four-accumulator `u64_shiftmix_sum` helper for 1024/4096 inputs and uses a benchmark-local native-width eight-accumulator helper only for 8192+ inputs. The shifted mix expression and scalar tail remain unchanged, and the real Highway `ScalableTag<uint64_t>` + `ShiftLeft<3>`/`ShiftRight<5>` + `Xor`/`And` + `Add`/`ReduceSum` baseline is unchanged. Focused rows were `1.448` / `1.444` at 1024, `1.384` / `1.371` at 4096, and `1.327` / `1.320` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; adjacent clean baseline rows were `1.316` / `1.385`, `1.298` / `1.324`, and `1.082` / `1.088`. The full `bench-gate` retained the 16384 row at `1.217` / `1.239`. This is distinct from the rejected fixed1024 width replacement and improves the u64 shiftmix large-input evidence, but it is still per-kernel evidence only: full-gate low/parity rows still included sqrt/store plus gather/scatter/count near-parity or noisy average rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 i64 masked shiftmix unsigned sign-mask validation
 
 - Focused commands:

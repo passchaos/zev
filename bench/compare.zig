@@ -5773,6 +5773,73 @@ noinline fn zevU64ShiftmixSum(a: []const u64, b: []const u64) u64 {
     return total;
 }
 
+noinline fn zevU64ShiftmixSumNative8(a: []const u64, b: []const u64) u64 {
+    const V = zev.Native(u64);
+    const bit_mask = V.splat(0x0000_ffff_ffff_ffff);
+    var total: u64 = 0;
+    var acc0 = V.zero();
+    var acc1 = V.zero();
+    var acc2 = V.zero();
+    var acc3 = V.zero();
+    var acc4 = V.zero();
+    var acc5 = V.zero();
+    var acc6 = V.zero();
+    var acc7 = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks: usize = 4096;
+    var i: usize = 0;
+    while (i + 8 * V.lane_count <= a.len) : (i += 8 * V.lane_count) {
+        const a0 = V.load(a[i..]);
+        const b0 = V.load(b[i..]);
+        const a1 = V.load(a[i + V.lane_count ..]);
+        const b1 = V.load(b[i + V.lane_count ..]);
+        const a2 = V.load(a[i + 2 * V.lane_count ..]);
+        const b2 = V.load(b[i + 2 * V.lane_count ..]);
+        const a3 = V.load(a[i + 3 * V.lane_count ..]);
+        const b3 = V.load(b[i + 3 * V.lane_count ..]);
+        const a4 = V.load(a[i + 4 * V.lane_count ..]);
+        const b4 = V.load(b[i + 4 * V.lane_count ..]);
+        const a5 = V.load(a[i + 5 * V.lane_count ..]);
+        const b5 = V.load(b[i + 5 * V.lane_count ..]);
+        const a6 = V.load(a[i + 6 * V.lane_count ..]);
+        const b6 = V.load(b[i + 6 * V.lane_count ..]);
+        const a7 = V.load(a[i + 7 * V.lane_count ..]);
+        const b7 = V.load(b[i + 7 * V.lane_count ..]);
+        acc0 = acc0.addWrap(a0.bitShiftLeft(3).bitXor(b0.bitShiftRight(5)).bitAnd(bit_mask));
+        acc1 = acc1.addWrap(a1.bitShiftLeft(3).bitXor(b1.bitShiftRight(5)).bitAnd(bit_mask));
+        acc2 = acc2.addWrap(a2.bitShiftLeft(3).bitXor(b2.bitShiftRight(5)).bitAnd(bit_mask));
+        acc3 = acc3.addWrap(a3.bitShiftLeft(3).bitXor(b3.bitShiftRight(5)).bitAnd(bit_mask));
+        acc4 = acc4.addWrap(a4.bitShiftLeft(3).bitXor(b4.bitShiftRight(5)).bitAnd(bit_mask));
+        acc5 = acc5.addWrap(a5.bitShiftLeft(3).bitXor(b5.bitShiftRight(5)).bitAnd(bit_mask));
+        acc6 = acc6.addWrap(a6.bitShiftLeft(3).bitXor(b6.bitShiftRight(5)).bitAnd(bit_mask));
+        acc7 = acc7.addWrap(a7.bitShiftLeft(3).bitXor(b7.bitShiftRight(5)).bitAnd(bit_mask));
+        chunks_since_flush += 8;
+        if (chunks_since_flush == flush_chunks) {
+            total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).addWrap(acc4).addWrap(acc5).addWrap(acc6).addWrap(acc7).reduceAdd();
+            acc0 = V.zero();
+            acc1 = V.zero();
+            acc2 = V.zero();
+            acc3 = V.zero();
+            acc4 = V.zero();
+            acc5 = V.zero();
+            acc6 = V.zero();
+            acc7 = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    var acc = acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).addWrap(acc4).addWrap(acc5).addWrap(acc6).addWrap(acc7);
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        acc = acc.addWrap(av.bitShiftLeft(3).bitXor(bv.bitShiftRight(5)).bitAnd(bit_mask));
+    }
+    total +%= acc.reduceAdd();
+    while (i < a.len) : (i += 1) {
+        total +%= ((a[i] << 3) ^ (b[i] >> 5)) & 0x0000_ffff_ffff_ffff;
+    }
+    return total;
+}
+
 noinline fn zevU64RotmixSum(a: []const u64, b: []const u64) u64 {
     const V = zev.Native(u64);
     const bit_mask = V.splat(0x0000_ffff_ffff_ffff);
@@ -19095,7 +19162,8 @@ fn benchmarkU64Bitmix(io: std.Io, a: []const u64, b: []const u64, features: zev.
 }
 
 fn benchmarkU64Shiftmix(io: std.Io, a: []const u64, b: []const u64, iterations: usize, repeats: usize) !BenchmarkResult {
-    const zev_ref = zevU64ShiftmixSum(a, b);
+    const use_large_zev = a.len >= 8192;
+    const zev_ref = if (use_large_zev) zevU64ShiftmixSumNative8(a, b) else zevU64ShiftmixSum(a, b);
     const hwy_ref = hwy_u64_shiftmix_sum(a.ptr, b.ptr, a.len);
     if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
 
@@ -19109,7 +19177,11 @@ fn benchmarkU64Shiftmix(io: std.Io, a: []const u64, b: []const u64, iterations: 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
             var start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU64ShiftmixSum(a, b);
+            if (use_large_zev) {
+                for (0..iterations) |_| zev_acc +%= zevU64ShiftmixSumNative8(a, b);
+            } else {
+                for (0..iterations) |_| zev_acc +%= zevU64ShiftmixSum(a, b);
+            }
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -19127,7 +19199,11 @@ fn benchmarkU64Shiftmix(io: std.Io, a: []const u64, b: []const u64, iterations: 
             total_hwy += elapsed;
 
             start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU64ShiftmixSum(a, b);
+            if (use_large_zev) {
+                for (0..iterations) |_| zev_acc +%= zevU64ShiftmixSumNative8(a, b);
+            } else {
+                for (0..iterations) |_| zev_acc +%= zevU64ShiftmixSum(a, b);
+            }
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
