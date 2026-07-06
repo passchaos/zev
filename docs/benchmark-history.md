@@ -4,6 +4,31 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 f32 zero-value count-ne derivation validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-ne-derived -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-ne-derived -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-ne-derived -- 16384 200 7 0.0 --summary none
+```
+
+- Adjacent same-worktree baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-ne-baseline -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-ne-baseline -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-f32-count-ne-baseline -- 16384 200 7 0.0 --summary none
+```
+
+- Gate threshold: focused and adjacent baseline runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f32_count_ne(..., 0.0)` to derive from the existing equality count as `len - f32_count_eq(..., 0.0)`. The benchmark inputs are finite and this preserves the real Highway not-equal reference values for the tested zero comparison; non-zero comparisons and the scalar tails inside `countSliceEq` are unchanged. Focused candidate `f32_count_ne` rows were 1024 `1.407` / `1.339`, 4096 `1.187` / `1.234`, and 16384 `1.229` / `1.328` for best/avg `highway_over_zev`; adjacent same-worktree baseline rows were 1024 `1.375` / `1.447`, 4096 `1.183` / `1.328`, and 16384 `1.378` / `1.494`. Candidate zev timings improved or matched the baseline (`48.13ns` vs `54.83ns`, `193.29ns` vs `193.70ns`, `781.58ns` vs `786.02ns` best-run per iter), while the 16384 ratio was lower because Highway was faster in the candidate run. This is per-kernel evidence only and does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 f64 count-ne small/medium fixed512 validation
 
 - Focused candidate commands:

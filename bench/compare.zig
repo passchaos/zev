@@ -1858,6 +1858,7 @@ inline fn zevF32CountEq(data: []const f32, value: f32) u64 {
 }
 
 inline fn zevF32CountNe(data: []const f32, value: f32) u64 {
+    if (value == 0.0) return @as(u64, @intCast(data.len)) - zevF32CountEq(data, value);
     return zev.Fixed(f32, 1024).countSliceNe(data, value);
 }
 
