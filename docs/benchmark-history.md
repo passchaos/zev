@@ -4,6 +4,39 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 u64 bitmix fixed1024 two-accumulator validation
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-u64-bitmix-fixed2-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-u64-bitmix-fixed2-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-u64-bitmix-fixed2-16384 -- 16384 200 11 0.0 --summary none
+```
+
+- Adjacent same-worktree baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u64-bitmix-baseline-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u64-bitmix-baseline-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u64-bitmix-baseline-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Stability/diagnostic command:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-u64-bitmix-fixed2-repeat-16384 -- 16384 200 11 0.0 --summary none
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-main-u64-bitmix-fixed2-gate-min0 --summary none
+```
+
+- Gate threshold: focused and diagnostic runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Validation commands: `git diff --check`, `zig build test`, the focused real-Highway rows above, and the full `bench-gate` diagnostic with `-Dbench-min-ratio=0.0`.
+- Benchmark note: this validation changes benchmark-local `zevU64BitmixVectorSum` from four wrapping accumulator chains to two wrapping accumulator chains. The selected route on this machine remains `u64_bitmix_dispatch=fixed1024`; the scalar tail, wrapping reduction semantics, real Highway `ScalableTag<uint64_t>` + `Xor`/`And` + `Add`/`ReduceSum` baseline, and `DispatchRegistry` shape are unchanged. This is distinct from the rejected fixed1024 eight-accumulator split and rejected native small/large branches. Adjacent baseline `u64_bitmix_sum` rows were 1024 `1.464` / `1.470`, 4096 `1.123` / `1.132`, and 16384 `1.034` / `1.040` for best/avg `highway_over_zev`. The accepted main-tree focused rows were 1024 `1.584` / `1.569`, 4096 `1.142` / `1.168`, and 16384 `1.121` / `1.122`; the 16384 stability rerun was `1.125` / `1.135`. The full diagnostic retained `u64_bitmix_sum` rows of 1024 `1.581` / `1.578`, 4096 `1.199` / noisy `2.033`, and 16384 `1.121` / `1.126`. This is per-kernel evidence only: the full diagnostic still had unrelated near-parity/low rows such as f32/f64 sqrt-store, u64 gather average noise, scatter rows, and count/minmax low-margin rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 f64 muladd large fixed1024 function-route validation
 
 - Focused candidate commands:
