@@ -962,8 +962,34 @@ noinline fn zevF64NegativeCubeSum(data: []const f64) f64 {
 
 noinline fn zevF64QuarticSum(data: []const f64) f64 {
     const V = zev.Fixed(f64, 1024);
-    var acc = V.zero();
+    if (data.len < 8192) {
+        var acc = V.zero();
+        var i: usize = 0;
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            const v = V.load(data[i..]);
+            const squared = v.mul(v);
+            acc = acc.add(squared.mul(squared));
+        }
+        var total = acc.reduceAdd();
+        while (i < data.len) : (i += 1) {
+            const squared = data[i] * data[i];
+            total += squared * squared;
+        }
+        return total;
+    }
+
+    var acc0 = V.zero();
+    var acc1 = V.zero();
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const v0 = V.load(data[i..]);
+        const squared0 = v0.mul(v0);
+        acc0 = acc0.add(squared0.mul(squared0));
+        const v1 = V.load(data[i + V.lane_count ..]);
+        const squared1 = v1.mul(v1);
+        acc1 = acc1.add(squared1.mul(squared1));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         const squared = v.mul(v);

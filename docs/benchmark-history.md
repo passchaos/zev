@@ -4,6 +4,29 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-06 f64 quartic large-input two-accumulator validation
+
+- Focused commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-quartic-large2 -- 1024 2000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-quartic-large2 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-quartic-large2 -- 16384 200 9 0.0 --summary none
+```
+
+- Full-matrix command:
+
+```bash
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f64-quartic-large2-gate --summary none
+```
+
+- Gate threshold: focused runs used `min_ratio=0.0`; the full `bench-gate` used the default `min_ratio=0.90` and exited successfully.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Benchmark note: this validation changes benchmark-local `f64_quartic_sum` so 8192+ inputs use two independent fixed1024 quartic accumulators before reduction, while 1024/4096 keep the current single fixed1024 accumulator path. The scalar tail and real Highway `ScalableTag<double>` + two-square `Mul` + `Add`/`ReduceSum` baseline are unchanged. Focused rows were `1.621` / `1.718` at 1024, `1.805` / `1.815` at 4096, and `1.422` / `1.419` at 16384 for `highway_over_zev` / `avg_highway_over_zev`; adjacent clean baseline rows were `1.601` / `1.708`, `1.759` / `1.705`, and `1.129` / `1.121`. The full `bench-gate` retained the 16384 row at `1.421` / `1.394`. This keeps the corpus at 273 unique kernels / 819 benchmark rows and is a per-kernel improvement only: full-gate low/parity rows still included sqrt/store, gather/scatter, f64 count, minmax, bitmix/shiftmix, and near-parity/noisy rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-06 f32 quartic hybrid accumulator validation
 
 - Focused commands:
