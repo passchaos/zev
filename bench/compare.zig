@@ -642,15 +642,12 @@ noinline fn zevF64MaskedAbsSum(data: []const f64) f64 {
     var acc1 = zero;
     var i: usize = 0;
     while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
-        const v0 = V.load(data[i..]);
-        acc0 = acc0.add(V.blend(v0.lt(zero), v0.abs(), zero));
-        const v1 = V.load(data[i + V.lane_count ..]);
-        acc1 = acc1.add(V.blend(v1.lt(zero), v1.abs(), zero));
+        acc0 = acc0.sub(V.load(data[i..]).min(zero));
+        acc1 = acc1.sub(V.load(data[i + V.lane_count ..]).min(zero));
     }
     var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
-        acc = acc.add(V.blend(v.lt(zero), v.abs(), zero));
+        acc = acc.sub(V.load(data[i..]).min(zero));
     }
     var total = acc.reduceAdd();
     while (i < data.len) : (i += 1) {
