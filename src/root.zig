@@ -5164,6 +5164,61 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return output_count;
         }
 
+        /// Exports top-k labels, scores, and hits for several k values.
+        ///
+        /// Outputs are k-major. For each requested k, rows are stored with
+        /// `min(k, label_count)` entries per row, and the next k starts
+        /// immediately after that block. The helper returns the total number of
+        /// exported label/score/hit triples.
+        pub inline fn multilabelTopKLabelScoreHitsSweepRowsSlice(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            output_labels: []usize,
+            output_scores: []T,
+            output_hits: []bool,
+        ) ?usize {
+            comptime requireFloatLane(T, "multilabelTopKLabelScoreHitsSweepRowsSlice");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len or k_values.len == 0) return null;
+            const row_count = scores.len / label_count;
+            var max_k: usize = 0;
+            var output_count: usize = 0;
+            for (k_values) |k| {
+                if (k == 0) return null;
+                const top_count = @min(k, label_count);
+                max_k = @max(max_k, top_count);
+                const block_count = std.math.mul(usize, row_count, top_count) catch return null;
+                output_count = std.math.add(usize, output_count, block_count) catch return null;
+            }
+            if (scratch_scores.len < label_count or scratch_indexes.len < label_count or scratch_top_indexes.len < max_k or output_labels.len < output_count or output_scores.len < output_count or output_hits.len < output_count) return null;
+
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_scores = scores[row * label_count ..][0..label_count];
+                const row_expected = expected_positive[row * label_count ..][0..label_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, max_k);
+
+                var offset: usize = 0;
+                for (k_values) |k| {
+                    const top_count = @min(k, label_count);
+                    var top_index: usize = 0;
+                    while (top_index < top_count) : (top_index += 1) {
+                        const label = scratch_top_indexes[top_index];
+                        const output_index = offset + row * top_count + top_index;
+                        output_labels[output_index] = label;
+                        output_scores[output_index] = row_scores[label];
+                        output_hits[output_index] = row_expected[label];
+                    }
+                    offset += row_count * top_count;
+                }
+            }
+            return output_count;
+        }
+
         /// Per-label confusion counts from each row's top-k multilabel predictions.
         ///
         /// Each label column is treated as a one-vs-rest binary task where the
@@ -22221,6 +22276,20 @@ test "slice pipeline helpers" {
     try std.testing.expectEqualSlices(usize, &.{ 0, 2, 1, 1, 2, 0, 0, 1, 2, 2, 1, 0 }, &multilabel_topk_output_labels);
     try std.testing.expectEqualSlices(f32, &.{ 0.9, 0.4, 0.2, 0.8, 0.3, 0.1, 0.7, 0.4, 0.2, 0.8, 0.6, 0.3 }, &multilabel_topk_output_scores);
     try std.testing.expectEqualSlices(bool, &.{ true, true, false, true, false, false, true, true, false, true, false, false }, &multilabel_topk_output_hits);
+    const multilabel_topk_export_k_values = [_]usize{ 1, 2, 3 };
+    var multilabel_topk_sweep_output_labels = [_]usize{0} ** (4 * (1 + 2 + 3));
+    var multilabel_topk_sweep_output_scores = [_]f32{0} ** (4 * (1 + 2 + 3));
+    var multilabel_topk_sweep_output_hits = [_]bool{false} ** (4 * (1 + 2 + 3));
+    try std.testing.expectEqual(@as(?usize, 24), FV.multilabelTopKLabelScoreHitsSweepRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, &multilabel_topk_export_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_sweep_output_labels, &multilabel_topk_sweep_output_scores, &multilabel_topk_sweep_output_hits));
+    try std.testing.expectEqualSlices(usize, &.{ 0, 1, 0, 2 }, multilabel_topk_sweep_output_labels[0..4]);
+    try std.testing.expectEqualSlices(f32, &.{ 0.9, 0.8, 0.7, 0.8 }, multilabel_topk_sweep_output_scores[0..4]);
+    try std.testing.expectEqualSlices(bool, &.{ true, true, true, true }, multilabel_topk_sweep_output_hits[0..4]);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 2, 1, 2, 0, 1, 2, 1 }, multilabel_topk_sweep_output_labels[4..12]);
+    try std.testing.expectEqualSlices(f32, &.{ 0.9, 0.4, 0.8, 0.3, 0.7, 0.4, 0.8, 0.6 }, multilabel_topk_sweep_output_scores[4..12]);
+    try std.testing.expectEqualSlices(bool, &.{ true, true, true, false, true, true, true, false }, multilabel_topk_sweep_output_hits[4..12]);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 2, 1, 1, 2, 0, 0, 1, 2, 2, 1, 0 }, multilabel_topk_sweep_output_labels[12..24]);
+    try std.testing.expectEqualSlices(f32, &.{ 0.9, 0.4, 0.2, 0.8, 0.3, 0.1, 0.7, 0.4, 0.2, 0.8, 0.6, 0.3 }, multilabel_topk_sweep_output_scores[12..24]);
+    try std.testing.expectEqualSlices(bool, &.{ true, true, false, true, false, false, true, true, false, true, false, false }, multilabel_topk_sweep_output_hits[12..24]);
     var multilabel_topk_label_counts: [3]FV.BinaryClassificationCounts = undefined;
     try std.testing.expectEqual(@as(?usize, 3), FV.multilabelTopKLabelCountsRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, 2, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_label_counts));
     try std.testing.expectEqual(@as(usize, 2), multilabel_topk_label_counts[0].true_positive);
