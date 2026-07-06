@@ -2062,9 +2062,54 @@ noinline fn zevF32NegativeCubeSum(data: []const f32) f32 {
 }
 
 noinline fn zevF32QuarticSum(data: []const f32) f32 {
+    if (data.len < 8192) {
+        const V = zev.Native(f32);
+        var acc0 = V.zero();
+        var acc1 = V.zero();
+        var acc2 = V.zero();
+        var acc3 = V.zero();
+        var i: usize = 0;
+        while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
+            const v0 = V.load(data[i..]);
+            const squared0 = v0.mul(v0);
+            acc0 = acc0.add(squared0.mul(squared0));
+            const v1 = V.load(data[i + V.lane_count ..]);
+            const squared1 = v1.mul(v1);
+            acc1 = acc1.add(squared1.mul(squared1));
+            const v2 = V.load(data[i + V.lane_count * 2 ..]);
+            const squared2 = v2.mul(v2);
+            acc2 = acc2.add(squared2.mul(squared2));
+            const v3 = V.load(data[i + V.lane_count * 3 ..]);
+            const squared3 = v3.mul(v3);
+            acc3 = acc3.add(squared3.mul(squared3));
+        }
+        var acc = acc0.add(acc1).add(acc2).add(acc3);
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            const v = V.load(data[i..]);
+            const squared = v.mul(v);
+            acc = acc.add(squared.mul(squared));
+        }
+        var total = acc.reduceAdd();
+        while (i < data.len) : (i += 1) {
+            const squared = data[i] * data[i];
+            total += squared * squared;
+        }
+        return total;
+    }
+
     const V = zev.Fixed(f32, 1024);
-    var acc = V.zero();
+    var acc0 = V.zero();
+    var acc1 = V.zero();
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const v0 = V.load(data[i..]);
+        const squared0 = v0.mul(v0);
+        acc0 = acc0.add(squared0.mul(squared0));
+        const v1 = V.load(data[i + V.lane_count ..]);
+        const squared1 = v1.mul(v1);
+        acc1 = acc1.add(squared1.mul(squared1));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         const squared = v.mul(v);
