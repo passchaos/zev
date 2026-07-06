@@ -812,8 +812,14 @@ inline fn zevF64CountGe(data: []const f64, threshold: f64) u64 {
 
 noinline fn zevF64DotSum(a: []const f64, b: []const f64) f64 {
     const V = zev.Fixed(f64, 1024);
-    var acc = V.zero();
+    var acc0 = V.zero();
+    var acc1 = V.zero();
     var i: usize = 0;
+    while (i + 2 * V.lane_count <= a.len) : (i += 2 * V.lane_count) {
+        acc0 = acc0.add(V.load(a[i..]).mul(V.load(b[i..])));
+        acc1 = acc1.add(V.load(a[i + V.lane_count ..]).mul(V.load(b[i + V.lane_count ..])));
+    }
+    var acc = acc0.add(acc1);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         acc = acc.add(V.load(a[i..]).mul(V.load(b[i..])));
     }
