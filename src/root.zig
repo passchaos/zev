@@ -5249,6 +5249,197 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return label_count;
         }
 
+        /// Per-label confusion-count sweeps from multilabel top-k predictions.
+        ///
+        /// `output_counts` is k-major: each requested k owns `label_count`
+        /// consecutive count structs. Each row is sorted once up to
+        /// `max(k_values)`, then all requested k values are evaluated.
+        pub inline fn multilabelTopKLabelCountsSweepRowsSlice(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            output_counts: []BinaryClassificationCounts,
+        ) ?usize {
+            comptime requireFloatLane(T, "multilabelTopKLabelCountsSweepRowsSlice");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len or k_values.len == 0) return null;
+            const output_count = std.math.mul(usize, k_values.len, label_count) catch return null;
+            if (output_counts.len < output_count) return null;
+            var max_k: usize = 0;
+            for (k_values) |k| {
+                if (k == 0) return null;
+                max_k = @max(max_k, @min(k, label_count));
+            }
+            if (scratch_scores.len < label_count or scratch_indexes.len < label_count or scratch_top_indexes.len < max_k) return null;
+
+            for (output_counts[0..output_count]) |*counts| {
+                counts.* = .{
+                    .true_positive = 0,
+                    .false_positive = 0,
+                    .true_negative = 0,
+                    .false_negative = 0,
+                };
+            }
+
+            const row_count = scores.len / label_count;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_scores = scores[row * label_count ..][0..label_count];
+                const row_expected = expected_positive[row * label_count ..][0..label_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, max_k);
+                for (k_values, 0..) |k, k_index| {
+                    const top_count = @min(k, label_count);
+                    const counts_for_k = output_counts[k_index * label_count ..][0..label_count];
+                    var label_index: usize = 0;
+                    while (label_index < label_count) : (label_index += 1) {
+                        if (row_expected[label_index]) {
+                            counts_for_k[label_index].false_negative += 1;
+                        } else {
+                            counts_for_k[label_index].true_negative += 1;
+                        }
+                    }
+                    var top_index: usize = 0;
+                    while (top_index < top_count) : (top_index += 1) {
+                        const top_label = scratch_top_indexes[top_index];
+                        if (row_expected[top_label]) {
+                            counts_for_k[top_label].false_negative -= 1;
+                            counts_for_k[top_label].true_positive += 1;
+                        } else {
+                            counts_for_k[top_label].true_negative -= 1;
+                            counts_for_k[top_label].false_positive += 1;
+                        }
+                    }
+                }
+            }
+            return k_values.len;
+        }
+
+        /// Sample-weighted per-label confusion-count sweeps from top-k predictions.
+        pub inline fn weightedMultilabelTopKLabelCountsSweepRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            row_weights: []const T,
+            label_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+            output_counts: []WeightedBinaryClassificationCounts(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedMultilabelTopKLabelCountsSweepRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelTopKLabelCountsSweepRowsSliceAs");
+            if (label_count == 0 or scores.len == 0 or scores.len % label_count != 0 or expected_positive.len < scores.len or k_values.len == 0) return null;
+            const row_count = scores.len / label_count;
+            if (row_weights.len < row_count) return null;
+            const output_count = std.math.mul(usize, k_values.len, label_count) catch return null;
+            if (output_counts.len < output_count) return null;
+            var max_k: usize = 0;
+            for (k_values) |k| {
+                if (k == 0) return null;
+                max_k = @max(max_k, @min(k, label_count));
+            }
+            if (scratch_scores.len < label_count or scratch_indexes.len < label_count or scratch_top_indexes.len < max_k) return null;
+
+            for (output_counts[0..output_count]) |*counts| {
+                counts.* = .{
+                    .true_positive = 0,
+                    .false_positive = 0,
+                    .true_negative = 0,
+                    .false_negative = 0,
+                };
+            }
+
+            var total_weight: U = 0;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const weight_wide: U = @floatCast(row_weights[row]);
+                if (weight_wide < 0) return null;
+                if (weight_wide == 0) continue;
+                total_weight += weight_wide;
+                const row_scores = scores[row * label_count ..][0..label_count];
+                const row_expected = expected_positive[row * label_count ..][0..label_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, max_k);
+                for (k_values, 0..) |k, k_index| {
+                    const top_count = @min(k, label_count);
+                    const counts_for_k = output_counts[k_index * label_count ..][0..label_count];
+                    var label_index: usize = 0;
+                    while (label_index < label_count) : (label_index += 1) {
+                        if (row_expected[label_index]) {
+                            counts_for_k[label_index].false_negative += weight_wide;
+                        } else {
+                            counts_for_k[label_index].true_negative += weight_wide;
+                        }
+                    }
+                    var top_index: usize = 0;
+                    while (top_index < top_count) : (top_index += 1) {
+                        const top_label = scratch_top_indexes[top_index];
+                        if (row_expected[top_label]) {
+                            counts_for_k[top_label].false_negative -= weight_wide;
+                            counts_for_k[top_label].true_positive += weight_wide;
+                        } else {
+                            counts_for_k[top_label].true_negative -= weight_wide;
+                            counts_for_k[top_label].false_positive += weight_wide;
+                        }
+                    }
+                }
+            }
+            if (total_weight == 0) return null;
+            return k_values.len;
+        }
+
+        /// Per-label binary-metric sweeps from multilabel top-k predictions.
+        pub inline fn multilabelTopKLabelMetricsSweepRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            label_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            scratch_counts: []BinaryClassificationCounts,
+            comptime U: type,
+            output: []BinaryClassificationMetrics(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "multilabelTopKLabelMetricsSweepRowsSliceAs");
+            comptime requireFloatLane(U, "multilabelTopKLabelMetricsSweepRowsSliceAs");
+            const output_count = std.math.mul(usize, k_values.len, label_count) catch return null;
+            if (scratch_counts.len < output_count or output.len < output_count) return null;
+            _ = multilabelTopKLabelCountsSweepRowsSlice(scores, expected_positive, label_count, k_values, scratch_scores, scratch_indexes, scratch_top_indexes, scratch_counts) orelse return null;
+            for (scratch_counts[0..output_count], output[0..output_count]) |counts, *dest| {
+                dest.* = binaryClassificationMetricsFromCountsAs(counts, U) orelse return null;
+            }
+            return k_values.len;
+        }
+
+        /// Sample-weighted per-label binary-metric sweeps from top-k predictions.
+        pub inline fn weightedMultilabelTopKLabelMetricsSweepRowsSliceAs(
+            scores: []const T,
+            expected_positive: []const bool,
+            row_weights: []const T,
+            label_count: usize,
+            k_values: []const usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            comptime U: type,
+            scratch_counts: []WeightedBinaryClassificationCounts(U),
+            output: []WeightedBinaryClassificationMetrics(U),
+        ) ?usize {
+            comptime requireFloatLane(T, "weightedMultilabelTopKLabelMetricsSweepRowsSliceAs");
+            comptime requireFloatLane(U, "weightedMultilabelTopKLabelMetricsSweepRowsSliceAs");
+            const output_count = std.math.mul(usize, k_values.len, label_count) catch return null;
+            if (scratch_counts.len < output_count or output.len < output_count) return null;
+            _ = weightedMultilabelTopKLabelCountsSweepRowsSliceAs(scores, expected_positive, row_weights, label_count, k_values, scratch_scores, scratch_indexes, scratch_top_indexes, U, scratch_counts) orelse return null;
+            for (scratch_counts[0..output_count], output[0..output_count]) |counts, *dest| {
+                dest.* = weightedBinaryClassificationMetricsFromCountsAs(U, counts) orelse return null;
+            }
+            return k_values.len;
+        }
+
         /// Macro and support-weighted multilabel metrics from top-k predictions.
         ///
         /// This fuses score rows -> top-k predicted label sets -> per-label
@@ -22027,6 +22218,41 @@ test "slice pipeline helpers" {
     try std.testing.expectApproxEqAbs(@as(f64, 33.0 / 70.0), weighted_multilabel_topk_macro_sweep[2].metrics.weighted_precision.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_multilabel_topk_macro_sweep[2].metrics.weighted_recall.?, 0.00001);
     try std.testing.expectApproxEqAbs(@as(f64, 94.0 / 147.0), weighted_multilabel_topk_macro_sweep[2].metrics.weighted_f1_score.?, 0.00001);
+    var multilabel_topk_label_counts_sweep: [multilabel_topk_macro_k_values.len * 3]FV.BinaryClassificationCounts = undefined;
+    try std.testing.expectEqual(@as(?usize, multilabel_topk_macro_k_values.len), FV.multilabelTopKLabelCountsSweepRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, &multilabel_topk_macro_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_label_counts_sweep));
+    try std.testing.expectEqual(@as(usize, 2), multilabel_topk_label_counts_sweep[0].true_positive);
+    try std.testing.expectEqual(@as(usize, 0), multilabel_topk_label_counts_sweep[0].false_positive);
+    try std.testing.expectEqual(@as(usize, 2), multilabel_topk_label_counts_sweep[0].true_negative);
+    try std.testing.expectEqual(@as(usize, 0), multilabel_topk_label_counts_sweep[0].false_negative);
+    try std.testing.expectEqual(multilabel_topk_label_counts[0], multilabel_topk_label_counts_sweep[3]);
+    try std.testing.expectEqual(multilabel_topk_label_counts[1], multilabel_topk_label_counts_sweep[4]);
+    try std.testing.expectEqual(multilabel_topk_label_counts[2], multilabel_topk_label_counts_sweep[5]);
+    try std.testing.expectEqual(@as(usize, 2), multilabel_topk_label_counts_sweep[6].true_positive);
+    try std.testing.expectEqual(@as(usize, 2), multilabel_topk_label_counts_sweep[6].false_positive);
+    try std.testing.expectEqual(@as(usize, 0), multilabel_topk_label_counts_sweep[6].true_negative);
+    try std.testing.expectEqual(@as(usize, 0), multilabel_topk_label_counts_sweep[6].false_negative);
+    var multilabel_topk_label_metrics_sweep: [multilabel_topk_macro_k_values.len * 3]FV.BinaryClassificationMetrics(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, multilabel_topk_macro_k_values.len), FV.multilabelTopKLabelMetricsSweepRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, &multilabel_topk_macro_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_label_counts_sweep, f64, &multilabel_topk_label_metrics_sweep));
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), multilabel_topk_label_metrics_sweep[0].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), multilabel_topk_label_metrics_sweep[0].recall.?, 0.00001);
+    try std.testing.expectApproxEqAbs(multilabel_topk_label_metrics[1].precision.?, multilabel_topk_label_metrics_sweep[4].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(multilabel_topk_label_metrics[1].matthews_correlation.?, multilabel_topk_label_metrics_sweep[4].matthews_correlation.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5), multilabel_topk_label_metrics_sweep[6].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), multilabel_topk_label_metrics_sweep[6].recall.?, 0.00001);
+    var weighted_multilabel_topk_label_counts_sweep: [multilabel_topk_macro_k_values.len * 3]FV.WeightedBinaryClassificationCounts(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, multilabel_topk_macro_k_values.len), FV.weightedMultilabelTopKLabelCountsSweepRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, &multilabel_topk_macro_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, f64, &weighted_multilabel_topk_label_counts_sweep));
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_multilabel_topk_label_counts_sweep[0].true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), weighted_multilabel_topk_label_counts_sweep[0].true_negative, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multilabel_topk_label_counts[1].true_positive, weighted_multilabel_topk_label_counts_sweep[4].true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multilabel_topk_label_counts[1].false_positive, weighted_multilabel_topk_label_counts_sweep[4].false_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), weighted_multilabel_topk_label_counts_sweep[6].true_positive, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 6.0), weighted_multilabel_topk_label_counts_sweep[6].false_positive, 0.00001);
+    var weighted_multilabel_topk_label_metrics_sweep: [multilabel_topk_macro_k_values.len * 3]FV.WeightedBinaryClassificationMetrics(f64) = undefined;
+    try std.testing.expectEqual(@as(?usize, multilabel_topk_macro_k_values.len), FV.weightedMultilabelTopKLabelMetricsSweepRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, &multilabel_probability_row_weights, 3, &multilabel_topk_macro_k_values, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, f64, &weighted_multilabel_topk_label_counts_sweep, &weighted_multilabel_topk_label_metrics_sweep));
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_multilabel_topk_label_metrics_sweep[0].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(weighted_multilabel_topk_label_metrics[2].f1_score.?, weighted_multilabel_topk_label_metrics_sweep[5].f1_score.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4), weighted_multilabel_topk_label_metrics_sweep[6].precision.?, 0.00001);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), weighted_multilabel_topk_label_metrics_sweep[6].recall.?, 0.00001);
     const multilabel_topk_set_1 = FV.multilabelTopKSetMetricsRowsSliceAs(&multilabel_probabilities, &multilabel_expected_flags, 3, 1, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, f64).?;
     try std.testing.expectEqual(@as(usize, 1), multilabel_topk_set_1.k);
     try std.testing.expectEqual(@as(usize, 1), multilabel_topk_set_1.top_count);
