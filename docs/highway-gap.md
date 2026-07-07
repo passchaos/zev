@@ -677,6 +677,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_scatter_stride_store` stride16 unroll9：为区别已拒绝的 unroll2/3/5/6/7/8/16、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 四路 scalar store unroll 扩到九路。真实 Highway focused rows 值匹配；4096 candidate `1.013`/`1.009`（zev `83.90ns`/`84.52ns`）与相邻 unroll4 baseline `1.010`/`1.014`（zev `83.93ns`/`84.58ns`）只是噪声级持平，没有 zev 自身改善。16384 candidate 退化为 `1.007`/`0.989`（zev `1058.15ns`/`1088.26ns` vs Highway `1065.80ns`/`1076.32ns`），而相邻 unroll4 baseline 为 `1.012`/`1.034`（zev `1051.25ns`/`1062.79ns`），candidate 大输入 average 低于 Highway且 zev 自身更慢。已回滚，不提交实现；后续不要重复当前 stride16 unroll9 u32 scatter shape。
 
+- `f32_masked_squared_distance_sum` post-FMA blend accumulator：为区别已拒绝的 accumulator 数量/宽度、same-accumulator unroll、preblend-before-square 和 max-zero selected-a 形态，尝试把当前 native 四路 `acc += blend(a > 0, diff * diff, 0)` 改为 `acc = blend(a > 0, mulAdd(diff, diff, acc), acc)`，希望只在选中 lane 上融合平方累加。真实 Highway focused 4096 row 值匹配，但性能严重退化并低于 Highway：candidate `0.902`/`0.899`（zev `328.23ns`/`330.16ns` vs Highway `296.17ns`/`296.70ns`），明显慢于当前 native 四路证据约 `1.029`/`1.037`（zev `264.76ns`/`268.77ns`）。该形态增加 select/FMA accumulator dependency，没有改善低余量 row；已回滚，不提交实现。后续不要重复当前 post-FMA blend f32 positive-mask squared-distance shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
