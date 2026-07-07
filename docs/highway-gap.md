@@ -505,6 +505,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_gather_stride_sum` stride16 7 路 accumulator：为区别已拒绝的 4/6/10/12/16 路 accumulator、native-vector、pointer-walk、prefetch 和 noinline 形态，尝试把当前接受的 stride16 8 路独立 accumulator 改为 7 路。focused rows 值匹配，16384 ratio 看似改善到 `1.394`/`1.406`，full gate retained 16384 为 `1.397`/`1.399`；但 zev 自身计时从当前 8 路 baseline约 `441ns`-`465ns` 退化到 `529ns`-`534ns`，ratio 改善来自同轮 Highway 变慢（约 `739ns`-`750ns`），且小/中输入也低于当前 8 路 evidence（1024 `1.975`/`2.005`、4096 `2.020`/`1.918` vs baseline约 `2.4`/`2.2`）。已回滚，不提交实现；后续不要重复当前 stride16 7 路 u64 gather accumulator 形态。
 
+- `f64_masked_l1_distance_sum` fixed512 three-accumulator variants：为区别已拒绝的 four-accumulator、`len < 8192` four-accumulator、native四路、fixed1024 和 preblend-before-abs 形态，尝试把当前两个 `Fixed(f64,512)` positive-mask L1 accumulator 改为三路 accumulator。all-size 版本值匹配，4096/16384 ratio 看似改善到 `1.303`/`1.213`、`1.428`/`1.229`，但 1024 退化到 `1.021`/`1.025`，低于当前 accepted evidence；随后仅对 `len>=2048` 使用三路、1024 回退两路，4096/16384 仍有 `1.281`/`1.283`、`1.427`/`1.389`，但 1024 retained row仍只有 `1.043`/`1.038` 且未改的 neighboring rows/timing 明显波动，说明该 branch/call-shape 不稳定。已回滚，不提交实现；后续不要重复当前 fixed512 three-accumulator all-size 或 `len>=2048` f64 masked-L1 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
