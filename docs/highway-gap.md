@@ -489,6 +489,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` sentinel initialization variants：为区别已拒绝的 fixed512/fixed2048 width、双 accumulator、native 分支、noinline、compare+blend 和 scalar 四路形态，尝试把当前 `Fixed(u32,1024)` min/max accumulator 从 `splat(data[0])` 初始化改为 `min=maxInt(u32)` / `max=0` sentinel 初始化。all-size 版本 focused rows 值匹配，4096 一度到 `1.610`/`1.511`，但 1024 仍低于 Highway（`0.964` best）且 4096/neighbor rows 受严重 timing noise 影响；随后只对 `2048<=len<8192` 使用 sentinel 初始化、1024/16384 回退原始初始化，4096 初测为 `1.011`/`1.010`，三次 rerun 分别为 `1.010`/`1.011`、`1.265`/`1.535`、`1.237`/`1.263`，long run 仅 `1.031`/`1.021`，zev best 约 `180ns`-`183ns` 未稳定优于 clean baseline `179.92ns`-`186.67ns`；收益主要来自 Highway timing 波动。已回滚，不提交实现；后续不要重复当前 sentinel-initialized u32 min/max all-size 或 medium-only branch 形态。
 
+- `u32_minmax_sum` first-vector initialization：为区别 sentinel 初始化和 width/native/noinline/compare+blend 等失败形态，尝试用第一整个 `Fixed(u32,1024)` vector 初始化 min/max，并从第二个 vector chunk 开始循环，避免 `splat(data[0])` 对首 chunk 的重复比较。focused rows 值匹配；1024 一度为 `1.138`/`1.475`，但 4096 目标行只有 `1.000`/noisy `1.491`，zev best `190.48ns` 明显慢于当前 clean baseline约 `180ns`-`186ns`，16384 基本持平。已回滚，不提交实现；后续不要重复当前 first-vector init u32 min/max 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
