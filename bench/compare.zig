@@ -6327,35 +6327,25 @@ noinline fn zevI64MaskedBitmixSum(a: []const i64, b: []const i64) u64 {
     var total: u64 = 0;
     var acc0 = zero_u;
     var acc1 = zero_u;
-    var acc2 = zero_u;
-    var acc3 = zero_u;
     var chunks_since_flush: usize = 0;
     const flush_chunks: usize = 4096;
     var i: usize = 0;
-    while (i + 4 * V.lane_count <= a.len) : (i += 4 * V.lane_count) {
+    while (i + 2 * V.lane_count <= a.len) : (i += 2 * V.lane_count) {
         const a0 = V.load(a[i..]);
         const b0 = V.load(b[i..]);
         const a1 = V.load(a[i + V.lane_count ..]);
         const b1 = V.load(b[i + V.lane_count ..]);
-        const a2 = V.load(a[i + 2 * V.lane_count ..]);
-        const b2 = V.load(b[i + 2 * V.lane_count ..]);
-        const a3 = V.load(a[i + 3 * V.lane_count ..]);
-        const b3 = V.load(b[i + 3 * V.lane_count ..]);
         acc0 = acc0.addWrap(a0.lt(zero_i).bitAnd(b0.lt(zero_i)).select(u64, a0.bitXor(b0).bitCast(u64).bitAnd(bit_mask), zero_u));
         acc1 = acc1.addWrap(a1.lt(zero_i).bitAnd(b1.lt(zero_i)).select(u64, a1.bitXor(b1).bitCast(u64).bitAnd(bit_mask), zero_u));
-        acc2 = acc2.addWrap(a2.lt(zero_i).bitAnd(b2.lt(zero_i)).select(u64, a2.bitXor(b2).bitCast(u64).bitAnd(bit_mask), zero_u));
-        acc3 = acc3.addWrap(a3.lt(zero_i).bitAnd(b3.lt(zero_i)).select(u64, a3.bitXor(b3).bitCast(u64).bitAnd(bit_mask), zero_u));
-        chunks_since_flush += 4;
+        chunks_since_flush += 2;
         if (chunks_since_flush == flush_chunks) {
-            total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).reduceAdd();
+            total +%= acc0.addWrap(acc1).reduceAdd();
             acc0 = zero_u;
             acc1 = zero_u;
-            acc2 = zero_u;
-            acc3 = zero_u;
             chunks_since_flush = 0;
         }
     }
-    var acc = acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3);
+    var acc = acc0.addWrap(acc1);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]);
         const bv = V.load(b[i..]);

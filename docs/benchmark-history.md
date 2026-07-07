@@ -4,6 +4,41 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 i64 masked bitmix fixed1024 two-accumulator validation
+
+- Focused baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-baseline-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-baseline-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-baseline-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-i64-acc2-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-i64-acc2-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-i64-acc2-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Stability/diagnostic commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-acc2-stability-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-acc2-stability-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-acc2-stability-16384 -- 16384 200 7 0.0 --summary none
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-main-i64-acc2-gate --summary none
+```
+
+- Gate threshold: focused and diagnostic runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Validation commands: `git diff --check`, `zig build test`, the focused real-Highway rows above, the focused stability rerun above, and the full `bench-gate` diagnostic with `-Dbench-min-ratio=0.0`.
+- Benchmark note: this validation changes benchmark-local `i64_masked_bitmix_sum` from four wrapping fixed1024 accumulator chains to two wrapping fixed1024 accumulator chains. The signed `< 0` pair-mask/select lowering, scalar tail, wrapping `u64` reduction semantics, and real Highway `ScalableTag<int64_t>` + `RebindToUnsigned`/`BitCast` + sign-bit masks + `Xor`/`And` + `IfThenElse` + unsigned vector reduction baseline are unchanged. This is distinct from the rejected fixed1024 eight-accumulator split and from the rejected unsigned sign-mask lowering (`0 - ((@bitCast(a) & @bitCast(b)) >> 63)`). Focused baseline `i64_masked_bitmix_sum` rows were 1024 `1.303` / `1.433`, 4096 `1.197` / `1.204`, and 16384 `1.090` / `1.127` for best/avg `highway_over_zev`; the adjacent i64 bitmix/rotmix/shiftmix rows stayed above Highway but confirmed the masked bitmix 16384 row was the low-margin target. Main-tree focused candidate rows were 1024 `1.344` / `1.338`, 4096 `1.285` / `1.286`, and 16384 `1.190` / `1.227`; additional scratch stability rows retained 1024 `1.335` / `1.343`, 4096 `1.266` / `1.266`, and 16384 best-run `1.516` with noisy Highway timing. The main-tree full diagnostic retained `i64_masked_bitmix_sum` rows of 1024 `1.332` / `1.362`, 4096 `1.283` / `1.291`, and 16384 `1.300` / noisy `1.832`. This is per-kernel evidence only: full diagnostic rows still included unrelated sqrt/store, gather/scatter, count, minmax, and other low-margin/noisy rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 f64 negative squared-distance size-gated fixed3 validation
 
 - Focused candidate commands:
