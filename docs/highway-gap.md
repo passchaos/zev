@@ -713,6 +713,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_ge` via `gt(threshold - 1)` lowering：为区别已拒绝的 `gt/le/ge` 从 `< threshold` 派生（`len - count_lt(...)`/`count_lt(...)`）形态，尝试仅把 `zevU32CountGe(data, threshold)` 改写成 `threshold != 0 ? countU32Predicate(data, threshold -% 1, .gt) : data.len`，复用当前 large-input fixed1024 双 chunk `>` path。真实 Highway 16384 focused row 值匹配，但相邻 baseline 否定稳定收益：candidate `u32_count_ge` 为 `1.022`/`0.993`（zev `1135.61ns`/`1172.53ns` vs Highway `1160.71ns`/`1163.84ns`），而回滚后的 adjacent baseline 为 `1.018`/`0.995`（zev `1136.71ns`/`1167.35ns` vs Highway `1157.71ns`/`1162.04ns`）。best-run 仅噪声级改善，average 仍低于 Highway且 zev avg 更慢；已回滚，不提交实现。后续不要重复当前 `u32_count_ge` 的 `gt(threshold - 1)` lowering。
 
+- `u64_count_eq/ne` manual fixed1024 two-chunk count loop：为区别已拒绝的 fixed512/768/1280/1536/2048 width replacements 和 `len - eq_count` 派生形态，尝试把 `zevU64CountEq`/`zevU64CountNe` 从 `Fixed(u64,1024).countSliceEq/Ne` 改成仿 u32 equality-count 的手写 fixed1024 two-chunk `load().eq/ne().count()` loop。真实 Highway 16384 candidate 在 `u64_count_eq` 值匹配且 row 为 `1.094`/`1.098` 后、进入 `u64_count_ne` reference/check 阶段触发 `BenchmarkMismatch`（日志 `/tmp/zev-bench-logs/u64_count_manual_twochunk_candidate_16384_20260708_075114.log`），说明该 manual two-chunk `ne` loop 在当前 benchmark shape 下语义不可靠；已回滚，不提交实现。后续不要重复当前 manual fixed1024 two-chunk u64 Eq/Ne loop，需要先定位 mismatch 或采用不同 lowering。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
