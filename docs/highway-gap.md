@@ -585,6 +585,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` fixed1536 width candidate：为区别已拒绝的 fixed512/fixed768/fixed2048 width replacements、native 分支、sentinel/first-vector、same-accumulator unroll 和 independent-accumulator 形态，尝试把当前单 `Fixed(u32,1024)` min/max accumulator 改成单 `Fixed(u32,1536)`。真实 Highway focused 4096 row 值匹配但性能严重退化：candidate `0.078`/`0.080`（zev `2315.12ns`/`2320.89ns` vs Highway `181.40ns`/`186.14ns`），明显慢于当前 fixed1024 path；已回滚，不提交实现。后续不要重复当前 fixed1536 u32 min/max width replacement。
 
+- `f32_masked_l1_distance_sum` fixed1024 single-accumulator helper：为区别已拒绝的 fixed1536 width、native eight/two-accumulator、preblend-before-abs、inline boolean route 和 max-zero selected-a 形态，尝试把当前 2048+ fixed1024 two-accumulator helper缩成单 accumulator。真实 Highway focused 4096 row 值匹配但没有改善低余量：candidate `1.021`/`1.011`（zev `263.10ns`/`268.55ns` vs Highway `268.59ns`/`271.39ns`），低于当前 two-accumulator evidence（latest scan约 `1.029`/`1.018`，且 prior accepted/full evidence更高）。已回滚，不提交实现。后续不要重复当前 fixed1024 single-accumulator f32 masked-L1 helper。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
