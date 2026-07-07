@@ -501,6 +501,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` fixed1024 two-chunk same-accumulator unroll：为区别已拒绝的双 vector accumulator（两套独立 min/max）、width/native/noinline/compare+blend/sentinel/first-vector variants，尝试保持单套 `Fixed(u32,1024)` min/max accumulator，但每轮加载两个 fixed1024 chunks并链式 `min(a).min(b)` / `max(a).max(b)`，减少 loop overhead。focused rows 值匹配但未稳定改善：1024 `1.106`/`1.127`、4096 `1.042`/`1.050`，均主要受 Highway timing 影响且没有优于 best same-HEAD evidence；16384 退化到 `1.108`/`1.130`，低于当前 baseline大输入 evidence约 `1.205` 或 `1.239`。已回滚，不提交实现；后续不要重复当前 fixed1024 two-chunk same-accumulator unroll 形态。
 
+- `u64_gather_stride_sum` stride16 10 路 accumulator：为区别已拒绝的 4/6/12/16 路 accumulator、native-vector、pointer-walk、prefetch 和 noinline 形态，尝试把当前接受的 stride16 8 路独立 accumulator 改为 10 路。focused rows 值匹配但小/中输入相对当前 8 路 evidence 明显退化：1024 `1.722`/`1.761`、4096 `1.597`/`1.669`，均低于近期 baseline约 `2.4`/`2.2`；16384 仅 `1.004`/`1.005`，没有稳定改善大输入低余量。已回滚，不提交实现；后续不要重复当前 stride16 10 路 u64 gather accumulator 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
