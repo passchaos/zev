@@ -705,6 +705,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_lt/gt/le/ge` large-input fixed1024 single-loop threshold-count：为区别已拒绝的 fixed1024 four-chunk、fixed2048 single/two-chunk、fixed4096 all-large、width variants、mask-accumulator、noinline、derived 和 high-bit-mask 形态，尝试把 8192+ large path 的 `Fixed(u32,1024)` 双 chunk 手写循环改成复用 `countU32PredicateFixed(zev.Fixed(u32,1024), ...)` 的单 fixed1024 loop。真实 Highway 16384 focused rows 值匹配，但 `le/ge` 直接低于 Highway：lt/gt/le/ge 为 `1.056`/`1.095`/`0.970`/`0.980` best，avg 为 `1.059`/`1.104`/`0.985`/`1.001`；zev timings也慢于 current large-path evidence（`le` `1189.67ns` vs current约 `1160.56ns`/`1166.25ns`）。已回滚，不提交实现；后续不要重复当前 large-input fixed1024 single-loop u32 threshold-count shape。
 
+- `u32_scatter_stride_store` stride16 unroll10：为区别已拒绝的 unroll2/3/5/6/7/8/9/16、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 四路 scalar store unroll 扩到十路。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.994`/`0.991`（zev `1085.34ns`/`1094.86ns` vs Highway `1078.93ns`/`1085.45ns`），明显慢于 current unroll4 evidence约 `1061ns`/`1065ns`；已回滚，不提交实现。后续不要重复当前 stride16 unroll10 u32 scatter shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
