@@ -4586,7 +4586,7 @@ inline fn zevI32CountNe(data: []const i32, value: i32) u64 {
 }
 
 inline fn countI32Predicate(data: []const i32, threshold: i32, comptime op: enum { lt, gt, le, ge }) u64 {
-    const V = zev.Fixed(i32, 1024);
+    const V = zev.Fixed(i32, 1536);
     const threshold_v = V.splat(threshold);
     var total: u64 = 0;
     var i: usize = 0;
