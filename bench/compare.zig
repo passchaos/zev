@@ -3938,9 +3938,18 @@ noinline fn zevU16MinmaxSum(data: []const u16) u64 {
     if (data.len == 0) return 0;
 
     const V = zev.Fixed(u16, 1024);
-    var min_v = V.splat(data[0]);
-    var max_v = V.splat(data[0]);
     var i: usize = 0;
+    var min_v: V = undefined;
+    var max_v: V = undefined;
+    if (V.lane_count <= data.len) {
+        const first = V.load(data[0..]);
+        min_v = first;
+        max_v = first;
+        i = V.lane_count;
+    } else {
+        min_v = V.splat(data[0]);
+        max_v = min_v;
+    }
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         min_v = min_v.min(v);
