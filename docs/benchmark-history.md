@@ -4,6 +4,41 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 i64 shiftmix fixed1024 two-accumulator validation
+
+- Focused baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-baseline-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-baseline-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-baseline-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-acc2-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-acc2-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-acc2-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Stability/diagnostic commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-acc2-stability-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-acc2-stability-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-shiftmix-acc2-stability-16384 -- 16384 200 7 0.0 --summary none
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-i64-shiftmix-acc2-gate --summary none
+```
+
+- Gate threshold: focused and diagnostic runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Validation commands: `git diff --check`, `zig build test`, the focused real-Highway rows above, the focused stability rerun above, and the full `bench-gate` diagnostic with `-Dbench-min-ratio=0.0`.
+- Benchmark note: this validation changes benchmark-local `i64_shiftmix_sum` from four wrapping fixed1024 accumulator chains to two wrapping fixed1024 accumulator chains. The fixed1024 signed loads, `u64` bitcasts, per-lane `ShiftLeft<3>`/`ShiftRight<5>` equivalent operations, XOR/mask, scalar tail, wrapping `u64` reduction semantics, and real Highway `ScalableTag<int64_t>` + `RebindToUnsigned`/`BitCast` + shifts + `Xor`/`And` + unsigned vector reduction baseline are unchanged. This is distinct from the rejected fixed1024 eight-accumulator split, rejected native-width replacement, and rejected simple small/medium native branch. Focused baseline `i64_shiftmix_sum` rows were 1024 `1.189` / `1.239`, 4096 `1.075` / `1.114`, and 16384 `1.071` / `1.089` for best/avg `highway_over_zev`. Focused candidate rows were 1024 `1.450` / noisy `1.899`, 4096 `1.313` / `1.341`, and 16384 `1.226` / `1.250`; stability rows retained 1024 `1.430` / `1.432`, a noisy-Highway 4096 best-run `1.783`, and 16384 `1.226` / `1.227`. The full diagnostic retained `i64_shiftmix_sum` rows of 1024 `1.338` / `1.455`, 4096 `1.261` / `1.315`, and 16384 `1.210` / `1.240`. This is per-kernel evidence only: full diagnostic rows still included unrelated sqrt/store, gather/scatter, count, minmax, and other low-margin/noisy rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 i64 masked bitmix fixed1024 two-accumulator validation
 
 - Focused baseline commands:
