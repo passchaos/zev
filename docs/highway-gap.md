@@ -499,6 +499,8 @@ u8_satadd_blend_store: 0.932
 
 - `i32_count_lt/gt/le/ge` noinline predicate helper：为区别已拒绝的 zero-threshold sign-bit/equality、u32 mask-accumulator、`ge(1)`、positive bitcast、`len-lt(1)` 和 fixed2048 `gt` 形态，尝试把通用 fixed1024 双 chunk `countI32Predicate` 的 hot loop移到 `noinline` helper 中，隔离 benchmark caller register allocation。focused rows 值匹配且 `i32_count_gt` 4096 高于 Highway（`1.116`/`1.132`，full gate retained `1.073`/`1.091`），但相对同一 current-HEAD fresh baseline，该候选实际让 zev 计时变慢：4096 `gt` 从约 `192.46ns`/`198.63ns` 退到 `218.24ns`/`222.62ns`，1024 `gt` 也从约 `48.12ns` 退到 `55.37ns`，ratio 改善主要来自不同轮 Highway timing。已回滚，不提交实现；后续不要重复当前 noinline generic i32 predicate helper 形态。
 
+- `u32_minmax_sum` fixed1024 two-chunk same-accumulator unroll：为区别已拒绝的双 vector accumulator（两套独立 min/max）、width/native/noinline/compare+blend/sentinel/first-vector variants，尝试保持单套 `Fixed(u32,1024)` min/max accumulator，但每轮加载两个 fixed1024 chunks并链式 `min(a).min(b)` / `max(a).max(b)`，减少 loop overhead。focused rows 值匹配但未稳定改善：1024 `1.106`/`1.127`、4096 `1.042`/`1.050`，均主要受 Highway timing 影响且没有优于 best same-HEAD evidence；16384 退化到 `1.108`/`1.130`，低于当前 baseline大输入 evidence约 `1.205` 或 `1.239`。已回滚，不提交实现；后续不要重复当前 fixed1024 two-chunk same-accumulator unroll 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
