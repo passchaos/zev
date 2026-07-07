@@ -481,6 +481,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_lt/gt/le/ge` fixed2048 single-chunk threshold-count variants：为区别已拒绝的 fixed512/fixed1024 four-chunk、u32 mask-accumulator、noinline、derived 和 high-bit-mask 形态，尝试把 threshold-count helper 改为单个 `Fixed(u32,2048)` chunk；all-op 版本值匹配但 1024 `lt/gt/ge` 仍近/低于 Highway（`0.998`/`0.995`/`0.996`）且 4096 `le` 降到 `0.998`。随后只让 `u32_count_lt` 在 `data.len >= 2048` 使用 fixed2048 helper，1024 回退当前 fixed1024 双 chunk；4096 `lt` 仍低于 Highway（`0.997` best），16384 improvement 多来自同轮 Highway/neighbor timing noise，且未改 rows（如 `u32_count_ne`、`u32_minmax_sum`）出现大幅波动。已回滚，不提交实现；后续不要重复当前 fixed2048 single-chunk u32 threshold-count 或 simple `lt@2048+` branch 形态。
 
+- `u32_minmax_sum` fixed2048 width candidate：为区别已拒绝的 fixed512、双 accumulator、native 小输入、noinline、compare+blend 和 scalar 四路形态，尝试把当前单 `Fixed(u32,1024)` min/max accumulator 扩到单 `Fixed(u32,2048)`。focused rows 值匹配但明显退化：1024 `0.984`/`1.041`、4096 `0.911`/`0.925`、16384 `1.054`/`1.049`（best/avg `highway_over_zev`），低于当前 focused baseline 1024 `1.013`/`1.217`、4096 `0.986`/`0.998`、16384 `1.169`/`1.172`。已回滚，不提交实现；后续不要重复当前 fixed2048 u32 min/max width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
