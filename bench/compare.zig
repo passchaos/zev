@@ -1322,8 +1322,10 @@ noinline fn zevF64NegativeSquaredDistanceSum(a: []const f64, b: []const f64) f64
         var acc1 = zero;
         var acc2 = zero;
         var acc3 = zero;
+        var acc4 = zero;
+        var acc5 = zero;
         var i: usize = 0;
-        while (i + 4 * V.lane_count <= a.len) : (i += 4 * V.lane_count) {
+        while (i + 6 * V.lane_count <= a.len) : (i += 6 * V.lane_count) {
             const a0 = V.load(a[i..]);
             const d0 = a0.sub(V.load(b[i..]));
             acc0 = acc0.add(V.blend(a0.lt(zero), d0.mul(d0), zero));
@@ -1336,8 +1338,14 @@ noinline fn zevF64NegativeSquaredDistanceSum(a: []const f64, b: []const f64) f64
             const a3 = V.load(a[i + 3 * V.lane_count ..]);
             const d3 = a3.sub(V.load(b[i + 3 * V.lane_count ..]));
             acc3 = acc3.add(V.blend(a3.lt(zero), d3.mul(d3), zero));
+            const a4 = V.load(a[i + 4 * V.lane_count ..]);
+            const d4 = a4.sub(V.load(b[i + 4 * V.lane_count ..]));
+            acc4 = acc4.add(V.blend(a4.lt(zero), d4.mul(d4), zero));
+            const a5 = V.load(a[i + 5 * V.lane_count ..]);
+            const d5 = a5.sub(V.load(b[i + 5 * V.lane_count ..]));
+            acc5 = acc5.add(V.blend(a5.lt(zero), d5.mul(d5), zero));
         }
-        var acc = acc0.add(acc1).add(acc2).add(acc3);
+        var acc = acc0.add(acc1).add(acc2).add(acc3).add(acc4).add(acc5);
         while (i + V.lane_count <= a.len) : (i += V.lane_count) {
             const av = V.load(a[i..]);
             const diff = av.sub(V.load(b[i..]));
