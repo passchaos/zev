@@ -638,6 +638,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` stride16 unroll15：为区别已拒绝的 unroll8/12/14/18/20/24/32、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 十六路 scalar store unroll 缩到十五路。真实 Highway focused rows 值匹配；1024 仍高于 Highway（`1.047`/`1.060`），但 4096 初测 avg 低于 Highway（`1.012`/`0.998`），repeat-15 rerun虽为 `1.011`/`1.027`，相邻 baseline已是 `1.012`/`1.018`；16384 candidate repeat-15 `1.007`/`1.013` 与 adjacent baseline `1.006`/`1.016` 基本持平且 avg 更低。未形成稳定 zev speedup或低余量改善；已回滚，不提交实现。后续不要重复当前 stride16 unroll15 u64 scatter shape。
 
+- `u64_count_eq/ne` fixed512 width candidate：为区别已拒绝的 fixed2048 width replacement 和 `u64_count_ne = len - eq` 派生形态，尝试把 benchmark-local `zevU64CountEq`/`zevU64CountNe` 从 `Fixed(u64,1024)` 改为 `Fixed(u64,512)`，派生的 lt/gt/le/ge/range/closed-range 仍复用 eq/ne 语义。真实 Highway focused rows 值匹配且均高于 Highway，但目标 low-margin large eq/ne 没有改善：16384 candidate eq/ne `1.086`/`1.088`、`1.064`/`1.065`，zev `2046.65ns`/`2053.48ns` 与 `2038.02ns`/`2049.45ns`，低于 current validation evidence eq/ne `1.097`/`1.094`、`1.070`/`1.069`（zev `2024.37ns`/`2036.44ns` 与 `2029.16ns`/`2037.49ns`）。1024/4096 也未提供足够优势 to offset large regression。已回滚，不提交实现；后续不要重复当前 fixed512 u64 equality/not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
