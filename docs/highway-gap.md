@@ -683,6 +683,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_negative_l1_distance_sum` small-input native-width four-accumulator branch：为区别已拒绝的 native八路、`len>=8192` native四路、fixed1024 large-branch accumulator/width、fixed512/fixed768 medium branch、helper-route、preblend-before-abs 和 min-zero selected-a 形态，尝试只把 1024 小输入当前 native two-accumulator path 扩成四个 native accumulator，2048+ 仍回退 fixed1024 two-accumulator large path。真实 Highway 1024 focused row 值匹配且仍略高于 Highway，但没有改善 target low row：candidate `1.069`/`1.070`（zev `70.70ns`/`71.18ns`）低于 current fresh full evidence约 `1.072`/`1.095`，且 zev 自身慢于当前 path约 `66.56ns`/`66.95ns`。该小输入四路 native accumulator 增加 register/use pressure而没有稳定 ratio 或 zev speedup；已回滚，不提交实现。后续不要重复当前 small-only native four-accumulator f32 negative-L1 shape。
 
+- `f32_negative_l1_distance_sum` small-input native-width single-accumulator branch：为区别当前 native two-accumulator small path以及已拒绝的 small-only native4/native8、large/medium fixed-width 和 preblend/selected-a 形态，尝试只把 1024 小输入改成单个 native accumulator，2048+ 仍回退 fixed1024 two-accumulator large path。真实 Highway 1024 focused row 值匹配且仍高于 Highway，但 target row 明显退化：candidate `1.040`/`1.035`（zev `72.61ns`/`79.73ns`）低于 current/fresh evidence约 `1.069`--`1.095`，也慢于当前 two-accumulator path约 `66ns`--`71ns`。单 accumulator 增加 loop-carried dependency，未改善低余量；已回滚，不提交实现。后续不要重复当前 small-only native single-accumulator f32 negative-L1 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
