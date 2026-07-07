@@ -493,6 +493,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` direct inline medium-only native branch：为区别已拒绝的 helper-split medium native 分支，尝试在原 `zevU32MinmaxSum` 内直接对 `2048<=len<8192` 走 `Native(u32)` min/max accumulator，1024/16384 保持原 fixed1024 block，避免 comptime helper split。focused 4096 多次值匹配且 target row 改善（`1.055`/`1.055`，reruns `1.351`/`1.360`、`1.351`/`1.387`、`1.910`/`2.011`，其中后者受 Highway timing noise 抬高），但 full gate retained 1024 row 退化到 `0.978`/`1.227`，低于 Highway；16384 也从 fresh baseline `1.205` 或 `1.064` evidence 变为 `1.194`/`1.155`，未形成全尺寸稳定改善。已回滚，不提交实现；后续不要重复当前 direct inline `2048<=len<8192` native u32 min/max branch 形态。
 
+- `i32_count_gt` fixed2048 medium helper：为区别已拒绝的 sign-bit/equality、u32 mask-accumulator、`ge(1)`、positive bitcast 和 `len-lt(1)` 形态，尝试新增 `Fixed(i32,2048)` 单 chunk `gt(0)` helper，并只对 `2048<=len<8192` 使用以修复 4096 低点。focused rows 值匹配，但 4096 仍低于 Highway：`0.995`/`1.020`（best/avg `highway_over_zev`），且未优于当前 noisy baseline/rerun evidence；1024/16384只是回退原路径。已回滚，不提交实现；后续不要重复当前 fixed2048 medium-only i32 `gt(0)` compare-count 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
