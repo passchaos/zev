@@ -511,6 +511,8 @@ u8_satadd_blend_store: 0.932
 
 - `f64_count_ne` large-input fixed1536 branch：为区别已拒绝的 fixed512 all-size、fixed2048/size-gated、fixed768 large、native direct、bitwise/equality/scalar/noinline/mask-accumulator variants，尝试在当前小中输入 fixed512、8192+ fixed1024 routing 中只把大输入改成 `Fixed(f64,1536).countSliceNe`。1024/4096 由于回退 fixed512 仍高于 Highway（`1.217`/`1.264`、`1.121`/`1.145`），但 16384 直接低于 Highway：`0.920`/`1.025`（best/avg `highway_over_zev`），低于当前 fixed1024 large evidence。已回滚，不提交实现；后续不要重复当前 fixed1536 large-input f64 not-equal width replacement。
 
+- `f32_negative_l1_distance_sum` fixed1024 three-accumulator large branch：为区别已拒绝的 native八路、fixed1024 single-accumulator、size-gated native四路、helper-route extraction 和 preblend-before-abs 形态，尝试把当前 `len>=2048` 的两个 `Fixed(f32,1024)` negative-mask L1 accumulator 改为三路 accumulator。focused rows 值匹配，但 4096 目标 row 直接低于 Highway：`0.967`/`1.154`（best/avg `highway_over_zev`），且 16384 从当前 accepted evidence 约 `1.27`-`1.29` 降到 `1.198`/`1.192`；已回滚，不提交实现。后续不要重复当前 fixed1024 three-accumulator f32 negative-L1 large branch 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
