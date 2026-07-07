@@ -691,6 +691,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_negative_squared_distance_sum` native-width six-accumulator：为区别已拒绝的 native two/eight-accumulator、fixed512 medium、preblend-before-square 和 min-zero selected-a 形态，尝试把当前四路 native negative-mask squared-distance accumulator 扩成六路。真实 Highway 4096 focused row 值匹配且仍高于 Highway，但相邻 baseline 否定稳定收益：candidate `1.039`/`1.035`（zev `287.33ns`/`289.27ns`）与 current native4 baseline `1.039`/`1.040`（zev `280.23ns`/`281.22ns`）ratio 基本持平但 zev 自身明显变慢；未改邻近 rows 的波动也显示该轮主要是 timing noise。已回滚，不提交实现；后续不要重复当前 native six-accumulator f32 negative squared-distance shape。
 
+- `f32_cosine_similarity` native-width six-accumulator：为区别已拒绝的 native two/three/five/eight-accumulator、same-accumulator four-chunk、FMA path、fixed1024 single-accumulator 和 fixed512 two-accumulator shapes，尝试把当前四路 dot/a²/b² native accumulator 扩为六路。真实 Highway 1024 focused row 值匹配但严重低于 Highway：candidate `0.781`/`0.781`（zev `111.80ns`/`112.15ns` vs Highway `87.35ns`/`87.54ns`），明显慢于当前四路 accepted path/fresh evidence约 `1.028`/`1.027` 或 `81ns` 级 zev timing。该形态寄存器压力过高，不改善低余量；已回滚，不提交实现。后续不要重复当前 native six-accumulator f32 cosine shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
