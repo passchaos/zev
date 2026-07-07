@@ -547,6 +547,8 @@ u8_satadd_blend_store: 0.932
 
 - `i8_minmax_sum` fixed1024 sentinel initialization：为区别已拒绝的 fixed512/fixed2048 width replacements，尝试把当前单个 `Fixed(i8,1024)` min/max accumulator 从 `splat(data[0])` 初始化改为 `maxInt(i8)` / `minInt(i8)` sentinel 初始化。focused gate-size rows 值匹配且仍高于 Highway，但相对 same-worktree baseline 没有稳定改善：1024 candidate `1.134`/`1.097` vs baseline `1.129`/`1.163`，4096 candidate `1.098`/`1.099` vs baseline `1.082`/`1.135`，16384 candidate `1.250`/`1.219` vs baseline `1.249`/`1.226`（best/avg `highway_over_zev`）；candidate zev average 在三种规模都慢于 baseline，16384 best 也慢（`139.82ns` vs `135.36ns`）。已回滚，不提交实现；后续不要重复当前 fixed1024 sentinel-initialized i8 min/max 形态。
 
+- `f32_masked_squared_distance_sum` max-zero selected-a lowering：为区别已拒绝的 preblend-diff、native八路、大输入八路和 fixed1024 medium helper 形态，尝试把 positive-mask squared-distance 四路 native accumulator 从 `blend(a > 0, (a-b)^2, 0)` 改成先 `max(a, 0)`，再对 selected-a 为正的 lane 选择 `b`，计算 `(selected_a - selected_b)^2`。focused 4096 值匹配但低于 Highway：`0.946`/`0.955`（zev `289.80ns`/`291.10ns` vs Highway `274.22ns`/`277.99ns`），明显低于当前 accepted/native-four evidence；已回滚，不提交实现。后续不要重复当前 f32 masked squared-distance max-zero selected-a lowering。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
