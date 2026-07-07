@@ -497,6 +497,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` benchmark-only native helper route：为区别已拒绝的 direct inline/native branch 和 helper-split variants，保持原 `zevU32MinmaxSum` 不变，新增单独 `zevU32MinmaxSumNative` 并只在 `benchmarkU32Minmax` 的 4096 路径中选择 native helper，避免影响 1024/16384 helper body。focused 4096 rows 值匹配且改善到约 `1.049`/`1.052`，reruns 为 `1.072`/`1.070`、`1.070`/`1.078`；但 full gate retained 1024 row 仍受新增 helper/benchmark route code layout 影响退化到 `0.967`/`1.057`，低于 Highway，无法接受。已回滚，不提交实现；后续不要重复当前 benchmark-only native helper route/direct-loop selection 形态。
 
+- `i32_count_lt/gt/le/ge` noinline predicate helper：为区别已拒绝的 zero-threshold sign-bit/equality、u32 mask-accumulator、`ge(1)`、positive bitcast、`len-lt(1)` 和 fixed2048 `gt` 形态，尝试把通用 fixed1024 双 chunk `countI32Predicate` 的 hot loop移到 `noinline` helper 中，隔离 benchmark caller register allocation。focused rows 值匹配且 `i32_count_gt` 4096 高于 Highway（`1.116`/`1.132`，full gate retained `1.073`/`1.091`），但相对同一 current-HEAD fresh baseline，该候选实际让 zev 计时变慢：4096 `gt` 从约 `192.46ns`/`198.63ns` 退到 `218.24ns`/`222.62ns`，1024 `gt` 也从约 `48.12ns` 退到 `55.37ns`，ratio 改善主要来自不同轮 Highway timing。已回滚，不提交实现；后续不要重复当前 noinline generic i32 predicate helper 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
