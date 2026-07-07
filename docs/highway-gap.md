@@ -571,6 +571,8 @@ u8_satadd_blend_store: 0.932
 
 - `u16_masked_minmax_sum` threshold-1024 high-bit mask lowering：为区别已拒绝的 fixed1024 sentinel mask prototype 和当前 accepted `Native(u16)` compare-mask sentinel path，尝试在 benchmark 当前 `threshold == 1024` 时把 `v < threshold` 改成 `(v & 0xfc00) == 0`，其它 threshold 回退 compare mask。真实 Highway focused rows 值匹配；candidate 在 4096 为 `1.112`/`1.108`（zev `224.45ns`/`226.52ns`），只与相邻 baseline `1.107`/`1.100`（zev `224.45ns`/`227.85ns`）基本持平；16384 candidate `1.185`/`1.188`（zev `822.17ns`/`830.72ns`）也只是 noise-level 对比 baseline `1.185`/`1.173`（zev `821.70ns`/`833.41ns`）。1024 则明显退化：candidate `1.196`/`1.035`，zev `80.16ns`/`97.17ns`，远慢于 baseline `1.184`/`1.207`，zev `53.55ns`/`53.80ns`。该候选未稳定改善最新 4096 low row，并显著伤害小输入；已回滚，不提交实现。后续不要重复当前 threshold-1024 high-bit mask u16 masked-minmax lowering。
 
+- `i32_count_lt/gt/le/ge` fixed1792 two-chunk threshold-count：为区别已接受的 fixed1536 two-chunk 和已拒绝的 fixed512/fixed1024 four-chunk、fixed2048 medium/single-chunk形态，尝试把 benchmark-local `countI32Predicate` 从 `Fixed(i32,1536)` 改为 `Fixed(i32,1792)` 双 chunk。真实 Highway focused 4096 run 在 `i32_count_ne` 后、进入 threshold-count reference/check 阶段触发 `BenchmarkMismatch`（日志 `/tmp/zev-bench-logs/i32_count_fixed1792_candidate_4096.log`），说明该 width 在当前 benchmark shape 下语义不可靠；已回滚，不提交实现。后续不要重复当前 fixed1792 two-chunk i32 threshold-count width replacement，需要先定位 mismatch 或采用不同 lowering。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
