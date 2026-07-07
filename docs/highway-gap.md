@@ -549,6 +549,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_masked_squared_distance_sum` max-zero selected-a lowering：为区别已拒绝的 preblend-diff、native八路、大输入八路和 fixed1024 medium helper 形态，尝试把 positive-mask squared-distance 四路 native accumulator 从 `blend(a > 0, (a-b)^2, 0)` 改成先 `max(a, 0)`，再对 selected-a 为正的 lane 选择 `b`，计算 `(selected_a - selected_b)^2`。focused 4096 值匹配但低于 Highway：`0.946`/`0.955`（zev `289.80ns`/`291.10ns` vs Highway `274.22ns`/`277.99ns`），明显低于当前 accepted/native-four evidence；已回滚，不提交实现。后续不要重复当前 f32 masked squared-distance max-zero selected-a lowering。
 
+- `f32_masked_l1_distance_sum` max-zero selected-a lowering：为区别已拒绝的 accumulator-count、preblend-before-abs、inline boolean route 和 fixed1024 medium helper 形态，尝试把 positive-mask L1 四路 native accumulator 从 `blend(a > 0, abs(a-b), 0)` 改成先 `max(a, 0)`，再对 selected-a 为正的 lane 选择 `b`，累加 `abs(selected_a - selected_b)`。focused 4096 值匹配但低于 Highway：`0.968`/`0.990`（zev `288.27ns`/`290.00ns` vs Highway `279.09ns`/`287.14ns`），低于当前 accepted evidence；已回滚，不提交实现。后续不要重复当前 f32 masked-L1 max-zero selected-a lowering。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
