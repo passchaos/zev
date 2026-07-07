@@ -632,6 +632,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_cosine_similarity` native-width five-accumulator：为区别已拒绝的 native two/three/eight-accumulator、FMA path、fixed1024 single-accumulator 和 fixed512 two-accumulator shapes，尝试把当前四路 dot/a²/b² native accumulator 扩为五路。真实 Highway 1024 focused row 值匹配但严重低于 Highway：candidate `0.844`/`0.832`（zev `94.09ns`/`96.19ns` vs Highway `79.40ns`/`80.07ns`），明显慢于当前四路 accepted path；4096/16384 不再继续验证。已回滚，不提交实现；后续不要重复当前 native five-accumulator f32 cosine shape。
 
+- `u64_gather_stride_sum` stride16 same-accumulator unroll16：为区别已拒绝的 16 独立 accumulator、4/5/6/7/9/10/12 accumulator、native-vector、pointer-walk、prefetch 和 noinline 形态，尝试每轮处理 16 个 stride16 row、但仍复用当前 8 个 `u64` accumulator（acc0..acc7 各累加两个位置）以减少 loop overhead而不增加 accumulator register pressure。真实 Highway focused rows 值匹配；1024/4096 仍高于 Highway（1024 `2.087`/`2.102`，4096 `1.948`/`1.983`），但目标 16384 直接低于 Highway：`0.957`/`0.960`（zev `475.72ns`/`478.65ns` vs Highway `455.42ns`/`459.54ns`），明显退化于当前 8-row loop evidence。已回滚，不提交实现；后续不要重复当前 stride16 same-accumulator unroll16 u64 gather shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
