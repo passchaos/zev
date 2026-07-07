@@ -689,6 +689,8 @@ u8_satadd_blend_store: 0.932
 
 - `f64_negative_squared_distance_sum` small-input post-FMA blend accumulator：为区别已拒绝的 small-input accumulator-count variants、fixed1024/native-width/preblend 形态，尝试仅在 `a.len < 2048` 的六路 `Fixed(f64,512)` negative-mask squared-distance path 中把 `acc += blend(a < 0, diff * diff, 0)` 改成 `acc = blend(a < 0, mulAdd(diff, diff, acc), acc)`。真实 Highway 1024 focused row 值匹配，但直接低于 Highway：candidate `0.931`/`0.932`（zev `152.75ns`/`153.22ns` vs Highway `142.20ns`/`142.73ns`），明显慢于当前 six-accumulator small path约 `1.04` best / zev `132ns`--`134ns`。该 FMA/select shape 增加 accumulator dependency，未改善低余量；已回滚，不提交实现。后续不要重复当前 small-input post-FMA blend f64 negative squared-distance shape。
 
+- `f32_negative_squared_distance_sum` native-width six-accumulator：为区别已拒绝的 native two/eight-accumulator、fixed512 medium、preblend-before-square 和 min-zero selected-a 形态，尝试把当前四路 native negative-mask squared-distance accumulator 扩成六路。真实 Highway 4096 focused row 值匹配且仍高于 Highway，但相邻 baseline 否定稳定收益：candidate `1.039`/`1.035`（zev `287.33ns`/`289.27ns`）与 current native4 baseline `1.039`/`1.040`（zev `280.23ns`/`281.22ns`）ratio 基本持平但 zev 自身明显变慢；未改邻近 rows 的波动也显示该轮主要是 timing noise。已回滚，不提交实现；后续不要重复当前 native six-accumulator f32 negative squared-distance shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
