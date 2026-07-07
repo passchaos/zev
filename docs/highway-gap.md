@@ -533,6 +533,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` fixed1024 four independent accumulators：为区别已拒绝的 two-vector accumulator、two-chunk same-accumulator unroll、width/native/sentinel/first-vector/helper-route/scalar variants，尝试把当前单套 `Fixed(u32,1024)` min/max accumulator 拆成四套独立 min/max accumulator，每轮处理四个 fixed1024 chunk 后归并。focused 4096 值匹配，但性能严重退化：candidate `0.611`/`0.606`（zev `297.80ns`/`301.94ns` vs Highway `181.92ns`/`182.94ns`），明显慢于当前单 accumulator baseline约 `0.999`/`0.981` 或历史 accepted evidence。已回滚，不提交实现；后续不要重复当前 fixed1024 four-independent-accumulator u32 min/max 形态。
 
+- `f32_negative_l1_distance_sum` fixed2048 large-branch width：为区别已拒绝的 fixed1024 single/three-accumulator、fixed512/fixed768 medium branch、native八路、size-gated native四路、helper-route 和 preblend-before-abs 形态，尝试把当前 `len>=2048` 的两个 `Fixed(f32,1024)` negative-mask L1 accumulator 加宽为两个 `Fixed(f32,2048)` accumulator。focused 4096 值匹配但明显低于 Highway：`0.869`/`0.865`（zev `309.31ns`/`315.60ns` vs Highway `268.65ns`/`273.08ns`），也低于当前 accepted fixed1024 evidence；已回滚，不提交实现。后续不要重复当前 fixed2048 large-branch f32 negative-L1 width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
