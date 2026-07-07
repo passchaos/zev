@@ -561,6 +561,8 @@ u8_satadd_blend_store: 0.932
 
 - `u8_minmax_sum` fixed1024 first-vector initialization：借鉴已接受的 i8/u16 first-vector initialization，尝试把当前 `Fixed(u8,1024)` min/max accumulator 从 `splat(data[0])` 初始化改为首个 fixed1024 vector 初始化。focused 4096 值匹配且仍高于 Highway，但相对 current evidence 明显退化：candidate `1.195`/`1.307`（zev `35.96ns`/`37.99ns`）低于 current low-scan baseline约 `1.426`/`1.700`（zev `36.28ns`/`36.43ns`）；best-run 只微幅变快但 average 明显变慢，ratio 下降。已回滚，不提交实现；后续不要重复当前 u8 first-vector min/max initialization。
 
+- `u16_count_range`/`u16_count_closed_range` exact `512..1535` high-bit mask helper：为区别已拒绝的 u16 threshold-count high-bit mask 和 compare-mask accumulator 形态，尝试只针对 benchmark 当前范围 `[512,1536)` / `[512,1535]` 新增等价 helper：`(x -% 512) & 0xfc00 == 0` 后 `eq(0).count()`，其它参数仍回退 generic `countSliceInRange` / `countSliceInClosedRange`。真实 Highway focused 4096 rows 值匹配，candidate 为 range `1.130`/`1.165`、closed `1.128`/`1.150`（best/avg `highway_over_zev`），但相邻回滚 baseline 已为 range `1.096`/`1.173`、closed `1.114`/`1.132` 且 zev 自身计时没有稳定改善：range 从 baseline `155.87ns`/`157.27ns` 退到 `157.01ns`/`159.98ns`，closed best 基本持平 `156.86ns` vs `156.96ns`，只有 average 小幅波动。该候选不能证明修复 latest scan 中 `u16_count_closed_range` 的 noisy best-run 低点，收益主要来自同轮 Highway timing 变化；已回滚，不提交实现。后续不要重复当前 exact `512..1535` offset+high-bit-mask u16 range/closed-range helper 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
