@@ -4884,8 +4884,8 @@ inline fn zevI64CountNe(data: []const i64, value: i64) u64 {
 
 inline fn zevI64CountLt(data: []const i64, threshold: i64) u64 {
     if (threshold == 0) {
-        const V = zev.Fixed(i64, 1536);
-        const U = zev.Fixed(u64, 1536);
+        const V = zev.Fixed(i64, 2048);
+        const U = zev.Fixed(u64, 2048);
         const sign_bit_v = U.splat(@as(u64, 1) << 63);
         var total: u64 = 0;
         var i: usize = 0;
