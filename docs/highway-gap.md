@@ -709,6 +709,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_bitmix_sum` fixed512 width replacement：为区别已拒绝的 fixed1024 eight-accumulator、native/large-only native branch 和 i64 accepted fixed512 形态，尝试把 dispatched wide `zevU64BitmixWide` 从 `Fixed(u64,1024)` 改为 `Fixed(u64,512)`。真实 Highway 16384 focused row 值匹配但退化到 near-parity：candidate `1.000`/`1.006`（zev `3580.72ns`/`3586.87ns` vs Highway `3579.58ns`/`3608.72ns`），明显低于 current fixed1024 evidence约 `1.126`/`1.123`（zev `3196.81ns`/`3230.45ns`）。该 u64 bitmix width replacement 不可用；已回滚，不提交实现。后续不要重复当前 fixed512 u64 bitmix width replacement。
 
+- `u32_gather_stride_sum` stride16 same-accumulator unroll12：为区别已拒绝的 12 independent-accumulator、same-accumulator unroll16、native-vector、large-only native-vector、u32 accumulator 和 direct-call 形态，尝试每轮处理 12 个 stride16 row、但仍复用当前 8 个 `u64` accumulator（前四个 accumulator 各累加两个位置）以减少 loop overhead。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.820`/`0.836`（zev `393.09ns`/`418.28ns` vs Highway `322.33ns`/`349.68ns`），明显慢于当前八路 loop evidence约 `315ns`--`337ns`；已回滚，不提交实现。后续不要重复当前 stride16 same-accumulator unroll12 u32 gather shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
