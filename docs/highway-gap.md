@@ -711,6 +711,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_gather_stride_sum` stride16 same-accumulator unroll12：为区别已拒绝的 12 independent-accumulator、same-accumulator unroll16、native-vector、large-only native-vector、u32 accumulator 和 direct-call 形态，尝试每轮处理 12 个 stride16 row、但仍复用当前 8 个 `u64` accumulator（前四个 accumulator 各累加两个位置）以减少 loop overhead。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.820`/`0.836`（zev `393.09ns`/`418.28ns` vs Highway `322.33ns`/`349.68ns`），明显慢于当前八路 loop evidence约 `315ns`--`337ns`；已回滚，不提交实现。后续不要重复当前 stride16 same-accumulator unroll12 u32 gather shape。
 
+- `u32_count_ge` via `gt(threshold - 1)` lowering：为区别已拒绝的 `gt/le/ge` 从 `< threshold` 派生（`len - count_lt(...)`/`count_lt(...)`）形态，尝试仅把 `zevU32CountGe(data, threshold)` 改写成 `threshold != 0 ? countU32Predicate(data, threshold -% 1, .gt) : data.len`，复用当前 large-input fixed1024 双 chunk `>` path。真实 Highway 16384 focused row 值匹配，但相邻 baseline 否定稳定收益：candidate `u32_count_ge` 为 `1.022`/`0.993`（zev `1135.61ns`/`1172.53ns` vs Highway `1160.71ns`/`1163.84ns`），而回滚后的 adjacent baseline 为 `1.018`/`0.995`（zev `1136.71ns`/`1167.35ns` vs Highway `1157.71ns`/`1162.04ns`）。best-run 仅噪声级改善，average 仍低于 Highway且 zev avg 更慢；已回滚，不提交实现。后续不要重复当前 `u32_count_ge` 的 `gt(threshold - 1)` lowering。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
