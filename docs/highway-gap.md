@@ -551,6 +551,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_masked_l1_distance_sum` max-zero selected-a lowering：为区别已拒绝的 accumulator-count、preblend-before-abs、inline boolean route 和 fixed1024 medium helper 形态，尝试把 positive-mask L1 四路 native accumulator 从 `blend(a > 0, abs(a-b), 0)` 改成先 `max(a, 0)`，再对 selected-a 为正的 lane 选择 `b`，累加 `abs(selected_a - selected_b)`。focused 4096 值匹配但低于 Highway：`0.968`/`0.990`（zev `288.27ns`/`290.00ns` vs Highway `279.09ns`/`287.14ns`），低于当前 accepted evidence；已回滚，不提交实现。后续不要重复当前 f32 masked-L1 max-zero selected-a lowering。
 
+- `u64_scatter_stride_store` stride16 unroll20：为区别已拒绝的 unroll8/12/24/32、native-vector、pointer-walk 和 noinline 形态，尝试把当前 accepted stride16 十六路 scalar store unroll 扩到二十路。focused rows 值匹配且 1024/4096 仍高于 Highway（1024 `1.047`/`1.080`、4096 `1.012`/`1.027`，best/avg `highway_over_zev`），但 16384 focused 只有 `1.003`/`1.004`，full diagnostic gate retained 16384 更降到 `1.001`/`0.996`，average 低于 Highway且低于当前 unroll16 evidence。已回滚，不提交实现；后续不要重复当前 stride16 unroll20 u64 scatter shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
