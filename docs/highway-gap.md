@@ -693,6 +693,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_cosine_similarity` native-width six-accumulator：为区别已拒绝的 native two/three/five/eight-accumulator、same-accumulator four-chunk、FMA path、fixed1024 single-accumulator 和 fixed512 two-accumulator shapes，尝试把当前四路 dot/a²/b² native accumulator 扩为六路。真实 Highway 1024 focused row 值匹配但严重低于 Highway：candidate `0.781`/`0.781`（zev `111.80ns`/`112.15ns` vs Highway `87.35ns`/`87.54ns`），明显慢于当前四路 accepted path/fresh evidence约 `1.028`/`1.027` 或 `81ns` 级 zev timing。该形态寄存器压力过高，不改善低余量；已回滚，不提交实现。后续不要重复当前 native six-accumulator f32 cosine shape。
 
+- `f32_masked_l1_distance_sum` native-width six-accumulator：为区别已拒绝的 native two/eight-accumulator、size-gated eight-accumulator、fixed1024/fixed512/fixed1536/fixed2048 helper variants、preblend-before-abs、inline boolean route 和 max-zero selected-a 形态，尝试把当前 native 四路 positive-mask L1 accumulator 扩成六路。真实 Highway 4096 focused row 值匹配且仍高于 Highway，但没有稳定改善 target low row：candidate `1.030`/`1.030`（zev `275.07ns`/`276.30ns`）低于 accepted/current evidence约 `1.046`+ 或 latest full diagnostic `0.999`/`1.005` 的 noisy low-point目标，且相邻 baseline出现全局 timing outlier（baseline ratio `1.309`/`1.309` 但 zev `438.83ns`/`450.84ns` 明显异常），无法作为正面证据。该六路形态未改善 zev 自身速度，已回滚，不提交实现。后续不要重复当前 native six-accumulator f32 masked-L1 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
