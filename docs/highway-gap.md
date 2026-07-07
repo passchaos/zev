@@ -703,6 +703,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_gather_stride_sum` stride16 same-accumulator unroll16：为区别已拒绝的 16/12/10/9/7 independent-accumulator、native-vector、large-only native-vector、u32 accumulator 和 direct-call 形态，尝试每轮处理 16 个 stride16 row、但仍复用当前 8 个 `u64` accumulator（acc0..acc7 各累加两个位置）以减少 loop overhead。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.849`/`0.861`（zev `379.04ns`/`401.81ns` vs Highway `321.99ns`/`346.15ns`），明显慢于当前八路 loop evidence约 `315ns`--`337ns`；已回滚，不提交实现。后续不要重复当前 stride16 same-accumulator unroll16 u32 gather shape。
 
+- `u32_count_lt/gt/le/ge` large-input fixed1024 single-loop threshold-count：为区别已拒绝的 fixed1024 four-chunk、fixed2048 single/two-chunk、fixed4096 all-large、width variants、mask-accumulator、noinline、derived 和 high-bit-mask 形态，尝试把 8192+ large path 的 `Fixed(u32,1024)` 双 chunk 手写循环改成复用 `countU32PredicateFixed(zev.Fixed(u32,1024), ...)` 的单 fixed1024 loop。真实 Highway 16384 focused rows 值匹配，但 `le/ge` 直接低于 Highway：lt/gt/le/ge 为 `1.056`/`1.095`/`0.970`/`0.980` best，avg 为 `1.059`/`1.104`/`0.985`/`1.001`；zev timings也慢于 current large-path evidence（`le` `1189.67ns` vs current约 `1160.56ns`/`1166.25ns`）。已回滚，不提交实现；后续不要重复当前 large-input fixed1024 single-loop u32 threshold-count shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
