@@ -475,6 +475,8 @@ u8_satadd_blend_store: 0.932
 - `f64_negative_squared_distance_sum` small-input fixed512 three-accumulator split：为区别已拒绝的 fixed1024 width、native-width 四 accumulator 和 pre-blend-diff 形态，尝试只把 `a.len < 2048` 的当前四个 `Fixed(f64,512)` negative-mask squared-distance accumulator 改成三个 accumulator（4096/16384 保持当前大输入三路形态）。真实 Highway baseline 不变，focused rows 值匹配；但 1024 退化到 `1.004`/`1.093`（best/avg `highway_over_zev`），低于当前同日 baseline约 `1.020`/`1.056`，4096/16384 改善只来自未改路径或噪声。已回滚，不提交实现；后续不要重复当前 small-input fixed512 three-accumulator negative squared-distance 形态。
 - `i32_count_gt` threshold-0 rewritten as `>= 1`：为区别已拒绝的 sign-bit+zero-correction 和 direct u32 mask-accumulator 形态，尝试把 benchmark 当前 `i32_count_gt(data, 0)` 改写为同一 fixed1024 predicate helper上的 `count >= 1`，避免 `gt(0)` lowering。focused rows 值匹配，但 4096 仍低于 Highway（`0.989` best，avg `1.040`），未修复最新 stable low row；1024也从 adjacent baseline约 `1.112` 到 `1.109` 小退化，只有 16384 best 改善且伴随 large-row噪声。已回滚，不提交实现；后续若重做 i32 zero-threshold `gt` 需要不同 lowering/accumulator strategy，不能重复当前 `gt(0)` -> `ge(1)` 形态。
 
+- `i32_count_gt` positive bitcast/subWrap mask-count：为区别已拒绝的 sign-bit+zero-correction two-pass、direct u32 mask-accumulator 和 `gt(0)->ge(1)` 形态，尝试新增单 pass `zevI32CountPositive`，把 `i32` bitcast 到 `u32` 后做 `subWrap(1) < 0x7fff_ffff` 的 fixed1024 双 chunk mask-count，以统计 `x > 0`。focused rows 值匹配；1024 看似改善到 `1.375`/`1.444`，但 4096 目标行只有 `1.001`/`1.024` 且 zev best `230.01ns` 基本等同于当前 baseline `230.04ns`，只是 Highway timing 略慢；16384 反而回到约 `1.090`，低于同日 focused baseline `1.124`。同轮还出现未改的 `i64_count_lt` 16384 低于 Highway（`0.967`），说明代码布局/噪声风险较大。已回滚，不提交实现；后续不要重复当前 `u32(bitcast(x))-1 < 0x7fff_ffff` positive-count 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
