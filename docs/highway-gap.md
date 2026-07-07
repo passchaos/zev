@@ -565,6 +565,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_lt/gt/le/ge` fixed1280 two-chunk threshold-count：为区别已拒绝的 fixed512/fixed1024 four-chunk、fixed1536 two-chunk mismatch 和 fixed2048 single-chunk形态，尝试把当前 fixed1024 双 chunk threshold-count helper 改为 `Fixed(u32,1280)` 双 chunk。真实 Highway focused 4096 rows 值匹配但四个 threshold-count row 全部低于 Highway：lt `0.912`/`0.937`、gt `0.954`/`0.964`、le `0.908`/`0.899`、ge `0.916`/`0.916`（best/avg `highway_over_zev`），zev 自身计时约 `291ns`-`300ns`，明显慢于当前 fixed1024 evidence约 `260ns`-`270ns`。已回滚，不提交实现；后续不要重复当前 fixed1280 two-chunk u32 threshold-count width replacement。
 
+- `u32_minmax_sum` fixed768 width candidate：为区别已拒绝的 fixed512/fixed2048 width replacement、native 分支、sentinel/first-vector、same-accumulator unroll 和 independent-accumulator 形态，尝试把当前单 `Fixed(u32,1024)` min/max accumulator 改成单 `Fixed(u32,768)`。真实 Highway focused 4096 row 值匹配但性能严重退化：candidate `0.085`/`0.087`（zev `2139.84ns`/`2146.02ns` vs Highway `181.92ns`/`186.01ns`），明显慢于当前 fixed1024 path；已回滚，不提交实现。后续不要重复当前 fixed768 u32 min/max width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
