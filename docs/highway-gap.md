@@ -555,6 +555,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` stride16 unroll20：为区别已拒绝的 unroll8/12/24/32、native-vector、pointer-walk 和 noinline 形态，尝试把当前 accepted stride16 十六路 scalar store unroll 扩到二十路。focused rows 值匹配且 1024/4096 仍高于 Highway（1024 `1.047`/`1.080`、4096 `1.012`/`1.027`，best/avg `highway_over_zev`），但 16384 focused 只有 `1.003`/`1.004`，full diagnostic gate retained 16384 更降到 `1.001`/`0.996`，average 低于 Highway且低于当前 unroll16 evidence。已回滚，不提交实现；后续不要重复当前 stride16 unroll20 u64 scatter shape。
 
+- `i16_minmax_sum` fixed1024 first-vector initialization：为区别已拒绝的 compare+blend 和 fixed1024 双 accumulator 形态，尝试把当前 `Fixed(i16,1024)` min/max accumulator 从 `splat(data[0])` 初始化改为首个 fixed1024 vector 初始化。focused 4096 值匹配且仍高于 Highway：`1.058`/`1.075`（zev `87.40ns`/`87.83ns` vs Highway `92.50ns`/`94.43ns`），但没有优于 current baseline/low-scan evidence（约 `1.053`/`1.080`，zev `88.73ns`/`88.81ns`；历史 accepted full rows也更稳），收益过薄且 average 下降，不足以作为稳定优化；已回滚，不提交实现。后续不要重复当前 i16 first-vector min/max initialization。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
