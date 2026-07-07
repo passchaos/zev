@@ -4,6 +4,41 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 i64 rotmix fixed1024 two-accumulator validation
+
+- Focused baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-bitmix-baseline-after-shiftmix-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-bitmix-baseline-after-shiftmix-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-bitmix-baseline-after-shiftmix-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-i64-rotmix-acc2-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-i64-rotmix-acc2-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-i64-rotmix-acc2-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Stability/diagnostic commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-rotmix-acc2-stability-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-rotmix-acc2-stability-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-i64-rotmix-acc2-stability-16384 -- 16384 200 7 0.0 --summary none
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-main-i64-rotmix-acc2-gate --summary none
+```
+
+- Gate threshold: focused and diagnostic runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Validation commands: `git diff --check`, `zig build test`, the focused real-Highway rows above, the focused stability rerun above, and the full `bench-gate` diagnostic with `-Dbench-min-ratio=0.0`.
+- Benchmark note: this validation changes benchmark-local `i64_rotmix_sum` from four wrapping fixed1024 accumulator chains to two wrapping fixed1024 accumulator chains. The fixed1024 signed loads, `u64` bitcasts, per-lane rotate-left/right operations, XOR/mask, scalar tail, wrapping `u64` reduction semantics, and real Highway `ScalableTag<int64_t>` + `RebindToUnsigned`/`BitCast` + `RotateLeft<5>`/`RotateRight<7>` + `Xor`/`And` + unsigned vector reduction baseline are unchanged. This is distinct from the rejected fixed1024 eight-accumulator split and rejected native-width all-size / large-input branch attempts. Adjacent baseline `i64_rotmix_sum` rows after the accepted shiftmix change were 1024 `1.237` / `1.231`, 4096 `1.069` / `1.116`, and 16384 `1.109` / `1.146` for best/avg `highway_over_zev`; a clean baseline confirmation had similar zev timings around `227.83ns`, `1012.95ns`, and `4272.89ns`. Main-tree focused candidate rows improved to 1024 `1.242` / `1.295`, 4096 `1.182` / `1.368`, and 16384 `1.261` / `1.282`, with zev best timings of `207.47ns`, `896.72ns`, and `3796.44ns`. Scratch stability rows retained 1024 `1.255` / `1.347`, 4096 `1.251` / `1.275`, and a noisy-Highway 16384 best-run of `1.553`; the main-tree full diagnostic retained `i64_rotmix_sum` rows of 1024 `1.245` / `1.305`, 4096 `1.282` / `1.360`, and 16384 `1.220` / `1.262`. This is per-kernel evidence only: full diagnostic rows still included unrelated sqrt/store, gather/scatter, count, minmax, and other low-margin/noisy rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 i64 shiftmix fixed1024 two-accumulator validation
 
 - Focused baseline commands:

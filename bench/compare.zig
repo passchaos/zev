@@ -6267,35 +6267,25 @@ noinline fn zevI64RotmixSum(a: []const i64, b: []const i64) u64 {
     var total: u64 = 0;
     var acc0 = U.zero();
     var acc1 = U.zero();
-    var acc2 = U.zero();
-    var acc3 = U.zero();
     var chunks_since_flush: usize = 0;
     const flush_chunks: usize = 4096;
     var i: usize = 0;
-    while (i + 4 * V.lane_count <= a.len) : (i += 4 * V.lane_count) {
+    while (i + 2 * V.lane_count <= a.len) : (i += 2 * V.lane_count) {
         const a0 = V.load(a[i..]).bitCast(u64);
         const b0 = V.load(b[i..]).bitCast(u64);
         const a1 = V.load(a[i + V.lane_count ..]).bitCast(u64);
         const b1 = V.load(b[i + V.lane_count ..]).bitCast(u64);
-        const a2 = V.load(a[i + 2 * V.lane_count ..]).bitCast(u64);
-        const b2 = V.load(b[i + 2 * V.lane_count ..]).bitCast(u64);
-        const a3 = V.load(a[i + 3 * V.lane_count ..]).bitCast(u64);
-        const b3 = V.load(b[i + 3 * V.lane_count ..]).bitCast(u64);
         acc0 = acc0.addWrap(a0.bitRotateLeft(5).bitXor(b0.bitRotateRight(7)).bitAnd(bit_mask));
         acc1 = acc1.addWrap(a1.bitRotateLeft(5).bitXor(b1.bitRotateRight(7)).bitAnd(bit_mask));
-        acc2 = acc2.addWrap(a2.bitRotateLeft(5).bitXor(b2.bitRotateRight(7)).bitAnd(bit_mask));
-        acc3 = acc3.addWrap(a3.bitRotateLeft(5).bitXor(b3.bitRotateRight(7)).bitAnd(bit_mask));
-        chunks_since_flush += 4;
+        chunks_since_flush += 2;
         if (chunks_since_flush == flush_chunks) {
-            total +%= acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3).reduceAdd();
+            total +%= acc0.addWrap(acc1).reduceAdd();
             acc0 = U.zero();
             acc1 = U.zero();
-            acc2 = U.zero();
-            acc3 = U.zero();
             chunks_since_flush = 0;
         }
     }
-    var acc = acc0.addWrap(acc1).addWrap(acc2).addWrap(acc3);
+    var acc = acc0.addWrap(acc1);
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
         const av = V.load(a[i..]).bitCast(u64);
         const bv = V.load(b[i..]).bitCast(u64);
