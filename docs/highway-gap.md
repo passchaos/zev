@@ -569,6 +569,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` fixed768 width candidate：为区别已拒绝的 fixed512/fixed2048 width replacement、native 分支、sentinel/first-vector、same-accumulator unroll 和 independent-accumulator 形态，尝试把当前单 `Fixed(u32,1024)` min/max accumulator 改成单 `Fixed(u32,768)`。真实 Highway focused 4096 row 值匹配但性能严重退化：candidate `0.085`/`0.087`（zev `2139.84ns`/`2146.02ns` vs Highway `181.92ns`/`186.01ns`），明显慢于当前 fixed1024 path；已回滚，不提交实现。后续不要重复当前 fixed768 u32 min/max width replacement。
 
+- `u16_masked_minmax_sum` threshold-1024 high-bit mask lowering：为区别已拒绝的 fixed1024 sentinel mask prototype 和当前 accepted `Native(u16)` compare-mask sentinel path，尝试在 benchmark 当前 `threshold == 1024` 时把 `v < threshold` 改成 `(v & 0xfc00) == 0`，其它 threshold 回退 compare mask。真实 Highway focused rows 值匹配；candidate 在 4096 为 `1.112`/`1.108`（zev `224.45ns`/`226.52ns`），只与相邻 baseline `1.107`/`1.100`（zev `224.45ns`/`227.85ns`）基本持平；16384 candidate `1.185`/`1.188`（zev `822.17ns`/`830.72ns`）也只是 noise-level 对比 baseline `1.185`/`1.173`（zev `821.70ns`/`833.41ns`）。1024 则明显退化：candidate `1.196`/`1.035`，zev `80.16ns`/`97.17ns`，远慢于 baseline `1.184`/`1.207`，zev `53.55ns`/`53.80ns`。该候选未稳定改善最新 4096 low row，并显著伤害小输入；已回滚，不提交实现。后续不要重复当前 threshold-1024 high-bit mask u16 masked-minmax lowering。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
