@@ -491,6 +491,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` first-vector initialization：为区别 sentinel 初始化和 width/native/noinline/compare+blend 等失败形态，尝试用第一整个 `Fixed(u32,1024)` vector 初始化 min/max，并从第二个 vector chunk 开始循环，避免 `splat(data[0])` 对首 chunk 的重复比较。focused rows 值匹配；1024 一度为 `1.138`/`1.475`，但 4096 目标行只有 `1.000`/noisy `1.491`，zev best `190.48ns` 明显慢于当前 clean baseline约 `180ns`-`186ns`，16384 基本持平。已回滚，不提交实现；后续不要重复当前 first-vector init u32 min/max 形态。
 
+- `u32_minmax_sum` direct inline medium-only native branch：为区别已拒绝的 helper-split medium native 分支，尝试在原 `zevU32MinmaxSum` 内直接对 `2048<=len<8192` 走 `Native(u32)` min/max accumulator，1024/16384 保持原 fixed1024 block，避免 comptime helper split。focused 4096 多次值匹配且 target row 改善（`1.055`/`1.055`，reruns `1.351`/`1.360`、`1.351`/`1.387`、`1.910`/`2.011`，其中后者受 Highway timing noise 抬高），但 full gate retained 1024 row 退化到 `0.978`/`1.227`，低于 Highway；16384 也从 fresh baseline `1.205` 或 `1.064` evidence 变为 `1.194`/`1.155`，未形成全尺寸稳定改善。已回滚，不提交实现；后续不要重复当前 direct inline `2048<=len<8192` native u32 min/max branch 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
