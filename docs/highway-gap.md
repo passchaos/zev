@@ -531,6 +531,8 @@ u8_satadd_blend_store: 0.932
 
 - `i64_count_gt` direct nonnegative sign-bit count：当前 4096 fresh real-Highway scan 中 `i64_count_gt` 出现低点（baseline `0.986`/`0.999` best/avg，zev 约 `449ns`/`455ns`）。为区别已拒绝的 old generic、`count_lt(1)` 派生和 shift/add sign-bit lowering，尝试新增 `zevI64CountNonNegative`，对 `gt(-1)` 直接做 `bitCast(u64).lt(sign_bit).count()`，避免 `len - count_lt(0)` 派生。focused 4096 值匹配但严重退化：candidate 只有 `0.625`/`0.643`（zev `705.87ns`/`709.63ns` vs Highway `441.01ns`/`456.09ns`）。已回滚，不提交实现；后续不要重复当前 direct nonnegative `bitCast(u64) < sign_bit` count 形态。
 
+- `u32_minmax_sum` fixed1024 four independent accumulators：为区别已拒绝的 two-vector accumulator、two-chunk same-accumulator unroll、width/native/sentinel/first-vector/helper-route/scalar variants，尝试把当前单套 `Fixed(u32,1024)` min/max accumulator 拆成四套独立 min/max accumulator，每轮处理四个 fixed1024 chunk 后归并。focused 4096 值匹配，但性能严重退化：candidate `0.611`/`0.606`（zev `297.80ns`/`301.94ns` vs Highway `181.92ns`/`182.94ns`），明显慢于当前单 accumulator baseline约 `0.999`/`0.981` 或历史 accepted evidence。已回滚，不提交实现；后续不要重复当前 fixed1024 four-independent-accumulator u32 min/max 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
