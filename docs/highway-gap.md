@@ -485,6 +485,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_negative_squared_distance_sum` fixed1024 medium helper branch：为区别已拒绝的 native八路、大输入八路和 pre-blend-diff 形态，尝试新增 `Fixed(f32,1024)` two-accumulator negative-mask squared-distance helper，并只对 `2048 <= len < 8192`（4096 gate row）使用，1024/16384 回退当前 native四路。focused rows 值匹配，但目标 4096 row 只有 `1.016`/`1.059`（best/avg `highway_over_zev`），低于当前同日 baseline约 `1.020`/`1.136` 或 earlier `1.031`/`1.031`；1024/16384 的改善来自未改路径和同轮 Highway timing noise。已回滚，不提交实现；后续不要重复当前 fixed1024 two-accumulator medium branch 形态。
 
+- `u32_minmax_sum` medium-only native-width branch：为区别已拒绝的 `len < 2048` native 小输入分支和 fixed512/fixed2048 width replacements，尝试把当前 fixed1024 helper 拆成 comptime-width helper，并只让 `2048 <= len < 8192` 走 `Native(u32)` min/max accumulator。focused rows 值匹配；4096 目标行改善到 `1.052`/`1.066`，但 1024 本应回退 fixed1024 的路径因 helper拆分/代码布局退化到 `0.955`/`1.206`，低于 Highway且低于当前 baseline 1024 `1.013`/`1.217`；16384基本持平或略低于 baseline。已回滚，不提交实现；后续若重做 u32 min/max size-specialization，需要避免该 helper split/call-shape 影响，不能重复当前 medium-only native branch 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
