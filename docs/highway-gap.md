@@ -687,6 +687,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_gather_stride_sum` direct stride16 benchmark route：为区别已拒绝的 accumulator-count、native-vector/large-only native-vector 和 u32 accumulator 形态，保持当前 stride16 八路 accumulator helper 不变，新增无 `stride` 参数的 direct stride16 helper，并在 benchmark timing/reference path 对固定 `stride == 16` 直接调用，避免 runtime stride argument/function-pointer route。真实 Highway 16384 focused row 值匹配，但 target row 明显退化：candidate `1.158`/`0.992`（zev `348.05ns`/`420.90ns` vs Highway `402.95ns`/`417.39ns`），zev 自身远慢于 current full evidence约 `315.73ns`/`340.26ns`，average 还低于 Highway。该 route 只改变 call shape却破坏 large gather code layout/optimizer结果；已回滚，不提交实现。后续不要重复当前 direct stride16 u32 gather benchmark route。
 
+- `f64_negative_squared_distance_sum` small-input post-FMA blend accumulator：为区别已拒绝的 small-input accumulator-count variants、fixed1024/native-width/preblend 形态，尝试仅在 `a.len < 2048` 的六路 `Fixed(f64,512)` negative-mask squared-distance path 中把 `acc += blend(a < 0, diff * diff, 0)` 改成 `acc = blend(a < 0, mulAdd(diff, diff, acc), acc)`。真实 Highway 1024 focused row 值匹配，但直接低于 Highway：candidate `0.931`/`0.932`（zev `152.75ns`/`153.22ns` vs Highway `142.20ns`/`142.73ns`），明显慢于当前 six-accumulator small path约 `1.04` best / zev `132ns`--`134ns`。该 FMA/select shape 增加 accumulator dependency，未改善低余量；已回滚，不提交实现。后续不要重复当前 small-input post-FMA blend f64 negative squared-distance shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
