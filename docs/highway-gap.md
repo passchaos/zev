@@ -535,6 +535,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_negative_l1_distance_sum` fixed2048 large-branch width：为区别已拒绝的 fixed1024 single/three-accumulator、fixed512/fixed768 medium branch、native八路、size-gated native四路、helper-route 和 preblend-before-abs 形态，尝试把当前 `len>=2048` 的两个 `Fixed(f32,1024)` negative-mask L1 accumulator 加宽为两个 `Fixed(f32,2048)` accumulator。focused 4096 值匹配但明显低于 Highway：`0.869`/`0.865`（zev `309.31ns`/`315.60ns` vs Highway `268.65ns`/`273.08ns`），也低于当前 accepted fixed1024 evidence；已回滚，不提交实现。后续不要重复当前 fixed2048 large-branch f32 negative-L1 width replacement。
 
+- `f64_masked_clamp_sum` fixed768 width candidate：为区别已拒绝的 fixed1024 width、fixed1024 medium-only helper route 和 fixed512 two-accumulator split，尝试把当前单个 `Fixed(f64,512)` masked clamp accumulator 改成单个 `Fixed(f64,768)` accumulator。1024 focused row 值匹配但严重退化：`0.258`/`0.264`（zev `496.05ns`/`497.09ns` vs Highway `128.13ns`/`130.99ns`），明显低于当前 fixed512 evidence；已回滚，不提交实现。后续不要重复当前 fixed768 f64 masked-clamp width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
