@@ -3972,9 +3972,19 @@ noinline fn zevU16MaskedMinmaxSum(data: []const u16, threshold: u16) u64 {
     const threshold_v = V.splat(threshold);
     const min_sentinel = V.splat(std.math.maxInt(u16));
     const max_sentinel = V.zero();
-    var min_v = min_sentinel;
-    var max_v = max_sentinel;
+    var min_v: V = undefined;
+    var max_v: V = undefined;
     var i: usize = 0;
+    if (V.lane_count <= data.len) {
+        const first = V.load(data[0..]);
+        const first_mask = first.lt(threshold_v);
+        min_v = V.blend(first_mask, first, min_sentinel);
+        max_v = V.blend(first_mask, first, max_sentinel);
+        i = V.lane_count;
+    } else {
+        min_v = min_sentinel;
+        max_v = max_sentinel;
+    }
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         const mask = v.lt(threshold_v);
