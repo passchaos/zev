@@ -587,6 +587,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_masked_l1_distance_sum` fixed1024 single-accumulator helper：为区别已拒绝的 fixed1536 width、native eight/two-accumulator、preblend-before-abs、inline boolean route 和 max-zero selected-a 形态，尝试把当前 2048+ fixed1024 two-accumulator helper缩成单 accumulator。真实 Highway focused 4096 row 值匹配但没有改善低余量：candidate `1.021`/`1.011`（zev `263.10ns`/`268.55ns` vs Highway `268.59ns`/`271.39ns`），低于当前 two-accumulator evidence（latest scan约 `1.029`/`1.018`，且 prior accepted/full evidence更高）。已回滚，不提交实现。后续不要重复当前 fixed1024 single-accumulator f32 masked-L1 helper。
 
+- `u64_scatter_stride_store` stride16 unroll18：为区别已拒绝的 unroll8/12/20/24/32、native-vector、pointer-walk 和 noinline 形态，尝试把当前 accepted stride16 十六路 scalar store unroll 扩到十八路。真实 Highway focused 4096 row 值匹配且高于 Highway：`1.012`/`1.019`，但 zev 自身 timing `64.16ns`/`64.22ns` 基本等同于当前 unroll16 path，未改善最新 low-margin scatter row；已回滚，不提交实现。后续不要重复当前 stride16 unroll18 u64 scatter shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
