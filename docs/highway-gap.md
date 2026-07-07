@@ -509,6 +509,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_gather_stride_sum` stride16 9 路 accumulator：为区别已拒绝的 4/6/7/10/12/16 路 accumulator、native-vector、pointer-walk、prefetch 和 noinline 形态，尝试把当前接受的 stride16 8 路独立 accumulator 改为 9 路。focused rows 值匹配，但相对当前 8 路 evidence 小/中输入退化（1024 `2.005`/`1.932`、4096 `2.022`/`2.090`，低于近期 8 路约 `2.45`/`2.35`、`2.23`/`2.08`），16384 也只有 `1.018`/`1.022`，没有改善大输入低余量。已回滚，不提交实现；后续不要重复当前 stride16 9 路 u64 gather accumulator 形态。
 
+- `f64_count_ne` large-input fixed1536 branch：为区别已拒绝的 fixed512 all-size、fixed2048/size-gated、fixed768 large、native direct、bitwise/equality/scalar/noinline/mask-accumulator variants，尝试在当前小中输入 fixed512、8192+ fixed1024 routing 中只把大输入改成 `Fixed(f64,1536).countSliceNe`。1024/4096 由于回退 fixed512 仍高于 Highway（`1.217`/`1.264`、`1.121`/`1.145`），但 16384 直接低于 Highway：`0.920`/`1.025`（best/avg `highway_over_zev`），低于当前 fixed1024 large evidence。已回滚，不提交实现；后续不要重复当前 fixed1536 large-input f64 not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
