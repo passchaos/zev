@@ -681,6 +681,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_lt/gt/le/ge` large-input fixed2048 two-chunk threshold-count：为区别已拒绝的 fixed2048 single-chunk/all-size 2048+ fixed4096、fixed512/fixed1024 four-chunk、fixed1280/fixed1536/fixed768 width variants、mask-accumulator、noinline、derived 和 high-bit-mask 形态，尝试只把 8192+ large path 从 `Fixed(u32,1024)` 双 chunk 改成 `Fixed(u32,2048)` 双 chunk，小/中输入仍走当前 fixed4096 path。真实 Highway 16384 focused rows 值匹配，但 `le/ge` 直接低于 Highway：lt/gt/le/ge 为 `1.068`/`1.065`/`0.985`/`0.989` best，avg 为 `1.070`/`1.125`/`0.995`/`0.983`；`le/ge` zev `1166.50ns`/`1168.80ns` 慢于 Highway `1149.25ns`/`1156.15ns`，也未优于当前 accepted large-path evidence约 `1135ns`--`1150ns`。已回滚，不提交实现；后续不要重复当前 large-only fixed2048 two-chunk u32 threshold-count width replacement。
 
+- `f32_negative_l1_distance_sum` small-input native-width four-accumulator branch：为区别已拒绝的 native八路、`len>=8192` native四路、fixed1024 large-branch accumulator/width、fixed512/fixed768 medium branch、helper-route、preblend-before-abs 和 min-zero selected-a 形态，尝试只把 1024 小输入当前 native two-accumulator path 扩成四个 native accumulator，2048+ 仍回退 fixed1024 two-accumulator large path。真实 Highway 1024 focused row 值匹配且仍略高于 Highway，但没有改善 target low row：candidate `1.069`/`1.070`（zev `70.70ns`/`71.18ns`）低于 current fresh full evidence约 `1.072`/`1.095`，且 zev 自身慢于当前 path约 `66.56ns`/`66.95ns`。该小输入四路 native accumulator 增加 register/use pressure而没有稳定 ratio 或 zev speedup；已回滚，不提交实现。后续不要重复当前 small-only native four-accumulator f32 negative-L1 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
