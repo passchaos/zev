@@ -541,6 +541,8 @@ u8_satadd_blend_store: 0.932
 
 - `i64_count_gt` direct signed `ge(0)` count：为区别已拒绝的 bitcast nonnegative count、shift/add sign-bit lowering 和 `len - count_lt(0)` 派生路径，尝试让 benchmark 当前 `i64_count_gt(data, -1)` 直接使用 `Fixed(i64,1024)` 的 signed `ge(0).count()` 扫描。focused 4096 值匹配但与 bitcast nonnegative 一样严重退化：`0.625`/`0.639`（zev `705.78ns`/`709.49ns` vs Highway `441.08ns`/`453.51ns`），明显慢于当前派生路径。已回滚，不提交实现；后续不要重复当前 direct signed `ge(0)` count 形态。
 
+- `u32_minmax_sum` fixed1024 three-chunk same-accumulator unroll：为区别已拒绝的 two-chunk same-accumulator unroll、four-independent-accumulator、two-vector accumulator、width/native/sentinel/first-vector/helper-route/scalar variants，尝试保持单套 `Fixed(u32,1024)` min/max accumulator，但每轮加载三个 fixed1024 chunks并链式 `min(a).min(b).min(c)` / `max(...)`。focused 4096 值匹配但明显低于 Highway：`0.819`/`0.830`（zev `226.34ns`/`228.61ns` vs Highway `185.42ns`/`189.72ns`），比当前单 chunk accumulator 更慢；已回滚，不提交实现。后续不要重复当前 fixed1024 three-chunk same-accumulator u32 min/max unroll。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
