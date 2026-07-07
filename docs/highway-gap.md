@@ -557,6 +557,8 @@ u8_satadd_blend_store: 0.932
 
 - `i16_minmax_sum` fixed1024 first-vector initialization：为区别已拒绝的 compare+blend 和 fixed1024 双 accumulator 形态，尝试把当前 `Fixed(i16,1024)` min/max accumulator 从 `splat(data[0])` 初始化改为首个 fixed1024 vector 初始化。focused 4096 值匹配且仍高于 Highway：`1.058`/`1.075`（zev `87.40ns`/`87.83ns` vs Highway `92.50ns`/`94.43ns`），但没有优于 current baseline/low-scan evidence（约 `1.053`/`1.080`，zev `88.73ns`/`88.81ns`；历史 accepted full rows也更稳），收益过薄且 average 下降，不足以作为稳定优化；已回滚，不提交实现。后续不要重复当前 i16 first-vector min/max initialization。
 
+- `u8_minmax_sum` fixed1024 first-vector initialization：借鉴已接受的 i8/u16 first-vector initialization，尝试把当前 `Fixed(u8,1024)` min/max accumulator 从 `splat(data[0])` 初始化改为首个 fixed1024 vector 初始化。focused 4096 值匹配且仍高于 Highway，但相对 current evidence 明显退化：candidate `1.195`/`1.307`（zev `35.96ns`/`37.99ns`）低于 current low-scan baseline约 `1.426`/`1.700`（zev `36.28ns`/`36.43ns`）；best-run 只微幅变快但 average 明显变慢，ratio 下降。已回滚，不提交实现；后续不要重复当前 u8 first-vector min/max initialization。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
