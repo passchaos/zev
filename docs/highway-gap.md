@@ -539,6 +539,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_lt/gt/le/ge` fixed1536 two-chunk threshold-count：为区别已拒绝的 fixed512/fixed1024 four-chunk、fixed2048 single-chunk、mask-accumulator、noinline、derived 和 high-bit-mask 形态，尝试把当前 fixed1024 双 chunk threshold-count helper 改为 `Fixed(u32,1536)` 双 chunk。1024/4096 focused rows 值匹配且均高于 Highway（1024 lt/gt/le/ge 为 `1.012`/`1.005`/`1.152`/`1.006`，4096 为 `1.029`/`1.058`/`1.031`/`1.073` best），但 16384 real-Highway run 在 `u32_count_ne` 后、进入 threshold-count reference/check 阶段触发 `BenchmarkMismatch`，说明该 width 在当前 benchmark shape 下语义不可靠；已回滚，不提交实现。后续不要重复当前 fixed1536 two-chunk u32 threshold-count 形态，需要先定位/修复 mismatch 或采用不同 lowering。
 
+- `i64_count_gt` direct signed `ge(0)` count：为区别已拒绝的 bitcast nonnegative count、shift/add sign-bit lowering 和 `len - count_lt(0)` 派生路径，尝试让 benchmark 当前 `i64_count_gt(data, -1)` 直接使用 `Fixed(i64,1024)` 的 signed `ge(0).count()` 扫描。focused 4096 值匹配但与 bitcast nonnegative 一样严重退化：`0.625`/`0.639`（zev `705.78ns`/`709.49ns` vs Highway `441.08ns`/`453.51ns`），明显慢于当前派生路径。已回滚，不提交实现；后续不要重复当前 direct signed `ge(0)` count 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
