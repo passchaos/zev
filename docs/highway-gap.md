@@ -624,6 +624,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_gather_stride_sum` stride16 10 路 accumulator：为区别已拒绝的 7/9/12/16 路 accumulator、native-vector、large-only native-vector 和 u32 accumulator + periodic flush 形态，尝试把当前接受的 stride16 八路 `u64` scalar accumulator 扩为十路。真实 Highway 1024 focused row 值匹配但明显退化：candidate `1.146`/`1.144`（zev `18.88ns`/`19.00ns`）远低于 post-f8 full diagnostic 当前八路证据 `1.627`/`1.694`（zev `8.99ns`/`9.33ns`）；4096 focused run 在 `u16_count_closed_range` 后、进入后续 reference/check 阶段触发 `BenchmarkMismatch`（日志 `/tmp/zev-bench-logs/u32_gather_stride10_candidate_4096_20260708_005704.log`），因此既未改善低余量 16384 gather row，也引入不可靠运行形态。已回滚，不提交实现；后续不要重复当前 stride16 10 路 u32 gather accumulator 形态。
 
+- `f64_masked_squared_distance_sum` native-width four-accumulator：为区别已拒绝的 fixed1024/fixed512 accumulator splits、fixed768/fixed2048 width、preblend-before-square 和 max-zero selected-a 形态，尝试仿照 f32 masked squared-distance 的 native-width 四路 positive-mask accumulator。真实 Highway 1024 focused row 值匹配但严重低于 Highway：candidate `0.626`/`0.632`（zev `221.06ns`/`223.75ns` vs Highway `138.28ns`/`141.45ns`），明显慢于当前 fixed1024 单 accumulator path；4096/16384 不再继续浪费验证时间。已回滚，不提交实现；后续不要重复当前 native-width four-accumulator f64 positive-mask squared-distance 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
