@@ -579,6 +579,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_cosine_similarity` fixed1024 single-accumulator：为区别已拒绝的 native two/three/eight-accumulator 和 FMA path，尝试把当前四路 `Native(f32)` dot/a²/b² accumulator 改成单个 `Fixed(f32,1024)` accumulator。真实 Highway focused 4096 row 值匹配但严重低于 Highway：`0.632`/`0.630`（zev `463.05ns`/`470.98ns` vs Highway `292.69ns`/`296.71ns`），明显慢于当前 native four-accumulator path；已回滚，不提交实现。后续不要重复当前 fixed1024 single-accumulator f32 cosine shape。
 
+- `f32_masked_l1_distance_sum` fixed1536 medium/large width：为区别已拒绝的 native eight/two-accumulator、preblend-before-abs、inline boolean route、max-zero selected-a 和 fixed1024 helper-route形态，尝试把当前 `zevF32MaskedL1DistanceSumFixed1024` 的两个 `Fixed(f32,1024)` positive-mask L1 accumulator 改为两个 `Fixed(f32,1536)` accumulator。真实 Highway focused 4096 row 值匹配但严重低于 Highway：`0.200`/`0.202`（zev `1341.43ns`/`1346.47ns` vs Highway `268.48ns`/`271.41ns`），明显不可用；已回滚，不提交实现。后续不要重复当前 fixed1536 f32 masked-L1 width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
