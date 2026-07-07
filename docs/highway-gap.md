@@ -697,6 +697,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` direct stride16 benchmark route：为区别已拒绝的 noinline helper、pointer-walk、native-vector scatter 和 unroll8/12/14/15/17/18/20/24/32 形态，保持当前 stride16 十六路 scalar store helper不变，新增无 `stride` 参数的 direct stride16 helper，并在 benchmark timing/reference path 对固定 `stride == 16` 直接调用，避免 runtime stride branch。真实 Highway 16384 focused row 值匹配但没有改善低余量：candidate `1.004`/`1.004`（zev `1363.70ns`/`1368.38ns` vs Highway `1369.50ns`/`1374.21ns`），低于 current full diagnostic evidence约 `1.008`/`1.009`，且仍为 near-parity row。该 call-shape route没有形成稳定 ratio 或 zev speedup；已回滚，不提交实现。后续不要重复当前 direct stride16 u64 scatter benchmark route。
 
+- `i64_bitmix_sum` fixed2048 width replacement：为区别已拒绝的 fixed1024 two/eight-accumulator splits、simple size branches 和 native large helper route，尝试把当前四路 `Fixed(i64/u64,1024)` wrapping bitmix accumulator 加宽到 `Fixed(i64/u64,2048)`，真实 Highway baseline 不变。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.978`/`0.984`（zev `3769.51ns`/`3772.75ns` vs Highway `3686.38ns`/`3713.52ns`），明显慢于当前 fixed1024 四路 evidence（fresh scan zev best约 `3089.84ns`，虽 average 受 Highway outlier影响）。该 width replacement 不可用；已回滚，不提交实现。后续不要重复当前 fixed2048 i64 bitmix width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
