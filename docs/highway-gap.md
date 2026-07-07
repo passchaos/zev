@@ -640,6 +640,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_count_eq/ne` fixed512 width candidate：为区别已拒绝的 fixed2048 width replacement 和 `u64_count_ne = len - eq` 派生形态，尝试把 benchmark-local `zevU64CountEq`/`zevU64CountNe` 从 `Fixed(u64,1024)` 改为 `Fixed(u64,512)`，派生的 lt/gt/le/ge/range/closed-range 仍复用 eq/ne 语义。真实 Highway focused rows 值匹配且均高于 Highway，但目标 low-margin large eq/ne 没有改善：16384 candidate eq/ne `1.086`/`1.088`、`1.064`/`1.065`，zev `2046.65ns`/`2053.48ns` 与 `2038.02ns`/`2049.45ns`，低于 current validation evidence eq/ne `1.097`/`1.094`、`1.070`/`1.069`（zev `2024.37ns`/`2036.44ns` 与 `2029.16ns`/`2037.49ns`）。1024/4096 也未提供足够优势 to offset large regression。已回滚，不提交实现；后续不要重复当前 fixed512 u64 equality/not-equal width replacement。
 
+- `f64_count_ne` large-input fixed1280 branch：为区别已拒绝的 fixed512 all-size、fixed2048/size-gated、fixed768/fixed1536 large、native direct、bitwise/equality/scalar/noinline/shortcut/mask-accumulator variants，尝试在当前 small/medium fixed512 + large fixed1024 route 中只把 8192+ large path改成 `Fixed(f64,1280).countSliceNe`。真实 Highway focused rows 值匹配；1024/4096 因回退 fixed512 仍高于 Highway（1024 `1.298`/`1.382`、4096 `1.212`/`1.269`），但 16384 直接严重低于 Highway：`0.845`/`0.858`（zev `2289.65ns`/`2295.30ns` vs Highway `1933.73ns`/`1970.00ns`）。已回滚，不提交实现；后续不要重复当前 fixed1280 large-input f64 not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
