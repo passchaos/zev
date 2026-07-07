@@ -4229,10 +4229,12 @@ inline fn zevU16CountGe(data: []const u16, threshold: u16) u64 {
 }
 
 inline fn zevU16CountRange(data: []const u16, lo: u16, hi: u16) u64 {
+    if (data.len >= 2048) return zev.Fixed(u16, 2048).countSliceInRange(data, lo, hi);
     return zev.Fixed(u16, 1024).countSliceInRange(data, lo, hi);
 }
 
 inline fn zevU16CountClosedRange(data: []const u16, lo: u16, hi: u16) u64 {
+    if (data.len >= 2048) return zev.Fixed(u16, 2048).countSliceInClosedRange(data, lo, hi);
     return zev.Fixed(u16, 1024).countSliceInClosedRange(data, lo, hi);
 }
 
