@@ -675,6 +675,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_scatter_stride_store` direct benchmark call variants：为区别已拒绝的 noinline helper、native-vector scatter、pointer-walk 和 unroll2/3/5/6/8/16 形态，保持当前 stride16 四路 scalar store helper不变，尝试在 benchmark timing path 直接调用 `zevU32ScatterStride16Unrolled4`，避免 dispatch-selected function pointer。all-size direct-call 1024/16384 看似改善（1024 `1.078`/`1.078`、16384 rerun `1.010`/`1.022`），但 4096 avg 仍低于 Highway（initial `1.020`/`0.999`，repeat-15 `1.019`/`0.999`）。随后只对 `rows >= 1024`（16384）使用 direct call，小/中回退 dispatch path，但 4096 仍受 branch/code-layout 扰动降到 `1.012`/`0.960`，16384 也只有 `1.008`/`1.015`，未优于 current validation baseline `1.006`/`1.012` enough to offset regression. 已回滚，不提交实现；后续不要重复当前 all-size 或 large-only direct-call u32 scatter benchmark route。
 
+- `u32_scatter_stride_store` stride16 unroll9：为区别已拒绝的 unroll2/3/5/6/7/8/16、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 四路 scalar store unroll 扩到九路。真实 Highway focused rows 值匹配；4096 candidate `1.013`/`1.009`（zev `83.90ns`/`84.52ns`）与相邻 unroll4 baseline `1.010`/`1.014`（zev `83.93ns`/`84.58ns`）只是噪声级持平，没有 zev 自身改善。16384 candidate 退化为 `1.007`/`0.989`（zev `1058.15ns`/`1088.26ns` vs Highway `1065.80ns`/`1076.32ns`），而相邻 unroll4 baseline 为 `1.012`/`1.034`（zev `1051.25ns`/`1062.79ns`），candidate 大输入 average 低于 Highway且 zev 自身更慢。已回滚，不提交实现；后续不要重复当前 stride16 unroll9 u32 scatter shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
