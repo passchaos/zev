@@ -487,6 +487,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` medium-only native-width branch：为区别已拒绝的 `len < 2048` native 小输入分支和 fixed512/fixed2048 width replacements，尝试把当前 fixed1024 helper 拆成 comptime-width helper，并只让 `2048 <= len < 8192` 走 `Native(u32)` min/max accumulator。focused rows 值匹配；4096 目标行改善到 `1.052`/`1.066`，但 1024 本应回退 fixed1024 的路径因 helper拆分/代码布局退化到 `0.955`/`1.206`，低于 Highway且低于当前 baseline 1024 `1.013`/`1.217`；16384基本持平或略低于 baseline。已回滚，不提交实现；后续若重做 u32 min/max size-specialization，需要避免该 helper split/call-shape 影响，不能重复当前 medium-only native branch 形态。
 
+- `u32_minmax_sum` sentinel initialization variants：为区别已拒绝的 fixed512/fixed2048 width、双 accumulator、native 分支、noinline、compare+blend 和 scalar 四路形态，尝试把当前 `Fixed(u32,1024)` min/max accumulator 从 `splat(data[0])` 初始化改为 `min=maxInt(u32)` / `max=0` sentinel 初始化。all-size 版本 focused rows 值匹配，4096 一度到 `1.610`/`1.511`，但 1024 仍低于 Highway（`0.964` best）且 4096/neighbor rows 受严重 timing noise 影响；随后只对 `2048<=len<8192` 使用 sentinel 初始化、1024/16384 回退原始初始化，4096 初测为 `1.011`/`1.010`，三次 rerun 分别为 `1.010`/`1.011`、`1.265`/`1.535`、`1.237`/`1.263`，long run 仅 `1.031`/`1.021`，zev best 约 `180ns`-`183ns` 未稳定优于 clean baseline `179.92ns`-`186.67ns`；收益主要来自 Highway timing 波动。已回滚，不提交实现；后续不要重复当前 sentinel-initialized u32 min/max all-size 或 medium-only branch 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
