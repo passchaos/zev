@@ -537,6 +537,8 @@ u8_satadd_blend_store: 0.932
 
 - `f64_masked_clamp_sum` fixed768 width candidate：为区别已拒绝的 fixed1024 width、fixed1024 medium-only helper route 和 fixed512 two-accumulator split，尝试把当前单个 `Fixed(f64,512)` masked clamp accumulator 改成单个 `Fixed(f64,768)` accumulator。1024 focused row 值匹配但严重退化：`0.258`/`0.264`（zev `496.05ns`/`497.09ns` vs Highway `128.13ns`/`130.99ns`），明显低于当前 fixed512 evidence；已回滚，不提交实现。后续不要重复当前 fixed768 f64 masked-clamp width replacement。
 
+- `u32_count_lt/gt/le/ge` fixed1536 two-chunk threshold-count：为区别已拒绝的 fixed512/fixed1024 four-chunk、fixed2048 single-chunk、mask-accumulator、noinline、derived 和 high-bit-mask 形态，尝试把当前 fixed1024 双 chunk threshold-count helper 改为 `Fixed(u32,1536)` 双 chunk。1024/4096 focused rows 值匹配且均高于 Highway（1024 lt/gt/le/ge 为 `1.012`/`1.005`/`1.152`/`1.006`，4096 为 `1.029`/`1.058`/`1.031`/`1.073` best），但 16384 real-Highway run 在 `u32_count_ne` 后、进入 threshold-count reference/check 阶段触发 `BenchmarkMismatch`，说明该 width 在当前 benchmark shape 下语义不可靠；已回滚，不提交实现。后续不要重复当前 fixed1536 two-chunk u32 threshold-count 形态，需要先定位/修复 mismatch 或采用不同 lowering。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
