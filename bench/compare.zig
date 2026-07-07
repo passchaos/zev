@@ -1814,6 +1814,30 @@ noinline fn zevF32MaskedClampSum(data: []const f32, lo: f32, hi: f32) f32 {
     var acc2 = zero;
     var acc3 = zero;
     var i: usize = 0;
+    if (lo <= 0.0 and hi >= 0.0) {
+        while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
+            inline for (0..4) |chunk| {
+                const j = i + chunk * V.lane_count;
+                const selected = V.load(data[j..]).min(zero).clamp(lo_v, hi_v);
+                switch (chunk) {
+                    0 => acc0 = acc0.add(selected),
+                    1 => acc1 = acc1.add(selected),
+                    2 => acc2 = acc2.add(selected),
+                    3 => acc3 = acc3.add(selected),
+                    else => unreachable,
+                }
+            }
+        }
+        var acc = acc0.add(acc1).add(acc2).add(acc3);
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            acc = acc.add(V.load(data[i..]).min(zero).clamp(lo_v, hi_v));
+        }
+        var total = acc.reduceAdd();
+        while (i < data.len) : (i += 1) {
+            total += @min(@max(@min(data[i], 0.0), lo), hi);
+        }
+        return total;
+    }
     while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
         inline for (0..4) |chunk| {
             const j = i + chunk * V.lane_count;
