@@ -13904,6 +13904,8 @@ fn benchmarkI16Minmax(io: std.Io, data: []i16, iterations: usize, repeats: usize
     var hwy_acc: i64 = 0;
     var salt: i16 = -64;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
@@ -14234,6 +14236,8 @@ fn benchmarkI16MaskedMinmax(io: std.Io, data: []i16, iterations: usize, repeats:
     var hwy_acc: i64 = 0;
     var salt: i16 = -64;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
@@ -14616,6 +14620,8 @@ fn benchmarkU16Minmax(io: std.Io, data: []u16, iterations: usize, repeats: usize
     var hwy_acc: u64 = 0;
     var salt: u16 = 0;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
@@ -16040,6 +16046,8 @@ fn benchmarkI32Minmax(io: std.Io, data: []i32, iterations: usize, repeats: usize
     var hwy_acc: i64 = 0;
     var salt: i32 = 0;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
@@ -17306,6 +17314,8 @@ fn benchmarkI32MaskedMinmax(io: std.Io, data: []i32, iterations: usize, repeats:
     var hwy_acc: i64 = 0;
     var salt: i32 = 0;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
@@ -17428,6 +17438,8 @@ fn benchmarkI64Minmax(io: std.Io, data: []i64, iterations: usize, repeats: usize
     var hwy_acc: i64 = 0;
     var salt: i64 = 0;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
@@ -18329,6 +18341,8 @@ fn benchmarkU32Minmax(io: std.Io, data: []u32, iterations: usize, repeats: usize
     var hwy_acc: u64 = 0;
     var salt: u32 = 0;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
@@ -19674,6 +19688,8 @@ fn benchmarkU64Minmax(io: std.Io, data: []u64, iterations: usize, repeats: usize
     var hwy_acc: u64 = 0;
     var salt: u64 = 0;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
@@ -21482,6 +21498,8 @@ fn benchmarkU8Minmax(io: std.Io, data: []u8, iterations: usize, repeats: usize) 
     var hwy_acc: u64 = 0;
     var salt: u8 = 0;
     const mutation_index = data.len - 1;
+    const original_value = data[mutation_index];
+    defer data[mutation_index] = original_value;
 
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
