@@ -2741,6 +2741,34 @@ noinline fn zevF32MaskedL1DistanceSum(a: []const f32, b: []const f32) f32 {
     return total;
 }
 
+noinline fn zevF32MaskedL1DistanceSumFixed1024(a: []const f32, b: []const f32) f32 {
+    const V = zev.Fixed(f32, 1024);
+    const zero = V.zero();
+    var acc0 = zero;
+    var acc1 = zero;
+    var i: usize = 0;
+    while (i + 2 * V.lane_count <= a.len) : (i += 2 * V.lane_count) {
+        const a0 = V.load(a[i..]);
+        const d0 = a0.sub(V.load(b[i..])).abs();
+        acc0 = acc0.add(V.blend(a0.gt(zero), d0, zero));
+        const a1 = V.load(a[i + V.lane_count ..]);
+        const d1 = a1.sub(V.load(b[i + V.lane_count ..])).abs();
+        acc1 = acc1.add(V.blend(a1.gt(zero), d1, zero));
+    }
+    var acc = acc0.add(acc1);
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const diff = av.sub(V.load(b[i..])).abs();
+        acc = acc.add(V.blend(av.gt(zero), diff, zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < a.len) : (i += 1) {
+        if (a[i] > 0.0) total += @abs(a[i] - b[i]);
+    }
+    return total;
+}
+
+
 noinline fn zevF32NegativeL1DistanceSum(a: []const f32, b: []const f32) f32 {
     if (a.len >= 2048) {
         const V = zev.Fixed(f32, 1024);
@@ -9452,7 +9480,8 @@ fn benchmarkF32L1DistanceSum(io: std.Io, a: []const f32, b: []const f32, iterati
 }
 
 fn benchmarkF32MaskedL1DistanceSum(io: std.Io, a: []const f32, b: []const f32, iterations: usize, repeats: usize) !BenchmarkResult {
-    const zev_ref = zevF32MaskedL1DistanceSum(a, b);
+    const zev_fn: *const fn ([]const f32, []const f32) f32 = if (a.len >= 2048) zevF32MaskedL1DistanceSumFixed1024 else zevF32MaskedL1DistanceSum;
+    const zev_ref = zev_fn(a, b);
     const hwy_ref = hwy_f32_masked_l1_distance_sum(a.ptr, b.ptr, a.len);
     if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
 
@@ -9466,7 +9495,7 @@ fn benchmarkF32MaskedL1DistanceSum(io: std.Io, a: []const f32, b: []const f32, i
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
             var start = nowNs(io);
-            for (0..iterations) |_| zev_acc += zevF32MaskedL1DistanceSum(a, b);
+            for (0..iterations) |_| zev_acc += zev_fn(a, b);
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -9484,7 +9513,7 @@ fn benchmarkF32MaskedL1DistanceSum(io: std.Io, a: []const f32, b: []const f32, i
             total_hwy += elapsed;
 
             start = nowNs(io);
-            for (0..iterations) |_| zev_acc += zevF32MaskedL1DistanceSum(a, b);
+            for (0..iterations) |_| zev_acc += zev_fn(a, b);
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;

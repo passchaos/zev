@@ -4,6 +4,41 @@ This file records reproducible benchmark-gate snapshots. The goal is to make
 performance claims auditable over time instead of relying on one-off terminal
 output.
 
+## 2026-07-07 f32 masked L1 fixed1024 helper-route validation
+
+- Focused baseline commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-distance-low-recheck-1024 -- 1024 2000 11 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-distance-low-recheck-4096 -- 4096 1000 9 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-distance-low-recheck-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Focused candidate commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f32-masked-l1-helper-fixed1024-1024 -- 1024 2000 15 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f32-masked-l1-helper-fixed1024-4096 -- 4096 1000 13 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-main-f32-masked-l1-helper-fixed1024-16384 -- 16384 200 7 0.0 --summary none
+```
+
+- Stability/diagnostic commands:
+
+```bash
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-masked-l1-helper-fixed1024-1024 -- 1024 2000 15 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-masked-l1-helper-fixed1024-4096 -- 4096 1000 13 0.0 --summary none
+taskset -c 0 zig build bench -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway --cache-dir /tmp/zev-cache-f32-masked-l1-helper-fixed1024-16384 -- 16384 200 7 0.0 --summary none
+taskset -c 0 zig build bench-gate -Doptimize=ReleaseFast -Dhighway-path=/tmp/highway -Dbench-min-ratio=0.0 --cache-dir /tmp/zev-cache-main-f32-masked-l1-helper-fixed1024-gate --summary none
+```
+
+- Gate threshold: focused and diagnostic runs used `min_ratio=0.0`.
+- Expanded gate sizes configured by `bench-gate`: 1024 (`iterations=2000`, `repeats=11`), 4096 (`iterations=1000`, `repeats=9`), 16384 (`iterations=200`, `repeats=7`)
+- Target summary reported by benchmark: `x86_64-linux`
+- Highway checkout path: `/tmp/highway`
+- CPU-affinity note: the benchmark processes were pinned to CPU 0 (`taskset -c 0`).
+- Validation commands: `git diff --check`, `zig build test`, the focused real-Highway rows above, the focused stability rerun above, and the full `bench-gate` diagnostic with `-Dbench-min-ratio=0.0`.
+- Benchmark note: this validation changes benchmark-local `f32_masked_l1_distance_sum` timing/reference routing so 2048+ inputs call a separate two-accumulator `Fixed(f32,1024)` positive-mask L1 helper, while 1024 keeps the accepted native-width four-accumulator helper. The scalar tail, positive-mask semantics, and real Highway `ScalableTag<float>` + `Gt`/`IfThenElse` + `Abs(Sub(...))` + `Add`/`ReduceSum` baseline are unchanged. This differs from the rejected all-size/native two-accumulator, all-size/large preblend-before-abs, and `len >= 8192` native eight-accumulator attempts. Adjacent baseline rows were 1024 `1.046` / `1.073`, 4096 `1.018` / `1.017`, and 16384 `1.202` / `1.213` for best/avg `highway_over_zev`. Main-tree candidate rows were 1024 `1.045` / `1.101`, 4096 `1.097` / noisy `1.273`, and 16384 `1.318` / `1.314`; repeat-15/13 reruns retained 1024 `1.041` / `1.107` and 4096 `1.012` / `1.061`. The full diagnostic retained `f32_masked_l1_distance_sum` rows of 1024 `1.033` / `1.090`, 4096 `1.073` / `1.093`, and 16384 `1.345` / `1.320`. This is per-kernel evidence only: full diagnostic rows still included unrelated sqrt/store, gather/scatter, count, minmax, and noisy adjacent f32 distance rows, so it does not prove broad zev superiority over Highway.
+
 ## 2026-07-07 i64 rotmix fixed1024 two-accumulator validation
 
 - Focused baseline commands:
