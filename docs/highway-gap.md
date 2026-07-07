@@ -707,6 +707,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_scatter_stride_store` stride16 unroll10：为区别已拒绝的 unroll2/3/5/6/7/8/9/16、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 四路 scalar store unroll 扩到十路。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.994`/`0.991`（zev `1085.34ns`/`1094.86ns` vs Highway `1078.93ns`/`1085.45ns`），明显慢于 current unroll4 evidence约 `1061ns`/`1065ns`；已回滚，不提交实现。后续不要重复当前 stride16 unroll10 u32 scatter shape。
 
+- `u64_bitmix_sum` fixed512 width replacement：为区别已拒绝的 fixed1024 eight-accumulator、native/large-only native branch 和 i64 accepted fixed512 形态，尝试把 dispatched wide `zevU64BitmixWide` 从 `Fixed(u64,1024)` 改为 `Fixed(u64,512)`。真实 Highway 16384 focused row 值匹配但退化到 near-parity：candidate `1.000`/`1.006`（zev `3580.72ns`/`3586.87ns` vs Highway `3579.58ns`/`3608.72ns`），明显低于 current fixed1024 evidence约 `1.126`/`1.123`（zev `3196.81ns`/`3230.45ns`）。该 u64 bitmix width replacement 不可用；已回滚，不提交实现。后续不要重复当前 fixed512 u64 bitmix width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
