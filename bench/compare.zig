@@ -5287,7 +5287,35 @@ inline fn zevU32CountNe(data: []const u32, value: u32) u64 {
     return @as(u64, @intCast(data.len)) - zevU32CountEq(data, value);
 }
 
-inline fn countU32Predicate(data: []const u32, threshold: u32, comptime op: enum { lt, gt, le, ge }) u64 {
+const U32CountOp = enum { lt, gt, le, ge };
+
+inline fn countU32PredicateFixed(comptime V: type, data: []const u32, threshold: u32, comptime op: U32CountOp) u64 {
+    const threshold_v = V.splat(threshold);
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        total += switch (op) {
+            .lt => v.lt(threshold_v).count(),
+            .gt => v.gt(threshold_v).count(),
+            .le => v.le(threshold_v).count(),
+            .ge => v.ge(threshold_v).count(),
+        };
+    }
+    while (i < data.len) : (i += 1) {
+        total += switch (op) {
+            .lt => @intFromBool(data[i] < threshold),
+            .gt => @intFromBool(data[i] > threshold),
+            .le => @intFromBool(data[i] <= threshold),
+            .ge => @intFromBool(data[i] >= threshold),
+        };
+    }
+    return total;
+}
+
+inline fn countU32Predicate(data: []const u32, threshold: u32, comptime op: U32CountOp) u64 {
+    if (data.len >= 2048 and data.len < 8192) return countU32PredicateFixed(zev.Fixed(u32, 4096), data, threshold, op);
+
     const V = zev.Fixed(u32, 1024);
     const threshold_v = V.splat(threshold);
     var total: u64 = 0;
