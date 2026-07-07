@@ -4201,7 +4201,7 @@ inline fn zevU16PopcountSum(data: []const u16) u64 {
 }
 
 inline fn zevU16CountLt(data: []const u16, threshold: u16) u64 {
-    return zev.Fixed(u16, 1024).countSliceLt(data, threshold);
+    return zev.Fixed(u16, 2048).countSliceLt(data, threshold);
 }
 
 inline fn zevU16CountEq(data: []const u16, value: u16) u64 {
@@ -4213,15 +4213,15 @@ inline fn zevU16CountNe(data: []const u16, value: u16) u64 {
 }
 
 inline fn zevU16CountGt(data: []const u16, threshold: u16) u64 {
-    return zev.Fixed(u16, 1024).countSliceGt(data, threshold);
+    return zev.Fixed(u16, 2048).countSliceGt(data, threshold);
 }
 
 inline fn zevU16CountLe(data: []const u16, threshold: u16) u64 {
-    return zev.Fixed(u16, 1024).countSliceLe(data, threshold);
+    return zev.Fixed(u16, 2048).countSliceLe(data, threshold);
 }
 
 inline fn zevU16CountGe(data: []const u16, threshold: u16) u64 {
-    return zev.Fixed(u16, 1024).countSliceGe(data, threshold);
+    return zev.Fixed(u16, 2048).countSliceGe(data, threshold);
 }
 
 inline fn zevU16CountRange(data: []const u16, lo: u16, hi: u16) u64 {
