@@ -589,6 +589,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` stride16 unroll18：为区别已拒绝的 unroll8/12/20/24/32、native-vector、pointer-walk 和 noinline 形态，尝试把当前 accepted stride16 十六路 scalar store unroll 扩到十八路。真实 Highway focused 4096 row 值匹配且高于 Highway：`1.012`/`1.019`，但 zev 自身 timing `64.16ns`/`64.22ns` 基本等同于当前 unroll16 path，未改善最新 low-margin scatter row；已回滚，不提交实现。后续不要重复当前 stride16 unroll18 u64 scatter shape。
 
+- `f32_masked_l1_distance_sum` fixed512 helper variants：为区别已拒绝的 fixed1536 width、fixed1024 single-accumulator、native eight/two-accumulator、preblend-before-abs、inline boolean route 和 max-zero selected-a 形态，尝试把 2048+ fixed1024 two-accumulator helper 改成 `Fixed(f32,512)` two-accumulator。all-size fixed512 rows 值匹配且 4096 小幅改善到 `1.033`/`1.025`（zev `260.06ns`/`264.55ns` vs fixed1024 baseline `266.61ns`/`270.57ns`），但 16384 退化到 `1.201`/`1.211`（zev `1324.97ns`/`1328.54ns` vs fixed1024 baseline `1241.93ns`/`1257.17ns`）。随后只在 `2048<=len<8192` 使用 fixed512、1024/16384 回退当前路径，4096 反而严重变慢到 `1.244`/`1.252` ratio but zev `379.29ns`/`382.63ns`，收益来自同轮 Highway timing 大幅变慢；1024/16384 未改路径也受 code-layout/timing 扰动。已回滚，不提交实现。后续不要重复 fixed512 all-size 或 medium-only f32 masked-L1 helper variants。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
