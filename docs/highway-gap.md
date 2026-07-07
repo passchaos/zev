@@ -626,6 +626,8 @@ u8_satadd_blend_store: 0.932
 
 - `f64_masked_squared_distance_sum` native-width four-accumulator：为区别已拒绝的 fixed1024/fixed512 accumulator splits、fixed768/fixed2048 width、preblend-before-square 和 max-zero selected-a 形态，尝试仿照 f32 masked squared-distance 的 native-width 四路 positive-mask accumulator。真实 Highway 1024 focused row 值匹配但严重低于 Highway：candidate `0.626`/`0.632`（zev `221.06ns`/`223.75ns` vs Highway `138.28ns`/`141.45ns`），明显慢于当前 fixed1024 单 accumulator path；4096/16384 不再继续浪费验证时间。已回滚，不提交实现；后续不要重复当前 native-width four-accumulator f64 positive-mask squared-distance 形态。
 
+- `u64_scatter_stride_store` stride16 unroll14：为区别已拒绝的 unroll8/12/18/20/24/32、native-vector、pointer-walk 和 noinline 形态，尝试把当前接受的 stride16 十六路 scalar store unroll 缩到十四路。真实 Highway 1024 focused row 值匹配且高于 Highway（candidate `1.071`/`1.088`），但 4096 focused run 在 `u16_count_closed_range` 后、进入后续 reference/check 阶段触发 `BenchmarkMismatch`（日志 `/tmp/zev-bench-logs/u64_scatter_unroll14_candidate_4096_20260708_011312.log`），未能验证低余量 4096/16384 scatter rows，且说明该 code-layout/shape 不可靠。已回滚，不提交实现；后续不要重复当前 stride16 unroll14 u64 scatter shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
