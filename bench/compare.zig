@@ -2768,7 +2768,6 @@ noinline fn zevF32MaskedL1DistanceSumFixed1024(a: []const f32, b: []const f32) f
     return total;
 }
 
-
 noinline fn zevF32NegativeL1DistanceSum(a: []const f32, b: []const f32) f32 {
     if (a.len >= 2048) {
         const V = zev.Fixed(f32, 1024);
@@ -3017,9 +3016,18 @@ noinline fn zevI8MinmaxSum(data: []const i8) i64 {
     if (data.len == 0) return 0;
 
     const V = zev.Fixed(i8, 1024);
-    var min_v = V.splat(data[0]);
-    var max_v = V.splat(data[0]);
     var i: usize = 0;
+    var min_v: V = undefined;
+    var max_v: V = undefined;
+    if (V.lane_count <= data.len) {
+        const first = V.load(data[0..]);
+        min_v = first;
+        max_v = first;
+        i = V.lane_count;
+    } else {
+        min_v = V.splat(data[0]);
+        max_v = min_v;
+    }
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         const v = V.load(data[i..]);
         min_v = min_v.min(v);
