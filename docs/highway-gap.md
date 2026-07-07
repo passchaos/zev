@@ -695,6 +695,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_masked_l1_distance_sum` native-width six-accumulator：为区别已拒绝的 native two/eight-accumulator、size-gated eight-accumulator、fixed1024/fixed512/fixed1536/fixed2048 helper variants、preblend-before-abs、inline boolean route 和 max-zero selected-a 形态，尝试把当前 native 四路 positive-mask L1 accumulator 扩成六路。真实 Highway 4096 focused row 值匹配且仍高于 Highway，但没有稳定改善 target low row：candidate `1.030`/`1.030`（zev `275.07ns`/`276.30ns`）低于 accepted/current evidence约 `1.046`+ 或 latest full diagnostic `0.999`/`1.005` 的 noisy low-point目标，且相邻 baseline出现全局 timing outlier（baseline ratio `1.309`/`1.309` 但 zev `438.83ns`/`450.84ns` 明显异常），无法作为正面证据。该六路形态未改善 zev 自身速度，已回滚，不提交实现。后续不要重复当前 native six-accumulator f32 masked-L1 shape。
 
+- `u64_scatter_stride_store` direct stride16 benchmark route：为区别已拒绝的 noinline helper、pointer-walk、native-vector scatter 和 unroll8/12/14/15/17/18/20/24/32 形态，保持当前 stride16 十六路 scalar store helper不变，新增无 `stride` 参数的 direct stride16 helper，并在 benchmark timing/reference path 对固定 `stride == 16` 直接调用，避免 runtime stride branch。真实 Highway 16384 focused row 值匹配但没有改善低余量：candidate `1.004`/`1.004`（zev `1363.70ns`/`1368.38ns` vs Highway `1369.50ns`/`1374.21ns`），低于 current full diagnostic evidence约 `1.008`/`1.009`，且仍为 near-parity row。该 call-shape route没有形成稳定 ratio 或 zev speedup；已回滚，不提交实现。后续不要重复当前 direct stride16 u64 scatter benchmark route。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
