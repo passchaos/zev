@@ -622,6 +622,8 @@ u8_satadd_blend_store: 0.932
 
 - `i32_minmax_sum` fixed1024 first-vector initialization：为区别已拒绝的 fixed1024 compare+blend/simple size-routed 形态，尝试像已接受的部分 16-bit min/max 路径一样把 `Fixed(i32,1024)` min/max accumulator 从 `splat(data[0])` 初始化改成首个 fixed1024 vector 初始化。真实 Highway rows 值匹配且仍高于 Highway，但 same-worktree adjacent baseline 否定稳定收益：1024 candidate `1.427`/`1.435`（zev `36.54ns`/`37.02ns`）只小幅好于 baseline `1.409`/`1.399`（zev `37.23ns`/`37.97ns`）；4096 candidate `1.087`/`1.072`（zev `169.26ns`/`176.10ns`）低于 baseline `1.104`/`1.082`（zev `169.82ns`/`175.82ns`）；16384 candidate 明显退化为 `1.132`/`1.137`（zev `645.72ns`/`651.99ns`）vs baseline `1.173`/`1.156`（zev `623.32ns`/`639.78ns`）。该候选不能稳定改善 latest low-margin `i32_minmax_sum`，且大输入 zev 自身变慢；已回滚，不提交实现。后续不要重复当前 fixed1024 first-vector i32 min/max initialization。
 
+- `u32_gather_stride_sum` stride16 10 路 accumulator：为区别已拒绝的 7/9/12/16 路 accumulator、native-vector、large-only native-vector 和 u32 accumulator + periodic flush 形态，尝试把当前接受的 stride16 八路 `u64` scalar accumulator 扩为十路。真实 Highway 1024 focused row 值匹配但明显退化：candidate `1.146`/`1.144`（zev `18.88ns`/`19.00ns`）远低于 post-f8 full diagnostic 当前八路证据 `1.627`/`1.694`（zev `8.99ns`/`9.33ns`）；4096 focused run 在 `u16_count_closed_range` 后、进入后续 reference/check 阶段触发 `BenchmarkMismatch`（日志 `/tmp/zev-bench-logs/u32_gather_stride10_candidate_4096_20260708_005704.log`），因此既未改善低余量 16384 gather row，也引入不可靠运行形态。已回滚，不提交实现；后续不要重复当前 stride16 10 路 u32 gather accumulator 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
