@@ -614,6 +614,8 @@ u8_satadd_blend_store: 0.932
 
 - `f32_masked_l1_distance_sum` fixed512 helper variants：为区别已拒绝的 fixed1536 width、fixed1024 single-accumulator、native eight/two-accumulator、preblend-before-abs、inline boolean route 和 max-zero selected-a 形态，尝试把 2048+ fixed1024 two-accumulator helper 改成 `Fixed(f32,512)` two-accumulator。all-size fixed512 rows 值匹配且 4096 小幅改善到 `1.033`/`1.025`（zev `260.06ns`/`264.55ns` vs fixed1024 baseline `266.61ns`/`270.57ns`），但 16384 退化到 `1.201`/`1.211`（zev `1324.97ns`/`1328.54ns` vs fixed1024 baseline `1241.93ns`/`1257.17ns`）。随后只在 `2048<=len<8192` 使用 fixed512、1024/16384 回退当前路径，4096 反而严重变慢到 `1.244`/`1.252` ratio but zev `379.29ns`/`382.63ns`，收益来自同轮 Highway timing 大幅变慢；1024/16384 未改路径也受 code-layout/timing 扰动。已回滚，不提交实现。后续不要重复 fixed512 all-size 或 medium-only f32 masked-L1 helper variants。
 
+- `i32_minmax_sum` fixed1024 first-vector initialization：为区别已拒绝的 fixed1024 compare+blend/simple size-routed 形态，尝试像已接受的部分 16-bit min/max 路径一样把 `Fixed(i32,1024)` min/max accumulator 从 `splat(data[0])` 初始化改成首个 fixed1024 vector 初始化。真实 Highway rows 值匹配且仍高于 Highway，但 same-worktree adjacent baseline 否定稳定收益：1024 candidate `1.427`/`1.435`（zev `36.54ns`/`37.02ns`）只小幅好于 baseline `1.409`/`1.399`（zev `37.23ns`/`37.97ns`）；4096 candidate `1.087`/`1.072`（zev `169.26ns`/`176.10ns`）低于 baseline `1.104`/`1.082`（zev `169.82ns`/`175.82ns`）；16384 candidate 明显退化为 `1.132`/`1.137`（zev `645.72ns`/`651.99ns`）vs baseline `1.173`/`1.156`（zev `623.32ns`/`639.78ns`）。该候选不能稳定改善 latest low-margin `i32_minmax_sum`，且大输入 zev 自身变慢；已回滚，不提交实现。后续不要重复当前 fixed1024 first-vector i32 min/max initialization。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
