@@ -634,6 +634,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_gather_stride_sum` stride16 same-accumulator unroll16：为区别已拒绝的 16 独立 accumulator、4/5/6/7/9/10/12 accumulator、native-vector、pointer-walk、prefetch 和 noinline 形态，尝试每轮处理 16 个 stride16 row、但仍复用当前 8 个 `u64` accumulator（acc0..acc7 各累加两个位置）以减少 loop overhead而不增加 accumulator register pressure。真实 Highway focused rows 值匹配；1024/4096 仍高于 Highway（1024 `2.087`/`2.102`，4096 `1.948`/`1.983`），但目标 16384 直接低于 Highway：`0.957`/`0.960`（zev `475.72ns`/`478.65ns` vs Highway `455.42ns`/`459.54ns`），明显退化于当前 8-row loop evidence。已回滚，不提交实现；后续不要重复当前 stride16 same-accumulator unroll16 u64 gather shape。
 
+- `u64_gather_stride_sum` direct stride16 benchmark call：为区别已拒绝的 noinline call-isolation 和 accumulator/loop-shape variants，保持当前八路 accumulator helper 不变，新增无 `stride` 参数的 direct stride16 helper，并在 benchmark timing path 对固定 `stride == 16` 直接调用，避免 runtime stride branch/argument。真实 Highway focused rows 值匹配；1024/4096 仍高于 Highway（1024 `2.410`/`1.971`、4096 `2.222`/`1.906`），但 16384 只给出很薄且不稳定的 best-run 改善，avg 仍低于 Highway：initial `1.033`/`0.994`，repeat-15 rerun `1.022`/`0.996`，zev avg `461.99ns` 不优于 current validation baseline `460.84ns`。已回滚，不提交实现；后续不要重复当前 benchmark direct-stride16 call shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
