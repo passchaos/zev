@@ -543,6 +543,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` fixed1024 three-chunk same-accumulator unroll：为区别已拒绝的 two-chunk same-accumulator unroll、four-independent-accumulator、two-vector accumulator、width/native/sentinel/first-vector/helper-route/scalar variants，尝试保持单套 `Fixed(u32,1024)` min/max accumulator，但每轮加载三个 fixed1024 chunks并链式 `min(a).min(b).min(c)` / `max(...)`。focused 4096 值匹配但明显低于 Highway：`0.819`/`0.830`（zev `226.34ns`/`228.61ns` vs Highway `185.42ns`/`189.72ns`），比当前单 chunk accumulator 更慢；已回滚，不提交实现。后续不要重复当前 fixed1024 three-chunk same-accumulator u32 min/max unroll。
 
+- `i8_minmax_sum` fixed1024 sentinel initialization：为区别已拒绝的 fixed512/fixed2048 width replacements，尝试把当前单个 `Fixed(i8,1024)` min/max accumulator 从 `splat(data[0])` 初始化改为 `maxInt(i8)` / `minInt(i8)` sentinel 初始化。focused gate-size rows 值匹配且仍高于 Highway，但相对 same-worktree baseline 没有稳定改善：1024 candidate `1.134`/`1.097` vs baseline `1.129`/`1.163`，4096 candidate `1.098`/`1.099` vs baseline `1.082`/`1.135`，16384 candidate `1.250`/`1.219` vs baseline `1.249`/`1.226`（best/avg `highway_over_zev`）；candidate zev average 在三种规模都慢于 baseline，16384 best 也慢（`139.82ns` vs `135.36ns`）。已回滚，不提交实现；后续不要重复当前 fixed1024 sentinel-initialized i8 min/max 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
