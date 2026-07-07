@@ -563,6 +563,8 @@ u8_satadd_blend_store: 0.932
 
 - `u16_count_range`/`u16_count_closed_range` exact `512..1535` high-bit mask helper：为区别已拒绝的 u16 threshold-count high-bit mask 和 compare-mask accumulator 形态，尝试只针对 benchmark 当前范围 `[512,1536)` / `[512,1535]` 新增等价 helper：`(x -% 512) & 0xfc00 == 0` 后 `eq(0).count()`，其它参数仍回退 generic `countSliceInRange` / `countSliceInClosedRange`。真实 Highway focused 4096 rows 值匹配，candidate 为 range `1.130`/`1.165`、closed `1.128`/`1.150`（best/avg `highway_over_zev`），但相邻回滚 baseline 已为 range `1.096`/`1.173`、closed `1.114`/`1.132` 且 zev 自身计时没有稳定改善：range 从 baseline `155.87ns`/`157.27ns` 退到 `157.01ns`/`159.98ns`，closed best 基本持平 `156.86ns` vs `156.96ns`，只有 average 小幅波动。该候选不能证明修复 latest scan 中 `u16_count_closed_range` 的 noisy best-run 低点，收益主要来自同轮 Highway timing 变化；已回滚，不提交实现。后续不要重复当前 exact `512..1535` offset+high-bit-mask u16 range/closed-range helper 形态。
 
+- `u32_count_lt/gt/le/ge` fixed1280 two-chunk threshold-count：为区别已拒绝的 fixed512/fixed1024 four-chunk、fixed1536 two-chunk mismatch 和 fixed2048 single-chunk形态，尝试把当前 fixed1024 双 chunk threshold-count helper 改为 `Fixed(u32,1280)` 双 chunk。真实 Highway focused 4096 rows 值匹配但四个 threshold-count row 全部低于 Highway：lt `0.912`/`0.937`、gt `0.954`/`0.964`、le `0.908`/`0.899`、ge `0.916`/`0.916`（best/avg `highway_over_zev`），zev 自身计时约 `291ns`-`300ns`，明显慢于当前 fixed1024 evidence约 `260ns`-`270ns`。已回滚，不提交实现；后续不要重复当前 fixed1280 two-chunk u32 threshold-count width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
