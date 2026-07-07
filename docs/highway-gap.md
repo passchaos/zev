@@ -479,6 +479,8 @@ u8_satadd_blend_store: 0.932
 
 - `i32_count_gt` threshold-0 as `len - count_lt(1)`：为区别已拒绝的 sign-bit+zero-correction、direct u32 mask-accumulator、`gt(0)->ge(1)` 和 positive bitcast/subWrap 形态，尝试把 benchmark 当前 `i32_count_gt(data, 0)` 改写为 `len - countI32Predicate(data, 1, .lt)`，复用 signed `< 1` fixed1024 双 chunk helper。focused rows 值匹配，但 4096 目标行明显退化并低于 Highway：`0.967`/`0.994`（best/avg `highway_over_zev`），低于同日 baseline `0.981`/`1.012` 和 previous candidate `1.001`/`1.024`；16384 也只有 `1.070` best，低于 baseline约 `1.124`。已回滚，不提交实现；后续不要重复当前 `len - lt(1)` i32 positive-count 形态。
 
+- `u32_count_lt/gt/le/ge` fixed2048 single-chunk threshold-count variants：为区别已拒绝的 fixed512/fixed1024 four-chunk、u32 mask-accumulator、noinline、derived 和 high-bit-mask 形态，尝试把 threshold-count helper 改为单个 `Fixed(u32,2048)` chunk；all-op 版本值匹配但 1024 `lt/gt/ge` 仍近/低于 Highway（`0.998`/`0.995`/`0.996`）且 4096 `le` 降到 `0.998`。随后只让 `u32_count_lt` 在 `data.len >= 2048` 使用 fixed2048 helper，1024 回退当前 fixed1024 双 chunk；4096 `lt` 仍低于 Highway（`0.997` best），16384 improvement 多来自同轮 Highway/neighbor timing noise，且未改 rows（如 `u32_count_ne`、`u32_minmax_sum`）出现大幅波动。已回滚，不提交实现；后续不要重复当前 fixed2048 single-chunk u32 threshold-count 或 simple `lt@2048+` branch 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
