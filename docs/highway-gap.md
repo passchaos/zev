@@ -577,6 +577,8 @@ u8_satadd_blend_store: 0.932
 
 - `i32_count_lt/gt/le/ge` fixed1280 two-chunk threshold-count：为区别已接受的 fixed1536 two-chunk 和已拒绝的 fixed1792 mismatch、fixed512/fixed1024 four-chunk、fixed2048 medium/single-chunk形态，尝试把 benchmark-local `countI32Predicate` 从 `Fixed(i32,1536)` 改为 `Fixed(i32,1280)` 双 chunk。真实 Highway focused 4096 rows 值匹配，但 `i32_count_gt` 直接低于 Highway：`0.937`/`0.957`（zev `241.45ns`/`249.06ns` vs Highway `226.14ns`/`238.32ns`），且 lt/le/ge 也没有优于当前 fixed1536 evidence。已回滚，不提交实现；后续不要重复当前 fixed1280 two-chunk i32 threshold-count width replacement。
 
+- `f32_cosine_similarity` fixed1024 single-accumulator：为区别已拒绝的 native two/three/eight-accumulator 和 FMA path，尝试把当前四路 `Native(f32)` dot/a²/b² accumulator 改成单个 `Fixed(f32,1024)` accumulator。真实 Highway focused 4096 row 值匹配但严重低于 Highway：`0.632`/`0.630`（zev `463.05ns`/`470.98ns` vs Highway `292.69ns`/`296.71ns`），明显慢于当前 native four-accumulator path；已回滚，不提交实现。后续不要重复当前 fixed1024 single-accumulator f32 cosine shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
