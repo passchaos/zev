@@ -9641,7 +9641,7 @@ fn benchmarkF32L1DistanceSum(io: std.Io, a: []const f32, b: []const f32, iterati
 }
 
 fn benchmarkF32MaskedL1DistanceSum(io: std.Io, a: []const f32, b: []const f32, iterations: usize, repeats: usize) !BenchmarkResult {
-    const zev_fn: *const fn ([]const f32, []const f32) f32 = if (a.len >= 2048) zevF32MaskedL1DistanceSumFixed1024 else zevF32MaskedL1DistanceSum;
+    const zev_fn: *const fn ([]const f32, []const f32) f32 = if (a.len >= 8192) zevF32MaskedL1DistanceSumFixed1024 else zevF32MaskedL1DistanceSum;
     const zev_ref = zev_fn(a, b);
     const hwy_ref = hwy_f32_masked_l1_distance_sum(a.ptr, b.ptr, a.len);
     if (!approximatelyEqual(zev_ref, hwy_ref)) return error.BenchmarkMismatch;
