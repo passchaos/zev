@@ -902,6 +902,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_ne` fixed1024 mask-to-u32 accumulator：为区别当前 `len - zevU32CountEq(...)` 派生路径、已拒绝的 u32 equality width replacements 和 threshold-count mask-accumulator 形态，尝试只把 `zevU32CountNe` 改成两个 `Fixed(u32,1024)` compare-mask-to-`u32` accumulator，`u32_count_eq` 与 threshold-count routes 不变。真实 Highway 16384 focused row 值匹配，candidate 为 `1.084`/`1.106`（zev `1087.88ns`/`1129.15ns`，日志 `/tmp/zev-bench-logs/u32_count_ne_mask_acc_candidate_16384_20260709_000819.log`），但回滚后的相邻 baseline 为 `1.208`/`1.094`（zev `933.69ns`/`1076.35ns`，日志 `/tmp/zev-bench-logs/u32_count_ne_mask_acc_adjacent_baseline_16384_20260709_001015.log`）。candidate 自身 best/avg zev timing 均慢于 current derived path，avg-ratio 仅来自同轮 Highway timing 变慢；未形成稳定 zev speedup，已回滚不提交实现。后续不要重复当前 fixed1024 mask-to-u32 accumulator u32 not-equal shape。
 
+- `u32_count_eq` fixed1024 four-chunk equality loop：为区别已拒绝的 u32 equality width replacements、threshold-count four-chunk variants 和 not-equal mask-accumulator 形态，尝试保持 `Fixed(u32,1024)` 宽度但把当前 equality-count hot loop 从两个 fixed1024 chunks 展开为四个 chunks，`u32_count_ne` 继续从 equality 派生。真实 Highway 16384 focused row 值匹配，candidate 为 `1.214`/`1.087`（zev `996.14ns`/`1160.83ns`，日志 `/tmp/zev-bench-logs/u32_count_eq_fourchunk_candidate_16384_20260709_002501.log`），但回滚后的相邻 two-chunk baseline 更快：`1.241`/`1.135`（zev `972.64ns`/`1118.61ns`，日志 `/tmp/zev-bench-logs/u32_count_eq_fourchunk_adjacent_baseline_16384_20260709_002652.log`）。四 chunk 形态增加 code/register pressure，best/avg 均未改善 current path；已回滚不提交实现。后续不要重复当前 fixed1024 four-chunk u32 equality-count loop。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
