@@ -721,6 +721,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_scatter_stride_store` stride16 unroll12：为区别已拒绝的 unroll2/3/5/6/7/8/9/10/16、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 四路 scalar store unroll 扩到十二路。真实 Highway 16384 focused row 值匹配但退化到 near/sub-parity：candidate `1.000`/`0.996`（zev `1065.47ns`/`1073.88ns` vs Highway `1065.95ns`/`1069.22ns`），明显慢于 current unroll4 evidence约 `1061ns`/`1065ns`，且同轮 `f32_muladd_store` avg 也低于 Highway，说明全轮噪声/布局风险较大。已回滚，不提交实现；后续不要重复当前 stride16 unroll12 u32 scatter shape。
 
+- `u64_gather_stride_sum` stride16 11 路 accumulator：为区别已拒绝的 4/5/6/7/9/10/12/16 路 accumulator、same-accumulator unroll、native-vector、pointer-walk、prefetch、direct-call 和 noinline 形态，尝试把当前 stride16 八路独立 accumulator 扩到 11 路。真实 Highway 16384 focused row 值匹配，但 candidate 只有 `1.011`/`0.996`（zev `450.21ns`/`457.33ns` vs Highway `454.99ns`/`455.53ns`），avg 仍低于 Highway且 best-run 慢于 current eight-row loop evidence约 `440ns`。相邻回滚 baseline 同轮出现 Highway/gather 明显 outlier（`1.522`/`1.452`、Highway `738ns` 级），不能作为正面证据。已回滚，不提交实现；后续不要重复当前 stride16 11 路 u64 gather accumulator 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
