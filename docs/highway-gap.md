@@ -739,6 +739,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` stride16 unroll19：为区别已拒绝的 unroll8/12/13/14/15/17/18/20/24/32、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 十六路 scalar store unroll 扩到十九路。真实 Highway 16384 focused row 值匹配但退化到 near-parity：candidate `1.003`/`1.001`（zev `1371.30ns`/`1376.06ns` vs Highway `1375.37ns`/`1377.90ns`），低于当前 unroll16 evidence约 `1.006`--`1.014` and zev `1363ns`--`1377ns`，没有改善低余量；已回滚，不提交实现。后续不要重复当前 stride16 unroll19 u64 scatter shape。
 
+- `u64_count_eq/ne` fixed896 width candidate：为区别已拒绝的 fixed512/768/1280/1536/2048 width replacements、manual two-chunk loop 和 `len - eq` 派生形态，尝试把 benchmark-local `zevU64CountEq`/`zevU64CountNe` 从 `Fixed(u64,1024).countSliceEq/Ne` 改为 `Fixed(u64,896).countSliceEq/Ne`。真实 Highway 16384 focused rows 值匹配，但相邻 baseline 否定稳定收益：candidate eq/ne 为 `1.095`/`1.092`、`1.070`/`1.067`（zev `2009.56ns`/`2037.37ns` 与 `2008.88ns`/`2036.98ns`），回滚后的 fixed1024 baseline 为 `1.096`/`1.101`、`1.070`/`1.075`（zev `2009.85ns`/`2020.05ns` 与 `2009.52ns`/`2023.10ns`）。best-run 变化仅噪声级，avg zev 明显变慢；同时派生的 `gt/le/ge` rows受同轮 Highway/outlier噪声影响，不能作为正面证据。已回滚，不提交实现；后续不要重复当前 fixed896 u64 equality/not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
