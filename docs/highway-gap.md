@@ -831,6 +831,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_count_eq/ne` fixed896 width candidate：为区别已拒绝的 fixed512/768/1280/1536/2048 width replacements、manual two-chunk loop 和 `len - eq` 派生形态，尝试把 benchmark-local `zevU64CountEq`/`zevU64CountNe` 从 `Fixed(u64,1024).countSliceEq/Ne` 改为 `Fixed(u64,896).countSliceEq/Ne`。真实 Highway 16384 focused rows 值匹配，但相邻 baseline 否定稳定收益：candidate eq/ne 为 `1.095`/`1.092`、`1.070`/`1.067`（zev `2009.56ns`/`2037.37ns` 与 `2008.88ns`/`2036.98ns`），回滚后的 fixed1024 baseline 为 `1.096`/`1.101`、`1.070`/`1.075`（zev `2009.85ns`/`2020.05ns` 与 `2009.52ns`/`2023.10ns`）。best-run 变化仅噪声级，avg zev 明显变慢；同时派生的 `gt/le/ge` rows受同轮 Highway/outlier噪声影响，不能作为正面证据。已回滚，不提交实现；后续不要重复当前 fixed896 u64 equality/not-equal width replacement。
 
+
+- `f64_sqrt_store` fixed1024 width after accepted fixed512：为区别已拒绝的 native-width two/three/four chunk unroll，并在 fixed512 已接受后测试更宽的 vector width，尝试把 `zevF64SqrtStore` 从 `Fixed(f64,512)` 改为 `Fixed(f64,1024)`，保持 scalar tail 与真实 Highway `ScalableTag<double>` + `Sqrt`/`Store` baseline 不变。真实 Highway focused rows 值匹配，但相对 accepted fixed512 没有稳定改善：4096 candidate 为 `1.002`/`1.001`（zev `3082.97ns`/`3090.97ns`，日志 `/tmp/zev-bench-logs/f64_sqrt_fixed1024_candidate_4096_20260708_203426.log`），adjacent fixed512 baseline 为 `1.001`/`0.998`（zev `3084.68ns`/`3166.82ns`，日志 `/tmp/zev-bench-logs/f64_sqrt_fixed1024_adjacent_baseline_4096_20260708_203621.log`），变化主要是 avg noise；1024 candidate 只有 `1.001`/`1.001`（zev `771.73ns`/`773.81ns`，日志 `/tmp/zev-bench-logs/f64_sqrt_fixed1024_candidate_1024_20260708_203826.log`），低于 accepted fixed512 1024 evidence `1.004`/`1.003`（zev `769.87ns`/`772.20ns`）。该 wider f64 sqrt-store width 没有优于已接受 fixed512 path，已回滚不提交实现；后续不要重复当前 fixed1024 f64 sqrt-store width replacement，除非配合不同 dispatch/call-shape strategy。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
