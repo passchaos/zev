@@ -875,6 +875,9 @@ u8_satadd_blend_store: 0.932
 
 - `u32_gather_stride_sum` stride16 pairwise final reduction：为区别已拒绝的 accumulator-count、same-accumulator unroll、direct-call、native-vector、u32 accumulator、prefetch/staged-load、wrapping-add 和 periodic-fold 形态，尝试保持当前八路 scalar accumulator loop不变，只把最终 `acc0+...+acc7` 改成 pairwise grouping `(acc0+acc1)+(acc2+acc3)+...`。真实 Highway 16384 focused row 值匹配，candidate `1.029`/`1.020`（zev `338.53ns`/`347.08ns`，日志 `/tmp/zev-bench-logs/u32_gather_pairwise_final_candidate_16384_20260708_224233.log`）不优于 adjacent baseline `1.031`/`1.012`（zev `329.38ns`/`341.80ns`，日志 `/tmp/zev-bench-logs/u32_gather_pairwise_final_adjacent_baseline_16384_20260708_224437.log`）；best-run zev 明显更慢，avg 改善仅噪声级。已回滚不提交实现；后续不要重复当前 u32 gather pairwise-final-reduction shape。
 
+
+- `u32_scatter_stride_store` large-input write-prefetch512：为区别已接受的 large-input write-prefetch256 和已拒绝的 medium-prefetch/unroll/direct-call/native-vector/pointer-walk/noinline 形态，尝试把 `rows >= 1024` 四路 store loop 的预取距离从 `out[index + 256]` 扩到 `out[index + 512]`，循环条件改为 `r + 36 <= rows` 保证预取地址界内。真实 Highway 16384 focused row 值匹配，但 candidate average 直接低于 Highway：`1.015`/`0.973`（zev `1078.78ns`/`1174.43ns` vs Highway `1094.97ns`/`1142.66ns`，日志 `/tmp/zev-bench-logs/u32_scatter_prefetch512_candidate_16384_20260708_230157.log`），不优于当前 prefetch256 evidence；已回滚不提交实现。后续不要重复当前 large-input u32 scatter write-prefetch512 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
