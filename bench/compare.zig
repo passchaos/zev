@@ -5135,6 +5135,28 @@ fn zevU32MinmaxSum(data: []const u32) u64 {
     return @as(u64, min_value) + @as(u64, max_value);
 }
 
+fn zevU32MinmaxSumSmallFirstVector(data: []const u32) u64 {
+    if (data.len == 0) return 0;
+
+    const V = zev.Fixed(u32, 1024);
+    var i: usize = 0;
+    var min_v = V.load(data[i..]);
+    var max_v = min_v;
+    i += V.lane_count;
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        const v = V.load(data[i..]);
+        min_v = min_v.min(v);
+        max_v = max_v.max(v);
+    }
+    var min_value = min_v.reduceMin();
+    var max_value = max_v.reduceMax();
+    while (i < data.len) : (i += 1) {
+        min_value = @min(min_value, data[i]);
+        max_value = @max(max_value, data[i]);
+    }
+    return @as(u64, min_value) + @as(u64, max_value);
+}
+
 noinline fn zevU32MaskedMinmaxSum(data: []const u32, threshold: u32) u64 {
     if (data.len == 0) return 0;
 
@@ -18405,7 +18427,8 @@ fn benchmarkU32MaskedAbsdiff(io: std.Io, a: []const u32, b: []const u32, thresho
 }
 
 fn benchmarkU32Minmax(io: std.Io, data: []u32, iterations: usize, repeats: usize) !BenchmarkResult {
-    const zev_ref = zevU32MinmaxSum(data);
+    const use_small_first_vector = data.len < 2048;
+    const zev_ref = if (use_small_first_vector) zevU32MinmaxSumSmallFirstVector(data) else zevU32MinmaxSum(data);
     const hwy_ref = hwy_u32_minmax_sum(data.ptr, data.len);
     if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
 
@@ -18426,7 +18449,7 @@ fn benchmarkU32Minmax(io: std.Io, data: []u32, iterations: usize, repeats: usize
             for (0..iterations) |_| {
                 data[mutation_index] = salt & 1;
                 salt +%= 1;
-                zev_acc +%= zevU32MinmaxSum(data);
+                zev_acc +%= if (use_small_first_vector) zevU32MinmaxSumSmallFirstVector(data) else zevU32MinmaxSum(data);
             }
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
@@ -18456,7 +18479,7 @@ fn benchmarkU32Minmax(io: std.Io, data: []u32, iterations: usize, repeats: usize
             for (0..iterations) |_| {
                 data[mutation_index] = salt & 1;
                 salt +%= 1;
-                zev_acc +%= zevU32MinmaxSum(data);
+                zev_acc +%= if (use_small_first_vector) zevU32MinmaxSumSmallFirstVector(data) else zevU32MinmaxSum(data);
             }
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
