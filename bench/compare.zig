@@ -7175,7 +7175,7 @@ fn zevU32ScatterStride16Unrolled4(data: []const u32, out: []u32, rows: usize, st
     var index: usize = 0;
     if (rows >= 1024) {
         while (r + 20 <= rows) : (r += 4) {
-            @prefetch(&out[index + 256], .{ .rw = .write, .locality = 0 });
+            @prefetch(&out[index + 256], .{ .rw = .write, .locality = 3 });
             out[index] = data[r];
             out[index + 16] = data[r + 1];
             out[index + 32] = data[r + 2];
