@@ -960,6 +960,9 @@ u8_satadd_blend_store: 0.932
 
 - `f64_sqrt_store` fixed256 width：为区别已接受的 fixed512 single-loop、已拒绝的 fixed640/fixed768/fixed1024 width 和 native-width two/three/four chunk unroll，尝试把 f64 sqrt+store loop 改成 `Fixed(f64,256)`。真实 Highway 4096 focused row 值匹配但 best-run 低于 Highway：candidate `0.999`/`1.000`（zev `3095.77ns`/`3100.24ns` vs Highway `3093.56ns`/`3101.45ns`，日志 `/tmp/zev-bench-logs/f64_sqrt_fixed256_candidate_4096_20260709_051514.log`），不优于 accepted fixed512 parity evidence；已回滚不提交实现。后续不要重复当前 f64 sqrt-store fixed256 width replacement。
 
+
+- `u64_scatter_stride_store` large-input write-prefetch192：为区别已接受的 large-input write-prefetch256 locality0、已拒绝的 prefetch128/prefetch384/prefetch512/locality3/medium-prefetch 和 unroll/direct-call/native-vector/pointer-walk/noinline 形态，尝试把 `rows >= 1024` 十路 store loop 的预取距离从 `out[index + 256]` 缩短到 `out[index + 192]`，循环条件改为 `r + 22 <= rows` 保证预取地址界内。真实 Highway 16384 focused row 值匹配且仍高于 Highway，但 candidate 没有形成稳定 zev speedup：candidate `1.019`/`1.016`（zev `1354.47ns`/`1360.07ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch192_candidate_16384_20260709_051916.log`）vs adjacent accepted prefetch256 baseline `1.013`/`1.013`（zev `1353.14ns`/`1365.73ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch192_adjacent_baseline_16384_20260709_052343.log`）。candidate best-run is slower and average-only improvement is noise-level, so it does not improve the low-margin scatter row; 已回滚不提交实现。后续不要重复当前 large-input u64 scatter write-prefetch192 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
