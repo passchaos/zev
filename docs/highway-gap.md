@@ -843,6 +843,9 @@ u8_satadd_blend_store: 0.932
 
 - `i32_count_lt/gt/le/ge` fixed1664 two-chunk threshold-count：为区别已接受的 fixed1536 two-chunk、已拒绝的 fixed1280/fixed1792/fixed2048 width variants、fixed512/fixed1024 four-chunk mismatch 和 zero-threshold lowering variants，尝试把 benchmark-local `countI32Predicate` 从 `Fixed(i32,1536)` 改为邻近的 `Fixed(i32,1664)` 双 chunk。真实 Highway 4096 focused run 中 `i32_count_eq`/`i32_count_ne` 值匹配并高于 Highway后，进入 threshold-count reference/check 阶段触发 `BenchmarkMismatch`（日志 `/tmp/zev-bench-logs/i32_count_fixed1664_candidate_4096_20260708_205829.log`），说明该 width 在当前 benchmark shape 下语义/布局不可靠；已回滚不提交实现。后续不要重复当前 fixed1664 two-chunk i32 threshold-count width replacement，需要先定位 mismatch 或采用不同 lowering。
 
+
+- `u32_count_lt/gt/le/ge` fixed12288 small/medium width：为区别已接受的 `Fixed(u32,16384)` small/medium route，以及已拒绝的 fixed32768/fixed2048/fixed1536/fixed1280/fixed768/fixed512/fixed1024 variants，尝试把 `data.len < 8192` 路径改为 `Fixed(u32,12288)` compare-count。真实 Highway 4096 focused rows 值匹配，但四个 threshold-count row 全部直接低于 Highway：lt/gt/le/ge 为 `0.912`/`0.887`/`0.919`/`0.890` best，avg `0.907`/`0.895`/`0.922`/`0.879`（zev `291.99ns`/`299.45ns`/`291.03ns`/`300.26ns`，日志 `/tmp/zev-bench-logs/u32_count_fixed12288_candidate_4096_20260708_210202.log`），明显慢于 current fixed16384 path约 `250ns` 级 evidence；已回滚不提交实现。后续不要重复当前 fixed12288 small/medium u32 threshold-count width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
