@@ -7177,7 +7177,8 @@ fn zevU64ScatterStride16SizeTuned(data: []const u64, out: []u64, rows: usize, st
     var r: usize = 0;
     var index: usize = 0;
     if (rows >= 1024) {
-        while (r + 10 <= rows) : (r += 10) {
+        while (r + 26 <= rows) : (r += 10) {
+            @prefetch(&out[index + 256], .{ .rw = .write, .locality = 0 });
             out[index] = data[r];
             out[index + 16] = data[r + 1];
             out[index + 32] = data[r + 2];
