@@ -840,6 +840,9 @@ u8_satadd_blend_store: 0.932
 
 - `f64_negative_squared_distance_sum` large-input fixed512 four-accumulator split：为区别已拒绝的 small-input three/five/seven-accumulator variants、fixed1024 width、native-width four-accumulator、preblend-before-square 和 post-FMA blend 形态，尝试只把 `a.len >= 2048` 的当前三路 `Fixed(f64,512)` negative-mask squared-distance accumulator 扩为四路，1024 小输入六路 path 不变。真实 Highway 4096 focused row 值匹配，candidate 为 `1.265`/`1.265`（zev `612.47ns`/`618.77ns`，日志 `/tmp/zev-bench-logs/f64_neg_sqdist_large_fouracc_candidate_4096_20260708_205002.log`），但 adjacent accepted three-accumulator baseline 更快：`1.311`/`1.305`（zev `592.03ns`/`600.17ns`，日志 `/tmp/zev-bench-logs/f64_neg_sqdist_large_fouracc_adjacent_baseline_4096_20260708_205149.log`）。candidate 增加 accumulator/register pressure，未改善 low-margin row；已回滚不提交实现。后续不要重复当前 large-input fixed512 four-accumulator f64 negative squared-distance shape。
 
+
+- `i32_count_lt/gt/le/ge` fixed1664 two-chunk threshold-count：为区别已接受的 fixed1536 two-chunk、已拒绝的 fixed1280/fixed1792/fixed2048 width variants、fixed512/fixed1024 four-chunk mismatch 和 zero-threshold lowering variants，尝试把 benchmark-local `countI32Predicate` 从 `Fixed(i32,1536)` 改为邻近的 `Fixed(i32,1664)` 双 chunk。真实 Highway 4096 focused run 中 `i32_count_eq`/`i32_count_ne` 值匹配并高于 Highway后，进入 threshold-count reference/check 阶段触发 `BenchmarkMismatch`（日志 `/tmp/zev-bench-logs/i32_count_fixed1664_candidate_4096_20260708_205829.log`），说明该 width 在当前 benchmark shape 下语义/布局不可靠；已回滚不提交实现。后续不要重复当前 fixed1664 two-chunk i32 threshold-count width replacement，需要先定位 mismatch 或采用不同 lowering。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
