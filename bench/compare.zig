@@ -1828,7 +1828,28 @@ noinline fn zevF32ClampSum(data: []const f32, lo: f32, hi: f32) f32 {
     var acc1 = V.zero();
     var acc2 = V.zero();
     var acc3 = V.zero();
+    var acc4 = V.zero();
+    var acc5 = V.zero();
+    var acc6 = V.zero();
+    var acc7 = V.zero();
     var i: usize = 0;
+    while (i + V.lane_count * 8 <= data.len) : (i += V.lane_count * 8) {
+        inline for (0..8) |chunk| {
+            const j = i + chunk * V.lane_count;
+            const v = V.load(data[j..]).clamp(lo_v, hi_v);
+            switch (chunk) {
+                0 => acc0 = acc0.add(v),
+                1 => acc1 = acc1.add(v),
+                2 => acc2 = acc2.add(v),
+                3 => acc3 = acc3.add(v),
+                4 => acc4 = acc4.add(v),
+                5 => acc5 = acc5.add(v),
+                6 => acc6 = acc6.add(v),
+                7 => acc7 = acc7.add(v),
+                else => unreachable,
+            }
+        }
+    }
     while (i + V.lane_count * 4 <= data.len) : (i += V.lane_count * 4) {
         inline for (0..4) |chunk| {
             const j = i + chunk * V.lane_count;
@@ -1842,7 +1863,7 @@ noinline fn zevF32ClampSum(data: []const f32, lo: f32, hi: f32) f32 {
             }
         }
     }
-    var acc = acc0.add(acc1).add(acc2).add(acc3);
+    var acc = acc0.add(acc1).add(acc2).add(acc3).add(acc4).add(acc5).add(acc6).add(acc7);
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         acc = acc.add(V.load(data[i..]).clamp(lo_v, hi_v));
     }
