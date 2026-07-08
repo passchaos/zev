@@ -2716,6 +2716,39 @@ noinline fn zevF32MaskedSquaredDistanceSum(a: []const f32, b: []const f32) f32 {
 noinline fn zevF32NegativeSquaredDistanceSum(a: []const f32, b: []const f32) f32 {
     const V = zev.Native(f32);
     const zero = V.zero();
+    if (a.len >= 8192) {
+        var acc0 = zero;
+        var acc1 = zero;
+        var acc2 = zero;
+        var i: usize = 0;
+        while (i + V.lane_count * 3 <= a.len) : (i += V.lane_count * 3) {
+            const a0 = V.load(a[i..]);
+            const d0 = a0.sub(V.load(b[i..]));
+            acc0 = acc0.add(V.blend(a0.lt(zero), d0.mul(d0), zero));
+            const a1 = V.load(a[i + V.lane_count ..]);
+            const d1 = a1.sub(V.load(b[i + V.lane_count ..]));
+            acc1 = acc1.add(V.blend(a1.lt(zero), d1.mul(d1), zero));
+            const a2 = V.load(a[i + V.lane_count * 2 ..]);
+            const d2 = a2.sub(V.load(b[i + V.lane_count * 2 ..]));
+            acc2 = acc2.add(V.blend(a2.lt(zero), d2.mul(d2), zero));
+        }
+        var acc = acc0.add(acc1).add(acc2);
+        while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+            const av = V.load(a[i..]);
+            const diff = av.sub(V.load(b[i..]));
+            const squared = diff.mul(diff);
+            acc = acc.add(V.blend(av.lt(zero), squared, zero));
+        }
+        var total = acc.reduceAdd();
+        while (i < a.len) : (i += 1) {
+            if (a[i] < 0.0) {
+                const diff = a[i] - b[i];
+                total += diff * diff;
+            }
+        }
+        return total;
+    }
+
     var acc0 = zero;
     var acc1 = zero;
     var acc2 = zero;
