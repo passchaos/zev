@@ -6684,7 +6684,26 @@ inline fn zevU64CountEq(data: []const u64, value: u64) u64 {
 }
 
 inline fn zevU64CountNe(data: []const u64, value: u64) u64 {
-    return zev.Fixed(u64, 1024).countSliceNe(data, value);
+    const V = zev.Fixed(u64, 1024);
+    const value_v = V.splat(value);
+    const one = V.splat(1);
+    const zero = V.zero();
+    var acc0 = zero;
+    var acc1 = zero;
+    var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        acc0 = acc0.add(V.load(data[i..]).ne(value_v).select(u64, one, zero));
+        acc1 = acc1.add(V.load(data[i + V.lane_count ..]).ne(value_v).select(u64, one, zero));
+    }
+    var acc = acc0.add(acc1);
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        acc = acc.add(V.load(data[i..]).ne(value_v).select(u64, one, zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        total += @intFromBool(data[i] != value);
+    }
+    return total;
 }
 
 inline fn zevU64CountLt(data: []const u64, threshold: u64) u64 {
