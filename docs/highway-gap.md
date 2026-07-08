@@ -945,6 +945,9 @@ u8_satadd_blend_store: 0.932
 
 - `u32_gather_stride_sum` stride16 2 路 accumulator：为区别已拒绝的 3/4/5/6/7/9/10/12/16 路 accumulator、same-accumulator unroll、native-vector、u32 accumulator、direct-call、prefetch/staged-load、wrapping-add、periodic-fold、pairwise-final 和 pointer-walk 形态，尝试把当前 stride16 八路 scalar gather checksum 缩到两路独立 `u64` accumulator。真实 Highway 16384 focused row 值匹配且仍略高于 Highway，candidate 为 `1.020`/`1.014`（zev `319.25ns`/`326.02ns`，日志 `/tmp/zev-bench-logs/u32_gather_stride2_candidate_16384_20260709_044021.log`），但 adjacent current baseline 为 `1.019`/`1.014`（zev `320.14ns`/`326.30ns`，日志 `/tmp/zev-bench-logs/u32_gather_stride2_adjacent_baseline_16384_20260709_044225.log`）。The best-run difference is under 1ns and average is effectively identical, so this is not a stable low-margin improvement; 已回滚不提交实现。后续不要重复当前 stride16 2 路 u32 gather accumulator 形态。
 
+
+- `u64_scatter_stride_store` large-input write-prefetch512：为区别已接受的 large-input write-prefetch256 locality0、已拒绝的 locality3、medium-prefetch 和 unroll/direct-call/native-vector/pointer-walk/noinline 形态，尝试把 `rows >= 1024` 十路 store loop 的预取距离从 `out[index + 256]` 扩到 `out[index + 512]`，循环条件改为 `r + 42 <= rows` 保证预取地址界内。真实 Highway 16384 focused row 值匹配且仍高于 Highway，但 candidate 明显慢于 adjacent accepted prefetch256 baseline：candidate `1.013`/`1.009`（zev `1362.88ns`/`1368.56ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch512_candidate_16384_20260709_044700.log`）vs baseline `1.021`/`1.018`（zev `1353.30ns`/`1357.89ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch512_adjacent_baseline_16384_20260709_045007.log`）。Longer prefetch distance did not improve the low-margin scatter row; 已回滚不提交实现。后续不要重复当前 large-input u64 scatter write-prefetch512 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
