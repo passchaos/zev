@@ -735,6 +735,8 @@ u8_satadd_blend_store: 0.932
 
 - `f64_count_ne` large-input fixed960 branch：为区别已拒绝的 fixed512 all-size、fixed2048/size-gated、fixed768/fixed896/fixed1152/fixed1280/fixed1536 large、native direct、bitwise/equality/scalar/noinline/shortcut/mask-accumulator variants，尝试在当前 small/medium fixed512 + large fixed1024 route 中只把 8192+ large path改成 `Fixed(f64,960).countSliceNe`。真实 Highway 16384 focused row 值匹配但比 fixed896 更差且直接低于 Highway：candidate `0.868`/`0.875`（zev `2199.38ns`/`2216.15ns` vs Highway `1908.71ns`/`1938.38ns`），明显慢于 current fixed1024 large path约 `1810ns`--`1850ns` zev；已回滚，不提交实现。后续不要重复当前 fixed960 large-input f64 not-equal width replacement。
 
+- `u64_scatter_stride_store` stride16 unroll13：为区别已拒绝的 unroll8/12/14/15/17/18/20/24/32、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 十六路 scalar store unroll 缩到十三路。真实 Highway 16384 focused rows 值匹配，初测 candidate `1.010`/`1.003`（zev `1362.94ns`/`1378.18ns`），但相邻 baseline为 `1.008`/`1.008`（zev `1365.05ns`/`1371.07ns`），candidate average zev 变慢；repeat-11 candidate 为 `1.007`/`1.007`（zev `1365.75ns`/`1373.67ns`），低于/不优于 baseline。未形成稳定 zev speedup或低余量改善；已回滚，不提交实现。后续不要重复当前 stride16 unroll13 u64 scatter shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
