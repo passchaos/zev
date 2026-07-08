@@ -727,6 +727,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_eq/ne` fixed512 width candidate：为区别当前 fixed1024 双 chunk equality-count 和已拒绝的 threshold-count width variants，尝试把 benchmark-local `zevU32CountEq` 的 `V` 从 `Fixed(u32,1024)` 改为 `Fixed(u32,512)`，`zevU32CountNe` 继续从 `len - eq` 派生。真实 Highway 16384 focused rows 值匹配，但 target eq/ne 明显退化：candidate eq/ne `1.051`/`1.031`、`1.025`/`1.030`（zev `1060.65ns`/`1087.42ns` 与 `1057.55ns`/`1064.47ns`）低于回滚后的 adjacent fixed1024 baseline `1.106`/`1.098`、`1.077`/`1.089`（zev `1008.21ns`/`1032.74ns` 与 `1008.45ns`/`1014.76ns`）。该 width replacement 不改善 low-margin equality/not-equal rows；已回滚，不提交实现。后续不要重复当前 fixed512 u32 equality/not-equal width replacement。
 
+- `u32_count_eq/ne` fixed2048 width candidate：为区别当前 fixed1024 双 chunk equality-count、已拒绝的 fixed512 equality width 和 threshold-count fixed2048 形态，尝试把 benchmark-local `zevU32CountEq` 的 `V` 从 `Fixed(u32,1024)` 改为 `Fixed(u32,2048)`，`zevU32CountNe` 继续从 `len - eq` 派生。真实 Highway 16384 focused rows 值匹配，但 target eq/ne 明显退化：candidate eq/ne `1.068`/`1.067`、`1.038`/`1.039`（zev `1046.84ns`/`1060.53ns` 与 `1045.82ns`/`1061.76ns`），低于当前 fixed1024 adjacent baseline `1.106`/`1.098`、`1.077`/`1.089`（zev `1008.21ns`/`1032.74ns` 与 `1008.45ns`/`1014.76ns`）。该 wider equality width also perturbed `u32_count_le/ge` averages below parity in the same run, so it is not a stable improvement；已回滚，不提交实现。后续不要重复当前 fixed2048 u32 equality/not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
