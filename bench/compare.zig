@@ -6848,7 +6848,7 @@ noinline fn zevU64FilterSum(data: []const u64, threshold: u64) u64 {
 
 noinline fn zevU8FilterSum(data: []const u8, threshold: u8) u64 {
     @setEvalBranchQuota(4096);
-    const V = zev.Native(u8);
+    const V = zev.Fixed(u8, 1024);
     const threshold_v = V.splat(threshold);
     const zero = V.zero();
     var total: u64 = 0;
