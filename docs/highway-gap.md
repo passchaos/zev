@@ -733,6 +733,8 @@ u8_satadd_blend_store: 0.932
 
 - `f64_count_ne` large-input fixed896 branch：为区别已拒绝的 fixed512 all-size、fixed2048/size-gated、fixed768/fixed1152/fixed1280/fixed1536 large、native direct、bitwise/equality/scalar/noinline/shortcut/mask-accumulator variants，尝试在当前 small/medium fixed512 + large fixed1024 route 中只把 8192+ large path改成 `Fixed(f64,896).countSliceNe`。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.921`/`0.923`（zev `2069.90ns`/`2100.99ns` vs Highway `1906.30ns`/`1938.28ns`），明显慢于 current fixed1024 large path约 `1810ns`--`1850ns` zev；已回滚，不提交实现。后续不要重复当前 fixed896 large-input f64 not-equal width replacement。
 
+- `f64_count_ne` large-input fixed960 branch：为区别已拒绝的 fixed512 all-size、fixed2048/size-gated、fixed768/fixed896/fixed1152/fixed1280/fixed1536 large、native direct、bitwise/equality/scalar/noinline/shortcut/mask-accumulator variants，尝试在当前 small/medium fixed512 + large fixed1024 route 中只把 8192+ large path改成 `Fixed(f64,960).countSliceNe`。真实 Highway 16384 focused row 值匹配但比 fixed896 更差且直接低于 Highway：candidate `0.868`/`0.875`（zev `2199.38ns`/`2216.15ns` vs Highway `1908.71ns`/`1938.38ns`），明显慢于 current fixed1024 large path约 `1810ns`--`1850ns` zev；已回滚，不提交实现。后续不要重复当前 fixed960 large-input f64 not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
