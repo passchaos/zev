@@ -898,6 +898,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_scatter_stride_store` large-input write-prefetch locality1：为区别已接受的 prefetch256 locality3、旧 locality0 baseline、已拒绝的 locality2、prefetch128/prefetch512 和 medium-prefetch/unroll/direct-call/native-vector/pointer-walk/noinline 形态，尝试保持 `out[index + 256]` 距离但把 locality 从 `3` 改为 `1`。真实 Highway 16384 focused row 值匹配，但 candidate 只有 `1.015`/`1.006`（zev `1107.51ns`/`1152.14ns` vs Highway `1123.78ns`/`1159.57ns`，日志 `/tmp/zev-bench-logs/u32_scatter_prefetch_l1_candidate_16384_20260708_235711.log`），zev timing 明显慢于 accepted locality3 evidence/validation约 `1077ns`--`1082ns` best and `1120ns`--`1121ns` avg；已回滚不提交实现。后续不要重复当前 u32 scatter prefetch locality1 shape。
 
+- `u32_count_ne` fixed1024 mask-to-u32 accumulator：为区别当前 `len - zevU32CountEq(...)` 派生路径、已拒绝的 u32 equality width replacements 和 threshold-count mask-accumulator 形态，尝试只把 `zevU32CountNe` 改成两个 `Fixed(u32,1024)` compare-mask-to-`u32` accumulator，`u32_count_eq` 与 threshold-count routes 不变。真实 Highway 16384 focused row 值匹配，candidate 为 `1.084`/`1.106`（zev `1087.88ns`/`1129.15ns`，日志 `/tmp/zev-bench-logs/u32_count_ne_mask_acc_candidate_16384_20260709_000819.log`），但回滚后的相邻 baseline 为 `1.208`/`1.094`（zev `933.69ns`/`1076.35ns`，日志 `/tmp/zev-bench-logs/u32_count_ne_mask_acc_adjacent_baseline_16384_20260709_001015.log`）。candidate 自身 best/avg zev timing 均慢于 current derived path，avg-ratio 仅来自同轮 Highway timing 变慢；未形成稳定 zev speedup，已回滚不提交实现。后续不要重复当前 fixed1024 mask-to-u32 accumulator u32 not-equal shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
