@@ -837,6 +837,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` medium-input write-prefetch branch：为区别已接受的 `rows >= 1024` 大输入十路 store + prefetch route，以及已拒绝的 u32 medium-prefetch、u64 all-size/large-only unroll 和 direct-call/native-vector/pointer-walk/noinline 形态，尝试只在当前小/中输入十六路 store loop 中加入 `@prefetch(&out[index + 256])`，循环条件改为 `r + 32 <= rows`，让 4096 gate row 也预取下一批 stride16 output cache line。真实 Highway 4096 focused row 值匹配，但 candidate `u64_scatter_stride_store` 为 `1.012`/`1.012`（zev `64.17ns`/`64.20ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_prefetch_candidate_4096_20260708_204229.log`），adjacent accepted baseline 同为 `1.012`/`1.012`（zev `64.18ns`/`65.21ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_prefetch_adjacent_baseline_4096_20260708_204522.log`）。best-run 只是同档噪声，未形成 zev 自身速度改善或低余量提升；已回滚不提交实现。后续不要重复当前 medium-input u64 scatter write-prefetch branch。
 
+
+- `f64_negative_squared_distance_sum` large-input fixed512 four-accumulator split：为区别已拒绝的 small-input three/five/seven-accumulator variants、fixed1024 width、native-width four-accumulator、preblend-before-square 和 post-FMA blend 形态，尝试只把 `a.len >= 2048` 的当前三路 `Fixed(f64,512)` negative-mask squared-distance accumulator 扩为四路，1024 小输入六路 path 不变。真实 Highway 4096 focused row 值匹配，candidate 为 `1.265`/`1.265`（zev `612.47ns`/`618.77ns`，日志 `/tmp/zev-bench-logs/f64_neg_sqdist_large_fouracc_candidate_4096_20260708_205002.log`），但 adjacent accepted three-accumulator baseline 更快：`1.311`/`1.305`（zev `592.03ns`/`600.17ns`，日志 `/tmp/zev-bench-logs/f64_neg_sqdist_large_fouracc_adjacent_baseline_4096_20260708_205149.log`）。candidate 增加 accumulator/register pressure，未改善 low-margin row；已回滚不提交实现。后续不要重复当前 large-input fixed512 four-accumulator f64 negative squared-distance shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
