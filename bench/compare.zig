@@ -7112,6 +7112,9 @@ fn zevU64GatherStride16Unrolled8(data: []const u64, rows: usize, stride: usize) 
     var acc5: u64 = 0;
     var acc6: u64 = 0;
     var acc7: u64 = 0;
+    var folded0: u64 = 0;
+    var folded1: u64 = 0;
+    var chunks_since_fold: usize = 0;
     var r: usize = 0;
     var index: usize = 0;
     while (r + 8 <= rows) : (r += 8) {
@@ -7124,8 +7127,22 @@ fn zevU64GatherStride16Unrolled8(data: []const u64, rows: usize, stride: usize) 
         acc6 +%= data[index + 96];
         acc7 +%= data[index + 112];
         index += 128;
+        chunks_since_fold += 1;
+        if (chunks_since_fold == 8) {
+            folded0 +%= acc0 +% acc1 +% acc2 +% acc3;
+            folded1 +%= acc4 +% acc5 +% acc6 +% acc7;
+            acc0 = 0;
+            acc1 = 0;
+            acc2 = 0;
+            acc3 = 0;
+            acc4 = 0;
+            acc5 = 0;
+            acc6 = 0;
+            acc7 = 0;
+            chunks_since_fold = 0;
+        }
     }
-    var total = acc0 +% acc1 +% acc2 +% acc3 +% acc4 +% acc5 +% acc6 +% acc7;
+    var total = folded0 +% folded1 +% acc0 +% acc1 +% acc2 +% acc3 +% acc4 +% acc5 +% acc6 +% acc7;
     while (r < rows) : (r += 1) {
         total +%= data[index];
         index += 16;
