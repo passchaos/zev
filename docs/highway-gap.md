@@ -886,6 +886,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` large-input write-prefetch locality3：为区别已接受的 large-input write-prefetch locality0、已拒绝的 medium-prefetch、unroll/direct-call/native-vector/pointer-walk/noinline 形态，并借鉴已接受的 u32 prefetch locality3，尝试只把 `rows >= 1024` 十路 store loop 的 `@prefetch(&out[index + 256])` locality 从 `0` 改为 `3`。真实 Highway 16384 focused row 值匹配，但 candidate best-run 直接低于 Highway：`0.994`/`1.002`（zev `1416.12ns`/`1450.36ns` vs Highway `1406.95ns`/`1453.72ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch_l3_candidate_16384_20260708_232652.log`），不优于 accepted locality0 evidence；已回滚不提交实现。后续不要重复当前 large-input u64 scatter write-prefetch locality3 shape。
 
+
+- `u32_scatter_stride_store` large-input write-prefetch locality2：为区别已接受的 prefetch256 locality3、旧 locality0 baseline、已拒绝的 locality-distance prefetch128/prefetch512 和 medium-prefetch/unroll/direct-call/native-vector/pointer-walk/noinline 形态，尝试保持 `out[index + 256]` 距离但把 locality 从 `3` 改为 `2`。真实 Highway 16384 focused rows 值匹配，candidate 初测 `1.017`/`1.007`（zev `1076.19ns`/`1119.50ns`，日志 `/tmp/zev-bench-logs/u32_scatter_prefetch_l2_candidate_16384_20260708_233119.log`）只比 adjacent locality3 baseline `1.014`/`1.005`（zev `1080.05ns`/`1117.16ns`，日志 `/tmp/zev-bench-logs/u32_scatter_prefetch_l2_adjacent_l3_baseline_16384_20260708_233328.log`）薄改善 best-run；repeat-21 为 `1.016`/`1.006`（zev `1077.17ns`/`1115.75ns`，日志 `/tmp/zev-bench-logs/u32_scatter_prefetch_l2_candidate_repeat_16384_20260708_233552.log`），仍未超过已接受 locality3 证据（candidate/validation约 `1.015`/`1.014` 和 `1.011`/`1.009` with comparable timings）到足以替换。该 locality2 variant 仅噪声级变化，已回滚不提交实现；后续不要重复当前 u32 scatter prefetch locality2 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
