@@ -1014,6 +1014,9 @@ u8_satadd_blend_store: 0.932
 
 - `f32_cosine_similarity` denominator two-sqrt lowering：为区别已拒绝的 native accumulator-count、same-accumulator、two-pass、FMA path 和 fixed-width shapes，尝试只把最终 denominator 从 `@sqrt(a2_total * b2_total)` 改成 `@sqrt(a2_total) * @sqrt(b2_total)`，保持四路 native dot/a²/b² accumulator 与真实 Highway baseline 不变。真实 Highway 4096 focused row 值匹配，但 candidate average 低于 Highway：`1.009`/`0.980`（zev `295.60ns`/`312.63ns` vs Highway `298.24ns`/`306.43ns`，日志 `/tmp/zev-bench-logs/f32_cosine_twosqrt_candidate_4096_20260709_074017.log`），没有改善 low-margin cosine row；已回滚不提交实现。后续不要重复当前 f32 cosine denominator two-sqrt lowering。
 
+
+- `u16_count_lt` derived from less-or-equal：为区别 fixed-width/high-bit/mask-accumulator variants，尝试把 `zevU16CountLt(data, threshold)` 改成 `threshold == 0 ? 0 : zevU16CountLe(data, threshold - 1)`，复用当前 `Fixed(u16,4096)` less-or-equal path。真实 Highway focused rows 值匹配但 only noise-level：4096 candidate `1.136`/`1.147`（zev `123.37ns`/`126.70ns`，日志 `/tmp/zev-bench-logs/u16_count_lt_derived_le_candidate_4096_20260709_074407.log`）vs adjacent baseline `1.134`/`1.135`（zev `123.26ns`/`125.75ns`，日志 `/tmp/zev-bench-logs/u16_count_lt_derived_le_adjacent_baseline_4096_20260709_074944.log`）；16384 candidate `1.222`/`1.205`（zev `434.29ns`/`444.90ns`）vs baseline `1.220`/`1.229`（zev `433.97ns`/`440.75ns`）。Best-run did not improve and large average worsened; 已回滚不提交实现。后续不要重复当前 `u16_count_lt = count_le(threshold - 1)` shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
