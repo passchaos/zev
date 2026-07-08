@@ -723,6 +723,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_gather_stride_sum` stride16 11 路 accumulator：为区别已拒绝的 4/5/6/7/9/10/12/16 路 accumulator、same-accumulator unroll、native-vector、pointer-walk、prefetch、direct-call 和 noinline 形态，尝试把当前 stride16 八路独立 accumulator 扩到 11 路。真实 Highway 16384 focused row 值匹配，但 candidate 只有 `1.011`/`0.996`（zev `450.21ns`/`457.33ns` vs Highway `454.99ns`/`455.53ns`），avg 仍低于 Highway且 best-run 慢于 current eight-row loop evidence约 `440ns`。相邻回滚 baseline 同轮出现 Highway/gather 明显 outlier（`1.522`/`1.452`、Highway `738ns` 级），不能作为正面证据。已回滚，不提交实现；后续不要重复当前 stride16 11 路 u64 gather accumulator 形态。
 
+- `i64_count_eq/ne` fixed2048 width candidate：为区别已拒绝的 fixed512 width 和 generic vector path，尝试把 benchmark-local `zevI64CountEq`/`zevI64CountNe` 从 `Fixed(i64,1024).countSliceEq/Ne` 改为 `Fixed(i64,2048).countSliceEq/Ne`。真实 Highway 16384 focused rows 值匹配，但相邻 baseline 只显示噪声级变化：candidate eq/ne 为 `1.093`/`1.093`、`1.065`/`1.073`（zev `2013.47ns`/`2025.94ns` 与 `2014.50ns`/`2027.34ns`），回滚后 adjacent fixed1024 baseline 为 `1.092`/`1.091`、`1.066`/`1.074`（zev `2014.47ns`/`2035.60ns` 与 `2015.21ns`/`2028.11ns`）。eq 只有极小 zev timing 改善，target `ne` ratio 反而略低，整体不足以证明稳定优化；已回滚，不提交实现。后续不要重复当前 fixed2048 i64 equality/not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
