@@ -849,6 +849,9 @@ u8_satadd_blend_store: 0.932
 
 - `f64_masked_squared_distance_sum` fixed1024 two-chunk same-accumulator unroll：为区别已拒绝的 fixed1024 two-independent-accumulator、fixed1024 same-accumulator four-chunk、fixed512 split/branch variants、fixed768/fixed2048 width、native-width four-accumulator、preblend-before-square 和 max-zero selected-a 形态，尝试保持单 accumulator 语义但每轮处理两个 `Fixed(f64,1024)` chunks。真实 Highway 1024 focused row 值匹配，但 target row 退化为 `1.009`/`1.044`（zev `134.99ns`/`136.89ns`，日志 `/tmp/zev-bench-logs/f64_masked_sqdist_twochunk_sameacc_candidate_1024_20260708_211003.log`），低于 current/fresh fixed1024 单 loop evidence约 `1.020` best 和 zev `133ns`--`134ns`；已回滚不提交实现。后续不要重复当前 fixed1024 two-chunk same-accumulator f64 positive-mask squared-distance shape。
 
+
+- `f32_sqrt_store` fixed512 width：为区别已拒绝的 native-width two/three/four chunk unroll，并在 f64 fixed512 sqrt-store 被接受后测试同类 fixed-width shape，尝试把 `zevF32SqrtStore` 从 `Native(f32)` 改为 `Fixed(f32,512)`。真实 Highway 1024 focused row 值匹配，但 candidate 仍为 parity/sub-avg：`1.000`/`0.997`（zev `202.56ns`/`207.82ns`，日志 `/tmp/zev-bench-logs/f32_sqrt_fixed512_candidate_1024_20260708_211326.log`），相邻 native baseline 更快且 average 高于 parity：`1.000`/`1.002`（zev `197.38ns`/`202.11ns`，日志 `/tmp/zev-bench-logs/f32_sqrt_fixed512_adjacent_baseline_1024_20260708_211535.log`）。该 fixed512 f32 special-function store width 没有改善 parity row，已回滚不提交实现；后续不要重复当前 f32 fixed512 sqrt-store width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
