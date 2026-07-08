@@ -717,6 +717,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_le` via `len - count_gt(threshold)` lowering：为区别已拒绝的从 `< threshold` 派生的 `gt/le/ge` 形态以及 `ge` via `gt(threshold - 1)`，尝试仅把 `zevU32CountLe(data, threshold)` 改写成 `data.len - countU32Predicate(data, threshold, .gt)`，复用当前 large-input fixed1024 双 chunk `>` path。真实 Highway 16384 focused row 值匹配，但相邻 baseline 否定稳定收益：candidate `u32_count_le` 为 `1.016`/`1.004`（zev `1139.04ns`/`1167.08ns` vs Highway `1156.72ns`/`1172.01ns`），回滚后的 adjacent baseline 为 `1.024`/`1.017`（zev `1131.34ns`/`1159.44ns` vs Highway `1158.76ns`/`1179.24ns`）。candidate best/avg 都低于 baseline且 zev 自身更慢；已回滚，不提交实现。后续不要重复当前 `u32_count_le = len - count_gt(threshold)` lowering。
 
+- `i64_count_eq/ne` fixed512 width candidate：为区别当前 fixed1024 equality/not-equal route 以及已拒绝的 generic vector path，尝试把 benchmark-local `zevI64CountEq`/`zevI64CountNe` 从 `Fixed(i64,1024).countSliceEq/Ne` 改为 `Fixed(i64,512).countSliceEq/Ne`。真实 Highway 16384 focused rows 值匹配，但 `i64_count_eq` best-run 直接低于 Highway：candidate eq `0.888`/`1.171`（zev `2472.00ns`/`2633.18ns` vs Highway `2195.81ns`/`3083.77ns`），且 target `i64_count_ne` 仅 `1.031`/`1.057`（zev `2013.37ns`/`2034.80ns`），不优于当前 fixed1024 evidence约 `1.061`/`1.061` 或 recent adjacent rows。该 width replacement 还伴随 unrelated f32/f64 sqrt parity rows lower than 1.0，不能作为稳定改善；已回滚，不提交实现。后续不要重复当前 fixed512 i64 equality/not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
