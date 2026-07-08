@@ -930,6 +930,9 @@ u8_satadd_blend_store: 0.932
 
 - `f64_negative_squared_distance_sum` large-input fixed512 two-accumulator split：为区别已拒绝的 small-input three/five/seven-accumulator variants、large-input four-accumulator split、fixed1024 width、native-width four-accumulator、preblend-before-square 和 post-FMA blend 形态，尝试只把 `a.len >= 2048` 的当前三路 `Fixed(f64,512)` negative-mask squared-distance accumulator 缩成两路，1024 小输入六路 path 不变。真实 Highway focused rows 值匹配且仍高于 Highway，但 candidate 明显慢于 adjacent three-accumulator baseline：4096 candidate `1.212`/`1.208`（zev `646.43ns`/`660.81ns`，日志 `/tmp/zev-bench-logs/f64_neg_sqdist_large_twoacc_candidate_4096_20260709_033151.log`）vs baseline `1.286`/`1.277`（zev `610.29ns`/`621.33ns`，日志 `/tmp/zev-bench-logs/f64_neg_sqdist_large_twoacc_adjacent_baseline_4096_20260709_033740.log`）；16384 candidate `1.166`/`1.170`（zev `3307.24ns`/`3324.64ns`）vs baseline `1.417`/`1.395`（zev `2724.93ns`/`2783.85ns`）。1024 unchanged-path rows were effectively equal/noisy (`1.048`/`1.044` candidate vs `1.047`/`1.062` baseline). Shrinking the large path to two accumulators increases dependency pressure and does not improve the low-margin row; 已回滚不提交实现。后续不要重复当前 large-input fixed512 two-accumulator f64 negative squared-distance shape。
 
+
+- `u32_gather_stride_sum` stride16 6 路 accumulator：为区别已拒绝的 7/9/10/12/16 路 accumulator、same-accumulator unroll、native-vector、u32 accumulator、direct-call、prefetch/staged-load、wrapping-add、periodic-fold、pairwise-final 和 pointer-walk 形态，尝试把当前 stride16 八路 scalar gather checksum 缩到六路独立 `u64` accumulator。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.962`/`0.976`（zev `337.81ns`/`340.33ns` vs Highway `325.05ns`/`332.01ns`，日志 `/tmp/zev-bench-logs/u32_gather_stride6_candidate_16384_20260709_034510.log`），明显没有改善低余量 large gather row；已中断后续尺寸并回滚，不提交实现。后续不要重复当前 stride16 6 路 u32 gather accumulator 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
