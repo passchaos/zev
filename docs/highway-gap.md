@@ -984,6 +984,9 @@ u8_satadd_blend_store: 0.932
 
 - `u32_minmax_sum` fixed4096 width candidate：为区别已拒绝的 fixed512/fixed768/fixed1536/fixed2048 width replacements、native 分支、sentinel/first-vector、same-accumulator unroll 和 independent-accumulator 形态，尝试把当前单 `Fixed(u32,1024)` min/max accumulator 改成单 `Fixed(u32,4096)`。真实 Highway 4096 focused row 值匹配但严重低于 Highway：candidate `0.661`/`0.647`（zev `287.19ns`/`296.06ns` vs Highway `189.90ns`/`191.42ns`，日志 `/tmp/zev-bench-logs/u32_minmax_fixed4096_candidate_4096_20260709_063718.log`），明显慢于当前 fixed1024 path；已回滚不提交实现。后续不要重复当前 fixed4096 u32 min/max width replacement。
 
+
+- `f32_negative_squared_distance_sum` native-width three-accumulator medium/large branch：为区别已接受的 large-only native3 path、已拒绝的 native two/six/eight-accumulator、fixed1024/fixed512 medium helper、preblend-before-square 和 min-zero selected-a 形态，尝试把 native3 branch 从 `len >= 8192` 扩到 `len >= 2048`，让 4096 row 也使用三路 accumulator。真实 Highway focused rows 值匹配，但 target 4096 row 退化到 `1.027`/`1.011`（zev `271.30ns`/`277.61ns`，日志 `/tmp/zev-bench-logs/f32_neg_sqdist_native3_medium_candidate_4096_20260709_064208.log`），低于当前 accepted large-only validation/evidence（4096 约 `1.055`/`1.054`, zev `265.96ns`/`272.92ns`）。1024 remained on current path and 16384 remained improved, but extending native3 to medium inputs does not improve the low-margin row; 已回滚不提交实现。后续不要重复当前 `len >= 2048` native3 f32 negative squared-distance branch。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
