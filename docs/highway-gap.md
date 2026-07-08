@@ -981,6 +981,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` medium-input stride16 unroll10 branch：为区别已接受的 `rows >= 1024` large-input unroll10+prefetch route、已拒绝的 large-only unroll9/11、medium-prefetch、all-size unroll variants、direct-call/native-vector/pointer-walk/noinline 形态，尝试只在 `128 <= rows < 1024` 的小/中输入分支使用十路 scalar store loop，`rows < 128` 保留十六路。真实 Highway focused rows 值匹配；initial candidate 4096 was only `1.010`/`1.005`（zev `64.95ns`/`65.94ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll10_candidate_4096_20260709_062207.log`）vs adjacent baseline `1.008`/`1.003`（zev `65.10ns`/`66.43ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll10_adjacent_baseline_4096_20260709_062748.log`），but repeat-21 regressed average below Highway: `1.009`/`0.965`（zev `65.05ns`/`70.32ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll10_candidate_repeat_4096_20260709_063323.log`）。1024/16384 unchanged rows were not improved enough to justify the branch. 该 medium-only unroll10 branch 没有形成稳定低余量改善；已回滚不提交实现。后续不要重复当前 `128 <= rows < 1024` u64 scatter unroll10 branch。
 
+
+- `u32_minmax_sum` fixed4096 width candidate：为区别已拒绝的 fixed512/fixed768/fixed1536/fixed2048 width replacements、native 分支、sentinel/first-vector、same-accumulator unroll 和 independent-accumulator 形态，尝试把当前单 `Fixed(u32,1024)` min/max accumulator 改成单 `Fixed(u32,4096)`。真实 Highway 4096 focused row 值匹配但严重低于 Highway：candidate `0.661`/`0.647`（zev `287.19ns`/`296.06ns` vs Highway `189.90ns`/`191.42ns`，日志 `/tmp/zev-bench-logs/u32_minmax_fixed4096_candidate_4096_20260709_063718.log`），明显慢于当前 fixed1024 path；已回滚不提交实现。后续不要重复当前 fixed4096 u32 min/max width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
