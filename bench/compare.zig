@@ -5411,7 +5411,7 @@ inline fn countU32PredicateFixed(comptime V: type, data: []const u32, threshold:
 }
 
 inline fn countU32Predicate(data: []const u32, threshold: u32, comptime op: U32CountOp) u64 {
-    if (data.len < 8192) return countU32PredicateFixed(zev.Fixed(u32, 4096), data, threshold, op);
+    if (data.len < 8192) return countU32PredicateFixed(zev.Fixed(u32, 8192), data, threshold, op);
 
     const V = zev.Fixed(u32, 1024);
     const threshold_v = V.splat(threshold);
