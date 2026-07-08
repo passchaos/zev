@@ -729,6 +729,8 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_eq/ne` fixed2048 width candidate：为区别当前 fixed1024 双 chunk equality-count、已拒绝的 fixed512 equality width 和 threshold-count fixed2048 形态，尝试把 benchmark-local `zevU32CountEq` 的 `V` 从 `Fixed(u32,1024)` 改为 `Fixed(u32,2048)`，`zevU32CountNe` 继续从 `len - eq` 派生。真实 Highway 16384 focused rows 值匹配，但 target eq/ne 明显退化：candidate eq/ne `1.068`/`1.067`、`1.038`/`1.039`（zev `1046.84ns`/`1060.53ns` 与 `1045.82ns`/`1061.76ns`），低于当前 fixed1024 adjacent baseline `1.106`/`1.098`、`1.077`/`1.089`（zev `1008.21ns`/`1032.74ns` 与 `1008.45ns`/`1014.76ns`）。该 wider equality width also perturbed `u32_count_le/ge` averages below parity in the same run, so it is not a stable improvement；已回滚，不提交实现。后续不要重复当前 fixed2048 u32 equality/not-equal width replacement。
 
+- `u64_gather_stride_sum` stride16 13 路 accumulator：为区别已拒绝的 4/5/6/7/9/10/11/12/16 路 accumulator、same-accumulator unroll、native-vector、pointer-walk、prefetch、direct-call 和 noinline 形态，尝试把当前 stride16 八路独立 accumulator 扩到 13 路。真实 Highway 16384 focused row 值匹配，但 candidate 只有 `1.000`/`0.993`（zev `454.71ns`/`462.59ns` vs Highway `454.66ns`/`459.55ns`），best-run 仅 parity、avg 低于 Highway，且明显慢于 current eight-row loop baseline约 `440ns`--`462ns`。已回滚，不提交实现；后续不要重复当前 stride16 13 路 u64 gather accumulator 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
