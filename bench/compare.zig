@@ -1633,7 +1633,7 @@ noinline fn zevF32SqrtStore(data: []const f32, out: []f32) void {
 }
 
 noinline fn zevF64SqrtStore(data: []const f64, out: []f64) void {
-    const V = zev.Native(f64);
+    const V = zev.Fixed(f64, 512);
     var i: usize = 0;
     while (i + V.lane_count <= data.len) : (i += V.lane_count) {
         V.load(data[i..]).sqrt().store(out[i..]);
