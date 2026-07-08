@@ -993,6 +993,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` medium-input stride16 unroll6 branch：为区别已接受的 `rows >= 1024` large-input unroll10+prefetch route、已拒绝的 all-size/medium unroll8、medium unroll10、medium-prefetch、large-only unroll9/11、direct-call/native-vector/pointer-walk/noinline 形态，尝试只在 `128 <= rows < 1024` 的小/中输入分支使用六路 scalar store loop，`rows < 128` 保留十六路。真实 Highway 4096 focused row 值匹配，但 average fell below Highway: `1.010`/`0.977`（zev `65.03ns`/`69.53ns` vs Highway `65.70ns`/`67.93ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll6_candidate_4096_20260709_070105.log`）。该 medium-only unroll6 branch 没有形成稳定低余量改善；已回滚不提交实现。后续不要重复当前 `128 <= rows < 1024` u64 scatter unroll6 branch。
 
+
+- `f32_masked_l1_distance_sum` native-width three-accumulator：为区别已拒绝的 native two/six/eight-accumulator、size-gated eight-accumulator、fixed1024/fixed512/fixed1536/fixed2048 helper variants、preblend-before-abs、inline boolean route 和 max-zero selected-a 形态，尝试把当前 native 四路 positive-mask L1 accumulator 缩成三路。真实 Highway 4096 focused row 值匹配但没有改善 target low row：candidate `1.011`/`1.012`（zev `270.07ns`/`282.16ns`，日志 `/tmp/zev-bench-logs/f32_masked_l1_native3_candidate_4096_20260709_070620.log`），低于 accepted/current evidence约 `1.044`+ 或 latest scan `1.045`/`1.043` style rows；已回滚不提交实现。后续不要重复当前 native three-accumulator f32 masked-L1 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
