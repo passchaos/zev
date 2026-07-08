@@ -6680,7 +6680,7 @@ inline fn zevU32PopcountSum(data: []const u32) u64 {
 }
 
 inline fn zevU64CountEq(data: []const u64, value: u64) u64 {
-    return zev.Fixed(u64, 1024).countSliceEq(data, value);
+    return @as(u64, @intCast(data.len)) - zevU64CountNe(data, value);
 }
 
 inline fn zevU64CountNe(data: []const u64, value: u64) u64 {
