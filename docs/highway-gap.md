@@ -987,6 +987,9 @@ u8_satadd_blend_store: 0.932
 
 - `f32_negative_squared_distance_sum` native-width three-accumulator medium/large branch：为区别已接受的 large-only native3 path、已拒绝的 native two/six/eight-accumulator、fixed1024/fixed512 medium helper、preblend-before-square 和 min-zero selected-a 形态，尝试把 native3 branch 从 `len >= 8192` 扩到 `len >= 2048`，让 4096 row 也使用三路 accumulator。真实 Highway focused rows 值匹配，但 target 4096 row 退化到 `1.027`/`1.011`（zev `271.30ns`/`277.61ns`，日志 `/tmp/zev-bench-logs/f32_neg_sqdist_native3_medium_candidate_4096_20260709_064208.log`），低于当前 accepted large-only validation/evidence（4096 约 `1.055`/`1.054`, zev `265.96ns`/`272.92ns`）。1024 remained on current path and 16384 remained improved, but extending native3 to medium inputs does not improve the low-margin row; 已回滚不提交实现。后续不要重复当前 `len >= 2048` native3 f32 negative squared-distance branch。
 
+
+- `u64_scatter_stride_store` medium-input stride16 unroll8 branch：为区别已接受的 `rows >= 1024` large-input unroll10+prefetch route、已拒绝的 all-size unroll8、medium unroll10、medium-prefetch、large-only unroll9/11、direct-call/native-vector/pointer-walk/noinline 形态，尝试只在 `128 <= rows < 1024` 的小/中输入分支使用八路 scalar store loop，`rows < 128` 保留十六路。真实 Highway focused rows 值匹配，但 4096 target row average fell below Highway: `1.008`/`0.998`（zev `65.15ns`/`66.54ns` vs Highway `65.70ns`/`66.42ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll8_candidate_4096_20260709_064954.log`），and 1024/16384 unchanged rows did not justify the branch. 该 medium-only unroll8 branch 没有形成稳定低余量改善；已回滚不提交实现。后续不要重复当前 `128 <= rows < 1024` u64 scatter unroll8 branch。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
