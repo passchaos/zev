@@ -803,7 +803,30 @@ noinline fn zevF64FilterSum(data: []const f64, threshold: f64) f64 {
 
 inline fn zevF64CountNe(data: []const f64, value: f64) u64 {
     if (data.len < 8192) return zev.Fixed(f64, 512).countSliceNe(data, value);
-    return zev.Fixed(f64, 1024).countSliceNe(data, value);
+
+    const V = zev.Fixed(f64, 1024);
+    const U = zev.Fixed(u64, 1024);
+    const value_v = V.splat(value);
+    const one = U.splat(1);
+    const zero = U.zero();
+    var acc0 = zero;
+    var acc1 = zero;
+    var i: usize = 0;
+    while (i + 2 * V.lane_count <= data.len) : (i += 2 * V.lane_count) {
+        const a = V.load(data[i..]);
+        acc0 = acc0.add(a.ne(value_v).select(u64, one, zero));
+        const b = V.load(data[i + V.lane_count ..]);
+        acc1 = acc1.add(b.ne(value_v).select(u64, one, zero));
+    }
+    var acc = acc0.add(acc1);
+    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+        acc = acc.add(V.load(data[i..]).ne(value_v).select(u64, one, zero));
+    }
+    var total = acc.reduceAdd();
+    while (i < data.len) : (i += 1) {
+        total += @intFromBool(data[i] != value);
+    }
+    return total;
 }
 
 inline fn zevF64CountLt(data: []const f64, threshold: f64) u64 {
