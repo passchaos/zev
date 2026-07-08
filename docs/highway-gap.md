@@ -719,6 +719,8 @@ u8_satadd_blend_store: 0.932
 
 - `i64_count_eq/ne` fixed512 width candidate：为区别当前 fixed1024 equality/not-equal route 以及已拒绝的 generic vector path，尝试把 benchmark-local `zevI64CountEq`/`zevI64CountNe` 从 `Fixed(i64,1024).countSliceEq/Ne` 改为 `Fixed(i64,512).countSliceEq/Ne`。真实 Highway 16384 focused rows 值匹配，但 `i64_count_eq` best-run 直接低于 Highway：candidate eq `0.888`/`1.171`（zev `2472.00ns`/`2633.18ns` vs Highway `2195.81ns`/`3083.77ns`），且 target `i64_count_ne` 仅 `1.031`/`1.057`（zev `2013.37ns`/`2034.80ns`），不优于当前 fixed1024 evidence约 `1.061`/`1.061` 或 recent adjacent rows。该 width replacement 还伴随 unrelated f32/f64 sqrt parity rows lower than 1.0，不能作为稳定改善；已回滚，不提交实现。后续不要重复当前 fixed512 i64 equality/not-equal width replacement。
 
+- `u32_scatter_stride_store` stride16 unroll12：为区别已拒绝的 unroll2/3/5/6/7/8/9/10/16、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 四路 scalar store unroll 扩到十二路。真实 Highway 16384 focused row 值匹配但退化到 near/sub-parity：candidate `1.000`/`0.996`（zev `1065.47ns`/`1073.88ns` vs Highway `1065.95ns`/`1069.22ns`），明显慢于 current unroll4 evidence约 `1061ns`/`1065ns`，且同轮 `f32_muladd_store` avg 也低于 Highway，说明全轮噪声/布局风险较大。已回滚，不提交实现；后续不要重复当前 stride16 unroll12 u32 scatter shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
