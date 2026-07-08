@@ -21825,6 +21825,10 @@ fn printResultChecked(out: *std.Io.Writer, name: []const u8, result: BenchmarkRe
     }
 }
 
+inline fn shouldRunKernel(only_kernel: ?[]const u8, name: []const u8) bool {
+    return if (only_kernel) |only| std.mem.eql(u8, only, name) else true;
+}
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
 
@@ -21841,6 +21845,20 @@ pub fn main(init: std.process.Init) !void {
     const iterations = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 20;
     const repeats = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 5;
     const min_ratio = if (args.next()) |arg| try std.fmt.parseFloat(f64, arg) else 0.0;
+    var only_kernel: ?[]const u8 = null;
+    while (args.next()) |arg| {
+        if (std.mem.eql(u8, arg, "--only")) {
+            only_kernel = args.next() orelse return error.InvalidBenchmarkArgument;
+        } else if (std.mem.startsWith(u8, arg, "--only=")) {
+            only_kernel = arg["--only=".len..];
+        } else if (std.mem.eql(u8, arg, "--summary")) {
+            _ = args.next() orelse return error.InvalidBenchmarkArgument;
+        } else if (std.mem.startsWith(u8, arg, "--summary=")) {
+            // Accepted for compatibility with existing benchmark wrapper scripts.
+        } else {
+            return error.InvalidBenchmarkArgument;
+        }
+    }
     if (len == 0 or iterations == 0 or repeats == 0) return error.InvalidBenchmarkArgument;
     const gather_stride: usize = 16;
     const gather_rows = len / gather_stride;
@@ -21961,12 +21979,13 @@ pub fn main(init: std.process.Init) !void {
     const u8_features = zev.dispatchFeaturesFromRuntime(u8, io, 1024);
     const u8_selected = zevU8SataddBlendStoreAlgorithm(u8_features).selected();
 
-    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} target={s} native_lanes(f32/f64/i16/i32/u32/u64/u8)={}/{}/{}/{}/{}/{}/{} fixed_lanes(f32_abs/f32_minmax/f64_muladd/f64_abs/f64_minmax/complex/i16_absdiff/i32_clamp/i32_abs/i32_minmax/u32_bitmix/u64_bitmix/u8_store)={}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}", .{
+    try out.print("zev benchmark backend={s} len={} iterations={} repeats={} min_ratio={d:.3} only={s} target={s} native_lanes(f32/f64/i16/i32/u32/u64/u8)={}/{}/{}/{}/{}/{}/{} fixed_lanes(f32_abs/f32_minmax/f64_muladd/f64_abs/f64_minmax/complex/i16_absdiff/i32_clamp/i32_abs/i32_minmax/u32_bitmix/u64_bitmix/u8_store)={}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}", .{
         bench_options.highway_backend,
         len,
         iterations,
         repeats,
         min_ratio,
+        only_kernel orelse "all",
         zev.targetSummary(),
         zev.Native(f32).lane_count,
         zev.Native(f64).lane_count,
@@ -22001,277 +22020,1102 @@ pub fn main(init: std.process.Init) !void {
         u8_selected.name,
     });
 
-    try printResultChecked(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_sqrt_store", try benchmarkF32SqrtStore(io, sqrt_data, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_sum", try benchmarkF32Sum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_affine_sum", try benchmarkF32AffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_positive_affine_sum", try benchmarkF32PositiveAffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_negative_affine_sum", try benchmarkF32NegativeAffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_abs_sum", try benchmarkF32AbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_masked_abs_sum", try benchmarkF32MaskedAbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_minmax_sum", try benchmarkF32Minmax(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_clamp_sum", try benchmarkF32ClampSum(io, a, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_masked_clamp_sum", try benchmarkF32MaskedClampSum(io, a, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_filter_sum", try benchmarkF32FilterSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_positive_sum", try benchmarkF32PositiveSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_count_eq", try benchmarkF32CountEq(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_count_ne", try benchmarkF32CountNe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_count_lt", try benchmarkF32CountLt(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_count_gt", try benchmarkF32CountGt(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_count_le", try benchmarkF32CountLe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_count_ge", try benchmarkF32CountGe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_count_range", try benchmarkF32CountRange(io, a, 0.0, 0.001, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_count_closed_range", try benchmarkF32CountClosedRange(io, a, 0.0, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_dot_sum", try benchmarkF32DotSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_masked_dot_sum", try benchmarkF32MaskedDotSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_square_sum", try benchmarkF32SquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_cube_sum", try benchmarkF32CubeSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_positive_cube_sum", try benchmarkF32PositiveCubeSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_negative_cube_sum", try benchmarkF32NegativeCubeSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_quartic_sum", try benchmarkF32QuarticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_positive_quartic_sum", try benchmarkF32PositiveQuarticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_negative_quartic_sum", try benchmarkF32NegativeQuarticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_quintic_sum", try benchmarkF32QuinticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_positive_quintic_sum", try benchmarkF32PositiveQuinticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_sextic_sum", try benchmarkF32SexticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_octic_sum", try benchmarkF32OcticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_masked_square_sum", try benchmarkF32MaskedSquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_negative_square_sum", try benchmarkF32NegativeSquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_squared_distance_sum", try benchmarkF32SquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_masked_squared_distance_sum", try benchmarkF32MaskedSquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_negative_squared_distance_sum", try benchmarkF32NegativeSquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_l1_distance_sum", try benchmarkF32L1DistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_masked_l1_distance_sum", try benchmarkF32MaskedL1DistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_negative_l1_distance_sum", try benchmarkF32NegativeL1DistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_cosine_similarity", try benchmarkF32CosineSimilarity(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_masked_cosine_similarity", try benchmarkF32MaskedCosineSimilarity(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_complex_mul_abs2_sum", try benchmarkF32ComplexMulAbs2(io, a, b, c, sqrt_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f32_reverse_checksum", try benchmarkF32Reverse(io, a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_muladd_sum", try benchmarkF64MulAdd(io, a64, b64, c64, f64_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_sqrt_store", try benchmarkF64SqrtStore(io, sqrt_data64, zev_out64, hwy_out64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_sum", try benchmarkF64Sum(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_affine_sum", try benchmarkF64AffineSum(io, a64, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_positive_affine_sum", try benchmarkF64PositiveAffineSum(io, a64, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_negative_affine_sum", try benchmarkF64NegativeAffineSum(io, a64, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_abs_sum", try benchmarkF64Abs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_masked_abs_sum", try benchmarkF64MaskedAbs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_minmax_sum", try benchmarkF64Minmax(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_clamp_sum", try benchmarkF64Clamp(io, a64, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_masked_clamp_sum", try benchmarkF64MaskedClamp(io, a64, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_filter_sum", try benchmarkF64Filter(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_positive_sum", try benchmarkF64PositiveSum(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_count_ne", try benchmarkF64CountNe(io, a64, 17.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_count_lt", try benchmarkF64CountLt(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_count_ge", try benchmarkF64CountGe(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_dot_sum", try benchmarkF64Dot(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_masked_dot_sum", try benchmarkF64MaskedDot(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_square_sum", try benchmarkF64Square(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_cube_sum", try benchmarkF64Cube(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_positive_cube_sum", try benchmarkF64PositiveCube(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_negative_cube_sum", try benchmarkF64NegativeCube(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_quartic_sum", try benchmarkF64Quartic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_positive_quartic_sum", try benchmarkF64PositiveQuartic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_negative_quartic_sum", try benchmarkF64NegativeQuartic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_quintic_sum", try benchmarkF64Quintic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_positive_quintic_sum", try benchmarkF64PositiveQuintic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_sextic_sum", try benchmarkF64Sextic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_positive_sextic_sum", try benchmarkF64PositiveSextic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_negative_sextic_sum", try benchmarkF64NegativeSextic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_octic_sum", try benchmarkF64Octic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_positive_octic_sum", try benchmarkF64PositiveOctic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_negative_octic_sum", try benchmarkF64NegativeOctic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_masked_square_sum", try benchmarkF64MaskedSquare(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_negative_square_sum", try benchmarkF64NegativeSquare(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_squared_distance_sum", try benchmarkF64SquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_masked_squared_distance_sum", try benchmarkF64MaskedSquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_negative_squared_distance_sum", try benchmarkF64NegativeSquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_l1_distance_sum", try benchmarkF64L1Distance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_masked_l1_distance_sum", try benchmarkF64MaskedL1Distance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_cosine_similarity", try benchmarkF64CosineSimilarity(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_masked_cosine_similarity", try benchmarkF64MaskedCosineSimilarity(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_complex_mul_abs2_sum", try benchmarkF64ComplexMulAbs2(io, a64, b64, c64, sqrt_data64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "f64_reverse_checksum", try benchmarkF64Reverse(io, a64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_reverse_checksum", try benchmarkI8Reverse(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_minmax_sum", try benchmarkI8Minmax(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_masked_minmax_sum", try benchmarkI8MaskedMinmax(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_clamp_sum", try benchmarkI8Clamp(io, i8_data, -2, 3, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_masked_clamp_sum", try benchmarkI8MaskedClamp(io, i8_data, -2, 3, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_abs_sum", try benchmarkI8Abs(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_masked_abs_sum", try benchmarkI8MaskedAbs(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_filter_sum", try benchmarkI8Filter(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_absdiff_sum", try benchmarkI8Absdiff(io, i8_data, i8_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_masked_absdiff_sum", try benchmarkI8MaskedAbsdiff(io, i8_data, i8_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_count_eq", try benchmarkI8CountEq(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_count_ne", try benchmarkI8CountNe(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_count_lt", try benchmarkI8CountLt(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_count_gt", try benchmarkI8CountGt(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_count_le", try benchmarkI8CountLe(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_count_ge", try benchmarkI8CountGe(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_count_range", try benchmarkI8CountRange(io, i8_data, -2, 2, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i8_count_closed_range", try benchmarkI8CountClosedRange(io, i8_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_absdiff_sum", try benchmarkI16Absdiff(io, i16_a, i16_b, i16_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_abs_sum", try benchmarkI16Abs(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_masked_abs_sum", try benchmarkI16MaskedAbs(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_filter_sum", try benchmarkI16Filter(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_clamp_sum", try benchmarkI16Clamp(io, i16_a, -32, 48, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_masked_clamp_sum", try benchmarkI16MaskedClamp(io, i16_a, -32, 48, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_count_lt", try benchmarkI16CountLt(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_count_eq", try benchmarkI16CountEq(io, i16_a, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_count_ne", try benchmarkI16CountNe(io, i16_a, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_count_gt", try benchmarkI16CountGt(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_count_le", try benchmarkI16CountLe(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_count_ge", try benchmarkI16CountGe(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_count_range", try benchmarkI16CountRange(io, i16_a, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_count_closed_range", try benchmarkI16CountClosedRange(io, i16_a, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_reverse_checksum", try benchmarkI16Reverse(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_minmax_sum", try benchmarkI16Minmax(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_masked_minmax_sum", try benchmarkI16MaskedMinmax(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_popcount_sum", try benchmarkI16Popcount(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_bitmix_sum", try benchmarkI16Bitmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_shiftmix_sum", try benchmarkI16Shiftmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_rotmix_sum", try benchmarkI16Rotmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_masked_bitmix_sum", try benchmarkI16MaskedBitmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_masked_rotmix_sum", try benchmarkI16MaskedRotmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_masked_shiftmix_sum", try benchmarkI16MaskedShiftmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i16_masked_absdiff_sum", try benchmarkI16MaskedAbsdiff(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_absdiff_sum", try benchmarkU16Absdiff(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_masked_absdiff_sum", try benchmarkU16MaskedAbsdiff(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_clamp_sum", try benchmarkU16Clamp(io, u16_a, 512, 1535, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_masked_clamp_sum", try benchmarkU16MaskedClamp(io, u16_a, 512, 1535, 1024, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_minmax_sum", try benchmarkU16Minmax(io, u16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_masked_minmax_sum", try benchmarkU16MaskedMinmax(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_bitmix_sum", try benchmarkU16Bitmix(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_masked_bitmix_sum", try benchmarkU16MaskedBitmix(io, u16_a, u16_b, 1024, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_shiftmix_sum", try benchmarkU16Shiftmix(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_rotmix_sum", try benchmarkU16Rotmix(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_masked_rotmix_sum", try benchmarkU16MaskedRotmix(io, u16_a, u16_b, 1024, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_masked_shiftmix_sum", try benchmarkU16MaskedShiftmix(io, u16_a, u16_b, 1024, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_popcount_sum", try benchmarkU16Popcount(io, u16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_filter_sum", try benchmarkU16Filter(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_count_lt", try benchmarkU16CountLt(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_count_eq", try benchmarkU16CountEq(io, u16_a, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_count_ne", try benchmarkU16CountNe(io, u16_a, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_count_gt", try benchmarkU16CountGt(io, u16_a, 1023, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_count_le", try benchmarkU16CountLe(io, u16_a, 1023, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_count_ge", try benchmarkU16CountGe(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_count_range", try benchmarkU16CountRange(io, u16_a, 512, 1536, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_count_closed_range", try benchmarkU16CountClosedRange(io, u16_a, 512, 1535, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u16_reverse_checksum", try benchmarkU16Reverse(io, u16_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_absdiff_sum", try benchmarkI32Absdiff(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_masked_absdiff_sum", try benchmarkI32MaskedAbsdiff(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_clamp_sum", try benchmarkI32Clamp(io, i32_data, -512, 768, i32_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_masked_clamp_sum", try benchmarkI32MaskedClamp(io, i32_data, -512, 768, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_abs_sum", try benchmarkI32Abs(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_masked_abs_sum", try benchmarkI32MaskedAbs(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_filter_sum", try benchmarkI32Filter(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_reverse_checksum", try benchmarkI32Reverse(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_minmax_sum", try benchmarkI32Minmax(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_masked_minmax_sum", try benchmarkI32MaskedMinmax(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_popcount_sum", try benchmarkI32Popcount(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_masked_popcount_sum", try benchmarkI32MaskedPopcount(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_bitmix_sum", try benchmarkI32Bitmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_shiftmix_sum", try benchmarkI32Shiftmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_rotmix_sum", try benchmarkI32Rotmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_masked_bitmix_sum", try benchmarkI32MaskedBitmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_masked_rotmix_sum", try benchmarkI32MaskedRotmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_masked_shiftmix_sum", try benchmarkI32MaskedShiftmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_count_eq", try benchmarkI32CountEq(io, i32_data, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_count_ne", try benchmarkI32CountNe(io, i32_data, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_count_lt", try benchmarkI32CountLt(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_count_gt", try benchmarkI32CountGt(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_count_le", try benchmarkI32CountLe(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_count_ge", try benchmarkI32CountGe(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_count_range", try benchmarkI32CountRange(io, i32_data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i32_count_closed_range", try benchmarkI32CountClosedRange(io, i32_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_reverse_checksum", try benchmarkI64Reverse(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_absdiff_sum", try benchmarkI64Absdiff(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_masked_absdiff_sum", try benchmarkI64MaskedAbsdiff(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_clamp_sum", try benchmarkI64Clamp(io, i64_data, -512, 768, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_masked_clamp_sum", try benchmarkI64MaskedClamp(io, i64_data, -512, 768, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_abs_sum", try benchmarkI64Abs(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_masked_abs_sum", try benchmarkI64MaskedAbs(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_filter_sum", try benchmarkI64Filter(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_minmax_sum", try benchmarkI64Minmax(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_masked_minmax_sum", try benchmarkI64MaskedMinmax(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_popcount_sum", try benchmarkI64Popcount(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_masked_popcount_sum", try benchmarkI64MaskedPopcount(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_bitmix_sum", try benchmarkI64Bitmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_shiftmix_sum", try benchmarkI64Shiftmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_rotmix_sum", try benchmarkI64Rotmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_masked_bitmix_sum", try benchmarkI64MaskedBitmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_masked_rotmix_sum", try benchmarkI64MaskedRotmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_masked_shiftmix_sum", try benchmarkI64MaskedShiftmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_count_eq", try benchmarkI64CountEq(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_count_ne", try benchmarkI64CountNe(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_count_lt", try benchmarkI64CountLt(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_count_gt", try benchmarkI64CountGt(io, i64_data, -1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_count_le", try benchmarkI64CountLe(io, i64_data, -1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_count_ge", try benchmarkI64CountGe(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_count_range", try benchmarkI64CountRange(io, i64_data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "i64_count_closed_range", try benchmarkI64CountClosedRange(io, i64_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_absdiff_sum", try benchmarkU32Absdiff(io, data, data_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_masked_absdiff_sum", try benchmarkU32MaskedAbsdiff(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_minmax_sum", try benchmarkU32Minmax(io, data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_masked_minmax_sum", try benchmarkU32MaskedMinmax(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_clamp_sum", try benchmarkU32Clamp(io, data, 0x0004_0000, 0x000c_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_masked_clamp_sum", try benchmarkU32MaskedClamp(io, data, 0x0004_0000, 0x000c_0000, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, filter_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_count_eq", try benchmarkU32CountEq(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_count_ne", try benchmarkU32CountNe(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_count_lt", try benchmarkU32CountLt(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_count_gt", try benchmarkU32CountGt(io, data, 0x0007_ffff, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_count_le", try benchmarkU32CountLe(io, data, 0x0007_ffff, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_count_ge", try benchmarkU32CountGe(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_count_range", try benchmarkU32CountRange(io, data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_count_closed_range", try benchmarkU32CountClosedRange(io, data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_masked_bitmix_sum", try benchmarkU32MaskedBitmix(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_shiftmix_sum", try benchmarkU32Shiftmix(io, data, data_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_rotmix_sum", try benchmarkU32Rotmix(io, data, data_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_masked_rotmix_sum", try benchmarkU32MaskedRotmix(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_masked_shiftmix_sum", try benchmarkU32MaskedShiftmix(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_bitmix_sum", try benchmarkU64Bitmix(io, data64, data64_b, u64_bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_masked_bitmix_sum", try benchmarkU64MaskedBitmix(io, data64, data64_b, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_shiftmix_sum", try benchmarkU64Shiftmix(io, data64, data64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_rotmix_sum", try benchmarkU64Rotmix(io, data64, data64_b, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_masked_rotmix_sum", try benchmarkU64MaskedRotmix(io, data64, data64_b, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_masked_shiftmix_sum", try benchmarkU64MaskedShiftmix(io, data64, data64_b, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_minmax_sum", try benchmarkU64Minmax(io, data64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_masked_minmax_sum", try benchmarkU64MaskedMinmax(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_clamp_sum", try benchmarkU64Clamp(io, data64, 0x0004_0000, 0x000c_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_masked_clamp_sum", try benchmarkU64MaskedClamp(io, data64, 0x0004_0000, 0x000c_0000, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_count_eq", try benchmarkU64CountEq(io, data64, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_count_ne", try benchmarkU64CountNe(io, data64, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_count_lt", try benchmarkU64CountLt(io, data64, 1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_count_gt", try benchmarkU64CountGt(io, data64, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_count_le", try benchmarkU64CountLe(io, data64, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_count_ge", try benchmarkU64CountGe(io, data64, 1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_count_range", try benchmarkU64CountRange(io, data64, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_count_closed_range", try benchmarkU64CountClosedRange(io, data64, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_filter_sum", try benchmarkU64Filter(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_popcount_sum", try benchmarkU64Popcount(io, data64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_masked_popcount_sum", try benchmarkU64MaskedPopcount(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_filter_sum", try benchmarkU8Filter(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_clamp_sum", try benchmarkU8Clamp(io, bytes_a, 64, 191, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_masked_clamp_sum", try benchmarkU8MaskedClamp(io, bytes_a, 64, 191, 128, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_count_lt", try benchmarkU8CountLt(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_count_eq", try benchmarkU8CountEq(io, bytes_a, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_count_ne", try benchmarkU8CountNe(io, bytes_a, 17, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_count_gt", try benchmarkU8CountGt(io, bytes_a, 127, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_count_le", try benchmarkU8CountLe(io, bytes_a, 127, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_count_ge", try benchmarkU8CountGe(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_count_range", try benchmarkU8CountRange(io, bytes_a, 64, 192, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_count_closed_range", try benchmarkU8CountClosedRange(io, bytes_a, 64, 191, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_reverse_checksum", try benchmarkU8Reverse(io, bytes_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_reverse_checksum", try benchmarkU64Reverse(io, data64, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_gather_stride_sum", try benchmarkU64GatherStride(io, data64, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u32_scatter_stride_store", try benchmarkU32ScatterStride(io, data, zev_scatter_out, hwy_scatter_out, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u64_scatter_stride_store", try benchmarkU64ScatterStride(io, data64, zev_u64_scatter_out, hwy_u64_scatter_out, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_minmax_sum", try benchmarkU8Minmax(io, bytes_a, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_masked_minmax_sum", try benchmarkU8MaskedMinmax(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
-    try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, u8_features, iterations, repeats), iterations, repeats, min_ratio);
+    var matched_kernels: usize = 0;
+
+    if (shouldRunKernel(only_kernel, "f32_muladd_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_muladd_sum", try benchmarkF32MulAdd(io, a, b, c, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_muladd_store")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_muladd_store", try benchmarkF32MulAddStore(io, a, b, c, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_sqrt_store")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_sqrt_store", try benchmarkF32SqrtStore(io, sqrt_data, zev_out, hwy_out, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_sum", try benchmarkF32Sum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_affine_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_affine_sum", try benchmarkF32AffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_positive_affine_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_positive_affine_sum", try benchmarkF32PositiveAffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_negative_affine_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_negative_affine_sum", try benchmarkF32NegativeAffineSum(io, a, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_abs_sum", try benchmarkF32AbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_masked_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_masked_abs_sum", try benchmarkF32MaskedAbsSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_minmax_sum", try benchmarkF32Minmax(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_clamp_sum", try benchmarkF32ClampSum(io, a, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_masked_clamp_sum", try benchmarkF32MaskedClampSum(io, a, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_filter_sum", try benchmarkF32FilterSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_positive_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_positive_sum", try benchmarkF32PositiveSum(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_count_eq", try benchmarkF32CountEq(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_count_ne", try benchmarkF32CountNe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_count_lt", try benchmarkF32CountLt(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_count_gt", try benchmarkF32CountGt(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_count_le", try benchmarkF32CountLe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_count_ge", try benchmarkF32CountGe(io, a, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_count_range", try benchmarkF32CountRange(io, a, 0.0, 0.001, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_count_closed_range", try benchmarkF32CountClosedRange(io, a, 0.0, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_dot_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_dot_sum", try benchmarkF32DotSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_masked_dot_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_masked_dot_sum", try benchmarkF32MaskedDotSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_square_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_square_sum", try benchmarkF32SquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_cube_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_cube_sum", try benchmarkF32CubeSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_positive_cube_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_positive_cube_sum", try benchmarkF32PositiveCubeSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_negative_cube_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_negative_cube_sum", try benchmarkF32NegativeCubeSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_quartic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_quartic_sum", try benchmarkF32QuarticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_positive_quartic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_positive_quartic_sum", try benchmarkF32PositiveQuarticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_negative_quartic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_negative_quartic_sum", try benchmarkF32NegativeQuarticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_quintic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_quintic_sum", try benchmarkF32QuinticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_positive_quintic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_positive_quintic_sum", try benchmarkF32PositiveQuinticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_sextic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_sextic_sum", try benchmarkF32SexticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_octic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_octic_sum", try benchmarkF32OcticSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_masked_square_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_masked_square_sum", try benchmarkF32MaskedSquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_negative_square_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_negative_square_sum", try benchmarkF32NegativeSquareSum(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_squared_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_squared_distance_sum", try benchmarkF32SquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_masked_squared_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_masked_squared_distance_sum", try benchmarkF32MaskedSquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_negative_squared_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_negative_squared_distance_sum", try benchmarkF32NegativeSquaredDistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_l1_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_l1_distance_sum", try benchmarkF32L1DistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_masked_l1_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_masked_l1_distance_sum", try benchmarkF32MaskedL1DistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_negative_l1_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_negative_l1_distance_sum", try benchmarkF32NegativeL1DistanceSum(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_cosine_similarity")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_cosine_similarity", try benchmarkF32CosineSimilarity(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_masked_cosine_similarity")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_masked_cosine_similarity", try benchmarkF32MaskedCosineSimilarity(io, a, b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_complex_mul_abs2_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_complex_mul_abs2_sum", try benchmarkF32ComplexMulAbs2(io, a, b, c, sqrt_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f32_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f32_reverse_checksum", try benchmarkF32Reverse(io, a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_muladd_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_muladd_sum", try benchmarkF64MulAdd(io, a64, b64, c64, f64_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_sqrt_store")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_sqrt_store", try benchmarkF64SqrtStore(io, sqrt_data64, zev_out64, hwy_out64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_sum", try benchmarkF64Sum(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_affine_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_affine_sum", try benchmarkF64AffineSum(io, a64, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_positive_affine_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_positive_affine_sum", try benchmarkF64PositiveAffineSum(io, a64, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_negative_affine_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_negative_affine_sum", try benchmarkF64NegativeAffineSum(io, a64, 1.25, -0.125, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_abs_sum", try benchmarkF64Abs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_masked_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_masked_abs_sum", try benchmarkF64MaskedAbs(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_minmax_sum", try benchmarkF64Minmax(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_clamp_sum", try benchmarkF64Clamp(io, a64, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_masked_clamp_sum", try benchmarkF64MaskedClamp(io, a64, -0.5, 0.75, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_filter_sum", try benchmarkF64Filter(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_positive_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_positive_sum", try benchmarkF64PositiveSum(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_count_ne", try benchmarkF64CountNe(io, a64, 17.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_count_lt", try benchmarkF64CountLt(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_count_ge", try benchmarkF64CountGe(io, a64, 0.0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_dot_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_dot_sum", try benchmarkF64Dot(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_masked_dot_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_masked_dot_sum", try benchmarkF64MaskedDot(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_square_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_square_sum", try benchmarkF64Square(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_cube_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_cube_sum", try benchmarkF64Cube(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_positive_cube_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_positive_cube_sum", try benchmarkF64PositiveCube(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_negative_cube_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_negative_cube_sum", try benchmarkF64NegativeCube(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_quartic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_quartic_sum", try benchmarkF64Quartic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_positive_quartic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_positive_quartic_sum", try benchmarkF64PositiveQuartic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_negative_quartic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_negative_quartic_sum", try benchmarkF64NegativeQuartic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_quintic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_quintic_sum", try benchmarkF64Quintic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_positive_quintic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_positive_quintic_sum", try benchmarkF64PositiveQuintic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_sextic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_sextic_sum", try benchmarkF64Sextic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_positive_sextic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_positive_sextic_sum", try benchmarkF64PositiveSextic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_negative_sextic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_negative_sextic_sum", try benchmarkF64NegativeSextic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_octic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_octic_sum", try benchmarkF64Octic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_positive_octic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_positive_octic_sum", try benchmarkF64PositiveOctic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_negative_octic_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_negative_octic_sum", try benchmarkF64NegativeOctic(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_masked_square_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_masked_square_sum", try benchmarkF64MaskedSquare(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_negative_square_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_negative_square_sum", try benchmarkF64NegativeSquare(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_squared_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_squared_distance_sum", try benchmarkF64SquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_masked_squared_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_masked_squared_distance_sum", try benchmarkF64MaskedSquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_negative_squared_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_negative_squared_distance_sum", try benchmarkF64NegativeSquaredDistance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_l1_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_l1_distance_sum", try benchmarkF64L1Distance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_masked_l1_distance_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_masked_l1_distance_sum", try benchmarkF64MaskedL1Distance(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_cosine_similarity")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_cosine_similarity", try benchmarkF64CosineSimilarity(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_masked_cosine_similarity")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_masked_cosine_similarity", try benchmarkF64MaskedCosineSimilarity(io, a64, b64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_complex_mul_abs2_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_complex_mul_abs2_sum", try benchmarkF64ComplexMulAbs2(io, a64, b64, c64, sqrt_data64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "f64_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "f64_reverse_checksum", try benchmarkF64Reverse(io, a64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_reverse_checksum", try benchmarkI8Reverse(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_minmax_sum", try benchmarkI8Minmax(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_masked_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_masked_minmax_sum", try benchmarkI8MaskedMinmax(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_clamp_sum", try benchmarkI8Clamp(io, i8_data, -2, 3, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_masked_clamp_sum", try benchmarkI8MaskedClamp(io, i8_data, -2, 3, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_abs_sum", try benchmarkI8Abs(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_masked_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_masked_abs_sum", try benchmarkI8MaskedAbs(io, i8_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_filter_sum", try benchmarkI8Filter(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_absdiff_sum", try benchmarkI8Absdiff(io, i8_data, i8_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_masked_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_masked_absdiff_sum", try benchmarkI8MaskedAbsdiff(io, i8_data, i8_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_count_eq", try benchmarkI8CountEq(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_count_ne", try benchmarkI8CountNe(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_count_lt", try benchmarkI8CountLt(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_count_gt", try benchmarkI8CountGt(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_count_le", try benchmarkI8CountLe(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_count_ge", try benchmarkI8CountGe(io, i8_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_count_range", try benchmarkI8CountRange(io, i8_data, -2, 2, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i8_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i8_count_closed_range", try benchmarkI8CountClosedRange(io, i8_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_absdiff_sum", try benchmarkI16Absdiff(io, i16_a, i16_b, i16_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_abs_sum", try benchmarkI16Abs(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_masked_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_masked_abs_sum", try benchmarkI16MaskedAbs(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_filter_sum", try benchmarkI16Filter(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_clamp_sum", try benchmarkI16Clamp(io, i16_a, -32, 48, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_masked_clamp_sum", try benchmarkI16MaskedClamp(io, i16_a, -32, 48, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_count_lt", try benchmarkI16CountLt(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_count_eq", try benchmarkI16CountEq(io, i16_a, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_count_ne", try benchmarkI16CountNe(io, i16_a, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_count_gt", try benchmarkI16CountGt(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_count_le", try benchmarkI16CountLe(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_count_ge", try benchmarkI16CountGe(io, i16_a, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_count_range", try benchmarkI16CountRange(io, i16_a, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_count_closed_range", try benchmarkI16CountClosedRange(io, i16_a, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_reverse_checksum", try benchmarkI16Reverse(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_minmax_sum", try benchmarkI16Minmax(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_masked_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_masked_minmax_sum", try benchmarkI16MaskedMinmax(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_popcount_sum", try benchmarkI16Popcount(io, i16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_bitmix_sum", try benchmarkI16Bitmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_shiftmix_sum", try benchmarkI16Shiftmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_rotmix_sum", try benchmarkI16Rotmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_masked_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_masked_bitmix_sum", try benchmarkI16MaskedBitmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_masked_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_masked_rotmix_sum", try benchmarkI16MaskedRotmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_masked_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_masked_shiftmix_sum", try benchmarkI16MaskedShiftmix(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i16_masked_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i16_masked_absdiff_sum", try benchmarkI16MaskedAbsdiff(io, i16_a, i16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_absdiff_sum", try benchmarkU16Absdiff(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_masked_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_masked_absdiff_sum", try benchmarkU16MaskedAbsdiff(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_clamp_sum", try benchmarkU16Clamp(io, u16_a, 512, 1535, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_masked_clamp_sum", try benchmarkU16MaskedClamp(io, u16_a, 512, 1535, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_minmax_sum", try benchmarkU16Minmax(io, u16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_masked_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_masked_minmax_sum", try benchmarkU16MaskedMinmax(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_bitmix_sum", try benchmarkU16Bitmix(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_masked_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_masked_bitmix_sum", try benchmarkU16MaskedBitmix(io, u16_a, u16_b, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_shiftmix_sum", try benchmarkU16Shiftmix(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_rotmix_sum", try benchmarkU16Rotmix(io, u16_a, u16_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_masked_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_masked_rotmix_sum", try benchmarkU16MaskedRotmix(io, u16_a, u16_b, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_masked_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_masked_shiftmix_sum", try benchmarkU16MaskedShiftmix(io, u16_a, u16_b, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_popcount_sum", try benchmarkU16Popcount(io, u16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_filter_sum", try benchmarkU16Filter(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_count_lt", try benchmarkU16CountLt(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_count_eq", try benchmarkU16CountEq(io, u16_a, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_count_ne", try benchmarkU16CountNe(io, u16_a, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_count_gt", try benchmarkU16CountGt(io, u16_a, 1023, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_count_le", try benchmarkU16CountLe(io, u16_a, 1023, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_count_ge", try benchmarkU16CountGe(io, u16_a, 1024, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_count_range", try benchmarkU16CountRange(io, u16_a, 512, 1536, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_count_closed_range", try benchmarkU16CountClosedRange(io, u16_a, 512, 1535, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u16_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u16_reverse_checksum", try benchmarkU16Reverse(io, u16_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_absdiff_sum", try benchmarkI32Absdiff(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_masked_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_masked_absdiff_sum", try benchmarkI32MaskedAbsdiff(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_clamp_sum", try benchmarkI32Clamp(io, i32_data, -512, 768, i32_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_masked_clamp_sum", try benchmarkI32MaskedClamp(io, i32_data, -512, 768, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_abs_sum", try benchmarkI32Abs(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_masked_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_masked_abs_sum", try benchmarkI32MaskedAbs(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_filter_sum", try benchmarkI32Filter(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_reverse_checksum", try benchmarkI32Reverse(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_minmax_sum", try benchmarkI32Minmax(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_masked_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_masked_minmax_sum", try benchmarkI32MaskedMinmax(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_popcount_sum", try benchmarkI32Popcount(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_masked_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_masked_popcount_sum", try benchmarkI32MaskedPopcount(io, i32_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_bitmix_sum", try benchmarkI32Bitmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_shiftmix_sum", try benchmarkI32Shiftmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_rotmix_sum", try benchmarkI32Rotmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_masked_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_masked_bitmix_sum", try benchmarkI32MaskedBitmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_masked_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_masked_rotmix_sum", try benchmarkI32MaskedRotmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_masked_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_masked_shiftmix_sum", try benchmarkI32MaskedShiftmix(io, i32_data, i32_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_count_eq", try benchmarkI32CountEq(io, i32_data, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_count_ne", try benchmarkI32CountNe(io, i32_data, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_count_lt", try benchmarkI32CountLt(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_count_gt", try benchmarkI32CountGt(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_count_le", try benchmarkI32CountLe(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_count_ge", try benchmarkI32CountGe(io, i32_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_count_range", try benchmarkI32CountRange(io, i32_data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i32_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i32_count_closed_range", try benchmarkI32CountClosedRange(io, i32_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_reverse_checksum", try benchmarkI64Reverse(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_absdiff_sum", try benchmarkI64Absdiff(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_masked_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_masked_absdiff_sum", try benchmarkI64MaskedAbsdiff(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_clamp_sum", try benchmarkI64Clamp(io, i64_data, -512, 768, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_masked_clamp_sum", try benchmarkI64MaskedClamp(io, i64_data, -512, 768, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_abs_sum", try benchmarkI64Abs(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_masked_abs_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_masked_abs_sum", try benchmarkI64MaskedAbs(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_filter_sum", try benchmarkI64Filter(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_minmax_sum", try benchmarkI64Minmax(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_masked_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_masked_minmax_sum", try benchmarkI64MaskedMinmax(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_popcount_sum", try benchmarkI64Popcount(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_masked_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_masked_popcount_sum", try benchmarkI64MaskedPopcount(io, i64_data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_bitmix_sum", try benchmarkI64Bitmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_shiftmix_sum", try benchmarkI64Shiftmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_rotmix_sum", try benchmarkI64Rotmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_masked_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_masked_bitmix_sum", try benchmarkI64MaskedBitmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_masked_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_masked_rotmix_sum", try benchmarkI64MaskedRotmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_masked_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_masked_shiftmix_sum", try benchmarkI64MaskedShiftmix(io, i64_data, i64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_count_eq", try benchmarkI64CountEq(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_count_ne", try benchmarkI64CountNe(io, i64_data, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_count_lt", try benchmarkI64CountLt(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_count_gt", try benchmarkI64CountGt(io, i64_data, -1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_count_le", try benchmarkI64CountLe(io, i64_data, -1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_count_ge", try benchmarkI64CountGe(io, i64_data, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_count_range", try benchmarkI64CountRange(io, i64_data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "i64_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "i64_count_closed_range", try benchmarkI64CountClosedRange(io, i64_data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_absdiff_sum", try benchmarkU32Absdiff(io, data, data_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_masked_absdiff_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_masked_absdiff_sum", try benchmarkU32MaskedAbsdiff(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_minmax_sum", try benchmarkU32Minmax(io, data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_masked_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_masked_minmax_sum", try benchmarkU32MaskedMinmax(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_clamp_sum", try benchmarkU32Clamp(io, data, 0x0004_0000, 0x000c_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_masked_clamp_sum", try benchmarkU32MaskedClamp(io, data, 0x0004_0000, 0x000c_0000, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_filter_sum", try benchmarkU32Filter(io, data, 0x0008_0000, filter_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_count_eq", try benchmarkU32CountEq(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_count_ne", try benchmarkU32CountNe(io, data, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_count_lt", try benchmarkU32CountLt(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_count_gt", try benchmarkU32CountGt(io, data, 0x0007_ffff, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_count_le", try benchmarkU32CountLe(io, data, 0x0007_ffff, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_count_ge", try benchmarkU32CountGe(io, data, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_count_range", try benchmarkU32CountRange(io, data, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_count_closed_range", try benchmarkU32CountClosedRange(io, data, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_bitmix_sum", try benchmarkU32Bitmix(io, data, data_b, bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_masked_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_masked_bitmix_sum", try benchmarkU32MaskedBitmix(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_shiftmix_sum", try benchmarkU32Shiftmix(io, data, data_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_rotmix_sum", try benchmarkU32Rotmix(io, data, data_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_masked_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_masked_rotmix_sum", try benchmarkU32MaskedRotmix(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_masked_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_masked_shiftmix_sum", try benchmarkU32MaskedShiftmix(io, data, data_b, 0x0008_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_bitmix_sum", try benchmarkU64Bitmix(io, data64, data64_b, u64_bitmix_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_masked_bitmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_masked_bitmix_sum", try benchmarkU64MaskedBitmix(io, data64, data64_b, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_shiftmix_sum", try benchmarkU64Shiftmix(io, data64, data64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_rotmix_sum", try benchmarkU64Rotmix(io, data64, data64_b, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_masked_rotmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_masked_rotmix_sum", try benchmarkU64MaskedRotmix(io, data64, data64_b, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_masked_shiftmix_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_masked_shiftmix_sum", try benchmarkU64MaskedShiftmix(io, data64, data64_b, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_popcount_sum", try benchmarkU32Popcount(io, data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_minmax_sum", try benchmarkU64Minmax(io, data64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_masked_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_masked_minmax_sum", try benchmarkU64MaskedMinmax(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_clamp_sum", try benchmarkU64Clamp(io, data64, 0x0004_0000, 0x000c_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_masked_clamp_sum", try benchmarkU64MaskedClamp(io, data64, 0x0004_0000, 0x000c_0000, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_count_eq", try benchmarkU64CountEq(io, data64, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_count_ne", try benchmarkU64CountNe(io, data64, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_count_lt", try benchmarkU64CountLt(io, data64, 1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_count_gt", try benchmarkU64CountGt(io, data64, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_count_le", try benchmarkU64CountLe(io, data64, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_count_ge", try benchmarkU64CountGe(io, data64, 1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_count_range", try benchmarkU64CountRange(io, data64, 0, 1, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_count_closed_range", try benchmarkU64CountClosedRange(io, data64, 0, 0, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_filter_sum", try benchmarkU64Filter(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_popcount_sum", try benchmarkU64Popcount(io, data64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_masked_popcount_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_masked_popcount_sum", try benchmarkU64MaskedPopcount(io, data64, 0x8000_0000_0000_0000, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_filter_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_filter_sum", try benchmarkU8Filter(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_clamp_sum", try benchmarkU8Clamp(io, bytes_a, 64, 191, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_masked_clamp_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_masked_clamp_sum", try benchmarkU8MaskedClamp(io, bytes_a, 64, 191, 128, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_count_lt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_count_lt", try benchmarkU8CountLt(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_count_eq")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_count_eq", try benchmarkU8CountEq(io, bytes_a, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_count_ne")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_count_ne", try benchmarkU8CountNe(io, bytes_a, 17, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_count_gt")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_count_gt", try benchmarkU8CountGt(io, bytes_a, 127, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_count_le")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_count_le", try benchmarkU8CountLe(io, bytes_a, 127, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_count_ge")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_count_ge", try benchmarkU8CountGe(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_count_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_count_range", try benchmarkU8CountRange(io, bytes_a, 64, 192, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_count_closed_range")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_count_closed_range", try benchmarkU8CountClosedRange(io, bytes_a, 64, 191, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_reverse_checksum", try benchmarkU8Reverse(io, bytes_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_reverse_checksum", try benchmarkU32Reverse(io, data, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_reverse_checksum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_reverse_checksum", try benchmarkU64Reverse(io, data64, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_gather_stride_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_gather_stride_sum", try benchmarkU32GatherStride(io, data, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_gather_stride_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_gather_stride_sum", try benchmarkU64GatherStride(io, data64, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u32_scatter_stride_store")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u32_scatter_stride_store", try benchmarkU32ScatterStride(io, data, zev_scatter_out, hwy_scatter_out, gather_rows, gather_stride, stride_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u64_scatter_stride_store")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u64_scatter_stride_store", try benchmarkU64ScatterStride(io, data64, zev_u64_scatter_out, hwy_u64_scatter_out, gather_rows, gather_stride, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_minmax_sum", try benchmarkU8Minmax(io, bytes_a, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_masked_minmax_sum")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_masked_minmax_sum", try benchmarkU8MaskedMinmax(io, bytes_a, 128, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (shouldRunKernel(only_kernel, "u8_satadd_blend_store")) {
+        matched_kernels += 1;
+        try printResultChecked(out, "u8_satadd_blend_store", try benchmarkU8SatAddBlendStore(io, bytes_a, bytes_b, zev_bytes_out, hwy_bytes_out, u8_features, iterations, repeats), iterations, repeats, min_ratio);
+    }
+    if (matched_kernels == 0) {
+        try out.print("unknown benchmark kernel: {s}\n", .{only_kernel.?});
+        return error.UnknownBenchmarkKernel;
+    }
 }
