@@ -1005,6 +1005,9 @@ u8_satadd_blend_store: 0.932
 
 - `u16_count_lt` fixed8192 width：为区别已接受的 2048+ `Fixed(u16,4096)` threshold-count path，以及已拒绝的 `u16_count_gt` fixed8192、fixed1024 two-chunk、high-bit mask/len-minus-low、mask-accumulator 和 derived shapes，尝试只把 `u16_count_lt` 的 2048+ path 扩到 `Fixed(u16,8192)`。真实 Highway focused rows 值匹配且仍高于 Highway，但 candidate 没有稳定优于 fixed4096 baseline：4096 candidate `1.143`/`1.131`（zev `122.58ns`/`124.27ns`，日志 `/tmp/zev-bench-logs/u16_count_lt_fixed8192_candidate_4096_20260709_072127.log`）vs adjacent baseline `1.133`/`1.139`（zev `123.40ns`/`125.03ns`，日志 `/tmp/zev-bench-logs/u16_count_lt_fixed8192_adjacent_baseline_4096_20260709_072653.log`）；16384 candidate `1.225`/`1.231`（zev `432.71ns`/`457.67ns`）vs baseline `1.222`/`1.230`（zev `433.72ns`/`439.69ns`），where candidate average zev timing worsened. 1024 sanity stayed on current fixed2048 path. This width replacement is mixed/noise-level and does not improve the low-margin row; 已回滚不提交实现。后续不要重复当前 u16_count_lt fixed8192 width replacement。
 
+
+- `u16_count_lt` fixed3072 width：为区别已接受的 2048+ `Fixed(u16,4096)` threshold-count path，以及已拒绝的 `u16_count_lt` fixed8192、fixed1024 two-chunk、high-bit mask/len-minus-low、mask-accumulator 和 derived shapes，尝试只把 `u16_count_lt` 的 2048+ path 改成 `Fixed(u16,3072)`。真实 Highway 4096 focused row 值匹配但明显低于 accepted/current evidence：candidate `1.038`/`1.069`（zev `134.17ns`/`135.36ns`，日志 `/tmp/zev-bench-logs/u16_count_lt_fixed3072_candidate_4096_20260709_073243.log`），慢于 current fixed4096 path约 `122ns`--`125ns` same-day evidence；已中断后续尺寸并回滚不提交实现。后续不要重复当前 u16_count_lt fixed3072 width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
