@@ -972,6 +972,9 @@ u8_satadd_blend_store: 0.932
 
 - `f32_sqrt_store` fixed256 width：为区别已拒绝的 native-width two/three/four chunk unroll、fixed512/fixed768/fixed1024 width replacement，尝试把 f32 sqrt+store loop 改成 `Fixed(f32,256)`。真实 Highway 1024 focused row 值匹配但只到 parity/sub-average：candidate `1.000`/`0.997`（zev `192.88ns`/`194.16ns` vs Highway `192.94ns`/`193.49ns`，日志 `/tmp/zev-bench-logs/f32_sqrt_fixed256_candidate_1024_20260709_055146.log`），没有稳定改善 special-function store low-margin row；已回滚不提交实现。后续不要重复当前 f32 sqrt-store fixed256 width replacement。
 
+
+- `f32_sqrt_store` fixed384 width：为区别已拒绝的 native-width two/three/four chunk unroll、fixed256/fixed512/fixed768/fixed1024 width replacement，尝试把 f32 sqrt+store loop 改成 `Fixed(f32,384)`。真实 Highway 1024 focused row 值匹配但严重低于 Highway：candidate `0.736`/`0.733`（zev `262.20ns`/`264.19ns` vs Highway `192.86ns`/`193.62ns`，日志 `/tmp/zev-bench-logs/f32_sqrt_fixed384_candidate_1024_20260709_060535.log`），明显慢于 current native path；已回滚不提交实现。后续不要重复当前 f32 sqrt-store fixed384 width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
