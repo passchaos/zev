@@ -1002,6 +1002,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` medium-input stride16 unroll2 branch：为区别已接受的 `rows >= 1024` large-input unroll10+prefetch route、已拒绝的 medium unroll4/6/8/10、medium-prefetch、large-only unroll9/11、all-size unroll variants、direct-call/native-vector/pointer-walk/noinline 形态，尝试只在 `128 <= rows < 1024` 的小/中输入分支使用两路 scalar store loop，`rows < 128` 保留十六路。真实 Highway 4096 focused rows 值匹配但 improvement was only noise-level: candidate `1.009`/`1.009`（zev `65.03ns`/`65.70ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll2_candidate_4096_20260709_071539.log`）vs adjacent baseline `1.008`/noisy `0.962`（zev `65.07ns`/`68.75ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll2_adjacent_baseline_4096_20260709_071738.log`）。Best-run difference is <0.1ns and does not prove a stable speedup; 已回滚不提交实现。后续不要重复当前 `128 <= rows < 1024` u64 scatter unroll2 branch。
 
+
+- `u16_count_lt` fixed8192 width：为区别已接受的 2048+ `Fixed(u16,4096)` threshold-count path，以及已拒绝的 `u16_count_gt` fixed8192、fixed1024 two-chunk、high-bit mask/len-minus-low、mask-accumulator 和 derived shapes，尝试只把 `u16_count_lt` 的 2048+ path 扩到 `Fixed(u16,8192)`。真实 Highway focused rows 值匹配且仍高于 Highway，但 candidate 没有稳定优于 fixed4096 baseline：4096 candidate `1.143`/`1.131`（zev `122.58ns`/`124.27ns`，日志 `/tmp/zev-bench-logs/u16_count_lt_fixed8192_candidate_4096_20260709_072127.log`）vs adjacent baseline `1.133`/`1.139`（zev `123.40ns`/`125.03ns`，日志 `/tmp/zev-bench-logs/u16_count_lt_fixed8192_adjacent_baseline_4096_20260709_072653.log`）；16384 candidate `1.225`/`1.231`（zev `432.71ns`/`457.67ns`）vs baseline `1.222`/`1.230`（zev `433.72ns`/`439.69ns`），where candidate average zev timing worsened. 1024 sanity stayed on current fixed2048 path. This width replacement is mixed/noise-level and does not improve the low-margin row; 已回滚不提交实现。后续不要重复当前 u16_count_lt fixed8192 width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
