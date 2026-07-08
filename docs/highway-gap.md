@@ -999,6 +999,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` medium-input stride16 unroll4 branch：为区别已接受的 `rows >= 1024` large-input unroll10+prefetch route、已拒绝的 medium unroll6/8/10、medium-prefetch、large-only unroll9/11、all-size unroll variants、direct-call/native-vector/pointer-walk/noinline 形态，尝试只在 `128 <= rows < 1024` 的小/中输入分支使用四路 scalar store loop，`rows < 128` 保留十六路。真实 Highway 4096 focused rows 值匹配但没有改善 target row：candidate `1.007`/`1.013`（zev `65.13ns`/`65.70ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll4_candidate_4096_20260709_071034.log`）vs adjacent baseline `1.008`/`1.002`（zev `65.03ns`/`65.97ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll4_adjacent_baseline_4096_20260709_071238.log`）。Best-run got slower and average difference is noise-level; 已回滚不提交实现。后续不要重复当前 `128 <= rows < 1024` u64 scatter unroll4 branch。
 
+
+- `u64_scatter_stride_store` medium-input stride16 unroll2 branch：为区别已接受的 `rows >= 1024` large-input unroll10+prefetch route、已拒绝的 medium unroll4/6/8/10、medium-prefetch、large-only unroll9/11、all-size unroll variants、direct-call/native-vector/pointer-walk/noinline 形态，尝试只在 `128 <= rows < 1024` 的小/中输入分支使用两路 scalar store loop，`rows < 128` 保留十六路。真实 Highway 4096 focused rows 值匹配但 improvement was only noise-level: candidate `1.009`/`1.009`（zev `65.03ns`/`65.70ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll2_candidate_4096_20260709_071539.log`）vs adjacent baseline `1.008`/noisy `0.962`（zev `65.07ns`/`68.75ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll2_adjacent_baseline_4096_20260709_071738.log`）。Best-run difference is <0.1ns and does not prove a stable speedup; 已回滚不提交实现。后续不要重复当前 `128 <= rows < 1024` u64 scatter unroll2 branch。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
