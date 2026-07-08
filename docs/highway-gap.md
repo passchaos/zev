@@ -942,6 +942,9 @@ u8_satadd_blend_store: 0.932
 
 - `u32_gather_stride_sum` stride16 3 路 accumulator：为区别已拒绝的 4/5/6/7/9/10/12/16 路 accumulator、same-accumulator unroll、native-vector、u32 accumulator、direct-call、prefetch/staged-load、wrapping-add、periodic-fold、pairwise-final 和 pointer-walk 形态，尝试把当前 stride16 八路 scalar gather checksum 缩到三路独立 `u64` accumulator。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.975`/`0.975`（zev `334.34ns`/`337.40ns` vs Highway `325.83ns`/`329.13ns`，日志 `/tmp/zev-bench-logs/u32_gather_stride3_candidate_16384_20260709_043511.log`），没有改善低余量 large gather row；已回滚不提交实现。后续不要重复当前 stride16 3 路 u32 gather accumulator 形态。
 
+
+- `u32_gather_stride_sum` stride16 2 路 accumulator：为区别已拒绝的 3/4/5/6/7/9/10/12/16 路 accumulator、same-accumulator unroll、native-vector、u32 accumulator、direct-call、prefetch/staged-load、wrapping-add、periodic-fold、pairwise-final 和 pointer-walk 形态，尝试把当前 stride16 八路 scalar gather checksum 缩到两路独立 `u64` accumulator。真实 Highway 16384 focused row 值匹配且仍略高于 Highway，candidate 为 `1.020`/`1.014`（zev `319.25ns`/`326.02ns`，日志 `/tmp/zev-bench-logs/u32_gather_stride2_candidate_16384_20260709_044021.log`），但 adjacent current baseline 为 `1.019`/`1.014`（zev `320.14ns`/`326.30ns`，日志 `/tmp/zev-bench-logs/u32_gather_stride2_adjacent_baseline_16384_20260709_044225.log`）。The best-run difference is under 1ns and average is effectively identical, so this is not a stable low-margin improvement; 已回滚不提交实现。后续不要重复当前 stride16 2 路 u32 gather accumulator 形态。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
