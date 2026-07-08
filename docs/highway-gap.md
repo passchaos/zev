@@ -892,6 +892,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_gather_stride_sum` periodic-fold every 4 chunks：为区别已接受的每 8 个八路 chunk（64 rows）fold 一次、以及已拒绝的 accumulator-count/same-accumulator/native-vector/pointer-walk/prefetch/direct-call/noinline/staged-load 形态，尝试把 accepted periodic fold 频率提高到每 4 个八路 chunk（32 rows）fold 一次。真实 Highway 16384 focused row 值匹配，candidate 为 `1.076`/`1.073`（zev `457.43ns`/`479.00ns`，日志 `/tmp/zev-bench-logs/u64_gather_fold4_candidate_16384_20260708_234059.log`），adjacent fold8 baseline 为 `1.077`/`1.026`（zev `445.38ns`/`483.12ns`，日志 `/tmp/zev-bench-logs/u64_gather_fold4_adjacent_fold8_baseline_16384_20260708_234316.log`）。虽然 average ratio improved, best-run zev was slower, and small/medium sanity rows (`1024` `2.232`/`2.087`, `4096` `1.977`/`1.956`, logs `/tmp/zev-bench-logs/u64_gather_fold4_candidate_1024_20260708_234532.log`, `/tmp/zev-bench-logs/u64_gather_fold4_candidate_4096_20260708_234716.log`) were below accepted fold8 sanity evidence. This trades away all-size stability for noisy large average, so it has been reverted and not submitted. 后续不要重复当前 u64 gather fold-every-4-chunks shape。
 
+
+- `f64_sqrt_store` fixed768 width：为区别已接受的 fixed512 single-loop、已拒绝的 fixed1024 width 和 native-width two/three/four chunk unroll，尝试把 f64 sqrt+store loop 改成 `Fixed(f64,768)`。真实 Highway 4096 focused row 值匹配但 best-run 直接低于 Highway：`0.998`/`1.000`（zev `3095.99ns`/`3186.45ns` vs Highway `3089.92ns`/`3187.88ns`，日志 `/tmp/zev-bench-logs/f64_sqrt_fixed768_candidate_4096_20260708_235208.log`），不优于 accepted fixed512 parity evidence；已回滚不提交实现。后续不要重复当前 f64 sqrt-store fixed768 width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
