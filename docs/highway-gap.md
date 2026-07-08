@@ -731,6 +731,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_gather_stride_sum` stride16 13 路 accumulator：为区别已拒绝的 4/5/6/7/9/10/11/12/16 路 accumulator、same-accumulator unroll、native-vector、pointer-walk、prefetch、direct-call 和 noinline 形态，尝试把当前 stride16 八路独立 accumulator 扩到 13 路。真实 Highway 16384 focused row 值匹配，但 candidate 只有 `1.000`/`0.993`（zev `454.71ns`/`462.59ns` vs Highway `454.66ns`/`459.55ns`），best-run 仅 parity、avg 低于 Highway，且明显慢于 current eight-row loop baseline约 `440ns`--`462ns`。已回滚，不提交实现；后续不要重复当前 stride16 13 路 u64 gather accumulator 形态。
 
+- `f64_count_ne` large-input fixed896 branch：为区别已拒绝的 fixed512 all-size、fixed2048/size-gated、fixed768/fixed1152/fixed1280/fixed1536 large、native direct、bitwise/equality/scalar/noinline/shortcut/mask-accumulator variants，尝试在当前 small/medium fixed512 + large fixed1024 route 中只把 8192+ large path改成 `Fixed(f64,896).countSliceNe`。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.921`/`0.923`（zev `2069.90ns`/`2100.99ns` vs Highway `1906.30ns`/`1938.28ns`），明显慢于 current fixed1024 large path约 `1810ns`--`1850ns` zev；已回滚，不提交实现。后续不要重复当前 fixed896 large-input f64 not-equal width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
