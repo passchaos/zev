@@ -858,6 +858,9 @@ u8_satadd_blend_store: 0.932
 
 - `f32_masked_squared_distance_sum` native-width three-accumulator：为区别已拒绝的 native two/eight-accumulator、same-accumulator four-chunk、preblend-before-square、fixed1024 medium helper、max-zero selected-a 和 post-FMA blend 形态，尝试把当前 native four independent positive-mask squared-distance accumulator 缩成三路。真实 Highway 1024 focused row 值匹配且仍高于 Highway，但 candidate `1.071`/`1.067`（zev `67.53ns`/`68.10ns`，日志 `/tmp/zev-bench-logs/f32_masked_sqdist_native3_candidate_1024_20260708_212423.log`）低于/不优于 adjacent native4 baseline `1.074`/`1.068`（zev `67.36ns`/`69.27ns`，日志 `/tmp/zev-bench-logs/f32_masked_sqdist_native3_adjacent_baseline_1024_20260708_212609.log`），best-run zev 自身也更慢；已回滚不提交实现。后续不要重复当前 native three-accumulator f32 masked squared-distance shape。
 
+
+- `i64_count_ne` fixed1024 mask-to-u64 accumulator：为区别已拒绝的 fixed512/fixed2048 equality width replacements 和 generic vector count path，尝试只把 `zevI64CountNe` 从 `Fixed(i64,1024).countSliceNe` 改成两个 fixed1024 compare-mask-to-`u64` accumulator，`zevI64CountEq` 保持当前路径。真实 Highway 16384 focused row 值匹配且 candidate 仍高于 Highway：`1.075`/`1.073`（zev `1996.55ns`/`2023.39ns`，日志 `/tmp/zev-bench-logs/i64_count_ne_mask_acc_candidate_16384_20260708_213355.log`），但 adjacent current baseline 明显更快：`1.178`/`1.237`（zev `1804.50ns`/`2173.26ns`，日志 `/tmp/zev-bench-logs/i64_count_ne_mask_acc_adjacent_baseline_16384_20260708_213556.log`）。该 i64 not-equal mask-accumulator shape 不改善当前 low-margin row，已回滚不提交实现；后续不要重复当前 `i64_count_ne` fixed1024 mask-to-u64 accumulator。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
