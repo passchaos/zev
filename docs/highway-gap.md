@@ -922,6 +922,9 @@ u8_satadd_blend_store: 0.932
 
 - `u32_count_eq` fixed1024 four-chunk equality loop：为区别已拒绝的 u32 equality width replacements、threshold-count four-chunk variants 和 not-equal mask-accumulator 形态，尝试保持 `Fixed(u32,1024)` 宽度但把当前 equality-count hot loop 从两个 fixed1024 chunks 展开为四个 chunks，`u32_count_ne` 继续从 equality 派生。真实 Highway 16384 focused row 值匹配，candidate 为 `1.214`/`1.087`（zev `996.14ns`/`1160.83ns`，日志 `/tmp/zev-bench-logs/u32_count_eq_fourchunk_candidate_16384_20260709_002501.log`），但回滚后的相邻 two-chunk baseline 更快：`1.241`/`1.135`（zev `972.64ns`/`1118.61ns`，日志 `/tmp/zev-bench-logs/u32_count_eq_fourchunk_adjacent_baseline_16384_20260709_002652.log`）。四 chunk 形态增加 code/register pressure，best/avg 均未改善 current path；已回滚不提交实现。后续不要重复当前 fixed1024 four-chunk u32 equality-count loop。
 
+
+- `f32_sqrt_store` fixed1024 width：为区别已拒绝的 native-width two/three/four chunk unroll 和 fixed512 width replacement，尝试把 sqrt+store loop 从 `Native(f32)` 改成 `Fixed(f32,1024)`。真实 Highway focused rows 值匹配，但 candidate 仍然只是 parity 且 average 不稳定：1024 初测 `1.000`/`1.002`（zev `193.04ns`/`194.03ns`，日志 `/tmp/zev-bench-logs/f32_sqrt_fixed1024_candidate_1024_20260709_023419.log`），相邻 native baseline 为 `0.995`/`0.992`（zev `193.91ns`/`195.21ns`，日志 `/tmp/zev-bench-logs/f32_sqrt_fixed1024_adjacent_baseline_1024_20260709_023623.log`），但 repeat candidate 1024 退到 `1.002`/`0.986`（zev `195.37ns`/`199.25ns`，日志 `/tmp/zev-bench-logs/f32_sqrt_fixed1024_candidate_repeat_1024_20260709_023848.log`），4096 为 `0.999`/`1.001`（zev `781.39ns`/`785.75ns`），16384 为 `1.000`/`0.997`（zev `3091.16ns`/`3108.41ns`）。该 wider fixed-width f32 special-function store path 没有形成稳定 zev speedup，也没有修复 sqrt-store parity row；已回滚不提交实现。后续不要重复当前 f32 sqrt-store fixed1024 width replacement。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
