@@ -990,6 +990,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` medium-input stride16 unroll8 branch：为区别已接受的 `rows >= 1024` large-input unroll10+prefetch route、已拒绝的 all-size unroll8、medium unroll10、medium-prefetch、large-only unroll9/11、direct-call/native-vector/pointer-walk/noinline 形态，尝试只在 `128 <= rows < 1024` 的小/中输入分支使用八路 scalar store loop，`rows < 128` 保留十六路。真实 Highway focused rows 值匹配，但 4096 target row average fell below Highway: `1.008`/`0.998`（zev `65.15ns`/`66.54ns` vs Highway `65.70ns`/`66.42ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll8_candidate_4096_20260709_064954.log`），and 1024/16384 unchanged rows did not justify the branch. 该 medium-only unroll8 branch 没有形成稳定低余量改善；已回滚不提交实现。后续不要重复当前 `128 <= rows < 1024` u64 scatter unroll8 branch。
 
+
+- `u64_scatter_stride_store` medium-input stride16 unroll6 branch：为区别已接受的 `rows >= 1024` large-input unroll10+prefetch route、已拒绝的 all-size/medium unroll8、medium unroll10、medium-prefetch、large-only unroll9/11、direct-call/native-vector/pointer-walk/noinline 形态，尝试只在 `128 <= rows < 1024` 的小/中输入分支使用六路 scalar store loop，`rows < 128` 保留十六路。真实 Highway 4096 focused row 值匹配，但 average fell below Highway: `1.010`/`0.977`（zev `65.03ns`/`69.53ns` vs Highway `65.70ns`/`67.93ns`，日志 `/tmp/zev-bench-logs/u64_scatter_medium_unroll6_candidate_4096_20260709_070105.log`）。该 medium-only unroll6 branch 没有形成稳定低余量改善；已回滚不提交实现。后续不要重复当前 `128 <= rows < 1024` u64 scatter unroll6 branch。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
