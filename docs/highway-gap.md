@@ -948,6 +948,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` large-input write-prefetch512：为区别已接受的 large-input write-prefetch256 locality0、已拒绝的 locality3、medium-prefetch 和 unroll/direct-call/native-vector/pointer-walk/noinline 形态，尝试把 `rows >= 1024` 十路 store loop 的预取距离从 `out[index + 256]` 扩到 `out[index + 512]`，循环条件改为 `r + 42 <= rows` 保证预取地址界内。真实 Highway 16384 focused row 值匹配且仍高于 Highway，但 candidate 明显慢于 adjacent accepted prefetch256 baseline：candidate `1.013`/`1.009`（zev `1362.88ns`/`1368.56ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch512_candidate_16384_20260709_044700.log`）vs baseline `1.021`/`1.018`（zev `1353.30ns`/`1357.89ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch512_adjacent_baseline_16384_20260709_045007.log`）。Longer prefetch distance did not improve the low-margin scatter row; 已回滚不提交实现。后续不要重复当前 large-input u64 scatter write-prefetch512 shape。
 
+
+- `u64_scatter_stride_store` large-input write-prefetch128：为区别已接受的 large-input write-prefetch256 locality0、已拒绝的 prefetch512/locality3/medium-prefetch 和 unroll/direct-call/native-vector/pointer-walk/noinline 形态，尝试把 `rows >= 1024` 十路 store loop 的预取距离从 `out[index + 256]` 缩短到 `out[index + 128]`，循环条件改为 `r + 18 <= rows` 保证预取地址界内。真实 Highway 16384 focused row 值匹配且仍高于 Highway，但 candidate 没有优于 adjacent accepted prefetch256 baseline：candidate `1.019`/`1.016`（zev `1355.82ns`/`1360.51ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch128_candidate_16384_20260709_045558.log`）vs baseline `1.020`/`1.016`（zev `1353.60ns`/`1361.22ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch128_adjacent_baseline_16384_20260709_045814.log`）。Shorter prefetch distance did not improve the low-margin scatter row; 已回滚不提交实现。后续不要重复当前 large-input u64 scatter write-prefetch128 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
