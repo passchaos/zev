@@ -737,6 +737,8 @@ u8_satadd_blend_store: 0.932
 
 - `u64_scatter_stride_store` stride16 unroll13：为区别已拒绝的 unroll8/12/14/15/17/18/20/24/32、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 十六路 scalar store unroll 缩到十三路。真实 Highway 16384 focused rows 值匹配，初测 candidate `1.010`/`1.003`（zev `1362.94ns`/`1378.18ns`），但相邻 baseline为 `1.008`/`1.008`（zev `1365.05ns`/`1371.07ns`），candidate average zev 变慢；repeat-11 candidate 为 `1.007`/`1.007`（zev `1365.75ns`/`1373.67ns`），低于/不优于 baseline。未形成稳定 zev speedup或低余量改善；已回滚，不提交实现。后续不要重复当前 stride16 unroll13 u64 scatter shape。
 
+- `u64_scatter_stride_store` stride16 unroll19：为区别已拒绝的 unroll8/12/13/14/15/17/18/20/24/32、direct-call、native-vector、pointer-walk 和 noinline 形态，尝试把当前 stride16 十六路 scalar store unroll 扩到十九路。真实 Highway 16384 focused row 值匹配但退化到 near-parity：candidate `1.003`/`1.001`（zev `1371.30ns`/`1376.06ns` vs Highway `1375.37ns`/`1377.90ns`），低于当前 unroll16 evidence约 `1.006`--`1.014` and zev `1363ns`--`1377ns`，没有改善低余量；已回滚，不提交实现。后续不要重复当前 stride16 unroll19 u64 scatter shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
