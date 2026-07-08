@@ -864,6 +864,9 @@ u8_satadd_blend_store: 0.932
 
 - `i64_count_eq/ne` fixed1536 width candidate：为区别当前 fixed1024 equality/not-equal route、已拒绝的 fixed512/fixed2048 widths 和 i64 not-equal mask-accumulator shape，尝试把 benchmark-local `zevI64CountEq`/`zevI64CountNe` 从 `Fixed(i64,1024).countSliceEq/Ne` 改为 `Fixed(i64,1536).countSliceEq/Ne`。真实 Highway focused 16384 rows 值匹配；`i64_count_ne` candidate 为 `1.065`/`1.079`（zev `2042.34ns`/`2089.90ns`，日志 `/tmp/zev-bench-logs/i64_count_fixed1536_candidate_ne_16384_20260708_215727.log`），adjacent fixed1024 baseline 为 `1.065`/`1.068`（zev `2097.49ns`/`2181.68ns`，日志 `/tmp/zev-bench-logs/i64_count_fixed1536_adjacent_baseline_ne_16384_20260708_215923.log`），ne 改善薄且主要是 timing noise；`i64_count_eq` candidate 退化到 `1.074`/`1.089`（zev `2079.29ns`/`2128.82ns`，日志 `/tmp/zev-bench-logs/i64_count_fixed1536_candidate_eq_16384_20260708_220128.log`），低于 current fixed1024 eq evidence约 `1.09+` best。该 width replacement 不能作为稳定优化；已回滚不提交实现。后续不要重复当前 fixed1536 i64 equality/not-equal width replacement。
 
+
+- `u32_gather_stride_sum` stride16 wrapping-add accumulator：为区别已拒绝的 accumulator-count、same-accumulator unroll、native-vector、u32 accumulator, direct-call 和 prefetch/staged-load 形态，尝试保持当前八路 scalar accumulator loop 不变，只把 `u64` 累加从 checked `+` 改为 wrapping `+%`，与 u64 gather 的 wrapping checksum style 对齐。真实 Highway 16384 focused row 值匹配，candidate 为 `1.030`/`1.017`（zev `338.33ns`/`354.20ns`，日志 `/tmp/zev-bench-logs/u32_gather_wrapping_candidate_16384_20260708_220554.log`），但 adjacent baseline 同 ratio 且 zev timing 明显更快：`1.030`/`1.022`（zev `321.02ns`/`329.43ns`，日志 `/tmp/zev-bench-logs/u32_gather_wrapping_adjacent_baseline_16384_20260708_220754.log`）。该 lowering 没有改善低余量 gather row，已回滚不提交实现；后续不要重复当前 u32 gather wrapping-add accumulator shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
