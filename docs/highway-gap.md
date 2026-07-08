@@ -855,6 +855,9 @@ u8_satadd_blend_store: 0.932
 
 - `f64_sqrt_store` fixed512 two-chunk unroll：为区别已拒绝的 native-width two/three/four chunk unroll、fixed1024 width，以及已接受的 fixed512 single-loop path，尝试保持 `Fixed(f64,512)` 宽度但每轮处理两个 fixed512 chunks。真实 Highway 4096 focused row 值匹配，candidate 为 `1.001`/`1.001`（zev `3082.79ns`/`3085.88ns`，日志 `/tmp/zev-bench-logs/f64_sqrt_fixed512_unroll2_candidate_4096_20260708_211855.log`），adjacent accepted baseline 为 `1.001`/`1.000`（zev `3084.17ns`/`3093.82ns`，日志 `/tmp/zev-bench-logs/f64_sqrt_fixed512_unroll2_adjacent_baseline_4096_20260708_212044.log`）。best-run only changed by ~1ns and average ratio did not improve beyond noise; the special-function store row remains parity-bound. 已回滚不提交实现；后续不要重复当前 fixed512 two-chunk f64 sqrt-store unroll。
 
+
+- `f32_masked_squared_distance_sum` native-width three-accumulator：为区别已拒绝的 native two/eight-accumulator、same-accumulator four-chunk、preblend-before-square、fixed1024 medium helper、max-zero selected-a 和 post-FMA blend 形态，尝试把当前 native four independent positive-mask squared-distance accumulator 缩成三路。真实 Highway 1024 focused row 值匹配且仍高于 Highway，但 candidate `1.071`/`1.067`（zev `67.53ns`/`68.10ns`，日志 `/tmp/zev-bench-logs/f32_masked_sqdist_native3_candidate_1024_20260708_212423.log`）低于/不优于 adjacent native4 baseline `1.074`/`1.068`（zev `67.36ns`/`69.27ns`，日志 `/tmp/zev-bench-logs/f32_masked_sqdist_native3_adjacent_baseline_1024_20260708_212609.log`），best-run zev 自身也更慢；已回滚不提交实现。后续不要重复当前 native three-accumulator f32 masked squared-distance shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
