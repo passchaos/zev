@@ -954,6 +954,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_gather_stride_sum` periodic-fold every 16 chunks：为区别已接受的每 8 个八路 chunk（64 rows）fold 一次、已拒绝的 fold-every-4-chunks、accumulator-count/same-accumulator/native-vector/pointer-walk/prefetch/direct-call/noinline/staged-load 形态，尝试把 fold 频率降低到每 16 个八路 chunk（128 rows）一次。真实 Highway 16384 focused row 值匹配且仍高于 Highway，但 candidate 明显慢于 adjacent accepted fold8 baseline：candidate `1.027`/`1.017`（zev `449.43ns`/`454.72ns`，日志 `/tmp/zev-bench-logs/u64_gather_fold16_candidate_16384_20260709_050359.log`）vs baseline `1.078`/`1.046`（zev `428.19ns`/`442.55ns`，日志 `/tmp/zev-bench-logs/u64_gather_fold16_adjacent_baseline_16384_20260709_050742.log`）。Less frequent folding leaves longer accumulator dependency chains and does not improve the low-margin gather row; 已回滚不提交实现。后续不要重复当前 u64 gather fold-every-16-chunks shape。
 
+
+- `u64_scatter_stride_store` large-input write-prefetch384：为区别已接受的 large-input write-prefetch256 locality0、已拒绝的 prefetch128/prefetch512/locality3/medium-prefetch 和 unroll/direct-call/native-vector/pointer-walk/noinline 形态，尝试把 `rows >= 1024` 十路 store loop 的预取距离从 `out[index + 256]` 扩到 `out[index + 384]`，循环条件改为 `r + 34 <= rows` 保证预取地址界内。真实 Highway 16384 focused row 值匹配但退化到 near-parity：candidate `1.006`/`1.004`（zev `1373.24ns`/`1377.40ns`，日志 `/tmp/zev-bench-logs/u64_scatter_prefetch384_candidate_16384_20260709_051136.log`），明显慢于 accepted prefetch256 evidence/validation约 `1.02` ratio and `1336ns`--`1358ns` zev timing。该距离没有改善 low-margin scatter row；已回滚不提交实现。后续不要重复当前 large-input u64 scatter write-prefetch384 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
