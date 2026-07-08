@@ -869,6 +869,9 @@ u8_satadd_blend_store: 0.932
 
 - `u32_gather_stride_sum` stride16 wrapping-add accumulator：为区别已拒绝的 accumulator-count、same-accumulator unroll、native-vector、u32 accumulator, direct-call 和 prefetch/staged-load 形态，尝试保持当前八路 scalar accumulator loop 不变，只把 `u64` 累加从 checked `+` 改为 wrapping `+%`，与 u64 gather 的 wrapping checksum style 对齐。真实 Highway 16384 focused row 值匹配，candidate 为 `1.030`/`1.017`（zev `338.33ns`/`354.20ns`，日志 `/tmp/zev-bench-logs/u32_gather_wrapping_candidate_16384_20260708_220554.log`），但 adjacent baseline 同 ratio 且 zev timing 明显更快：`1.030`/`1.022`（zev `321.02ns`/`329.43ns`，日志 `/tmp/zev-bench-logs/u32_gather_wrapping_adjacent_baseline_16384_20260708_220754.log`）。该 lowering 没有改善低余量 gather row，已回滚不提交实现；后续不要重复当前 u32 gather wrapping-add accumulator shape。
 
+
+- `u32_gather_stride_sum` stride16 periodic-fold accumulator：为区别已拒绝的 accumulator-count、same-accumulator unroll、direct-call、native-vector、u32 accumulator、prefetch/staged-load 和 wrapping-add lowering 形态，尝试借鉴已接受的 u64 gather periodic-fold，只保持当前八路 scalar accumulator loop但每 8 个八路 chunk 折叠到两个 folded totals，并保留 checked `+` 语义。真实 Highway 16384 focused row 值匹配但直接低于 Highway：candidate `0.961`/`0.935`（zev `353.72ns`/`371.63ns` vs Highway `339.78ns`/`347.38ns`，日志 `/tmp/zev-bench-logs/u32_gather_periodic_fold_candidate_16384_20260708_223744.log`），明显慢于当前八路 u32 gather path；已回滚不提交实现。后续不要重复当前 u32 gather periodic-fold accumulator shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
