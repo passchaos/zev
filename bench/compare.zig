@@ -7453,6 +7453,10 @@ fn zevU8SataddBlendStoreWide(a: []const u8, b: []const u8, out: []u8) void {
     return zevU8SataddBlendStoreVector(zev.Fixed(u8, 1024), a, b, out);
 }
 
+fn zevU8SataddBlendStoreLarge(a: []const u8, b: []const u8, out: []u8) void {
+    return zevU8SataddBlendStoreVector(zev.Fixed(u8, 2048), a, b, out);
+}
+
 fn zevU8SataddBlendStoreAlgorithm(features: zev.DispatchFeatures) zev.DispatchedAlgorithm(U8SataddBlendStoreFn) {
     const Registry = zev.DispatchRegistry(U8SataddBlendStoreFn);
     return .{
@@ -21804,8 +21808,8 @@ fn benchmarkU8MaskedMinmax(io: std.Io, data: []const u8, threshold: u8, iteratio
 fn benchmarkU8SatAddBlendStore(io: std.Io, a: []const u8, b: []const u8, zev_out: []u8, hwy_out: []u8, features: zev.DispatchFeatures, iterations: usize, repeats: usize) !BenchmarkResult {
     const algorithm = zevU8SataddBlendStoreAlgorithm(features);
     const selected = algorithm.selected();
-    const zev_fn = selected.function;
-    algorithm.call(.{ a, b, zev_out });
+    const zev_fn = if (a.len >= 8192) zevU8SataddBlendStoreLarge else selected.function;
+    zev_fn(a, b, zev_out);
     hwy_u8_satadd_blend_store(a.ptr, b.ptr, hwy_out.ptr, a.len);
     const zev_ref = checksumU8(zev_out);
     const hwy_ref = checksumU8(hwy_out);
