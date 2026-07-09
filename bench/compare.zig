@@ -5398,8 +5398,8 @@ noinline fn zevU32MaskedAbsdiffSum(a: []const u32, b: []const u32, threshold: u3
 inline fn zevI32PopcountSum(data: []const i32) u64 {
     var total: u64 = 0;
     var i: usize = 0;
-    while (i + 32 <= data.len) : (i += 32) {
-        inline for (0..16) |pair_index| {
+    while (i + 64 <= data.len) : (i += 64) {
+        inline for (0..32) |pair_index| {
             const j = i + pair_index * 2;
             const a: u32 = @bitCast(data[j]);
             const b: u32 = @bitCast(data[j + 1]);
