@@ -5757,7 +5757,7 @@ noinline fn zevI32MaskedBitmixSum(a: []const i32, b: []const i32) u64 {
     const V = zev.Fixed(i32, 1024);
     const U = zev.Fixed(u32, 1024);
     const bit_mask = U.splat(0x000f_ffff);
-    const zero_i = V.zero();
+    const one = U.splat(1);
     const zero_u = U.zero();
     var total: u64 = 0;
     var acc = zero_u;
@@ -5768,11 +5768,11 @@ noinline fn zevI32MaskedBitmixSum(a: []const i32, b: []const i32) u64 {
     ));
     var i: usize = 0;
     while (i + V.lane_count <= a.len) : (i += V.lane_count) {
-        const av = V.load(a[i..]);
-        const bv = V.load(b[i..]);
-        const selected = av.lt(zero_i).bitAnd(bv.lt(zero_i));
-        const mixed = av.bitXor(bv).bitCast(u32).bitAnd(bit_mask);
-        acc = acc.addWrap(selected.select(u32, mixed, zero_u));
+        const av = V.load(a[i..]).bitCast(u32);
+        const bv = V.load(b[i..]).bitCast(u32);
+        const select_mask = zero_u.subWrap(av.bitAnd(bv).bitShiftRight(31).bitAnd(one));
+        const mixed = av.bitXor(bv).bitAnd(bit_mask).bitAnd(select_mask);
+        acc = acc.addWrap(mixed);
         chunks_since_flush += 1;
         if (chunks_since_flush == flush_chunks) {
             addU32VectorToU64(&total, acc.raw);
