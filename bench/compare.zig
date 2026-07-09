@@ -4398,8 +4398,8 @@ noinline fn zevU16MaskedShiftmixSum(a: []const u16, b: []const u16, threshold: u
 inline fn zevU16PopcountSum(data: []const u16) u64 {
     var total: u64 = 0;
     var i: usize = 0;
-    while (i + 128 <= data.len) : (i += 128) {
-        inline for (0..32) |chunk_index| {
+    while (i + 256 <= data.len) : (i += 256) {
+        inline for (0..64) |chunk_index| {
             const j = i + chunk_index * 4;
             const combined =
                 @as(u64, data[j]) |
