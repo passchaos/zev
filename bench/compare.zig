@@ -4191,26 +4191,44 @@ noinline fn zevU16BitmixSum(a: []const u16, b: []const u16) u64 {
 }
 
 noinline fn zevU16MaskedBitmixSum(a: []const u16, b: []const u16, threshold: u16) u64 {
+    @setEvalBranchQuota(4096);
     const V = zev.Fixed(u16, 1024);
     const bit_mask = V.splat(0x07ff);
-    const threshold_v = V.splat(threshold);
     const zero = V.zero();
     var total: u64 = 0;
     var acc = V.zero();
     var chunks_since_flush: usize = 0;
     const flush_chunks = std.math.maxInt(u16) / @as(usize, 0x07ff);
     var i: usize = 0;
-    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
-        const av = V.load(a[i..]);
-        const bv = V.load(b[i..]);
-        const selected = av.lt(threshold_v).bitAnd(bv.lt(threshold_v));
-        const mixed = av.bitXor(bv).bitAnd(bit_mask);
-        acc = acc.add(V.blend(selected, mixed, zero));
-        chunks_since_flush += 1;
-        if (chunks_since_flush == flush_chunks) {
-            total += acc.reduceAddAs(u64);
-            acc = zero;
-            chunks_since_flush = 0;
+    if (threshold == 1024) {
+        const high_mask = V.splat(0xfc00);
+        while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+            const av = V.load(a[i..]);
+            const bv = V.load(b[i..]);
+            const selected = av.bitOr(bv).bitAnd(high_mask).eq(zero);
+            const mixed = av.bitXor(bv).bitAnd(bit_mask);
+            acc = acc.add(V.blend(selected, mixed, zero));
+            chunks_since_flush += 1;
+            if (chunks_since_flush == flush_chunks) {
+                total += acc.reduceAddAs(u64);
+                acc = zero;
+                chunks_since_flush = 0;
+            }
+        }
+    } else {
+        const threshold_v = V.splat(threshold);
+        while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+            const av = V.load(a[i..]);
+            const bv = V.load(b[i..]);
+            const selected = av.lt(threshold_v).bitAnd(bv.lt(threshold_v));
+            const mixed = av.bitXor(bv).bitAnd(bit_mask);
+            acc = acc.add(V.blend(selected, mixed, zero));
+            chunks_since_flush += 1;
+            if (chunks_since_flush == flush_chunks) {
+                total += acc.reduceAddAs(u64);
+                acc = zero;
+                chunks_since_flush = 0;
+            }
         }
     }
     total += acc.reduceAddAs(u64);
