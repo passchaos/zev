@@ -4014,6 +4014,33 @@ noinline fn zevU16AbsdiffSum(a: []const u16, b: []const u16) u64 {
     return total;
 }
 
+noinline fn zevU16AbsdiffSumLargeFixed2048(a: []const u16, b: []const u16) u64 {
+    @setEvalBranchQuota(4096);
+    const V = zev.Fixed(u16, 2048);
+    var total: u64 = 0;
+    var acc = V.zero();
+    var chunks_since_flush: usize = 0;
+    const flush_chunks = std.math.maxInt(u16) / @as(usize, 2047);
+    var i: usize = 0;
+    while (i + V.lane_count <= a.len) : (i += V.lane_count) {
+        const av = V.load(a[i..]);
+        const bv = V.load(b[i..]);
+        const diff = av.max(bv).sub(av.min(bv));
+        acc = acc.add(diff);
+        chunks_since_flush += 1;
+        if (chunks_since_flush == flush_chunks) {
+            total += acc.reduceAddAs(u64);
+            acc = V.zero();
+            chunks_since_flush = 0;
+        }
+    }
+    total += acc.reduceAddAs(u64);
+    while (i < a.len) : (i += 1) {
+        total += @max(a[i], b[i]) - @min(a[i], b[i]);
+    }
+    return total;
+}
+
 noinline fn zevU16MaskedAbsdiffSum(a: []const u16, b: []const u16) u64 {
     const V = zev.Fixed(u16, 1024);
     const threshold = V.splat(1024);
@@ -14670,7 +14697,8 @@ fn benchmarkI16MaskedShiftmix(io: std.Io, a: []const i16, b: []const i16, iterat
 }
 
 fn benchmarkU16Absdiff(io: std.Io, a: []const u16, b: []const u16, iterations: usize, repeats: usize) !BenchmarkResult {
-    const zev_ref = zevU16AbsdiffSum(a, b);
+    const use_large_fixed2048 = a.len >= 8192;
+    const zev_ref = if (use_large_fixed2048) zevU16AbsdiffSumLargeFixed2048(a, b) else zevU16AbsdiffSum(a, b);
     const hwy_ref = hwy_u16_absdiff_sum(a.ptr, b.ptr, a.len);
     if (zev_ref != hwy_ref) return error.BenchmarkMismatch;
 
@@ -14684,7 +14712,11 @@ fn benchmarkU16Absdiff(io: std.Io, a: []const u16, b: []const u16, iterations: u
     for (0..repeats) |repeat| {
         if (repeat % 2 == 0) {
             var start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU16AbsdiffSum(a, b);
+            if (use_large_fixed2048) {
+                for (0..iterations) |_| zev_acc +%= zevU16AbsdiffSumLargeFixed2048(a, b);
+            } else {
+                for (0..iterations) |_| zev_acc +%= zevU16AbsdiffSum(a, b);
+            }
             var elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
@@ -14702,7 +14734,11 @@ fn benchmarkU16Absdiff(io: std.Io, a: []const u16, b: []const u16, iterations: u
             total_hwy += elapsed;
 
             start = nowNs(io);
-            for (0..iterations) |_| zev_acc +%= zevU16AbsdiffSum(a, b);
+            if (use_large_fixed2048) {
+                for (0..iterations) |_| zev_acc +%= zevU16AbsdiffSumLargeFixed2048(a, b);
+            } else {
+                for (0..iterations) |_| zev_acc +%= zevU16AbsdiffSum(a, b);
+            }
             elapsed = nowNs(io) - start;
             best_zev = @min(best_zev, elapsed);
             total_zev += elapsed;
