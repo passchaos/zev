@@ -6898,8 +6898,8 @@ inline fn zevU64CountClosedRange(data: []const u64, lo: u64, hi: u64) u64 {
 inline fn zevU64PopcountSum(data: []const u64) u64 {
     var total: u64 = 0;
     var i: usize = 0;
-    while (i + 16 <= data.len) : (i += 16) {
-        inline for (0..16) |offset| {
+    while (i + 32 <= data.len) : (i += 32) {
+        inline for (0..32) |offset| {
             total += @popCount(data[i + offset]);
         }
     }
