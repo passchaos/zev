@@ -5076,8 +5076,8 @@ noinline fn zevI64MaskedMinmaxSum(data: []const i64) i64 {
 inline fn zevI64PopcountSum(data: []const i64) u64 {
     var total: u64 = 0;
     var i: usize = 0;
-    while (i + 16 <= data.len) : (i += 16) {
-        inline for (0..16) |offset| {
+    while (i + 32 <= data.len) : (i += 32) {
+        inline for (0..32) |offset| {
             total += @popCount(@as(u64, @bitCast(data[i + offset])));
         }
     }
