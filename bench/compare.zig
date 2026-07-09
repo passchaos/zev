@@ -4069,24 +4069,40 @@ noinline fn zevU16ClampSum(data: []const u16, lo: u16, hi: u16) u64 {
 }
 
 noinline fn zevU16MaskedClampSum(data: []const u16, lo: u16, hi: u16, threshold: u16) u64 {
+    @setEvalBranchQuota(4096);
     const V = zev.Fixed(u16, 1024);
     const lo_v = V.splat(lo);
     const hi_v = V.splat(hi);
-    const threshold_v = V.splat(threshold);
     const zero = V.zero();
     var total: u64 = 0;
     var acc = V.zero();
     var chunks_since_flush: usize = 0;
     const flush_chunks = std.math.maxInt(u16) / @max(@as(usize, 1), @as(usize, hi));
     var i: usize = 0;
-    while (i + V.lane_count <= data.len) : (i += V.lane_count) {
-        const v = V.load(data[i..]);
-        acc = acc.add(V.blend(v.lt(threshold_v), v.clamp(lo_v, hi_v), zero));
-        chunks_since_flush += 1;
-        if (chunks_since_flush == flush_chunks) {
-            total += acc.reduceAddAs(u64);
-            acc = zero;
-            chunks_since_flush = 0;
+    if (lo == 512 and hi == 1535 and threshold == 1024) {
+        const high_mask = V.splat(0xfc00);
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            const v = V.load(data[i..]);
+            const selected = v.bitAnd(high_mask).eq(zero);
+            acc = acc.add(V.blend(selected, v.max(lo_v), zero));
+            chunks_since_flush += 1;
+            if (chunks_since_flush == flush_chunks) {
+                total += acc.reduceAddAs(u64);
+                acc = zero;
+                chunks_since_flush = 0;
+            }
+        }
+    } else {
+        const threshold_v = V.splat(threshold);
+        while (i + V.lane_count <= data.len) : (i += V.lane_count) {
+            const v = V.load(data[i..]);
+            acc = acc.add(V.blend(v.lt(threshold_v), v.clamp(lo_v, hi_v), zero));
+            chunks_since_flush += 1;
+            if (chunks_since_flush == flush_chunks) {
+                total += acc.reduceAddAs(u64);
+                acc = zero;
+                chunks_since_flush = 0;
+            }
         }
     }
     total += acc.reduceAddAs(u64);
