@@ -6911,8 +6911,8 @@ inline fn zevU64PopcountSum(data: []const u64) u64 {
 inline fn zevU64MaskedPopcountSum(data: []const u64, threshold: u64) u64 {
     var total: u64 = 0;
     var i: usize = 0;
-    while (i + 16 <= data.len) : (i += 16) {
-        inline for (0..16) |offset| {
+    while (i + 32 <= data.len) : (i += 32) {
+        inline for (0..32) |offset| {
             const value = data[i + offset];
             total += @popCount(value & (0 -% @as(u64, @intFromBool(value < threshold))));
         }
