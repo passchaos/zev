@@ -3004,6 +3004,9 @@ noinline fn zevF32CosineSimilarity(a: []const f32, b: []const f32) f32 {
         a2_total += a[i] * a[i];
         b2_total += b[i] * b[i];
     }
+    if (a.len >= 2048) {
+        return dot_total * (1.0 / @sqrt(a2_total * b2_total));
+    }
     return dot_total / @sqrt(a2_total * b2_total);
 }
 
