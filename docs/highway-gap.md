@@ -1100,6 +1100,9 @@ u8_satadd_blend_store: 0.932
 
 - `u64_masked_popcount_sum` unroll64 loop：为区别已接受的 unroll32，尝试把 scalar masked-popcount 主循环从每轮 32 个 `u64` 扩到每轮 64 个 `u64`。真实 `/tmp/highway` focused rows 值匹配，但 candidate 慢于相邻 unroll32 baseline：candidate 1024 `2.193`/`2.186`（zev `261.86ns`/`263.43ns`，日志 `/tmp/zev-bench-logs/u64_masked_popcount_unroll64_candidate_1024_20260709_013747.log`）vs baseline `2.315`/`2.297`（zev `249.24ns`/`261.00ns`，日志 `/tmp/zev-bench-logs/u64_masked_popcount_unroll64_adjacent_baseline_1024_20260709_014347.log`）；4096 candidate `2.175`/`2.165`（zev `1049.95ns`/`1055.83ns`）vs baseline `2.271`/`2.275`（zev `1002.37ns`/`1004.87ns`）；16384 candidate `2.112`/`2.125`（zev `4296.24ns`/`4302.84ns`）vs baseline `2.246`/`2.210`（zev `4047.11ns`/`4153.37ns`）。The larger masked loop increases code/register pressure and loses throughput; 已回滚不提交实现。后续不要重复当前 u64 masked-popcount unroll64 shape。
 
+
+- `u64_masked_popcount_sum` unroll48 loop：为区别已接受的 unroll32 和已拒绝的 unroll64，尝试折中为每轮 48 个 `u64` masked-popcount。真实 `/tmp/highway` focused rows 值匹配，但 candidate 慢于相邻 unroll32 baseline：candidate 1024 `2.214`/`2.293`（zev `256.89ns`/`257.53ns`，日志 `/tmp/zev-bench-logs/u64_masked_popcount_unroll48_candidate_1024_20260710_022240.log`）vs baseline `2.333`/`2.320`（zev `246.60ns`/`248.37ns`，日志 `/tmp/zev-bench-logs/u64_masked_popcount_unroll48_adjacent_baseline_1024_20260710_022924.log`）；4096 candidate `2.210`/`2.217`（zev `1016.79ns`/`1092.59ns`）vs baseline `2.264`/`2.248`（zev `1008.04ns`/`1017.44ns`）；16384 candidate `2.124`/`2.096`（zev `4213.66ns`/`4339.37ns`）vs baseline `2.257`/`2.294`（zev `4044.85ns`/`4141.93ns`）。Like unroll64, this larger-than-32 masked loop loses throughput; 已回滚不提交实现。后续不要重复当前 u64 masked-popcount unroll48 shape。
+
 这些负面结果同样是推进目标的证据：它们说明不能只靠增加 benchmark 项目来声称超越，后续应优先改进实现策略、稳定低余量 kernel、或扩展真实 target 矩阵。
 
 ## 下一步优先级
