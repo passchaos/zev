@@ -6065,7 +6065,7 @@ noinline fn zevU32MaskedRotmixSum(a: []const u32, b: []const u32, threshold: u32
 }
 
 noinline fn zevU32MaskedShiftmixSum(a: []const u32, b: []const u32, threshold: u32) u64 {
-    const V = zev.Fixed(u32, 1024);
+    const V = zev.Fixed(u32, 512);
     const bit_mask = V.splat(0x000f_ffff);
     const threshold_v = V.splat(threshold);
     const zero = V.zero();
