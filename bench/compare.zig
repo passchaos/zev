@@ -6002,7 +6002,7 @@ noinline fn zevU32ShiftmixSum(a: []const u32, b: []const u32) u64 {
 }
 
 noinline fn zevU32RotmixSum(a: []const u32, b: []const u32) u64 {
-    const V = zev.Fixed(u32, 1024);
+    const V = zev.Fixed(u32, 512);
     const bit_mask = V.splat(0x000f_ffff);
     var total: u64 = 0;
     var acc = V.zero();
