@@ -48,6 +48,22 @@ class ComparisonStatsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             summarize(rows)
 
+    def test_lexical_requires_output_verification_on_every_sample(self):
+        rows = records()
+        rows[0].update(kernel="lexicalMeans", bitwise_output_validation=True)
+        for row in rows:
+            if row["type"] == "sample": row["output_verified"] = True
+        self.assertEqual(summarize(rows)["metadata"]["kernel"], "lexicalMeans")
+        del rows[1]["output_verified"]
+        with self.assertRaisesRegex(ValueError, "verified output"):
+            summarize(rows)
+
+    def test_lexical_rejects_metadata_without_bitwise_validation(self):
+        rows = records()
+        rows[0]["kernel"] = "lexicalMeans"
+        with self.assertRaisesRegex(ValueError, "bitwise"):
+            summarize(rows)
+
 
 if __name__ == "__main__":
     unittest.main()

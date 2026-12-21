@@ -26,7 +26,11 @@ def text_size(path):
     return sum(sections)
 
 
-def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=None):
+def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=None, workload="count", audit_python=None):
+    if workload not in {"count", "lexical"}:
+        raise ValueError("unknown comparison workload")
+    if workload == "lexical" and prefer_from is not None:
+        raise ValueError("lexical shape policy has not been calibrated")
     directory.mkdir(parents=True, exist_ok=True)
     records = []
 
@@ -40,11 +44,12 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
             raise RuntimeError(result.stdout)
         return result.stdout
 
-    flags = [clang, "-std=c++17", "-O3", "-DNDEBUG", "-fno-exceptions", "-fno-rtti", "-fno-lto",
+    flags = [clang, "-std=c++17", "-O3", "-DNDEBUG", "-fno-exceptions", "-fno-rtti", "-fno-lto", "-fno-fast-math", "-ffp-contract=off",
              "-mcpu=generic" if os.uname().machine in {"arm64", "aarch64"} else "-march=x86-64",
              "-I" + str(highway), "-I" + str(repo / "bench/comparison")]
     objects = []
-    for source, name in [(repo / "bench/comparison/highway.cc", "highway.o"),
+    highway_source = repo / ("bench/comparison/highway.cc" if workload == "count" else "bench/comparison/lexical_highway.cc")
+    for source, name in [(highway_source, "highway.o"),
                          (highway / "hwy/targets.cc", "targets.o"), (highway / "hwy/abort.cc", "abort.o")]:
         output = directory / name
         command(flags + ["-c", str(source), "-o", str(output)])
@@ -55,7 +60,7 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
     native_flags = [flag for flag in flags if flag not in {"-mcpu=generic", "-march=x86-64"}]
     native_flags += ["-mcpu=native" if os.uname().machine in {"arm64", "aarch64"} else "-march=native"]
     command(native_flags + ["-DHWY_COMPILE_ONLY_STATIC", "-DZEV_HWY_NATIVE_STATIC", "-DZEV_HWY_NAMESPACE=zev_highway_native",
-                            "-c", str(repo / "bench/comparison/highway.cc"), "-o", str(native)])
+                            "-c", str(highway_source), "-o", str(native)])
     rust = directory / "rust"
     rust.mkdir(exist_ok=True)
     manifest = "\n".join(['[package]', 'name="zev_fearless_comparison"', 'version="0.0.0"', 'edition="2024"',
@@ -78,22 +83,35 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
     if not base.exists(): base.symlink_to(repo / "build.zig")
     value = "null" if prefer_from is None else str(prefer_from)
     (project / "build.zig").write_text('const std = @import("std");\npub fn build(b: *std.Build) void { @import("base_build.zig").buildWithComparisonPreference(b, ' + value + '); }\n')
-    command([zig, "build", "comparison-artifact", "comparison-size-artifacts", "-Doptimize=ReleaseFast", "-j1", "--summary", "all",
+    steps = ["comparison-artifact", "comparison-size-artifacts"] if workload == "count" else ["comparison-lexical-artifact", "comparison-lexical-size-artifacts"]
+    audit_args = []
+    if audit_python:
+        if workload != "lexical": raise ValueError("this comparison audit currently supports lexical consumers")
+        steps.append("comparison-lexical-audit")
+        audit_args = ["-Daudit-python=" + audit_python]
+    command([zig, "build", *steps, "-Doptimize=ReleaseFast", "-j1", "--summary", "all",
              "-Dcomparison-highway-archive=" + str(archive), "-Dcomparison-highway-native=" + str(native),
              "-Dcomparison-fearless-archive=" + str(rust_archive), "--prefix", str(prefix),
-             "--build-file", str(project / "build.zig"), "--cache-dir", str(directory / "zig-cache")], env=zig_env)
-    executable = prefix / "bin/zev-workload-comparison"
+             "--build-file", str(project / "build.zig"), "--cache-dir", str(directory / "zig-cache"), *audit_args], env=zig_env)
+    executable = prefix / ("bin/zev-workload-comparison" if workload == "count" else "bin/zev-lexical-comparison")
     snapshots = directory / "snapshots"
     snapshots.mkdir(exist_ok=True)
     digest = sha(executable)
-    snapshot = snapshots / ("zev-workload-comparison-" + digest)
+    snapshot = snapshots / (executable.name + "-" + digest)
     if not snapshot.exists(): shutil.copy2(executable, snapshot)
-    metadata = {"commands": records, "artifact": str(snapshot), "artifact_sha256": digest,
+    metadata = {"commands": records, "artifact": str(snapshot), "artifact_sha256": digest, "workload": workload,
                 "foreign": {"highway": sha(archive), "highway_native": sha(native), "fearless": sha(rust_archive)},
                 "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory"}
-    direct, runtime = [prefix / ("bin/zev-size-" + mode) for mode in ["direct", "runtime"]]
-    metadata["sizes"] = {"benchmark_text": text_size(executable), "direct_text": text_size(direct),
-                         "runtime_text": text_size(runtime), "runtime_text_delta": text_size(runtime) - text_size(direct),
-                         "direct_execution": command([str(direct)]), "runtime_execution": command([str(runtime)])}
+    sources = set(subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard"], cwd=repo, text=True).splitlines())
+    metadata["source_file_sha256"] = {path: sha(repo / path) for path in sorted(sources)
+                                      if Path(path).suffix in {".zig", ".zon", ".rs", ".cc", ".py"}}
+    metadata["cargo_lock"] = {"sha256": sha(rust / "Cargo.lock"), "text": (rust / "Cargo.lock").read_text()}
+    metadata["isa_audit"] = "isolated Zev direct/runtime consumers passed" if audit_python else "not_run"
+    metadata["sizes"] = {"benchmark_text": text_size(executable)}
+    stem = "zev-size-" if workload == "count" else "zev-lexical-size-"
+    direct, runtime = [prefix / ("bin/" + stem + mode) for mode in ["direct", "runtime"]]
+    metadata["sizes"].update({"direct_text": text_size(direct), "runtime_text": text_size(runtime),
+                                  "runtime_text_delta": text_size(runtime) - text_size(direct),
+                              "direct_execution": command([str(direct)]), "runtime_execution": command([str(runtime)])})
     (directory / "build.json").write_text(json.dumps(metadata, indent=2) + "\n")
     return snapshot, metadata
