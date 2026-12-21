@@ -35,6 +35,8 @@ x86-64 的多项式/CRC 原语和 workload 全部交叉编译通过；9 个特�
 
 x86-64 Linux musl 的最终对象/程序 ISA 审计另通过 19/19 步骤，见 [x86 cross audit](polynomial_cross_x86_linux_audit.json)，覆盖 PCLMUL、SSE4.2、基线与受守卫的 XGETBV 边界；此记录仍是交叉审计，不计实际执行。
 
+后续 c4deb31 的公开 CI 定位到原版 Zig 自托管 Debug x86 后端不支持 `q` 约束。改为普通寄存器后，`crc32b` 的通用后缀处理又将累加器错误改成 AL。现显式绑定 eax/cl 并使用无后缀 `crc32`，保留目的 32 位、输入 8 位；Debug x86 交叉编译通过。具体错误和修正见 [ci_crc_debug_constraint.json](ci_crc_debug_constraint.json)，没有修改编译器或用标量替换硬件原语。
+
 原语测试与负例统一拆到 src/build/intrinsics_tests.zig，原有命令保持可用，避免继续扩大顶层构建文件。
 
 ## 性能证据与剩余工作
