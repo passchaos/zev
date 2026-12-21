@@ -23,6 +23,8 @@ jobs:
           python-version: '3.12'
       - name: Unit tests
         run: python tools/report_ci.py -- zig build test --summary all
+      - name: Stock Zig multi-object appendix
+        run: python tools/report_ci.py -- zig build test-proof test-proof-cross -j1 --summary all
       - name: Native polynomial and CRC instruction tests
         run: python tools/report_ci.py -- zig build test-intrinsics -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
       - name: Kernel generation and dispatch contracts
