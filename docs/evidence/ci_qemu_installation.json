@@ -1,0 +1,7 @@
+{
+  "run": "https://github.com/passchaos/zev/actions/runs/50879565481",
+  "head": "9f0fb77",
+  "linux_job": "https://github.com/passchaos/zev/actions/runs/50879565481/job/157047335283",
+  "annotation": "Annotations 1 error, 1 warning, and 6 notices Install QEMU user-mode Process completed with exit code 100. Show more Show less Complete job Node.js 20 is deprecated. The following actions target Node.js 20 but are being ",
+  "scope": "Linux reached Install QEMU user-mode after prior sequential validation steps; exact apt stderr was not published"
+}

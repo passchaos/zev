@@ -19,3 +19,9 @@ Linux 已执行裁剪后的静态消费程序，随后符号伴随审计报 `run
 审计现在只对 `PT_TLS && p_filesz == 0` 归一化 p_offset，包含已解析头及 PT_LOAD/PT_PHDR 内映射的同一头字段。非零初始化 TLS 的文件偏移，以及零初始化 TLS 的地址、大小、对齐和权限改变仍拒绝；普通执行段填充、代码和数据保持严格核对。错误报告另给出首个段字段或字节偏移，便于定位后续真实差异。
 
 23 项伴随测试通过。GNU 和 LLVM 裁剪产物得到相同的加载身份及运行节摘要；完整 GNU 裁剪静态库 ISA 审计 28/28 步骤通过，核对两个独立内核组及两个受守卫的 XGETBV 边界，见 [gnu_strip_tls_audit.json](gnu_strip_tls_audit.json)。这是本机交叉链接和审计证据，不计 Linux 硬件执行，也不预判修正后的远端 CI 结果。
+
+## 9f0fb77 的远端推进
+
+公开 [run 50879565481](https://github.com/passchaos/zev/actions/runs/50879565481) 的 Linux 任务已推进到 `Install QEMU user-mode`，此步骤 apt 返回 100。前面的串行步骤已完成，包括无 LTO/full/thin LTO 的裁剪审计和 Wasm 执行；GNU TLS 修正不再停在原来的布局错误。精确 apt stderr 未公开，不能把退出码单独当成包缺失的证据，见 [ci_qemu_installation.json](ci_qemu_installation.json)。
+
+工作流改为安装标准 `qemu-user`，使用 `qemu-aarch64`/`qemu-riscv64` 运行同一批 musl 产物，并通过 report_ci.py 捕获 update/install 的公开错误。此修改避免依赖带 static 后缀的包和命令；修正后的 QEMU 安装与目标执行仍需远端确认。
