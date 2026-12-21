@@ -22,15 +22,18 @@ jobs:
         with:
           python-version: '3.12'
       - name: Unit tests
-        run: zig build test --summary all
+        run: python tools/report_ci.py -- zig build test --summary all
       - name: Native polynomial and CRC instruction tests
-        run: zig build test-intrinsics -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-intrinsics -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
       - name: Kernel generation and dispatch contracts
         timeout-minutes: 10
         run: zig build test-kernels test-dispatch test-kernels-negative test-kernels-import-graph-negative -Doptimize=ReleaseSafe --summary all -j1
       - name: Real workload contracts and immutable plan sharing
         timeout-minutes: 10
         run: python tools/report_ci.py -- zig build test-workloads test-workloads-paths test-workloads-memory -Doptimize=ReleaseSafe -j1 --summary all
+      - name: Real Huffman literals and single-version contracts
+        timeout-minutes: 10
+        run: python tools/report_ci.py -- zig build test-huffman test-huffman-paths test-huffman-memory -Doptimize=ReleaseSafe -j1 --summary all
       - name: Independent kernel package and mode checks
         timeout-minutes: 10
         run: zig build test-kernels-package --summary all -j1
@@ -50,6 +53,22 @@ jobs:
       - name: Real workload objects and linked ISA audit
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-workloads-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
+      - name: Huffman single-version and experimental ISA audit
+        if: runner.os != 'Windows'
+        run: python tools/report_ci.py -- zig build test-huffman-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
+      - name: Huffman x86 experimental performance
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          zig build comparison-huffman-artifact -Doptimize=ReleaseFast -j1 --summary all
+          python tools/benchmark_huffman.py --executable zig-out/bin/zev-huffman-comparison --output zig-out/huffman-evidence --rounds 32 --processes 5
+      - name: Archive Huffman raw evidence
+        if: runner.os == 'Linux' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: huffman-evidence
+          path: zig-out/huffman-evidence/
+          if-no-files-found: ignore
       - name: Static kernel library instances
         run: python tools/report_ci.py -- zig build test-kernels-static test-kernels-static-negative -Doptimize=ReleaseSafe -j1 --summary all
       - name: Static kernel library ISA audit

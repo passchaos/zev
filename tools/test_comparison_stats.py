@@ -86,6 +86,16 @@ class ComparisonStatsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "resolution"):
             summarize(rows)
 
+    def test_huffman_requires_verified_output(self):
+        rows = records()
+        rows[0].update(kernel="huffman", output_validation=True)
+        for row in rows:
+            if row["type"] == "sample": row["output_verified"] = True
+        self.assertEqual(summarize(rows)["metadata"]["kernel"], "huffman")
+        del rows[1]["output_verified"]
+        with self.assertRaisesRegex(ValueError, "verified output"):
+            summarize(rows)
+
 
 if __name__ == "__main__":
     unittest.main()

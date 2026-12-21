@@ -1,0 +1,38 @@
+{
+  "repository": "project-z/vort",
+  "revision": "e3146d052d12469dee4a54a6524ccc883a14225b",
+  "files": [
+    {
+      "source": "src/zstd/literals/huffman_x2.zig",
+      "vendored": "bench/reference/vort_huffman/literals/huffman_x2.zig",
+      "source_sha256": "746dd4e7157757ffad70424c22973ccf1d50689246c72de8e5c48d8159a13844",
+      "runtime_sha256": "c9f8ef28373ce4ededf849336ddbc7bfa06d0132c06a476a0668a7f4457664c5",
+      "excluded": "unit tests following runtime definitions",
+      "original_runtime_sha256": "fa1e143e3da2716e72e99560ed5cf5b6dcabf26ef2e420dd54ebada3e7e84cc1",
+      "local_fix": "skip an empty/inverted rank range when two minimum-width symbols cannot fit"
+    },
+    {
+      "source": "src/zstd/literals/huffman_reservoir.zig",
+      "vendored": "bench/reference/vort_huffman/literals/huffman_reservoir.zig",
+      "source_sha256": "bb5428be7121f9c2749c21f0f9319a7b915b8a2e3b68274e4da00fc886e9e006",
+      "runtime_sha256": "e78c7acccfb8091e8d5329d8460aaa48170fc277b08f693a0db19d34b2b9ee12",
+      "excluded": "unit tests following runtime definitions",
+      "original_runtime_sha256": "b47b239553333fb81f91a8432ca9d63206ddfe4c5c0c3a5045479fb4fd02e9c5",
+      "local_fix": "explicit nonzero BSF on baseline x86 to preserve strict instruction admission; BMI-capable objects retain builtin ctz"
+    },
+    {
+      "source": "src/zstd/literals/huffman_x2_abi.zig",
+      "vendored": "bench/reference/vort_huffman/literals/huffman_x2_abi.zig",
+      "source_sha256": "6a559bc8b96d908e8bb30c7bf68b570568ff2b2ea7091ed566d1cd64dbb8b949",
+      "runtime_sha256": "6a559bc8b96d908e8bb30c7bf68b570568ff2b2ea7091ed566d1cd64dbb8b949",
+      "excluded": null
+    },
+    {
+      "source": "src/zstd/sequence/bit_reader.zig",
+      "vendored": "bench/reference/vort_huffman/sequence/bit_reader.zig",
+      "source_sha256": "c572a01b639ee4d91dd98663b7d914977d32fabaeb7490531f30263ce32d9a5a",
+      "runtime_sha256": "c25d547f4cca588243b84bc176093d8f7e3d487634c530b531870a992c1bcf50",
+      "excluded": "unit tests following runtime definitions"
+    }
+  ]
+}

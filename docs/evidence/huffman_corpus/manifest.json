@@ -1,0 +1,164 @@
+{
+  "schema": "zev.huffman-corpus/1",
+  "source_revision": "01c289e308f8bfc27d4ec787f1e7b5a7b5178f7b",
+  "encoder": {
+    "version": "1.6.0",
+    "library_sha256": "22ee69b237ce3f6f5aa34f38f15f17fccaf2294c13782a2b3f56791b2b132a7e",
+    "level": 1
+  },
+  "scope": "real compressed Huffman literals from 64KiB repeated source bytes; not a calibration holdout",
+  "cases": [
+    {
+      "name": "design",
+      "source": "docs/design.md",
+      "source_sha256": "e0b9c2746d53572f30dbdf37151f015bddcb5e94dc44c8cf593f55d5f539e909",
+      "input_sha256": "18b61a10ec2aa96c287e2b5438d08d7f6777d20168d7f942697964ebd12b8ed3",
+      "input_bytes": 65536,
+      "files": {
+        "weights": {
+          "file": "design.weights.bin",
+          "sha256": "23eabe46def2aa1166f34af57e2c68e9e20398c2e5b0241c9ab536d4021f6de8",
+          "bytes": 90
+        },
+        "streams": {
+          "file": "design.streams.bin",
+          "sha256": "e52b03f0472b37f260f02773b563f7ec39193dea898197359a879ae0ef16c484",
+          "bytes": 15488
+        },
+        "frame": {
+          "file": "design.frame.bin",
+          "sha256": "7215fa2dc44b334dbd6fb396ade403b0a977eedae23338369e650eef46b96275",
+          "bytes": 22211
+        },
+        "input": {
+          "file": "design.input.bin",
+          "sha256": "18b61a10ec2aa96c287e2b5438d08d7f6777d20168d7f942697964ebd12b8ed3",
+          "bytes": 65536
+        }
+      },
+      "lengths": [
+        3894,
+        3805,
+        3872,
+        3917
+      ],
+      "output_bytes": 18798,
+      "block": 0,
+      "tree_encoding": "fse"
+    },
+    {
+      "name": "core",
+      "source": "src/core_tests.zig",
+      "source_sha256": "7e48ba95aceecc4856ac971c25ab1320d8061fbd82ec4357198175f4e6602790",
+      "input_sha256": "f1bc738256162e781122f1199d35c7406c9cbb9cf5e1397e057260009519b368",
+      "input_bytes": 65536,
+      "files": {
+        "weights": {
+          "file": "core.weights.bin",
+          "sha256": "652df5525bb692487c552ce6f78200fb369e8fd4ba47abaefc23120bf8fcd6a6",
+          "bytes": 63
+        },
+        "streams": {
+          "file": "core.streams.bin",
+          "sha256": "94cbaf89775238c1215f3e7d06f1e560af6b75830f711472e00e409d927222a8",
+          "bytes": 2175
+        },
+        "frame": {
+          "file": "core.frame.bin",
+          "sha256": "429f717dbef379e8bfb7e59d0fd6100b005585d1dd954426f5566c6e2f37b58e",
+          "bytes": 4327
+        },
+        "input": {
+          "file": "core.input.bin",
+          "sha256": "f1bc738256162e781122f1199d35c7406c9cbb9cf5e1397e057260009519b368",
+          "bytes": 65536
+        }
+      },
+      "lengths": [
+        551,
+        528,
+        549,
+        547
+      ],
+      "output_bytes": 3260,
+      "block": 0,
+      "tree_encoding": "fse"
+    },
+    {
+      "name": "ops",
+      "source": "src/ops.zig",
+      "source_sha256": "3fea40c09d855d809032099c28cfaeeb41ba05625e00c327fb45829e91fd3c2e",
+      "input_sha256": "c1efa274ed4abe96e9fcf479b5251cf2ba778fa1dda2f9cd56272764df2b7b65",
+      "input_bytes": 65536,
+      "files": {
+        "weights": {
+          "file": "ops.weights.bin",
+          "sha256": "266f17e118096220b108d03fb2790e90fbd8f81f1898de9b57566ceed5d5e622",
+          "bytes": 49
+        },
+        "streams": {
+          "file": "ops.streams.bin",
+          "sha256": "f5574362cc94a54a23ea17c2bee01bf24160de05cd2a98193c2382778b7d2d01",
+          "bytes": 1400
+        },
+        "frame": {
+          "file": "ops.frame.bin",
+          "sha256": "22c4cae308f842ac5080988a5372a91ad22e1c1e8427fdf2e94e30b101912ce2",
+          "bytes": 2587
+        },
+        "input": {
+          "file": "ops.input.bin",
+          "sha256": "c1efa274ed4abe96e9fcf479b5251cf2ba778fa1dda2f9cd56272764df2b7b65",
+          "bytes": 65536
+        }
+      },
+      "lengths": [
+        343,
+        347,
+        350,
+        360
+      ],
+      "output_bytes": 2137,
+      "block": 0,
+      "tree_encoding": "fse"
+    },
+    {
+      "name": "decoder",
+      "source": "bench/reference/vort_huffman/literals/huffman_x2.zig",
+      "source_sha256": "fa1e143e3da2716e72e99560ed5cf5b6dcabf26ef2e420dd54ebada3e7e84cc1",
+      "input_sha256": "c1ebb7fb16d49517d02abb383973930f0bf01c9b3679021958f2614d8c5740d6",
+      "input_bytes": 65536,
+      "files": {
+        "weights": {
+          "file": "decoder.weights.bin",
+          "sha256": "b6a087220479922ef00cbf96a8af27be14805f0a5b9edb661e17726966c923bb",
+          "bytes": 48
+        },
+        "streams": {
+          "file": "decoder.streams.bin",
+          "sha256": "b6a561af04beba7ff69462f4ce298d1b4be14528bd2a750fd179b5ff168b9bb5",
+          "bytes": 1465
+        },
+        "frame": {
+          "file": "decoder.frame.bin",
+          "sha256": "2b05d1a5d11e64647b3dbac86f265da4ca7a9095ea1149891cf852021d76f58f",
+          "bytes": 3490
+        },
+        "input": {
+          "file": "decoder.input.bin",
+          "sha256": "c1ebb7fb16d49517d02abb383973930f0bf01c9b3679021958f2614d8c5740d6",
+          "bytes": 65536
+        }
+      },
+      "lengths": [
+        364,
+        361,
+        368,
+        372
+      ],
+      "output_bytes": 2223,
+      "block": 0,
+      "tree_encoding": "fse"
+    }
+  ]
+}

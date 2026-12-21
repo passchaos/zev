@@ -1,0 +1,192 @@
+{
+  "schema": "zev.audit/2",
+  "status": "passed",
+  "build_id": "3a8ba5fcf9f8238a0c6b86733e89f644104c02411c7cdcc6248004a4620a1227",
+  "build_ids": [
+    "d01a6fc5ac40496d27bc96e5392ffe4da6d1405d8e5e78efe1320c41c251ba62",
+    "bf6545a8d99f2fb92af3ca72209c4d277650bbc90582138c478f02692ae0100a"
+  ],
+  "artifact_sha256": "7905a55997b3421b63dc3a8bd8ee8d4dab60a897171d58880cf69061c8168ac2",
+  "configuration": {
+    "schema": "zev.audit/2",
+    "arch": "x86_64",
+    "os": "linux",
+    "baseline_features": [
+      "64bit",
+      "cmov",
+      "cx8",
+      "fxsr",
+      "idivq_to_divl",
+      "macrofusion",
+      "mmx",
+      "nopl",
+      "slow_3ops_lea",
+      "slow_incdec",
+      "sse",
+      "sse2",
+      "vzeroupper",
+      "x87"
+    ],
+    "baseline_llvm_features": [
+      "64bit",
+      "cmov",
+      "cx8",
+      "fxsr",
+      "idivq-to-divl",
+      "macrofusion",
+      "mmx",
+      "nopl",
+      "slow-3ops-lea",
+      "slow-incdec",
+      "sse",
+      "sse2",
+      "vzeroupper",
+      "x87"
+    ],
+    "groups": [
+      {
+        "identity_symbol": "zev_build_id_d3dcf8b7861d805c57be1548",
+        "components": []
+      },
+      {
+        "identity_symbol": "zev_build_id_4c23b868432c64abd2cea46e",
+        "components": [
+          {
+            "profile": "x86_v3",
+            "features": [
+              "64bit",
+              "allow_light_256_bit",
+              "avx",
+              "avx2",
+              "bmi",
+              "bmi2",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "f16c",
+              "false_deps_lzcnt_tzcnt",
+              "false_deps_popcnt",
+              "fast_15bytenop",
+              "fast_scalar_fsqrt",
+              "fast_shld_rotate",
+              "fast_variable_crosslane_shuffle",
+              "fast_variable_perlane_shuffle",
+              "fma",
+              "fxsr",
+              "idivq_to_divl",
+              "lzcnt",
+              "macrofusion",
+              "mmx",
+              "movbe",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow_3ops_lea",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4_1",
+              "sse4_2",
+              "ssse3",
+              "vzeroupper",
+              "x87",
+              "xsave"
+            ],
+            "llvm_features": [
+              "64bit",
+              "allow-light-256-bit",
+              "avx",
+              "avx2",
+              "bmi",
+              "bmi2",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "f16c",
+              "false-deps-lzcnt-tzcnt",
+              "false-deps-popcnt",
+              "fast-15bytenop",
+              "fast-scalar-fsqrt",
+              "fast-shld-rotate",
+              "fast-variable-crosslane-shuffle",
+              "fast-variable-perlane-shuffle",
+              "fma",
+              "fxsr",
+              "idivq-to-divl",
+              "lzcnt",
+              "macrofusion",
+              "mmx",
+              "movbe",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow-3ops-lea",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4.1",
+              "sse4.2",
+              "ssse3",
+              "vzeroupper",
+              "x87",
+              "xsave"
+            ],
+            "symbols": [
+              "zev_abi1_4c23b868432c64abd2cea46e_f17ee0c2c3c58749_5cfa59068325bc7b"
+            ]
+          }
+        ]
+      }
+    ],
+    "optimize": "ReleaseFast",
+    "pic": null,
+    "strip": false,
+    "lto": "none",
+    "link_gc_sections": null
+  },
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "a7d8e4f6cadac6d38584f837fd57520eaae74d808d464349329f28f982138f54",
+      "instructions": 13444
+    },
+    {
+      "group": 1,
+      "profile": "base",
+      "sha256": "03129eb1ca9501053ec9a063e2d57218cd1fe002df343ab82dbb8504372851ee",
+      "instructions": 13444
+    },
+    {
+      "group": 1,
+      "profile": "x86_v3",
+      "sha256": "2d826dd84f15ea50a3850f543be83f801189b8227b941e30c53a6db7e702957d",
+      "instructions": 21078
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 334,
+      "instructions": 107666
+    },
+    {
+      "group": 1,
+      "profile": "x86_v3",
+      "functions": 20,
+      "instructions": 21286
+    }
+  ],
+  "probe_guard": {
+    "xgetbv": 1,
+    "guarded_edges": 1
+  },
+  "low_report": {
+    "profile": "x86_v3",
+    "feature": "bmi2",
+    "rejected": true
+  },
+  "symbol_companion": null
+}
