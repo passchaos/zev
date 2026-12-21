@@ -76,17 +76,25 @@ def sections(data):
         phstride, phcount = unpack(data, "<HH", 54)
         if phcount and phstride != 56:
             raise RuntimeError("unsupported ELF program header table")
+        program_headers = [unpack(data, "<IIQQQQQQ", phoff + i * phstride) for i in range(phcount)]
+        ignored = [(40, 48), (58, 64)]  # section table metadata removed by strip
+        for i, header in enumerate(program_headers):
+            # A zero-initialized PT_TLS has no file image. GNU strip moves its
+            # unused p_offset while preserving vaddr/memsz/alignment. Mask that
+            # field in both the parsed header and mapped copies of the table.
+            if header[0] == 7 and header[5] == 0:
+                ignored.append((phoff + i * phstride + 8, phoff + i * phstride + 16))
         segments = []
-        for i in range(phcount):
-            header = unpack(data, "<IIQQQQQQ", phoff + i * phstride)
-            if header[0] == 1:  # PT_LOAD: include executable padding outside sections
-                raw = bytearray(region(data, header[2], header[5]))
-                for start, end in [(40, 48), (58, 64)]:  # section table metadata removed by strip
-                    for address in range(max(start, header[2]), min(end, header[2] + len(raw))):
-                        raw[address - header[2]] = 0
-                segments.append((header, bytes(raw)))
-            else:
-                segments.append((header, region(data, header[2], header[5])))
+        for header in program_headers:
+            zero_tls = header[0] == 7 and header[5] == 0
+            raw = bytearray() if zero_tls else bytearray(region(data, header[2], header[5]))
+            for start, end in ignored:
+                for address in range(max(start, header[2]), min(end, header[2] + len(raw))):
+                    raw[address - header[2]] = 0
+            normalized = list(header)
+            if zero_tls:
+                normalized[2] = 0
+            segments.append((tuple(normalized), bytes(raw)))
         offset, = unpack(data, "<Q", 40)
         stride, count, strings = unpack(data, "<HHH", 58)
         if stride != 64 or not count or strings >= count:
@@ -165,8 +173,22 @@ def sections(data):
 def verify_companion(artifact, companion):
     identity, actual, actual_exports = sections(Path(artifact).read_bytes())
     expected_identity, expected, expected_exports = sections(Path(companion).read_bytes())
-    if identity != expected_identity or actual.keys() != expected.keys():
-        raise RuntimeError("symbol companion runtime layout mismatch")
+    if identity != expected_identity:
+        detail = ""
+        if identity[0] == expected_identity[0] == "ELF64":
+            for index, ((header, raw), (expected_header, expected_raw)) in enumerate(zip(identity[-1], expected_identity[-1])):
+                if header != expected_header:
+                    fields = ("type", "flags", "offset", "vaddr", "paddr", "filesz", "memsz", "align")
+                    field = next(i for i, pair in enumerate(zip(header, expected_header)) if pair[0] != pair[1])
+                    detail = f": segment {index} {fields[field]} actual={header[field]:#x} companion={expected_header[field]:#x}"
+                    break
+                if raw != expected_raw:
+                    offset = next((i for i, pair in enumerate(zip(raw, expected_raw)) if pair[0] != pair[1]), min(len(raw), len(expected_raw)))
+                    detail = f": segment {index} byte offset={offset:#x}"
+                    break
+        raise RuntimeError("symbol companion runtime layout mismatch" + detail)
+    if actual.keys() != expected.keys():
+        raise RuntimeError("symbol companion runtime layout mismatch: allocated section names differ")
     # Executable strip removes internal exports. Every retained export must still
     # identify the same address/flags; adding or changing an export is rejected.
     if not actual_exports.keys() <= expected_exports.keys() or any(expected_exports[key] != value for key, value in actual_exports.items()):

@@ -6,14 +6,16 @@ import unittest
 from isa_audit.sections import exports, sections, verify_companion
 
 
-def elf(code=b"\xc3", data=b"abc", address=0x1000, entry=0x1000, debug=b"debug", padding=b"\0"):
+def elf(code=b"\xc3", data=b"abc", address=0x1000, entry=0x1000, debug=b"debug", padding=b"\0", tls_offset=None, tls_size=0, tls_memory=16):
     names = b"\0.text\0.rodata\0.bss\0.shstrtab\0.debug_info\0"
-    result = bytearray(128)
+    result = bytearray(128 if tls_offset is None else 184)
     result[:6] = b"\x7fELF\x02\x01"
     struct.pack_into("<H", result, 18, 62)
     struct.pack_into("<Q", result, 24, entry)
     struct.pack_into("<Q", result, 32, 64)
-    struct.pack_into("<HH", result, 54, 56, 1)
+    struct.pack_into("<HH", result, 54, 56, 1 if tls_offset is None else 2)
+    if tls_offset is not None:
+        struct.pack_into("<IIQQQQQQ", result, 120, 7, 4, tls_offset, 0x4000, 0x4000, tls_size, tls_memory, 8)
     records = [(0,) * 10]
     for label, kind, flags, addr, content, size in [
         (".text", 1, 6, address, code, len(code)),
@@ -76,6 +78,26 @@ class SymbolCompanionTests(unittest.TestCase):
         struct.pack_into("<H", actual, 16, 3)
         with self.assertRaisesRegex(RuntimeError, "layout mismatch"):
             self.compare(actual, elf())
+
+    def test_elf_zero_initialized_tls_file_offset_preserves_runtime(self):
+        self.assertEqual(self.compare(elf(tls_offset=0x90), elf(tls_offset=0x80))["runtime_sections"], 3)
+
+    def test_elf_initialized_tls_file_offset_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "layout mismatch"):
+            self.compare(elf(tls_offset=0x90, tls_size=1), elf(tls_offset=0x80, tls_size=1))
+
+    def test_elf_zero_initialized_tls_memory_size_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "mismatch"):
+            self.compare(elf(tls_offset=0x80, tls_memory=32), elf(tls_offset=0x80))
+
+    def test_elf_zero_initialized_tls_address_alignment_and_permissions_are_rejected(self):
+        for field, fmt, value in [(16, "<Q", 0x4001), (48, "<Q", 16), (4, "<I", 6)]:
+            with self.subTest(field=field):
+                original = elf(tls_offset=0x80)
+                actual = bytearray(original)
+                struct.pack_into(fmt, actual, 120 + field, value)
+                with self.assertRaisesRegex(RuntimeError, "mismatch"):
+                    self.compare(actual, original)
 
     def test_elf_changed_code_or_padding_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "mismatch"):
