@@ -31,9 +31,10 @@ pub inline fn crc32CByte(accumulator: u32, byte: u8) u32 {
     if (comptime builtin.cpu.arch != .x86_64 or !std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2))
         @compileError("zev crc32CByte requires an x86_64 object compiled with sse4_2");
     var result = accumulator;
-    asm ("crc32b %[byte], %[acc]"
-        : [acc] "+r" (result),
-        : [byte] "q" (byte),
+    // Explicit widths also work on stock Zig's self-hosted Debug backend.
+    asm ("crc32 %[byte], %[acc]"
+        : [acc] "+{eax}" (result),
+        : [byte] "{cl}" (byte),
     );
     return result;
 }
