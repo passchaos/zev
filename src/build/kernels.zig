@@ -336,6 +336,7 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
     const proof_root = b.createModule(.{ .root_source_file = proof_files.add("base_identity.zig", proof_source.slice()), .target = options.target, .optimize = options.optimize, .pic = options.pic });
     proof_root.addImport("impl", impl);
     const baseline = b.addObject(.{ .name = b.fmt("zev-{s}-identity-base", .{instance[0..24]}), .root_module = proof_root });
+    baseline.lto = .none;
     var objects: std.ArrayList(*std.Build.Step.Compile) = .empty;
     var object_profiles: std.ArrayList([]const u8) = .empty;
     var audit_components: std.ArrayList(audit.Component) = .empty;
@@ -357,6 +358,7 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
             const root = b.createModule(.{ .root_source_file = path, .target = c.target, .optimize = options.optimize, .pic = options.pic });
             root.addImport("impl", leaf);
             const object = b.addObject(.{ .name = b.fmt("zev-{s}-{s}", .{ instance[0..24], @tagName(c.profile) }), .root_module = root });
+            object.lto = .none;
             plan.addObject(object);
             objects.append(b.allocator, object) catch @panic("OOM");
             object_profiles.append(b.allocator, @tagName(c.profile)) catch @panic("OOM");
@@ -384,6 +386,12 @@ pub fn auditKernels(b: *std.Build, artifact: *std.Build.Step.Compile, module: *s
 }
 
 pub fn auditKernelGroups(b: *std.Build, artifact: *std.Build.Step.Compile, modules: []const *std.Build.Module) *std.Build.Step.Run {
+    return auditKernelGroupsWithOptions(b, artifact, modules, .{});
+}
+
+pub const AuditOptions = audit.Options;
+
+pub fn auditKernelGroupsWithOptions(b: *std.Build, artifact: *std.Build.Step.Compile, modules: []const *std.Build.Module, options: AuditOptions) *std.Build.Step.Run {
     var groups: std.ArrayList(audit.Group) = .empty;
     for (modules) |module| {
         const record = for (records.items) |entry| {
@@ -391,7 +399,7 @@ pub fn auditKernelGroups(b: *std.Build, artifact: *std.Build.Step.Compile, modul
         } else std.debug.panic("zev audit requires addKernels modules", .{});
         groups.append(b.allocator, .{ .dep = record.dep, .module = module, .description = record.audit }) catch @panic("OOM");
     }
-    return audit.addGroups(b, artifact, groups.items);
+    return audit.addGroupsWithOptions(b, artifact, groups.items, options);
 }
 
 /// Internal build-test hook: signature errors now occur in the identity object.

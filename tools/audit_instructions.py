@@ -8,6 +8,7 @@ import subprocess
 import sys
 from isa_audit import arm, x86
 from isa_audit.disassembly import closure, disassemble, edges, normalized, program
+from isa_audit.sections import verify_companion
 
 
 def sha(path):
@@ -22,9 +23,11 @@ def check(functions, addresses, manifest, component=None):
     raise RuntimeError("instruction audit does not yet support " + manifest["arch"])
 
 
-def audit(manifest, artifact, groups, objects):
+def audit(manifest, artifact, groups, objects, symbol_companion=None):
     objdump = program("llvm-objdump", "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump")
-    symbols = subprocess.run([objdump, "-t", str(artifact)], text=True, capture_output=True, check=True).stdout
+    companion_report = verify_companion(artifact, symbol_companion) if symbol_companion else None
+    symbols_path = symbol_companion or artifact
+    symbols = subprocess.run([objdump, "-t", str(symbols_path)], text=True, capture_output=True, check=True).stdout
     artifact_bytes = Path(artifact).read_bytes()
     identities = []
     components = []
@@ -76,7 +79,7 @@ def audit(manifest, artifact, groups, objects):
                         low_report = {"profile": component["profile"], "feature": feature, "rejected": True}
                     else: raise RuntimeError("actual-object low report was accepted")
                     break
-    final = disassemble(artifact, objdump)
+    final = disassemble(symbols_path, objdump)
     graph = edges(final, manifest["arch"])
     owners = {}
     roots = {}
@@ -111,13 +114,14 @@ def audit(manifest, artifact, groups, objects):
     build_id = identities[0] if len(identities) == 1 else hashlib.sha256("".join(identities).encode()).hexdigest()
     return {"schema": "zev.audit/2", "status": "passed", "build_id": build_id, "build_ids": identities, "artifact_sha256": sha(artifact),
             "configuration": manifest, "objects": object_reports, "linked": linked_reports, "probe_guard": guard,
-            "low_report": low_report}
+            "low_report": low_report, "symbol_companion": companion_report}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--artifact", required=True)
+    parser.add_argument("--symbols", help="Unstripped companion from the same link; runtime sections must match exactly")
     parser.add_argument("--group", nargs=3, action="append", required=True)
     parser.add_argument("--object", nargs=3, action="append", default=[])
     parser.add_argument("--output", required=True)
@@ -125,9 +129,9 @@ def main():
     try:
         groups = {int(index): (stamp, baseline) for index, stamp, baseline in args.group}
         objects = {(int(index), profile): path for index, profile, path in args.object}
-        result = audit(json.loads(Path(args.manifest).read_text()), args.artifact, groups, objects)
+        result = audit(json.loads(Path(args.manifest).read_text()), args.artifact, groups, objects, args.symbols)
     except Exception as error:
-        result = {"schema": "zev.audit/1", "status": "unverified", "error": str(error)}
+        result = {"schema": "zev.audit/2", "status": "unverified", "error": str(error)}
         Path(args.output).write_text(json.dumps(result, indent=2) + "\n")
         print(result["error"], file=sys.stderr)
         return 1

@@ -4,6 +4,8 @@ pub const addKernels = @import("src/build/kernels.zig").addKernels;
 pub const KernelOptions = @import("src/build/kernels.zig").Options;
 pub const auditKernels = @import("src/build/kernels.zig").auditKernels;
 pub const auditKernelGroups = @import("src/build/kernels.zig").auditKernelGroups;
+pub const auditKernelGroupsWithOptions = @import("src/build/kernels.zig").auditKernelGroupsWithOptions;
+pub const AuditOptions = @import("src/build/kernels.zig").AuditOptions;
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});

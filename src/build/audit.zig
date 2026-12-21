@@ -3,6 +3,9 @@ const std = @import("std");
 pub const Component = struct { profile: []const u8, object: *std.Build.Step.Compile, target: std.Target, symbols: []const []const u8 };
 pub const Description = struct { target: std.Target, runtime: bool, instance: []const u8, baseline: *std.Build.Step.Compile, components: []const Component };
 pub const Group = struct { dep: *std.Build.Dependency, module: *std.Build.Module, description: Description };
+/// Audit a post-link artifact using this compile step as its symbol companion.
+/// The auditor requires identical runtime sections before using companion symbols.
+pub const Options = struct { artifact: ?std.Build.LazyPath = null };
 const Config = struct { b: *std.Build, python: []const u8 };
 var configs: std.ArrayList(Config) = .empty;
 
@@ -28,6 +31,10 @@ pub fn add(b: *std.Build, dep: *std.Build.Dependency, artifact: *std.Build.Step.
 }
 
 pub fn addGroups(b: *std.Build, artifact: *std.Build.Step.Compile, groups: []const Group) *std.Build.Step.Run {
+    return addGroupsWithOptions(b, artifact, groups, .{});
+}
+
+pub fn addGroupsWithOptions(b: *std.Build, artifact: *std.Build.Step.Compile, groups: []const Group, options: Options) *std.Build.Step.Run {
     if (groups.len == 0) std.debug.panic("zev audit needs at least one kernel group", .{});
     const dep = groups[0].dep;
     const target = artifact.root_module.resolved_target orelse b.graph.host;
@@ -52,7 +59,7 @@ pub fn addGroups(b: *std.Build, artifact: *std.Build.Step.Compile, groups: []con
         info.* = .{ .identity_symbol = b.fmt("zev_build_id_{s}", .{group.description.instance[0..24]}), .components = components };
     }
     const metadata = std.json.Stringify.valueAlloc(b.allocator, .{
-        .schema = "zev.audit/1",
+        .schema = "zev.audit/2",
         .arch = @tagName(target.result.cpu.arch),
         .os = @tagName(target.result.os.tag),
         .baseline_features = featureNames(b, target.result, false),
@@ -60,17 +67,22 @@ pub fn addGroups(b: *std.Build, artifact: *std.Build.Step.Compile, groups: []con
         .groups = group_info,
         .optimize = @tagName(artifact.root_module.optimize orelse .Debug),
         .pic = artifact.root_module.pic,
-        .strip = artifact.root_module.strip,
+        .strip = options.artifact != null or artifact.root_module.strip == true,
+        .lto = @tagName(artifact.lto orelse .none),
         .link_gc_sections = artifact.link_gc_sections,
     }, .{}) catch @panic("OOM");
     const files = b.addWriteFiles();
     const run = b.addSystemCommand(&.{python(b)});
     run.addFileArg(dep.path("tools/audit_instructions.py"));
-    for ([_][]const u8{ "disassembly.py", "x86.py", "arm.py", "__init__.py" }) |name| run.addFileInput(dep.path(b.fmt("tools/isa_audit/{s}", .{name})));
+    for ([_][]const u8{ "disassembly.py", "sections.py", "x86.py", "arm.py", "__init__.py" }) |name| run.addFileInput(dep.path(b.fmt("tools/isa_audit/{s}", .{name})));
     run.addArgs(&.{"--manifest"});
     run.addFileArg(files.add("audit_manifest.json", metadata));
     run.addArg("--artifact");
-    run.addFileArg(artifact.getEmittedBin());
+    run.addFileArg(options.artifact orelse artifact.getEmittedBin());
+    if (options.artifact != null) {
+        run.addArg("--symbols");
+        run.addFileArg(artifact.getEmittedBin());
+    }
     for (groups, 0..) |group, i| {
         run.addArgs(&.{ "--group", b.fmt("{d}", .{i}) });
         run.addFileArg(group.module.import_table.get("build_stamp").?.root_source_file.?);

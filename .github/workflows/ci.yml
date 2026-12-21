@@ -29,7 +29,9 @@ jobs:
       - name: Install ISA decoder
         run: python3 -m pip install -r tools/requirements-audit.txt
       - name: Instruction audit negative evidence
-        run: python3 tools/test_instruction_audit.py
+        run: |
+          python3 tools/test_instruction_audit.py
+          python3 tools/test_symbol_companion.py
       - name: Kernel objects and linked ISA audit
         if: runner.os != 'Windows'
         run: zig build test-kernels-audit -Doptimize=ReleaseSafe -j1 --summary all
@@ -38,6 +40,16 @@ jobs:
       - name: Static kernel library ISA audit
         if: runner.os != 'Windows'
         run: zig build test-kernels-static-audit -Doptimize=ReleaseSafe -j1 --summary all
+      - name: Stripped static kernels
+        if: runner.os != 'Windows'
+        timeout-minutes: 10
+        run: zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=none -j1 --summary all
+      - name: Static kernels with consumer LTO
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=full -j1 --summary all
+          zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=thin -j1 --summary all
       - name: Cross-target compile checks
         if: runner.os == 'Linux'
         run: zig build check-cross --summary all

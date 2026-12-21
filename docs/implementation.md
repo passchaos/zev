@@ -4,9 +4,11 @@
 
 首批核心与 intrinsics 的实际验证见[本批证据](evidence/core_intrinsics.md)。剩余构建器、运行时计划和完整验收继续按下表推进。
 
-内核构建、解析、外部包、缓存与负例证据见 [kernel_dispatch.md](evidence/kernel_dispatch.md)；构建身份与当前指令审计见 [identity_and_isa.md](evidence/identity_and_isa.md)。静态库、完整平台/优化矩阵与性能交付尚未完成。
+内核构建、解析、外部包、缓存与负例证据见 [kernel_dispatch.md](evidence/kernel_dispatch.md)；构建身份与当前指令审计见 [identity_and_isa.md](evidence/identity_and_isa.md)。静态库多实例已验证，完整平台/优化矩阵与性能交付继续推进。
 
 静态库多实例、多个优化等级、最终程序审计和 Linux CPU 解析修复见 [static_libraries_and_cpuinfo.md](evidence/static_libraries_and_cpuinfo.md)。
+
+裁剪产物、ELF full/thin LTO、加载布局核对和 Mach-O 工具链限制见 [strip_lto.md](evidence/strip_lto.md)。
 
 ## 实现与证据
 
@@ -27,7 +29,7 @@
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
 | §4.2 类型白名单、目标侧签名核对、切片 C ABI | 切片/标量/void/零参数/显式 noalias 通过，15 项负例通过 | 补充完整类型矩阵与平台 ABI |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
-| §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库运行通过，多组最终 ISA 审计通过 | 裁剪/LTO 与剩余平台矩阵 |
+| §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；稳定性、依赖变化和对象 cached 验证通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，x86 v3 调优/ISA 分类已核对；未知特性拒绝 | 其他档位与低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复并加入回归 | 修复后 Linux 真机执行与更多优化矩阵 |
@@ -38,8 +40,8 @@
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
 | §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组与单次指针调用已实现并运行 | 线程测试与完整热路径反汇编 |
 | §6 explain、拒绝原因、writer、实际命中证据 | 结构化 writer、独立选择 ID 与真实入口计数通过 | 补齐所有原因来源与最终 build_id |
-| §7.1 构建负例、选择器性质、逐档差分 | 待实现 | 自动运行的正负验证与逐档参考比较 |
-| §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime 与 x86 baseline/v3 ReleaseSafe 审计通过；10 项自检及实际对象低报拒绝通过 | 扩展档位、裁剪/LTO/优化和静态库矩阵 |
+| §7.1 构建负例、选择器性质、逐档差分 | 构建负例、纯选择器分界与性质、本机真实可用档位差分已通过 | 扩展各平台逐档参考比较 |
+| §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
 | §7.1 基线受限环境和额外档位实际执行 | 待实现 | 真机/模拟器分别记载，交叉编译不代替执行 |
 | §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 待实现 | 同内核/ABI/契约、交错采样与归档 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 待实现 | 独立数据复验，不放宽安全与数值规则 |

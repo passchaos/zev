@@ -81,10 +81,13 @@ const report = ops.explain(.countStarts, 128);
 
 ## 构建与验证
 
+`auditKernelGroups(b, exe, modules)` 审计最终产物中的所有内核组。裁剪后用 `auditKernelGroupsWithOptions(b, exe, modules, .{ .artifact = stripped })`，其中 `exe` 是同一次链接留下的未裁剪符号文件。审计先比较全部运行时 section 的地址、属性和内容，再借助符号核对 ISA 归属；改变代码或数据的文件会被拒绝。额外内核对象明确禁用 LTO，ELF 消费方可独立启用 full/thin LTO。
+
 ```sh
 zig build test-core --summary all
 zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels-package -j1 --summary all
+zig build test-kernels-static-strip -Doptimize=ReleaseFast -j1 --summary all
 zig build run
 zig build test
 ```

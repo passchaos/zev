@@ -3,6 +3,8 @@ const kernels = @import("kernels.zig");
 
 pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
     const collision = b.option(bool, "static-collision", "Exercise duplicate namespace link rejection") orelse false;
+    const lto = b.option(std.zig.LtoMode, "kernel-lto", "Consumer LTO mode for static kernel verification") orelse .none;
+    const strip_tool = b.option([]const u8, "kernel-strip", "Strip tool for the static kernel target") orelse "strip";
     const dep = b.allocator.create(std.Build.Dependency) catch @panic("OOM");
     dep.* = .{ .builder = b };
     var query = target.query;
@@ -15,7 +17,10 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         .root_source_file = b.path("tests/kernels/library_consumer.zig"),
         .target = baseline,
         .optimize = optimize,
+        .strip = false,
     }) });
+    executable.lto = lto;
+    if (lto != .none) executable.use_lld = true;
     var modules: std.ArrayList(*std.Build.Module) = .empty;
     for ([_][]const u8{ "a", "b" }) |suffix| {
         const text = kernels.addKernels(b, dep, .{ .name = "library", .namespace = if (collision) "static-collision" else b.fmt("static-{s}", .{suffix}), .source = b.path("tests/kernels/source.zig"), .target = baseline, .optimize = optimize, .imports = &.{.{ .name = "helper", .module = helper }} }, .{
@@ -40,4 +45,17 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     compile_step.dependOn(&executable.step);
     const audit_step = b.step("test-kernels-static-audit", "Audit both static kernel libraries in the final executable");
     audit_step.dependOn(&kernels.auditKernelGroups(b, executable, modules.items).step);
+    if (baseline.result.ofmt == .macho or baseline.result.ofmt == .elf) {
+        const strip = b.addSystemCommand(if (baseline.result.ofmt == .macho) &.{ strip_tool, "-o" } else &.{ strip_tool, "--strip-all", "-o" });
+        const stripped = strip.addOutputFileArg("zev-static-kernel-consumer-stripped");
+        strip.addFileArg(executable.getEmittedBin());
+        const strip_step = b.step("test-kernels-static-strip", "Run and audit the stripped static kernel consumer with its symbol companion");
+        const run_stripped = b.addSystemCommand(&.{"env"});
+        run_stripped.addFileArg(stripped);
+        strip_step.dependOn(&run_stripped.step);
+        const audit_stripped = kernels.auditKernelGroupsWithOptions(b, executable, modules.items, .{ .artifact = stripped });
+        strip_step.dependOn(&audit_stripped.step);
+        const strip_compile_step = b.step("test-kernels-static-strip-audit", "Audit a stripped consumer without executing target code");
+        strip_compile_step.dependOn(&audit_stripped.step);
+    }
 }
