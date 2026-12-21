@@ -26,13 +26,15 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 继续参考 Fearless SIMD 的精确查表、取偶数舍入与转换契约，本批新增八个可移植操作、六个直接 ISA 接口和四个普通切片消费内核，见 [intrinsics_extension.md](evidence/intrinsics_extension.md)。AArch64 Debug/ReleaseSafe、x86 两个优化等级编译和 Wasm scalar/SIMD 实际执行通过；x86 packed 直接接口明确使用原版 LLVM 后端，新增硬件差分等待 CI。
 
-真实 Vort 四流 x2 Huffman 的单版本组、FSE 压缩语料、独立逐位/整帧参考、保护页及本机/x86 CI 性能记录见 [huffman_single_version.md](evidence/huffman_single_version.md)。单版本 Plan 为 0 字节；x86 的 30 份进程记录已复算并匹配 eba4bb2，但没有全面稳定收益。Windows 真实 FSE 测试仍失败，新增阶段诊断等待 CI。
+真实 Vort 四流 x2 Huffman 的单版本组、FSE 压缩语料、独立逐位/整帧参考、保护页及本机/x86 CI 性能记录见 [huffman_single_version.md](evidence/huffman_single_version.md)。单版本 Plan 为 0 字节；x86 的 30 份进程记录已复算并匹配 eba4bb2，但没有全面稳定收益。Windows 冻结字节检出修正后，30df6e4 的真实 FSE/Huffman 步骤和完整任务通过。
 
 55b4c2d 的 Linux 全任务通过，同一个 baseline x86 程序原生和 qemu64 各验证 8,224 输入；原生命中三个额外档位，受限环境全部回退，见 [restricted_execution_ci.json](evidence/restricted_execution_ci.json)。后续修正 UTF-8 读取、CI 报告输出和冻结二进制 Git 检出属性后，30df6e4 的 Windows/macOS 全任务通过，包含附录与真实 Huffman，见 [ci_windows_checkout.md](evidence/ci_windows_checkout.md)；Linux 剩余 QEMU 目标执行失败。
 
 该次 QEMU 步骤未使用公开错误报告器，注释只保留 `exit code 1`，具体架构/测试失败尚未确定。步骤现在通过报告器执行并串行构建，保持原来的 Debug 与双目标范围；等待新 CI 的可定位错误，不把旧失败归因于未经验证的原因。
 
 独立对象已支持显式后端选择，注册指纹与构建身份包含请求配置；`backendFor` 与 `explain.backend` 从对象只读数据报告实际后端，并输出 Zig 版本。LLVM/自托管混合 ABI、身份变化/缓存复用、外部包拒绝和裁剪实际执行通过，见 [object_backends.md](evidence/object_backends.md)。CPU 能力与作用域准入没有改变。
+
+进一步补齐独立 v2/v3/v4/VPOPCNTDQ 档位验证，修正 EVEX-512 执行模式与三项调优信息分类；27/27 编译/ISA 审计和 13 项分派测试通过，新 CI 分别验证原生和 qemu64，见 [profile_execution.md](evidence/profile_execution.md)。QEMU 已定位 RISC-V 浮点附近的断言失败，保留原契约增加位模式诊断；Windows 新出现测试进程未响应，已给各测试产物命名并串行构建。两者均未计为修复验证通过。
 
 ## 实现与证据
 
@@ -55,7 +57,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
 | §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
-| §5 特性闭包与完整执行需求 | 使用解析后特性集合，x86 v3 调优/ISA 分类已核对；未知特性拒绝 | 其他档位与低报负例 |
+| §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、未知特性拒绝及独立子集/OS 状态测试通过 | 新档位硬件执行、其他目标及更多低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复；55b4c2d Linux 原生命中 v3/PCLMUL/SSE4.2，qemu64 保守回退 | 更多档位与优化矩阵 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 已交叉编译与链接 | Linux 实际执行与平台审计 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；SVE/RVV 待扩展 | 可伸缩专用后端与其他宿主分别验证 |
@@ -69,7 +71,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §7.1 基线受限环境和额外档位实际执行 | baseline Linux 的 8,224 输入差分、实际入口计数和 ISA 审计通过；55b4c2d 原生与 qemu64 两种实际执行均通过，额外命中/全基线回退已验证 | 继续随其他档位验证；模拟器不计为硬件吞吐 |
 | §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数/词向量已接入 Highway/Fearless；CRC 两种多项式接入真实 Highway，13 长度×三进程、增量校验、体积与独立 ISA 审计通过 | CRC Fearless 适配器、Huffman 对照及真实调用分布复验 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 文档行计数的真实完整 Plan 已完成独立冻结复验并拒绝默认提升，原始区间及退化验证通过 | 其他负载和部署场景复验 |
-| §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例与真实 Huffman 单版本组通过本机语义/路径、独立参考、保护页与 ISA；真实 FSE、本机 18 份和 x86 CI 30 份性能归档复算通过 | Windows FSE 失败、完整工程集成与冻结分布复验 |
+| §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例与真实 Huffman 单版本组通过本机语义/路径、独立参考、保护页与 ISA；Windows 真实 FSE 步骤通过；本机 18 份和 x86 CI 30 份性能归档复算通过 | 完整工程集成与冻结分布复验 |
 | §8 外部包使用、CI、平台状态、可撤销优化 | 待实现 | 发布路径、外部包样例和完整 CI 证据 |
 | 附录 原版 Zig 多对象验证程序 | 三个源文件与设计逐字一致；原版 0.16 本机 8320 输入匹配两个对象，x86 baseline/v3 交叉链接通过 | 见 appendix_proof.md；该私有程序不提供运行时准入或吞吐证据 |
 

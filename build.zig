@@ -43,7 +43,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     if (b.args) |args| run_cmd.addArgs(args);
     run_step.dependOn(&run_cmd.step);
 
-    const lib_tests = b.addTest(.{ .root_module = zev_mod });
+    const lib_tests = b.addTest(.{ .name = "zev-core-tests", .root_module = zev_mod });
     const run_lib_tests = b.addRunArtifact(lib_tests);
     const core_step = b.step("test-core", "Test Block, masks, safe tails and portable algorithms");
     core_step.dependOn(&run_lib_tests.step);
@@ -51,6 +51,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     core_compile_step.dependOn(&lib_tests.step);
 
     const memory_tests = b.addTest(.{
+        .name = "zev-memory-tests",
         .root_module = b.createModule(.{
             .root_source_file = b.path("tests/guard_pages.zig"),
             .target = target,
@@ -90,10 +91,11 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
         negative_step.dependOn(&obj.step);
     }
 
-    const exe_tests = b.addTest(.{ .root_module = exe.root_module });
+    const exe_tests = b.addTest(.{ .name = "zev-demo-tests", .root_module = exe.root_module });
     const run_exe_tests = b.addRunArtifact(exe_tests);
 
     const package_tests = b.addTest(.{
+        .name = "zev-package-tests",
         .root_module = b.createModule(.{
             .root_source_file = b.path("package_test.zig"),
             .target = target,
@@ -107,6 +109,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     package_step.dependOn(&run_exe_tests.step);
 
     const signed_tag_tool_tests = b.addTest(.{
+        .name = "zev-signed-tag-tests",
         .root_module = b.createModule(.{
             .root_source_file = b.path("tools/check_signed_tag.zig"),
             .target = target,

@@ -78,6 +78,29 @@ test "unknown CPU bits OS state and scope remain separate rejection reasons" {
     try std.testing.expectEqual(m.Reason.scope_mismatch, m.eligible(c, h, .{}));
 }
 
+test "EVEX512 and VPOPCNTDQ require independent ISA and AVX512 state" {
+    const foundation = std.Target.x86.featureSet(&.{ .avx512f, .evex512 });
+    var c = candidate(.x86_v4, foundation, 0, null);
+    c.need_xsave = true;
+    c.need_avx = true;
+    c.need_avx512 = true;
+    var h = host(foundation);
+    try std.testing.expectEqual(m.Reason.eligible, m.eligible(c, h, .{}));
+    h.avx512 = .no;
+    try std.testing.expectEqual(m.Reason.os_state_missing, m.eligible(c, h, .{}));
+    h = host(foundation);
+    h.yes.removeFeature(@intFromEnum(std.Target.x86.Feature.avx512f));
+    try std.testing.expectEqual(m.Reason.isa_missing, m.eligible(c, h, .{}));
+    h = host(foundation);
+    c.profile = .x86_v4_vpopcntdq;
+    c.need.addFeature(@intFromEnum(std.Target.x86.Feature.avx512vpopcntdq));
+    try std.testing.expectEqual(m.Reason.probe_unknown, m.eligible(c, h, .{}));
+    h.known.addFeature(@intFromEnum(std.Target.x86.Feature.avx512vpopcntdq));
+    try std.testing.expectEqual(m.Reason.isa_missing, m.eligible(c, h, .{}));
+    h.yes.addFeature(@intFromEnum(std.Target.x86.Feature.avx512vpopcntdq));
+    try std.testing.expectEqual(m.Reason.eligible, m.eligible(c, h, .{}));
+}
+
 test "thread and process scope guarantees cannot authorize each other" {
     const scopes = [_]m.Scope{ .unknown, .process, .thread };
     for (scopes) |required| for (scopes) |observed| {
