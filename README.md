@@ -87,9 +87,12 @@ const report = ops.explain(.countStarts, 128);
 zig build test-core --summary all
 zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels-package -j1 --summary all
+zig build test-workloads test-workloads-audit -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels-static-strip -Doptimize=ReleaseFast -j1 --summary all
 zig build run
 zig build test
 ```
 
 旧原型 API、测试和 Highway 实验保存在 [bench/prototype.zig](bench/prototype.zig) 与[原型说明](bench/README.prototype.md)，供历史对照使用。`zig build install-prototype-bench` 可显式构建旧基准。历史成绩不构成新核心的性能证据。
+
+ICUZ 文本计数、Vort 增量 CRC 与 Hetu BF16 词向量均值的样例和当前证据见 [real_workloads.md](docs/evidence/real_workloads.md)。当前只验证语义、路径和指令合法性，性能对照与校准仍在推进。

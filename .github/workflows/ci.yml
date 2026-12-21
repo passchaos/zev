@@ -23,6 +23,9 @@ jobs:
       - name: Kernel generation and dispatch contracts
         timeout-minutes: 10
         run: zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe --summary all -j1
+      - name: Real workload contracts and immutable plan sharing
+        timeout-minutes: 10
+        run: zig build test-workloads test-workloads-paths -Doptimize=ReleaseSafe -j1 --summary all
       - name: Independent kernel package and mode checks
         timeout-minutes: 10
         run: zig build test-kernels-package --summary all -j1
@@ -35,6 +38,9 @@ jobs:
       - name: Kernel objects and linked ISA audit
         if: runner.os != 'Windows'
         run: zig build test-kernels-audit -Doptimize=ReleaseSafe -j1 --summary all
+      - name: Real workload objects and linked ISA audit
+        if: runner.os != 'Windows'
+        run: zig build test-workloads-audit -Doptimize=ReleaseSafe -j1 --summary all
       - name: Static kernel library instances
         run: zig build test-kernels-static test-kernels-static-negative -Doptimize=ReleaseSafe -j1 --summary all
       - name: Static kernel library ISA audit

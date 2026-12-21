@@ -1,0 +1,48 @@
+const std = @import("std");
+const kernels = @import("kernels.zig");
+
+pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    const dep = b.allocator.create(std.Build.Dependency) catch @panic("OOM");
+    dep.* = .{ .builder = b };
+    var query = target.query;
+    query.cpu_model = .baseline;
+    query.cpu_features_add = .empty;
+    query.cpu_features_sub = .empty;
+    const baseline = b.resolveTargetQuery(query);
+    const module = kernels.addKernels(b, dep, .{ .name = "workloads", .source = b.path("bench/workloads/kernels.zig"), .target = baseline, .optimize = optimize, .observe_calls = true }, .{
+        .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 0, .cases = .{
+            .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm },
+        } },
+        .ieee = .{ .signature = fn (u32, []const u8) u32, .length_arg = 1, .cases = .{
+            .{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128 },
+        } },
+        .castagnoli = .{ .signature = fn (u32, []const u8) u32, .length_arg = 1, .cases = .{
+            .{ .profile = .x86_sse42, .entry = "castagnoliSse42" },
+        } },
+        .lexicalMeans = .{ .signature = fn ([]const u16, []const u32, usize, []f32) usize, .cases = .{
+            .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm },
+        } },
+        .lexical8 = .{ .signature = fn ([]const u16, []const u32, usize, []f32) usize, .cases = .{} },
+    });
+    const shared = kernels.addKernels(b, dep, .{ .name = "shared-workload", .source = b.path("bench/workloads/kernels.zig"), .target = baseline, .optimize = optimize }, .{
+        .countStarts = .{ .signature = fn ([]const u8) usize, .cases = .{
+            .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm },
+        } },
+    });
+    const tests = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/workloads.zig"),
+        .target = baseline,
+        .optimize = optimize,
+        .imports = &.{ .{ .name = "workloads", .module = module }, .{ .name = "shared", .module = shared } },
+    }) });
+    b.step("test-workloads", "Verify real text, incremental CRC and ordered BF16 lexical workloads").dependOn(&b.addRunArtifact(tests).step);
+    b.step("test-workloads-compile", "Compile real workloads without executing target code").dependOn(&tests.step);
+    const exe = b.addExecutable(.{ .name = "zev-workload-audit", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/workload_audit.zig"),
+        .target = baseline,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "workloads", .module = module }},
+    }) });
+    b.step("test-workloads-audit", "Audit real workload objects and the final executable").dependOn(&kernels.auditKernels(b, exe, module).step);
+    b.step("test-workloads-paths", "Run the audited executable and report actual workload entry hits").dependOn(&b.addRunArtifact(exe).step);
+}

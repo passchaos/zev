@@ -129,9 +129,12 @@ fn header(out: *text.Text) void {
     out.add("const std = @import(\"std\"); const impl = @import(\"impl\");\n");
 }
 
-fn objectHeader(out: *text.Text, panic_symbol: []const u8) void {
+fn objectHeader(out: *text.Text, panic_symbol: []const u8, profile: []const u8) void {
     header(out);
-    out.add("pub const panic = std.debug.FullPanic(forwardPanic);\nfn forwardPanic(message: []const u8, return_address: ?usize) noreturn { _ = return_address; ");
+    // FullPanic's generated helper names include the callback name. Keep them
+    // distinct across groups and ISA objects so their callgraphs stay attributable.
+    const forward = out.b.fmt("forward_{s}_{s}", .{ panic_symbol, profile });
+    out.print("pub const panic = std.debug.FullPanic({s});\nfn {s}(message: []const u8, return_address: ?usize) noreturn {{ _ = return_address; ", .{ forward, forward });
     out.print("@extern(*const fn ([*]const u8, usize) callconv(.c) noreturn, .{{ .name = {s} }})(message.ptr, message.len); }}\n", .{text.quoted(out.b, panic_symbol)});
 }
 
@@ -327,7 +330,7 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
     plan.addImport("impl", impl);
     plan.addImport("dispatch", dispatch);
     var proof_source: text.Text = .{ .b = b };
-    objectHeader(&proof_source, panic_symbol);
+    objectHeader(&proof_source, panic_symbol, "base_identity");
     for (entries, 0..) |entry, i| {
         wrapper(&proof_source, entry, i, entry.name, .base, 0, "entry", observer);
         proof_source.print("comptime {{ @export(&entry_{d}, .{{ .name = {s} }}); }}\n", .{ i, text.quoted(b, b.fmt("zev_identity_base_{s}_{d}", .{ instance[0..24], i })) });
@@ -346,7 +349,7 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
             if (built.contains(c.profile)) continue;
             built.insert(c.profile);
             var object_source: text.Text = .{ .b = b };
-            objectHeader(&object_source, panic_symbol);
+            objectHeader(&object_source, panic_symbol, @tagName(c.profile));
             for (entries, 0..) |registered, i| for (registered.cases.items) |variant| if (variant.profile == c.profile) {
                 wrapper(&object_source, registered, i, variant.entry, c.profile, variant.requires_len, "entry", observer);
                 object_source.print("comptime {{ @export(&entry_{d}, .{{ .name = {s} }}); }}\n", .{ i, text.quoted(b, symbol(b, instance, registered, c.profile)) });

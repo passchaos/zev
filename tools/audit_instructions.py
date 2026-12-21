@@ -16,11 +16,15 @@ def sha(path):
 
 
 def check(functions, addresses, manifest, component=None):
-    if manifest["arch"] == "x86_64":
-        return x86.verify(functions, addresses, component["features"] if component else manifest["baseline_features"], allow_xgetbv=component is None)
-    if manifest["arch"] == "aarch64":
-        return arm.verify(functions, addresses, component["llvm_features"] if component else manifest["baseline_llvm_features"], manifest["os"])
-    raise RuntimeError("instruction audit does not yet support " + manifest["arch"])
+    try:
+        if manifest["arch"] == "x86_64":
+            return x86.verify(functions, addresses, component["features"] if component else manifest["baseline_features"], allow_xgetbv=component is None)
+        if manifest["arch"] == "aarch64":
+            return arm.verify(functions, addresses, component["llvm_features"] if component else manifest["baseline_llvm_features"], manifest["os"])
+        raise RuntimeError("instruction audit does not yet support " + manifest["arch"])
+    except RuntimeError as error:
+        profile = component["profile"] if component else "base"
+        raise RuntimeError(f"{profile}: {error}") from error
 
 
 def audit(manifest, artifact, groups, objects, symbol_companion=None):
@@ -91,12 +95,24 @@ def audit(manifest, artifact, groups, objects, symbol_companion=None):
         attributed = set(component_roots)
         source_functions = object_functions[component["key"]]
         by_name = {}
+        legal = {}
+        def legal_helper(address):
+            if address not in legal:
+                try: check(final, [address], manifest, component)
+                except RuntimeError: legal[address] = False
+                else: legal[address] = True
+            return legal[address]
         for source in source_functions.values():
             for name in source.names: by_name.setdefault(name, []).append(source)
         for address, function in final.items():
             candidates = [source for name in function.names for source in by_name.get(name, [])]
             if any(normalized(source, manifest["arch"]) == normalized(function, manifest["arch"]) for source in candidates):
-                attributed.add(address)
+                # A relocation can make identical helper bodies call different
+                # targets. Only attribute orphan helpers when their entire call
+                # closure is legal for this component. ABI-root closures remain
+                # unconditional and fail the final audit on any ISA violation.
+                if all(legal_helper(node) for node in closure(graph, {address})):
+                    attributed.add(address)
         owners[component["key"]] = closure(graph, attributed)
     extra = set().union(*owners.values()) if owners else set()
     boundary = set().union(*roots.values()) if roots else set()
