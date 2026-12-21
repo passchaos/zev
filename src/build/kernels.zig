@@ -6,6 +6,7 @@ const profiles = @import("profiles.zig");
 const graph = @import("graph.zig");
 const build_identity = @import("identity.zig");
 const audit = @import("audit.zig");
+const backend = @import("backend.zig");
 
 pub const Options = struct {
     name: []const u8,
@@ -17,6 +18,7 @@ pub const Options = struct {
     imports: []const std.Build.Module.Import = &.{},
     pic: ?bool = null,
     observe_calls: bool = false,
+    object_backend: backend.Choice = .default,
 };
 
 const Case = struct { profile: m.Profile, entry: []const u8, requires_len: usize = 0, prefer_from: ?usize = null, target: std.Build.ResolvedTarget, need: m.Features };
@@ -98,7 +100,7 @@ fn collect(b: *std.Build, options: Options, comptime api: anytype) []Entry {
         const bare = @TypeOf(value) == type;
         const Signature = if (bare) value else value.signature;
         entries[i] = .{ .name = field.name, .sig = abi.parse(b, Signature), .length_arg = if (!bare and @hasField(@TypeOf(value), "length_arg")) value.length_arg else null };
-        inline for (.{ "direct", "Plan", "Policy", "Manifest", "Kernel", "resolve", "resolveWith", "probe", "explain", "Profile", "manifest_id", "build_id", "object_ids" }) |reserved|
+        inline for (.{ "direct", "Plan", "Policy", "Manifest", "Kernel", "resolve", "resolveWith", "probe", "explain", "Profile", "manifest_id", "build_id", "object_ids", "backendFor" }) |reserved|
             if (std.mem.eql(u8, field.name, reserved)) std.debug.panic("zev reserved kernel name: {s}", .{field.name});
         if (entries[i].length_arg) |arg| {
             if (arg >= entries[i].sig.params.len or !entries[i].sig.params[arg].slice)
@@ -238,9 +240,9 @@ fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []c
             out.print("for (candidates_{d}, 0..) |c, j| {{ if (chosen == j) selected = c.profile; if (reasons[j] == .eligible) {{ if (len < c.requires_len) {{ reasons[j] = .below_required_length; }} else if (self.policy.require.{s} == null and self.policy.pick == .planned and len < (c.prefer_from orelse 0)) {{ reasons[j] = .below_preferred_length; }} else if (chosen != j) {{ reasons[j] = .lower_priority; }} }} }}\n", .{ index, text.identifier(out.b, entry.name) });
             out.print("return .{{ .kernel = {s}, .mode = .runtime, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{ .base,", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
             for (entry.cases.items) |c| out.print(".{s},", .{@tagName(c.profile)});
-            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .build_id = build_id };\n");
+            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .build_id = build_id, .backend = backendFor(selected) };\n");
         } else {
-            out.print("_ = self; return .{{ .kernel = {s}, .mode = .direct, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{.base}}, .reasons = .{{}}, .selected = .base, .probe_source = \"baseline\", .build_id = build_id }};\n", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
+            out.print("_ = self; return .{{ .kernel = {s}, .mode = .direct, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{.base}}, .reasons = .{{}}, .selected = .base, .probe_source = \"baseline\", .build_id = build_id, .backend = backendFor(.base) }};\n", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
         }
         out.add("},\n");
     }
@@ -294,9 +296,10 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
     var source: text.Text = .{ .b = b };
     header(&source);
     source.add("const d = @import(\"dispatch\");\n");
-    source.print("pub const Manifest = struct {{ pub const mode = d.model.Mode.{s}; pub const reason = d.model.ModeReason.{s}; pub const group = {s}; pub const target = {s}; pub const observe_calls = {}; }};\n", .{ @tagName(mode), @tagName(reason), text.quoted(b, options.name), text.quoted(b, triple), options.observe_calls });
+    source.print("pub const Manifest = struct {{ pub const mode = d.model.Mode.{s}; pub const reason = d.model.ModeReason.{s}; pub const group = {s}; pub const target = {s}; pub const observe_calls = {}; pub const object_backend = {s}; }};\n", .{ @tagName(mode), @tagName(reason), text.quoted(b, options.name), text.quoted(b, triple), options.observe_calls, text.quoted(b, @tagName(options.object_backend)) });
     directSource(&source, entries, options.observe_calls);
     policySource(&source, entries);
+    backend.emitPlan(&source, instance, entries, mode == .runtime);
     planSource(&source, entries, mode, triple, instance, observer);
     resolveSource(&source, entries, mode == .runtime);
     if (mode == .runtime) {
@@ -350,6 +353,7 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
             built.insert(c.profile);
             var object_source: text.Text = .{ .b = b };
             objectHeader(&object_source, panic_symbol, @tagName(c.profile));
+            backend.emitObject(&object_source, instance, c.profile);
             for (entries, 0..) |registered, i| for (registered.cases.items) |variant| if (variant.profile == c.profile) {
                 wrapper(&object_source, registered, i, variant.entry, c.profile, variant.requires_len, "entry", observer);
                 object_source.print("comptime {{ @export(&entry_{d}, .{{ .name = {s} }}); }}\n", .{ i, text.quoted(b, symbol(b, instance, registered, c.profile)) });
@@ -361,6 +365,7 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
             const root = b.createModule(.{ .root_source_file = path, .target = c.target, .optimize = options.optimize, .pic = options.pic });
             root.addImport("impl", leaf);
             const object = b.addObject(.{ .name = b.fmt("zev-{s}-{s}", .{ instance[0..24], @tagName(c.profile) }), .root_module = root });
+            backend.apply(object, options.object_backend);
             object.lto = .none;
             plan.addObject(object);
             objects.append(b.allocator, object) catch @panic("OOM");

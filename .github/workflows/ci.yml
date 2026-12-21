@@ -37,6 +37,11 @@ jobs:
       - name: Kernel generation and dispatch contracts
         timeout-minutes: 10
         run: zig build test-kernels test-dispatch test-kernels-negative test-kernels-import-graph-negative -Doptimize=ReleaseSafe --summary all -j1
+      - name: Generated object backend contracts
+        run: python tools/report_ci.py -- zig build test-object-backends -Dtest-consumer-backend=llvm -Doptimize=Debug -j1 --summary all
+      - name: Native self-hosted and LLVM object coexistence
+        if: runner.os == 'Linux'
+        run: python tools/report_ci.py -- zig build test-object-backends -Dtest-object-backend=self_hosted -Dtest-consumer-backend=llvm -Doptimize=Debug -j1 --summary all
       - name: Real workload contracts and immutable plan sharing
         timeout-minutes: 10
         run: python tools/report_ci.py -- zig build test-workloads test-workloads-paths test-workloads-memory -Doptimize=ReleaseSafe -j1 --summary all
@@ -54,11 +59,15 @@ jobs:
       - name: Instruction audit negative evidence
         run: |
           python tools/test_instruction_audit.py
+          python tools/test_disassembly_bounds.py
           python tools/test_symbol_companion.py
           python tools/test_comparison_stats.py
       - name: Kernel objects and linked ISA audit
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-kernels-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
+      - name: Generated object backend ISA audit
+        if: runner.os != 'Windows'
+        run: python tools/report_ci.py -- zig build test-object-backends-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
       - name: Real workload objects and linked ISA audit
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-workloads-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all

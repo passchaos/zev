@@ -63,6 +63,8 @@ PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u
 
 本批 x86 packed 直接接口需要原版 Zig 的 LLVM 后端：PAVGB/PAVGW 在 0.16 的自托管 x86 Debug 编码器中被拒绝。直接调用在该后端上给出明确的 `-fllvm` 编译错误；独立 `b.addObject` 可设置 `use_llvm = true`。`test-intrinsics` 的 x86 产物明确选择原版 LLVM，包含 Debug 优化等级。可移植 `Block` 操作继续支持默认 Debug 后端，字节查表在该后端采用逐 lane 实现。编译器没有修改，直接接口没有换成标量算法。
 
+通过 `addKernels` 注册专用入口时可用 `.object_backend = .llvm`。该选择只作用于独立专用对象，基线仍使用消费程序的后端；`explain` 报告实际对象后端。不同后端的对象通过同一普通切片 ABI 链接，验证见 [object_backends.md](evidence/object_backends.md)。
+
 `floatToIntSat` 使用排他的二次幂上界，不将 `maxInt` 转成浮点后直接比较；后者会在 f32/i32 或 f64/i64 上将最大整数舍入为超出目标范围的值。需要先取偶数舍入时，显式组合 `D.floatToIntSat(u8, D.roundTiesEven(x))`。
 
 [消费示例](../examples/intrinsics.zig) 包含普通切片形式的十六进制编码、Q0.16 增益混合、PCM 转换与灰度量化。它们覆盖本批所有可移植接口类别，并分别说明长度、数值及尾部契约。相邻项目的 ICUZ UTF 转换控制表和 Xun PCM 模块是需求参考；本批没有修改这些项目的依赖或生产路径。

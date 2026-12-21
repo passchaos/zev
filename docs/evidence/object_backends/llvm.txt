@@ -1,0 +1,31 @@
+object_backend requested=llvm actual=stage2_llvm selected=arm_i8mm id=4c9a764f372aa4febc56ca810f2b0dcaec810d95a15204a8045740a3679a829c manifest=bc6f37b4d4a745a70f92e355d7fdc64fa5868b962ac47d5bea8b31c080bd08d2
+packed selected=arm_i8mm backend=stage2_llvm inputs=528 id=6a91dbb7a1f3b79c99e42749be6b11a029ccc333a7d84e3cf3931f80a01369f8
+Build Summary: 20/20 steps succeeded
+test-object-backends success
++- run exe zev-object-backends success 397ms
+   +- compile exe zev-object-backends Debug native-native success 1s MaxRSS:278M
+      +- WriteFile 6b3dc31d5b1e2170386db147/plan.zig cached
+      +- WriteFile cached
+      +- compile obj zev-6b3dc31d5b1e2170386db147-arm_i8mm Debug native-native cached 227ms MaxRSS:31M
+      |  +- WriteFile 6b3dc31d5b1e2170386db147/arm_i8mm.zig cached
+      +- compile obj zev-6b3dc31d5b1e2170386db147-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- WriteFile e15e52ba1d503356595a0b5b/plan.zig cached
+      +- WriteFile cached
+      +- compile obj zev-e15e52ba1d503356595a0b5b-arm_i8mm Debug native-native cached 204ms MaxRSS:31M
+      |  +- WriteFile e15e52ba1d503356595a0b5b/arm_i8mm.zig cached
+      +- compile obj zev-e15e52ba1d503356595a0b5b-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- run exe zev-build-identity success 6ms
+      |  +- compile exe zev-build-identity ReleaseFast native cached 244ms MaxRSS:31M
+      |  +- WriteFile configuration.txt cached
+      |  +- WriteFile configuration.txt (reused)
+      |  +- compile obj zev-6b3dc31d5b1e2170386db147-identity-base Debug native-native cached 186ms MaxRSS:31M
+      |  |  +- WriteFile base_identity.zig cached
+      |  +- compile obj zev-6b3dc31d5b1e2170386db147-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- run exe zev-build-identity success 35ms
+         +- compile exe zev-build-identity ReleaseFast native (reused)
+         +- WriteFile configuration.txt cached
+         +- WriteFile configuration.txt (reused)
+         +- compile obj zev-e15e52ba1d503356595a0b5b-identity-base Debug native-native cached 185ms MaxRSS:31M
+         |  +- WriteFile base_identity.zig cached
+         +- compile obj zev-e15e52ba1d503356595a0b5b-arm_i8mm Debug native-native (+1 more reused dependencies)
+

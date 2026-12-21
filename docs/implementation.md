@@ -30,6 +30,8 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 55b4c2d 的 Linux 全任务通过，同一个 baseline x86 程序原生和 qemu64 各验证 8,224 输入；原生命中三个额外档位，受限环境全部回退，见 [restricted_execution_ci.json](evidence/restricted_execution_ci.json)。Windows 该次停在 Python cp1252 读取附录的错误；已修正 UTF-8 读取、CI 报告输出和冻结二进制 Git 检出属性，见 [ci_windows_checkout.md](evidence/ci_windows_checkout.md)，新 Windows 执行等待 CI。
 
+独立对象已支持显式后端选择，注册指纹与构建身份包含请求配置；`backendFor` 与 `explain.backend` 从对象只读数据报告实际后端，并输出 Zig 版本。LLVM/自托管混合 ABI、身份变化/缓存复用、外部包拒绝和裁剪实际执行通过，见 [object_backends.md](evidence/object_backends.md)。CPU 能力与作用域准入没有改变。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -50,7 +52,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §4.2 类型白名单、目标侧签名核对、切片 C ABI | 切片/标量/void/零参数/显式 noalias 通过，15 项负例通过 | 补充完整类型矩阵与平台 ABI |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
 | §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
-| §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；稳定性、依赖变化和对象 cached 验证通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
+| §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，x86 v3 调优/ISA 分类已核对；未知特性拒绝 | 其他档位与低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复；55b4c2d Linux 原生命中 v3/PCLMUL/SSE4.2，qemu64 保守回退 | 更多档位与优化矩阵 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 已交叉编译与链接 | Linux 实际执行与平台审计 |
@@ -59,7 +61,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
 | §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组与单次指针调用已实现并运行，四线程共享同一计划通过 | 完整热路径反汇编 |
-| §6 explain、拒绝原因、writer、实际命中证据 | 结构化 writer、独立选择 ID 与真实入口计数通过 | 补齐所有原因来源与最终 build_id |
+| §6 explain、拒绝原因、writer、实际命中证据 | 结构化 writer、独立选择 ID、实际入口计数和实际对象后端/Zig 版本报告通过 | 补齐剩余平台原因来源与最终产物矩阵 |
 | §7.1 构建负例、选择器性质、逐档差分 | 构建负例、纯选择器分界与性质、本机真实可用档位差分已通过 | 扩展各平台逐档参考比较 |
 | §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
 | §7.1 基线受限环境和额外档位实际执行 | baseline Linux 的 8,224 输入差分、实际入口计数和 ISA 审计通过；55b4c2d 原生与 qemu64 两种实际执行均通过，额外命中/全基线回退已验证 | 继续随其他档位验证；模拟器不计为硬件吞吐 |

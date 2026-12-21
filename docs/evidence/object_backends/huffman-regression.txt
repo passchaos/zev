@@ -1,0 +1,24 @@
+Build Summary: 17/17 steps succeeded; 4/4 tests passed
+test-huffman success
++- run test 4 pass (4 total) 55ms MaxRSS:4M
+   +- compile test ReleaseSafe native-native cached 310ms MaxRSS:31M
+      +- WriteFile d3dcf8b7861d805c57be1548/plan.zig cached
+      +- WriteFile 4c23b868432c64abd2cea46e/plan.zig cached
+      +- WriteFile cached
+      +- compile obj zev-4c23b868432c64abd2cea46e-arm_i8mm ReleaseSafe native-native cached 202ms MaxRSS:31M
+      |  +- WriteFile 4c23b868432c64abd2cea46e/arm_i8mm.zig cached
+      +- compile obj zev-4c23b868432c64abd2cea46e-arm_i8mm ReleaseSafe native-native (+1 more reused dependencies)
+      +- run exe zev-build-identity cached
+      |  +- compile exe zev-build-identity ReleaseFast native cached 332ms MaxRSS:31M
+      |  +- WriteFile configuration.txt cached
+      |  +- WriteFile configuration.txt (reused)
+      |  +- compile obj zev-d3dcf8b7861d805c57be1548-identity-base ReleaseSafe native-native cached 202ms MaxRSS:31M
+      |     +- WriteFile base_identity.zig cached
+      +- run exe zev-build-identity cached
+         +- compile exe zev-build-identity ReleaseFast native (reused)
+         +- WriteFile configuration.txt cached
+         +- WriteFile configuration.txt (reused)
+         +- compile obj zev-4c23b868432c64abd2cea46e-identity-base ReleaseSafe native-native cached 179ms MaxRSS:31M
+         |  +- WriteFile base_identity.zig cached
+         +- compile obj zev-4c23b868432c64abd2cea46e-arm_i8mm ReleaseSafe native-native (+1 more reused dependencies)
+

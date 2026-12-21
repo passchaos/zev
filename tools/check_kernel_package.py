@@ -129,6 +129,7 @@ def main():
             ("missing_length", build_text(api='.{ .countStarts = .{ .signature = fn ([]const u8) usize, .cases = .{ .{ .profile = .x86_v3, .requires_len = 128 } } } }'), [], "length_arg is required"),
             ("bad_length_argument", build_text(api='.{ .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 1, .cases = .{} } }'), [], "length_arg must name a slice"),
             ("different_registration", build_text(extra='const bad = zev.addKernels(b, dep, .{ .name = "text", .source = b.path("kernels.zig"), .target = target, .optimize = optimize, .mode = .direct }, api); _ = bad;'), [], "different configuration"),
+            ("different_backend", build_text(extra='const bad = zev.addKernels(b, dep, .{ .name = "text", .source = b.path("kernels.zig"), .target = target, .optimize = optimize, .object_backend = .llvm, .observe_calls = true, .imports = imports }, api); _ = bad;'), [], "different configuration"),
         ]
         if "mode=runtime" in baseline:
             cases.append(("missing_object", build_text(extra="text.link_objects.clearRetainingCapacity();"), ["-Dcpu=baseline"], "zev_abi1_"))

@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 
 @dataclass
@@ -9,6 +10,7 @@ class Instruction:
     address: int
     raw: bytes
     text: str
+    relocated: bool = False
 
 
 @dataclass
@@ -16,6 +18,10 @@ class Function:
     address: int
     names: set = field(default_factory=set)
     instructions: list = field(default_factory=list)
+    end: int | None = None
+    section: str = ""
+    data_ranges: list = field(default_factory=list)
+    nonreturning: bool = False
 
 
 def program(name, fallback=None):
@@ -31,15 +37,54 @@ def program(name, fallback=None):
 
 def disassemble(path, objdump=None):
     objdump = objdump or program("llvm-objdump", "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump")
-    result = subprocess.run([objdump, "-d", str(path)], text=True, capture_output=True, check=True)
+    with Path(path).open("rb") as file:
+        header = file.read(20)
+    relocatable = header[:4] == b"\x7fELF" and int.from_bytes(header[16:18], "little" if header[5] == 1 else "big") == 1
+    images = {}
+    flags = ["-dr", "--disassemble-zeroes"]
+    if header[:6] == b"\x7fELF\x02\x01":
+        from .sections import sections
+        _, mappings, _ = sections(Path(path).read_bytes())
+        images = {name: (address, raw) for name, (address, _, _, raw) in mappings.items()}
+        # Zig's self-hosted lazy code can be an OBJECT symbol in executable
+        # sections. -d renders it as hex/ASCII; -D decodes those bytes, while
+        # explicit section selection keeps all non-executable data excluded.
+        flags = ["-Dr", "--disassemble-zeroes"]
+        for name, (_, _, attributes, _) in mappings.items():
+            if attributes[1] & 4:
+                flags.extend(["--section", name])
+    result = subprocess.run([objdump, *flags, str(path)], text=True, capture_output=True, check=True)
+    table = subprocess.run([objdump, "-t", str(path)], text=True, capture_output=True, check=True).stdout
+    return parse_disassembly(result.stdout, table, relocatable=relocatable, images=images)
+
+
+def parse_disassembly(output, table, relocatable=False, images=None):
     functions = {}
     current = None
-    for line in result.stdout.splitlines():
+    section = ""
+    for line in output.splitlines():
+        heading = re.match(r"^Disassembly of section (.+):$", line)
+        if heading:
+            section = heading[1]
+            current = None
+            continue
         label = re.match(r"^([0-9a-fA-F]+) <(.+)>:$", line)
         if label:
             address = int(label[1], 16)
-            current = functions.setdefault(address, Function(address))
+            key = (section, address) if relocatable else address
+            current = functions.setdefault(key, Function(address))
+            if current.section and current.section != section:
+                raise RuntimeError("overlapping executable section addresses require separate attribution")
+            current.section = section
             current.names.add(label[2].lstrip("_"))
+            continue
+        relocation = re.match(r"^\s*([0-9a-fA-F]+):\s+R_[A-Z0-9_]+\b", line)
+        if relocation and current is not None:
+            address = int(relocation[1], 16)
+            for instruction in reversed(current.instructions):
+                if instruction.address <= address < instruction.address + len(instruction.raw):
+                    instruction.relocated = True
+                    break
             continue
         instruction = re.match(r"^\s*([0-9a-fA-F]+):\s+((?:[0-9a-fA-F]{2}\s+){1,15})(\S.*)$", line)
         if instruction:
@@ -64,15 +109,63 @@ def disassemble(path, objdump=None):
         raise RuntimeError(f"no executable instructions decoded from {path}")
     # Object files can label an exported entry with an ltmp alias. Preserve every
     # function alias from the symbol table instead of trusting the displayed name.
-    table = subprocess.run([objdump, "-t", str(path)], text=True, capture_output=True, check=True).stdout
     for line in table.splitlines():
-        symbol = re.match(r"^([0-9a-fA-F]+)\s+.*?\bF\b\s+\S+\s+(.+)$", line)
+        bounded = re.match(r"^([0-9a-fA-F]+)\s+.*?\b([FO])\b\s+(\S+)\s+([0-9a-fA-F]+)\s+(.+)$", line)
+        if bounded and bounded[2] == "O" and not bounded[5].lstrip("_").startswith("lazy_code_"):
+            bounded = None
+        if bounded:
+            address, size = int(bounded[1], 16), int(bounded[4], 16)
+            key = (bounded[3], address) if relocatable else address
+            if key in functions and size:
+                function = functions[key]
+                end = address + size
+                if function.section != bounded[3] or (function.end is not None and function.end != end):
+                    raise RuntimeError("inconsistent ELF function extent")
+                function.end = end
+        symbol = re.match(r"^([0-9a-fA-F]+)\s+.*?\bF\b\s+(\S+)\s+(.+)$", line)
         if not symbol:
             continue
+        if symbol[2].startswith("*"):
+            continue
         address = int(symbol[1], 16)
-        name = re.sub(r"^[0-9a-fA-F]{8,16}\s+", "", symbol[2]).lstrip("_")
-        if address in functions:
-            functions[address].names.add(name)
+        name = re.sub(r"^[0-9a-fA-F]{8,16}\s+", "", symbol[3]).lstrip("_")
+        key = (symbol[2], address) if relocatable else address
+        if key in functions:
+            functions[key].names.add(name)
+    if images and not relocatable:
+        from .elf_tables import remove_tables
+        remove_tables(functions, images)
+    gaps = [(function.section, *span) for function in functions.values() for span in function.data_ranges]
+    ordered = sorted(functions.values(), key=lambda f: (f.section, f.address))
+    for i, function in enumerate(ordered):
+        if function.end is None:
+            continue
+        kept = [line for line in function.instructions if line.address < function.end]
+        if not kept or any(line.address + len(line.raw) > function.end for line in kept):
+            raise RuntimeError(f"ELF function extent splits an instruction: {sorted(function.names)} {function.address:x}..{function.end:x}")
+        discarded = [line for line in function.instructions if line.address >= function.end]
+        if not discarded:
+            continue
+        terminal = kept[-1].text.split()[0]
+        # A sized ELF function may be followed by linker allocation bytes rather
+        # than NOPs. Exclude them only after an explicit non-fallthrough exit.
+        # Otherwise retain the old conservative instruction checks.
+        if not (function.nonreturning or terminal.startswith("ret") or terminal in {"jmp", "jmpq", "ud2", "int3", "hlt"}):
+            function.end = None
+            continue
+        function.instructions = kept
+        gap_end = max(line.address + len(line.raw) for line in discarded)
+        if i + 1 < len(ordered) and ordered[i + 1].section == function.section:
+            gap_end = ordered[i + 1].address
+        gaps.append((function.section, function.end, gap_end))
+    for function in functions.values():
+        for line in function.instructions:
+            mnemonic = line.text.split()[0]
+            if (line.relocated and relocatable) or not (mnemonic.startswith("j") or mnemonic.startswith("call")):
+                continue
+            target = re.search(r"(?:0x)?([0-9a-fA-F]+)\s+<", line.text)
+            if target and any(section == function.section and start <= int(target[1], 16) < end for section, start, end in gaps):
+                raise RuntimeError(f"direct control flow enters non-function bytes: {sorted(function.names)} at {line.address:x} target {target[1]}")
     return functions
 
 

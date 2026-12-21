@@ -79,6 +79,10 @@ const report = ops.explain(.countStarts, 128);
 
 `resolve` 在初始化阶段执行，返回的计划不分配、不持有指向自身或解析栈帧的指针。多个组可共享 `text.probe(io)` 返回的真实快照，再分别 `resolveWith`。合成特性仅供纯选择器测试使用。
 
+`KernelOptions.object_backend` 可为专用对象选择 `.default`、`.llvm` 或 `.self_hosted`；基线使用消费程序的后端。需要 x86 packed 汇编时可指定 `.object_backend = .llvm`，包含 Debug 优化等级。配置进入注册指纹、`manifest_id` 和 `build_id`；同名不同配置仍须使用不同命名空间。`text.backendFor(profile)` 和 `Plan.explain(...).backend` 从对象导出的只读数据报告实际后端，解释 JSON 还记录 `zig_version`。验证与成本边界见 [对象后端证据](docs/evidence/object_backends.md)。
+
+原版 Zig 0.16 的 x86 Debug 完整程序中，部分 `compiler_rt` 函数包含超出严格通用基线声明的 TZCNT；默认和 LLVM 消费后端的本批产物均被 ISA 审计拒绝，当前不能作为通过基线审计的 Debug 发行证据。编译成功、硬件执行与 ISA 准入分别记录；专用对象仍可选择后端并按其完整 ISA 要求准入。
+
 ## 构建与验证
 
 `auditKernelGroups(b, exe, modules)` 审计最终产物中的所有内核组。裁剪后用 `auditKernelGroupsWithOptions(b, exe, modules, .{ .artifact = stripped })`，其中 `exe` 是同一次链接留下的未裁剪符号文件。审计先比较全部运行时 section 的地址、属性和内容，再借助符号核对 ISA 归属；改变代码或数据的文件会被拒绝。额外内核对象明确禁用 LTO，ELF 消费方可独立启用 full/thin LTO。

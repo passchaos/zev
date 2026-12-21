@@ -1,0 +1,101 @@
+{
+  "schema": "zev.object-backend-checks/1",
+  "checks": [
+    {
+      "name": "llvm",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-object-backends",
+        "-Doptimize=Debug",
+        "-Dtest-object-backend=llvm",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "seconds": 3.111,
+      "log": "llvm.txt",
+      "result": {
+        "requested": "llvm",
+        "actual": "stage2_llvm",
+        "selected": "arm_i8mm",
+        "build_id": "4c9a764f372aa4febc56ca810f2b0dcaec810d95a15204a8045740a3679a829c",
+        "manifest_id": "bc6f37b4d4a745a70f92e355d7fdc64fa5868b962ac47d5bea8b31c080bd08d2",
+        "packed_build_id": "6a91dbb7a1f3b79c99e42749be6b11a029ccc333a7d84e3cf3931f80a01369f8"
+      }
+    },
+    {
+      "name": "self-hosted",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-object-backends",
+        "-Doptimize=Debug",
+        "-Dtest-object-backend=self_hosted",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "seconds": 2.925,
+      "log": "self-hosted.txt",
+      "result": {
+        "requested": "self_hosted",
+        "actual": "stage2_aarch64",
+        "selected": "arm_i8mm",
+        "build_id": "e7cf19edf7a96a9e1c0e1beea9e955d844d0fc07148387c12dce2f7d67b0df37",
+        "manifest_id": "60eadb73a62d04e95dcd87144504b41a12af3f392e449a9b36a887d51fc4b79c",
+        "packed_build_id": "6a91dbb7a1f3b79c99e42749be6b11a029ccc333a7d84e3cf3931f80a01369f8"
+      }
+    },
+    {
+      "name": "self-hosted-cached",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-object-backends",
+        "-Doptimize=Debug",
+        "-Dtest-object-backend=self_hosted",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "seconds": 1.308,
+      "log": "self-hosted-cached.txt",
+      "result": {
+        "requested": "self_hosted",
+        "actual": "stage2_aarch64",
+        "selected": "arm_i8mm",
+        "build_id": "e7cf19edf7a96a9e1c0e1beea9e955d844d0fc07148387c12dce2f7d67b0df37",
+        "manifest_id": "60eadb73a62d04e95dcd87144504b41a12af3f392e449a9b36a887d51fc4b79c",
+        "packed_build_id": "6a91dbb7a1f3b79c99e42749be6b11a029ccc333a7d84e3cf3931f80a01369f8"
+      }
+    },
+    {
+      "name": "default",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-object-backends",
+        "-Doptimize=Debug",
+        "-Dtest-object-backend=default",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "seconds": 2.66,
+      "log": "default.txt",
+      "result": {
+        "requested": "default",
+        "actual": "stage2_llvm",
+        "selected": "arm_i8mm",
+        "build_id": "81fe3f70feaa4b679e9d204a3c5f11c5d5e291560dc44a4070d1dc7e1ee3f2e9",
+        "manifest_id": "958446046a7e0e52c1e0af2672e6a1a89a63a1c6cf2ba5548dee91c13ee1ec1d",
+        "packed_build_id": "6a91dbb7a1f3b79c99e42749be6b11a029ccc333a7d84e3cf3931f80a01369f8"
+      }
+    }
+  ]
+}
