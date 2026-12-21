@@ -1,0 +1,9 @@
+Build Summary: 7/7 steps succeeded
+test-ops-extension-compile cached
++- compile test zev-ops-extension-tests Debug x86_64-linux-musl cached 235ms MaxRSS:31M
+test-intrinsics-examples-compile cached
++- compile test Debug x86_64-linux-musl cached 233ms MaxRSS:31M
+intrinsics-artifact cached
++- install zev-intrinsics-tests cached
+   +- compile test zev-intrinsics-tests Debug x86_64-linux-musl cached 233ms MaxRSS:31M
+

@@ -9,6 +9,7 @@
         "build.zig.zon",
         "bench",
         "docs",
+        "examples",
         "package_test.zig",
         "src",
         "tests",

@@ -75,6 +75,17 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         pub const deinterleaveOdd = ops.deinterleaveOdd;
         pub const compress = ops.compress;
         pub const expand = ops.expand;
+        const integer_ops = @import("ops/integer.zig").Of(Self);
+        pub const mulHigh = integer_ops.mulHigh;
+        pub const averageFloor = integer_ops.averageFloor;
+        pub const averageCeil = integer_ops.averageCeil;
+        const lookup_ops = @import("ops/lookup.zig").Of(Self);
+        pub const tableLookup = lookup_ops.tableLookup;
+        pub const tableLookup2 = lookup_ops.tableLookup2;
+        const numeric_ops = @import("ops/numeric.zig").Of(Self);
+        pub const roundTiesEven = numeric_ops.roundTiesEven;
+        pub const intToFloat = numeric_ops.intToFloat;
+        pub const floatToIntSat = numeric_ops.floatToIntSat;
 
         pub fn rebind(comptime U: type) type {
             return Block(U, .{ .fixed = N });

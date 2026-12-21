@@ -1,0 +1,8 @@
+Build Summary: 6/6 steps succeeded; 8/8 tests passed
+test-ops-extension success
++- run test zev-ops-extension-tests 6 pass (6 total) 424ms MaxRSS:3M
+   +- compile test zev-ops-extension-tests Debug native success 2s MaxRSS:349M
+test-intrinsics-examples success
++- run test 2 pass (2 total) 406ms MaxRSS:2M
+   +- compile test Debug native success 1s MaxRSS:275M
+

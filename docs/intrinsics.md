@@ -12,12 +12,18 @@
 | rotateLeft、rotateRight | 按元素位宽旋转，无符号位语义，零旋转保持原值 | 向量移位与 OR |
 | saturatingAdd、saturatingSub、saturatingAbs | 饱和整数运算；最小负数的绝对值为最大正数 | Zig 饱和运算与 select |
 | widen、wideningMul、pairwiseWideningAdd | 保持整数符号性；乘法至少双宽；相邻两元素加到更宽结果 | 显式提升与运算 |
+| mulHigh | 完整整数乘积的高半部；有符号乘积按算术右移语义向负无穷取整 | 双宽整数向量组合；64-bit lane 使用内部 128-bit 乘法，可能逐 lane 展开 |
+| averageFloor、averageCeil | 无溢出的 `(a+b)/2`，分别向负无穷/正无穷取整；支持全部整数元素 | 位运算、移位与加法 |
 | narrowSat、narrowWrap、bitReinterpret | 分别饱和、保留低位、保留完整位模式 | 可移植组合与 builtin |
 | fusedMulAdd | 明确单次舍入，区别于普通乘加 | @mulAdd |
 | sqrt、floor、ceil、trunc、round | Zig 数值语义；round 的中点远离零 | Zig builtin |
+| roundTiesEven | 中点取偶数，保留符号零、NaN 位模式与无穷；已无小数位的大数保持原值 | 严格浮点比较、floor、位操作与 select，不修改线程舍入模式 |
+| intToFloat(U, value) | 固定 lane 数的数值转换，使用 Zig `@floatFromInt` 舍入语义 | Zig builtin |
+| floatToIntSat(U, value) | 向零截断后饱和；NaN 为零，无穷饱和；所有失效输入在实际转换前替换为零 | 精确的二次幂上界、比较、select 与 builtin |
 | minNumber、maxNumber | 忽略单个 NaN，两个 NaN 返回规范 quiet NaN；零并列时 min 取负零、max 取正零 | 比较、位操作与 select |
 | shuffle | 编译期 lane 索引，越界为编译错误 | @shuffle |
 | interleaveLow/High、deinterleaveEven/Odd | 按逻辑 lane 交织与反交织，支持单 lane | @shuffle |
+| tableLookup、tableLookup2 | `u8` 向量的运行时全宽查表；分别从一个表或 a 后接 b 的表取值，越界一律为零；索引类型与值向量相同 | 16-byte NEON 目标用 TBL，SSSE3 目标用索引清理加 PSHUFB；其余宽度/目标逐 lane |
 | compress、expand | 稳定压缩到低 lane，再按 mask 展开；保留 NaN payload 与符号零 | 逐 lane 可移植实现 |
 | compressStore、gather、scatter | 精确写入、失活 lane 不访问地址、重复下标按 lane 升序提交 | 逐 lane 可移植实现 |
 
@@ -35,14 +41,34 @@ const product = z.intrinsics.x86.carrylessMul(a, b, 0, 1);
 const unsigned_dot = z.intrinsics.aarch64.dotU8(acc, bytes_a, bytes_b);
 const signed_dot = z.intrinsics.aarch64.dotI8(signed_acc, signed_a, signed_b);
 const byte_sum = z.intrinsics.aarch64.sumU8(bytes); // @Vector(16,u8) -> u16
+
+// 在独立编译的 x86_64+ssse3 对象里：
+const raw = z.intrinsics.x86.shuffleBytes(bytes, indices);
+// 在基线 aarch64+neon 对象里：
+const zeroing = z.intrinsics.aarch64.tableLookup(bytes, indices);
 ```
 
 `carrylessMul` 接收两个 `@Vector(2,u64)`，用两个编译期 lane 选择参数返回完整 128-bit 多项式乘积，直接发出 PCLMULQDQ。`dotU8/dotI8` 每四个字节的乘积累加到一个 32-bit lane，按整数回绕语义分别发出 UDOT/SDOT。
 
 `sumU8` 接收十六个无符号字节，返回完整的 `u16` 和（0..4080）。它使用基线 NEON 的 UADDLV，并由编译器将结果传出到标量寄存器；不回绕、不饱和，不改变浮点控制状态。缺少 AArch64/NEON 的编译目标会被拒绝。文本计数样例用它累加 0/1 判定值，通用 `Mask.count` 继续保持可被编译器折叠的实现。
 
+| 直接接口 | 指令与特性 | 精确契约 |
+|---|---|---|
+| x86.shuffleBytes | PSHUFB，SSSE3，16 个字节 | bit 7 为 1 时输出零；否则按低四位选择。16..127 会映射回 0..15 |
+| aarch64.tableLookup | TBL，NEON，16 个字节 | 索引 0..15 取值，其余全部为零 |
+| x86.mulHighU16 / mulHighI16 | PMULHUW / PMULHW，SSE2，8 个 lane | 无符号/有符号 16×16 完整乘积的高 16 位 |
+| x86.averageU8 / averageU16 | PAVGB / PAVGW，SSE2，16/8 个 lane | 无溢出的向上取整平均值 |
+
+PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u8, ...).tableLookup` 对所有架构统一越界清零；尤其 32/64-byte 的可移植接口跨越整个逻辑向量，不会在 128-bit 块内循环索引。更宽的逻辑表当前逐 lane 实现，不能据函数名宣称使用 AVX2/AVX-512 全宽重排。
+
+本批 x86 packed 直接接口需要原版 Zig 的 LLVM 后端：PAVGB/PAVGW 在 0.16 的自托管 x86 Debug 编码器中被拒绝。直接调用在该后端上给出明确的 `-fllvm` 编译错误；独立 `b.addObject` 可设置 `use_llvm = true`。`test-intrinsics` 的 x86 产物明确选择原版 LLVM，包含 Debug 优化等级。可移植 `Block` 操作继续支持默认 Debug 后端，字节查表在该后端采用逐 lane 实现。编译器没有修改，直接接口没有换成标量算法。
+
+`floatToIntSat` 使用排他的二次幂上界，不将 `maxInt` 转成浮点后直接比较；后者会在 f32/i32 或 f64/i64 上将最大整数舍入为超出目标范围的值。需要先取偶数舍入时，显式组合 `D.floatToIntSat(u8, D.roundTiesEven(x))`。
+
+[消费示例](../examples/intrinsics.zig) 包含普通切片形式的十六进制编码、Q0.16 增益混合、PCM 转换与灰度量化。它们覆盖本批所有可移植接口类别，并分别说明长度、数值及尾部契约。相邻项目的 ICUZ UTF 转换控制表和 Xun PCM 模块是需求参考；本批没有修改这些项目的依赖或生产路径。
+
 函数检查**当前编译对象**的架构和必需特性。缺失特性是编译错误，不退到另一种算法。编译目标准入不证明运行机器具有该能力；通用发行程序须通过真实硬件探测和生成计划选择对象。运行时计划已实现，可以将直接接口放在专用入口中，用 `cases` 注册对应档位；基线入口必须提供满足同一契约的实现。
 
-这些接口采用 Zig 编译器自身的 inline assembly，不需要外部 C/C++ 依赖。原语与直接指令的测试分开：`test-core` 验证可移植语义，`test-intrinsics` 仅执行当前编译目标支持的直接指令，`test-intrinsics-negative` 验证无相应特性的 baseline 对象会拒绝它们。未执行的 ISA 单独记录，不计为硬件验证通过。
+这些接口采用 Zig 编译器自身的 inline assembly，不需要外部 C/C++ 依赖。原语与直接指令的测试分开：`test-core` 验证可移植语义，`test-ops-extension` 可单独执行本批操作；`test-intrinsics-examples` 检查真实切片消费内核；`test-intrinsics` 仅执行当前编译目标支持的直接指令，`test-intrinsics-negative` 和 `test-ops-extension-negative` 分别验证 ISA 特性和元素类别拒绝。未执行的 ISA 单独记录，不计为硬件验证通过。
 
-当前 [验证证据](evidence/core_intrinsics.md) 确认了 AArch64 的真实执行，以及 AArch64/x86 的实际指令。x86 PCLMUL 的硬件差分测试尚未运行。
+首批验证见 [core_intrinsics.md](evidence/core_intrinsics.md)。本批查表、整数和数值转换的默认/LLVM 后端、实际 Wasm 执行与指令记录见 [intrinsics_extension.md](evidence/intrinsics_extension.md)；新增 x86 直接接口的硬件差分等待 CI。

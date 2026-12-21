@@ -1,0 +1,132 @@
+{
+  "schema": "zev.intrinsics-extension-checks/1",
+  "recorded_at": "2026-12-21T22:03:35.540572+00:00",
+  "zig": "0.16.0",
+  "checks": [
+    {
+      "name": "native-release-safe",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-ops-extension",
+        "test-intrinsics-examples",
+        "test-intrinsics",
+        "test-intrinsics-negative",
+        "test-ops-extension-negative",
+        "intrinsics-artifact",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all",
+        "--prefix",
+        "/tmp/zev-intrinsics-extension/arm"
+      ],
+      "exit_code": 0,
+      "seconds": 20.032,
+      "log": "native-release-safe.txt",
+      "execution": "native_aarch64"
+    },
+    {
+      "name": "native-debug",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-ops-extension",
+        "test-intrinsics-examples",
+        "-Doptimize=Debug",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "seconds": 3.393,
+      "log": "native-debug.txt",
+      "execution": "native_aarch64"
+    },
+    {
+      "name": "x86-release-safe-compile",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-ops-extension-compile",
+        "test-intrinsics-examples-compile",
+        "intrinsics-artifact",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dcpu=x86_64_v3",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all",
+        "--prefix",
+        "/tmp/zev-intrinsics-extension/x86"
+      ],
+      "exit_code": 0,
+      "seconds": 13.614,
+      "log": "x86-release-safe-compile.txt",
+      "execution": "compile_only"
+    },
+    {
+      "name": "x86-debug-compile",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-ops-extension-compile",
+        "test-intrinsics-examples-compile",
+        "intrinsics-artifact",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dcpu=x86_64_v3",
+        "-Doptimize=Debug",
+        "-j1",
+        "--summary",
+        "all",
+        "--prefix",
+        "/tmp/zev-intrinsics-extension/x86-debug"
+      ],
+      "exit_code": 0,
+      "seconds": 0.796,
+      "log": "x86-debug-compile.txt",
+      "execution": "compile_only"
+    },
+    {
+      "name": "wasm-simd-compile",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "ops-extension-artifact",
+        "test-intrinsics-examples-compile",
+        "-Dtarget=wasm32-wasi",
+        "-Dcpu=baseline+simd128",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all",
+        "--prefix",
+        "/tmp/zev-intrinsics-extension/wasm"
+      ],
+      "exit_code": 0,
+      "seconds": 4.411,
+      "log": "wasm-simd-compile.txt",
+      "execution": "compile_only"
+    },
+    {
+      "name": "wasm-scalar-compile",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "ops-extension-artifact",
+        "-Dtarget=wasm32-wasi",
+        "-Dcpu=baseline",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all",
+        "--prefix",
+        "/tmp/zev-intrinsics-extension/wasm-scalar"
+      ],
+      "exit_code": 0,
+      "seconds": 4.541,
+      "log": "wasm-scalar-compile.txt",
+      "execution": "compile_only"
+    }
+  ]
+}

@@ -24,6 +24,8 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 后续原语及独立候选见 [polynomial_intrinsics.md](evidence/polynomial_intrinsics.md)：补齐 AArch64 PMULL 和两种架构的 CRC 字/字节更新，两种多项式各自折叠；默认仍未提升。c81b0c8/c38c6b1 的三平台 CI 已成功，见 [ci_qemu_success.json](evidence/ci_qemu_success.json)，新原语的后续 native CI 仍需确认。
 
+继续参考 Fearless SIMD 的精确查表、取偶数舍入与转换契约，本批新增八个可移植操作、六个直接 ISA 接口和四个普通切片消费内核，见 [intrinsics_extension.md](evidence/intrinsics_extension.md)。AArch64 Debug/ReleaseSafe、x86 两个优化等级编译和 Wasm scalar/SIMD 实际执行通过；x86 packed 直接接口明确使用原版 LLVM 后端，新增硬件差分等待 CI。
+
 真实 Vort 四流 x2 Huffman 的单版本组、FSE 压缩语料、独立逐位/整帧参考、保护页及本机/x86 CI 性能记录见 [huffman_single_version.md](evidence/huffman_single_version.md)。单版本 Plan 为 0 字节；x86 的 30 份进程记录已复算并匹配 eba4bb2，但没有全面稳定收益。Windows 真实 FSE 测试仍失败，新增阶段诊断等待 CI。
 
 ## 实现与证据
@@ -41,7 +43,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §3.2 稳定 compressStore、重复下标有序 scatter | 本机逐 lane 参考与保护页测试通过 | 专用替换须重新验证 |
 | §3.3 数值规则、顺序独立于宽度、显式转换 | 本机抵消、符号零、NaN/无穷/次正规数、溢出与转换边界通过 | 继续随新后端检查 |
 | §3.3 原语后端成本与真实调用方 | 已记录 builtin/组合/逐 lane 分类；文本、词向量与 CRC 样例验证部分原语的调用 | 其余原语消费方证据与专用替换收益 |
-| 用户补充：参考 fearless_simd 扩充 intrinsics | 第一批可移植原语、UDOT/SDOT、PCLMUL；后续 PMULL/CRC 字节原语、两种多项式、真实调用/保护页/ISA 审计通过 | 新 x86 CRC 执行及完整默认准入仍待验证，见 polynomial_intrinsics.md |
+| 用户补充：参考 fearless_simd 扩充 intrinsics | 首批原语及 PMULL/CRC 后端后，继续新增精确查表、高位乘法、平均值、取偶数舍入、饱和转换，PSHUFB/TBL/packed 整数直接接口与四个消费内核；本机、跨目标编译、实际 Wasm 与指令验证通过 | 新 x86 packed 硬件差分及完整默认准入仍待验证，见 intrinsics_extension.md |
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
 | §4.2 类型白名单、目标侧签名核对、切片 C ABI | 切片/标量/void/零参数/显式 noalias 通过，15 项负例通过 | 补充完整类型矩阵与平台 ABI |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |

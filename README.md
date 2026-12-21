@@ -8,7 +8,7 @@
 
 多个内核组或静态库可以使用 `zev.auditKernelGroups(b, exe, modules)` 统一审计。两个独立 runtime 静态库的真实运行、重复 namespace 拒绝与 Linux 解析修复见[本批证据](docs/evidence/static_libraries_and_cpuinfo.md)。
 
-额外原语与直接 ISA 接口见 [intrinsics 说明](docs/intrinsics.md)。可移植层包含位计数、移位/旋转、宽化、饱和、重排和显式浮点操作；直接接口目前包含 x86 PCLMULQDQ 与 AArch64 UDOT/SDOT。
+额外原语与直接 ISA 接口见 [intrinsics 说明](docs/intrinsics.md)。可移植层包含位计数、移位/旋转、宽化、饱和、运行时字节查表、高位乘法、平均值、ties-to-even 舍入与饱和数值转换；直接层包含 x86 PCLMULQDQ/PSHUFB/SSE2 整数操作，以及 AArch64 PMULL、CRC、UDOT/SDOT、TBL。普通切片消费示例见 [examples/intrinsics.zig](examples/intrinsics.zig)。
 
 ## 写一个普通 Zig 内核
 

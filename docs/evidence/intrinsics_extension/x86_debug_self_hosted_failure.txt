@@ -1,0 +1,22 @@
+intrinsics-artifact
++- install zev-intrinsics-tests
+   +- compile test zev-intrinsics-tests Debug x86_64-linux-musl 1 errors
+tests/intrinsics.zig:29:1: error: emit MIR failed: InvalidInstruction (Zig compiler bug)
+test "x86 SSE2 high multiplication and rounded average match wide scalar arithmetic" {
+^~~~
+error: error(x86_64_encoder): no encoding found for: none pavgw xmm0 xmm none none
+       
+error: 1 compilation errors
+failed command: /Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig test -ODebug -target x86_64-linux-musl -mcpu x86_64_v3 --dep zev -Mroot=/Users/bytedance/project-z/zev/tests/intrinsics.zig -ODebug -target x86_64-linux-musl -mcpu x86_64_v3 -Mzev=/Users/bytedance/project-z/zev/src/root.zig --cache-dir .zig-cache --global-cache-dir /Users/bytedance/.cache/zig --name zev-intrinsics-tests --zig-lib-dir /Users/bytedance/Temp/zig-aarch64-macos-0.16.0/lib/ --listen=-
+
+Build Summary: 4/7 steps succeeded (1 failed)
+test-ops-extension-compile success
++- compile test zev-ops-extension-tests Debug x86_64-linux-musl success 2s MaxRSS:254M
+test-intrinsics-examples-compile success
++- compile test Debug x86_64-linux-musl success 3s MaxRSS:145M
+intrinsics-artifact transitive failure
++- install zev-intrinsics-tests transitive failure
+   +- compile test zev-intrinsics-tests Debug x86_64-linux-musl 1 errors
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/d34cf4e96ba7628ecbf30a0eebe51feb/build /Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig /Users/bytedance/Temp/zig-aarch64-macos-0.16.0/lib /Users/bytedance/project-z/zev .zig-cache /Users/bytedance/.cache/zig --seed 0xc8350484 -Z817fc2207e4a6ea1 test-ops-extension-compile test-intrinsics-examples-compile intrinsics-artifact -Dtarget=x86_64-linux-musl -Dcpu=x86_64_v3 -Doptimize=Debug -j1 --summary all --prefix /tmp/zev-intrinsics-extension/x86-debug

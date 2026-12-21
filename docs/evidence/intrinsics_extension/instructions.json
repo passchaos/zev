@@ -1,0 +1,61 @@
+{
+  "schema": "zev.intrinsics-extension-instructions/1",
+  "host": "arm64",
+  "cpu": "Apple M5 Pro",
+  "artifacts": [
+    {
+      "target": "aarch64",
+      "artifact_sha256": "3f6908f1faa98cd3cb8719ec603ebbfe2e23ae9179b0887f2e2342890286f2d6",
+      "bytes": 519544,
+      "instructions": {
+        "tbl": 1
+      },
+      "execution": "native_aarch64",
+      "command": [
+        "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump",
+        "--disassemble",
+        "--no-show-raw-insn",
+        "/tmp/zev-intrinsics-extension/arm/bin/zev-intrinsics-tests"
+      ]
+    },
+    {
+      "target": "x86-debug",
+      "artifact_sha256": "826788b8d383d8baff7798d581a2752f37d13d6c42545abf43112381535e4f9c",
+      "bytes": 4520872,
+      "instructions": {
+        "pshufb": 1,
+        "pmulhuw": 1,
+        "pmulhw": 1,
+        "pavgb": 1,
+        "pavgw": 1
+      },
+      "execution": "compile_only",
+      "command": [
+        "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump",
+        "--disassemble",
+        "--no-show-raw-insn",
+        "/tmp/zev-intrinsics-extension/x86-debug/bin/zev-intrinsics-tests"
+      ]
+    },
+    {
+      "target": "x86-release-safe",
+      "artifact_sha256": "da2ab89ab8a167e5ddb0097516011f2d55756180a5426c478b13f20f710b2a01",
+      "bytes": 3866536,
+      "instructions": {
+        "pshufb": 1,
+        "pmulhuw": 1,
+        "pmulhw": 1,
+        "pavgb": 1,
+        "pavgw": 1
+      },
+      "execution": "compile_only",
+      "command": [
+        "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump",
+        "--disassemble",
+        "--no-show-raw-insn",
+        "/tmp/zev-intrinsics-extension/x86/bin/zev-intrinsics-tests"
+      ]
+    }
+  ],
+  "scope": "instruction presence only; x86 artifacts not executed locally"
+}

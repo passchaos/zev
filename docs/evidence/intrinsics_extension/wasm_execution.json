@@ -1,0 +1,36 @@
+{
+  "schema": "zev.intrinsics-extension-wasm/1",
+  "runtime": "wasmtime 52.0.0 (78604e5c0 2026-12-21)",
+  "checks": [
+    {
+      "name": "wasm-simd-execution",
+      "command": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "/tmp/zev-intrinsics-extension/wasm/bin/zev-ops-extension-tests.wasm"
+      ],
+      "exit_code": 0,
+      "seconds": 0.061,
+      "artifact_sha256": "a843a240e0fdd3cc14b104af2aa80695dabe7a30717aa260db0d89f16c1e8b99",
+      "log": "wasm-simd-execution.txt",
+      "execution": "wasmtime"
+    },
+    {
+      "name": "wasm-scalar-execution",
+      "command": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "-W",
+        "simd=n",
+        "-W",
+        "relaxed-simd=n",
+        "/tmp/zev-intrinsics-extension/wasm-scalar/bin/zev-ops-extension-tests.wasm"
+      ],
+      "exit_code": 0,
+      "seconds": 0.055,
+      "artifact_sha256": "d2f7164bbbcd17817990968e50c840a1ac477e05d272b53fcfde5b1c4d36a47c",
+      "log": "wasm-scalar-execution.txt",
+      "execution": "wasmtime"
+    }
+  ]
+}

@@ -1,6 +1,17 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
+/// One TBL, selecting from sixteen bytes; every index >= 16 produces zero.
+pub inline fn tableLookup(table: @Vector(16, u8), indices: @Vector(16, u8)) @Vector(16, u8) {
+    if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon))
+        @compileError("zev tableLookup requires an aarch64 object compiled with neon");
+    return asm ("tbl %[result].16b, {%[table].16b}, %[indices].16b"
+        : [result] "=w" (-> @Vector(16, u8)),
+        : [table] "w" (table),
+          [indices] "w" (indices),
+    );
+}
+
 /// Full 64x64 polynomial product. LLVM's aes feature admits AES and PMULL;
 /// runtime objects must additionally establish both capabilities via a Plan.
 pub inline fn carrylessMul(a: @Vector(2, u64), b: @Vector(2, u64), comptime a_lane: u1, comptime b_lane: u1) @Vector(2, u64) {

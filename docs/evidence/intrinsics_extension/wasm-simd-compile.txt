@@ -1,0 +1,7 @@
+Build Summary: 5/5 steps succeeded
+ops-extension-artifact success
++- install zev-ops-extension-tests success
+   +- compile test zev-ops-extension-tests ReleaseSafe wasm32-wasi success 4s MaxRSS:414M
+test-intrinsics-examples-compile success
++- compile test ReleaseSafe wasm32-wasi success 1s MaxRSS:184M
+
