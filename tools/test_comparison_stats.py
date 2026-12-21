@@ -3,8 +3,8 @@ import unittest
 from comparison.stats import paired, summarize
 
 
-def records():
-    modes = ["native_inline", "baseline_object", "specialized_object", "plan_baseline", "plan_available",
+def records(modes=None):
+    modes = modes or ["native_inline", "baseline_object", "specialized_object", "plan_baseline", "plan_available",
              "highway_static", "highway_dynamic", "fearless_static", "fearless_dynamic"]
     rows = [{"type": "metadata", "modes": modes, "rounds": 4, "iterations": 10, "expected": 3, "first_resolve_ns": 100}]
     for round_index in range(4):
@@ -62,6 +62,28 @@ class ComparisonStatsTests(unittest.TestCase):
         rows = records()
         rows[0]["kernel"] = "lexicalMeans"
         with self.assertRaisesRegex(ValueError, "bitwise"):
+            summarize(rows)
+
+    def test_crc_reports_only_implemented_library_comparisons(self):
+        rows = records(["native_inline", "baseline_object", "specialized_object", "plan_baseline", "plan_available", "highway_static", "highway_dynamic", "highway_native"])
+        rows[0]["kernel"] = "ieee"
+        result = summarize(rows)
+        self.assertIn("highway_static/highway_dynamic", result["paired"])
+        self.assertNotIn("fearless_static/fearless_dynamic", result["paired"])
+
+    def test_direct_plan_can_have_zero_resolution_time(self):
+        rows = records()
+        rows[0].update(mode="direct", first_resolve_ns=0)
+        for row in rows:
+            if row["type"] == "resolve": row["ns"] = 0
+        self.assertEqual(summarize(rows)["resolve"]["median_ns"], 0)
+
+    def test_runtime_zero_resolution_time_is_rejected(self):
+        rows = records()
+        rows[0]["mode"] = "runtime"
+        for row in rows:
+            if row["type"] == "resolve": row["ns"] = 0
+        with self.assertRaisesRegex(ValueError, "resolution"):
             summarize(rows)
 
 

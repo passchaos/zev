@@ -1,0 +1,24 @@
+{
+  "run": "https://github.com/passchaos/zev/actions/runs/50879565481",
+  "head": "9f0fb77",
+  "observed_at": "2026-12-21T19:37:54.805432+00:00",
+  "jobs": {
+    "macos": {
+      "status": "success",
+      "url": "https://github.com/passchaos/zev/actions/runs/50879565481/job/157047335870",
+      "public_text": "test (macos-latest) succeeded Dec 21, 2026 in 6m 18s"
+    },
+    "windows": {
+      "status": "success",
+      "url": "https://github.com/passchaos/zev/actions/runs/50879565481/job/157047335771",
+      "public_text": "test (windows-latest) succeeded Dec 21, 2026 in 7m 26s"
+    },
+    "linux": {
+      "status": "failure",
+      "step": "Install QEMU user-mode",
+      "exit_code": 100,
+      "url": "https://github.com/passchaos/zev/actions/runs/50879565481/job/157047335283",
+      "preceding_validation": "sequential unit/kernel/workload/package/ISA/static-strip/LTO/cross/Wasm steps completed before QEMU installation"
+    }
+  }
+}
