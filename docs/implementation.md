@@ -28,7 +28,9 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 真实 Vort 四流 x2 Huffman 的单版本组、FSE 压缩语料、独立逐位/整帧参考、保护页及本机/x86 CI 性能记录见 [huffman_single_version.md](evidence/huffman_single_version.md)。单版本 Plan 为 0 字节；x86 的 30 份进程记录已复算并匹配 eba4bb2，但没有全面稳定收益。Windows 真实 FSE 测试仍失败，新增阶段诊断等待 CI。
 
-55b4c2d 的 Linux 全任务通过，同一个 baseline x86 程序原生和 qemu64 各验证 8,224 输入；原生命中三个额外档位，受限环境全部回退，见 [restricted_execution_ci.json](evidence/restricted_execution_ci.json)。Windows 该次停在 Python cp1252 读取附录的错误；已修正 UTF-8 读取、CI 报告输出和冻结二进制 Git 检出属性，见 [ci_windows_checkout.md](evidence/ci_windows_checkout.md)，新 Windows 执行等待 CI。
+55b4c2d 的 Linux 全任务通过，同一个 baseline x86 程序原生和 qemu64 各验证 8,224 输入；原生命中三个额外档位，受限环境全部回退，见 [restricted_execution_ci.json](evidence/restricted_execution_ci.json)。后续修正 UTF-8 读取、CI 报告输出和冻结二进制 Git 检出属性后，30df6e4 的 Windows/macOS 全任务通过，包含附录与真实 Huffman，见 [ci_windows_checkout.md](evidence/ci_windows_checkout.md)；Linux 剩余 QEMU 目标执行失败。
+
+该次 QEMU 步骤未使用公开错误报告器，注释只保留 `exit code 1`，具体架构/测试失败尚未确定。步骤现在通过报告器执行并串行构建，保持原来的 Debug 与双目标范围；等待新 CI 的可定位错误，不把旧失败归因于未经验证的原因。
 
 独立对象已支持显式后端选择，注册指纹与构建身份包含请求配置；`backendFor` 与 `explain.backend` 从对象只读数据报告实际后端，并输出 Zig 版本。LLVM/自托管混合 ABI、身份变化/缓存复用、外部包拒绝和裁剪实际执行通过，见 [object_backends.md](evidence/object_backends.md)。CPU 能力与作用域准入没有改变。
 

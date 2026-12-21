@@ -8,4 +8,4 @@ CI [50907509707](https://github.com/passchaos/zev/actions/runs/50907509707) 的 
 
 新增 `.gitattributes` 将二进制语料排除文本转换，并将源码/文本统一为 LF。`check_corpus_checkout.py` 同时核对当前工作区和 Windows Git 过滤结果；全部 16 个 corpus 成员的长度和 SHA-256 与 manifest 一致。CI 在单元测试之前执行此检查，让冻结字节损坏直接报告具体文件。
 
-本机 `test-proof test-proof-cross test-huffman` 的针对性验证通过，Huffman 算法和规范 corpus 没有改动。新的 Windows 实际执行仍等待 CI。
+本机 `test-proof test-proof-cross test-huffman` 的针对性验证通过，Huffman 算法和规范 corpus 没有改动。修正提交 30df6e4 的 [CI 50912314393](https://github.com/passchaos/zev/actions/runs/50912314393) 已确认 Windows/macOS 全任务通过，包含冻结检出、附录与真实 Huffman。Linux 同样通过这三项，剩余失败发生在 QEMU 目标执行，不能将该次运行写为三平台全绿。逐步骤证据见 [ci_windows_checkout_success.json](ci_windows_checkout_success.json)。

@@ -125,7 +125,7 @@ jobs:
           python tools/report_ci.py -- sudo apt-get install -y qemu-user
       - name: Linux QEMU run-on-target tests
         if: runner.os == 'Linux'
-        run: zig build test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 --summary all
+        run: python tools/report_ci.py -- zig build test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 -j1 --summary all
       - name: Baseline-limited and native x86 execution
         if: runner.os == 'Linux'
         timeout-minutes: 10
