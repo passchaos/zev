@@ -5116,6 +5116,39 @@ pub inline fn Vec(comptime T: type, comptime lanes: usize) type {
             return output_count;
         }
 
+        /// Exports top-k predictions as a row-major boolean indicator matrix.
+        ///
+        /// `output_predicted_positive` has the same shape as `scores`; entries
+        /// are set to true for labels present in each row's top-k set and false
+        /// otherwise. Returns the number of label positions written.
+        pub inline fn multilabelTopKIndicatorRowsSlice(
+            scores: []const T,
+            label_count: usize,
+            k: usize,
+            scratch_scores: []T,
+            scratch_indexes: []usize,
+            scratch_top_indexes: []usize,
+            output_predicted_positive: []bool,
+        ) ?usize {
+            comptime requireFloatLane(T, "multilabelTopKIndicatorRowsSlice");
+            if (label_count == 0 or k == 0 or scores.len == 0 or scores.len % label_count != 0 or output_predicted_positive.len < scores.len) return null;
+            const top_count = @min(k, label_count);
+            if (scratch_scores.len < label_count or scratch_indexes.len < label_count or scratch_top_indexes.len < top_count) return null;
+            @memset(output_predicted_positive[0..scores.len], false);
+
+            const row_count = scores.len / label_count;
+            var row: usize = 0;
+            while (row < row_count) : (row += 1) {
+                const row_scores = scores[row * label_count ..][0..label_count];
+                _ = topKSliceIndexesDesc(row_scores, scratch_scores, scratch_indexes, scratch_top_indexes, top_count);
+                var top_index: usize = 0;
+                while (top_index < top_count) : (top_index += 1) {
+                    output_predicted_positive[row * label_count + scratch_top_indexes[top_index]] = true;
+                }
+            }
+            return scores.len;
+        }
+
         /// Exports top-k labels for several k values in one row pass.
         ///
         /// Output is k-major; returns the total number of labels written.
@@ -22392,6 +22425,14 @@ test "slice pipeline helpers" {
     var multilabel_topk_output_scores = [_]f32{0} ** multilabel_probabilities.len;
     try std.testing.expectEqual(@as(?usize, 8), FV.multilabelTopKLabelsRowsSlice(&multilabel_probabilities, 3, 2, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_output_labels));
     try std.testing.expectEqualSlices(usize, &.{ 0, 2, 1, 2, 0, 1, 2, 1 }, multilabel_topk_output_labels[0..8]);
+    var multilabel_topk_indicator = [_]bool{false} ** multilabel_probabilities.len;
+    try std.testing.expectEqual(@as(?usize, multilabel_probabilities.len), FV.multilabelTopKIndicatorRowsSlice(&multilabel_probabilities, 3, 2, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_indicator));
+    try std.testing.expectEqualSlices(bool, &.{
+        true,  false, true,
+        false, true,  true,
+        true,  true,  false,
+        false, true,  true,
+    }, &multilabel_topk_indicator);
     try std.testing.expectEqual(@as(?usize, 8), FV.multilabelTopKLabelHitsRowsSlice(&multilabel_probabilities, &multilabel_expected_flags, 3, 2, &multilabel_topk_score_scratch, &multilabel_topk_index_scratch, &multilabel_topk_label_indexes, &multilabel_topk_output_labels, &multilabel_topk_output_hits));
     try std.testing.expectEqualSlices(usize, &.{ 0, 2, 1, 2, 0, 1, 2, 1 }, multilabel_topk_output_labels[0..8]);
     try std.testing.expectEqualSlices(bool, &.{ true, true, true, false, true, true, true, false }, multilabel_topk_output_hits[0..8]);
