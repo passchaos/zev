@@ -1,0 +1,19 @@
+{
+  "schema": "zev.ci-huffman-import/1",
+  "run_id": 50904594443,
+  "head_sha": "eba4bb24aed5ed74b4af3716607beeb343e42000",
+  "url": "https://github.com/passchaos/zev/actions/runs/50904594443",
+  "artifact": "huffman-evidence",
+  "source_identity": "all recorded source hashes match head_sha",
+  "replay": "python3 tools/check_huffman_evidence.py docs/evidence/comparison_huffman_x86_ci",
+  "current_source_gate": "historical evidence; build.zig changed after this run",
+  "native_execution": "passed: 6 cases, 5 independent processes per case, 32 rounds, 8 paths",
+  "restricted_execution": "not_run: new native/qemu64 CI harness",
+  "windows_huffman": "failed: real FSE test; phase diagnostics added, root cause unresolved",
+  "files": {
+    "summary.json": "51816139985b76907ad8a77ababc4cd99ad9029a5e2cd354bc776b6d3e3c2983",
+    "isa-test-groups.json": "edff03822c6ac167518a6307b02d29e6b0a94f3fd12e5852948061c8ea60ae2a",
+    "samples.tar.gz": "7be0c7e244db5764ee781561e9d0a8b30f8fac1b26ce8a80f33da8414a5c06ca",
+    "environment.json": "158800575bdf0f940c13e8a1ae0ec5b55a5f21e62e3c4bbc35b9d6ab1aa36397"
+  }
+}
