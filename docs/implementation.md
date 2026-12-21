@@ -20,7 +20,9 @@ ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.j
 
 Windows tag 参数拆分与 Linux ELF 伴随身份误判的具体修正见 [ci_platform_fixes.md](evidence/ci_platform_fixes.md)。9f0fb77 的 Windows/macOS 全任务通过，Linux 已越过裁剪/LTO/Wasm 检查，停在 QEMU 安装，见 [ci_9f0fb77_status.json](evidence/ci_9f0fb77_status.json)。词向量的 14 路径真实 Highway/Fearless 对照、54 份独立进程归档、全部 BF16 位模式和独立消费程序 ISA 审计见 [comparison_lexical.md](evidence/comparison_lexical.md)；默认继续保留基线。
 
-IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更新和单版本 auto 行为见 [comparison_crc.md](evidence/comparison_crc.md)。本机 AArch64 的 table 路径仍缺少 PMULL 后端，冻结实际 CRC 分布与默认准入未执行。
+IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更新和初始单版本 auto 行为见 [comparison_crc.md](evidence/comparison_crc.md)。该批 table 路径的差距推动后续 PMULL/CRC 后端，冻结实际 CRC 分布与默认准入仍未执行。
+
+后续原语及独立候选见 [polynomial_intrinsics.md](evidence/polynomial_intrinsics.md)：补齐 AArch64 PMULL 和两种架构的 CRC 字/字节更新，两种多项式各自折叠；默认仍未提升。c81b0c8/c38c6b1 的三平台 CI 已成功，见 [ci_qemu_success.json](evidence/ci_qemu_success.json)，新原语的后续 native CI 仍需确认。
 
 ## 实现与证据
 
@@ -37,7 +39,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §3.2 稳定 compressStore、重复下标有序 scatter | 本机逐 lane 参考与保护页测试通过 | 专用替换须重新验证 |
 | §3.3 数值规则、顺序独立于宽度、显式转换 | 本机抵消、符号零、NaN/无穷/次正规数、溢出与转换边界通过 | 继续随新后端检查 |
 | §3.3 原语后端成本与真实调用方 | 已记录 builtin/组合/逐 lane 分类；文本、词向量与 CRC 样例验证部分原语的调用 | 其余原语消费方证据与专用替换收益 |
-| 用户补充：参考 fearless_simd 扩充 intrinsics | 第一批可移植原语通过；UDOT/SDOT 已执行；PCLMUL 已交叉编译；三种指令均已反汇编确认 | 见 intrinsics.md；x86 执行与完整指令隔离审计待完成 |
+| 用户补充：参考 fearless_simd 扩充 intrinsics | 第一批可移植原语、UDOT/SDOT、PCLMUL；后续 PMULL/CRC 字节原语、两种多项式、真实调用/保护页/ISA 审计通过 | 新 x86 CRC 执行及完整默认准入仍待验证，见 polynomial_intrinsics.md |
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
 | §4.2 类型白名单、目标侧签名核对、切片 C ABI | 切片/标量/void/零参数/显式 noalias 通过，15 项负例通过 | 补充完整类型矩阵与平台 ABI |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |

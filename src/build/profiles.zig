@@ -5,7 +5,7 @@ const rules = @import("../dispatch/feature_rules.zig");
 pub fn arch(id: m.Profile) ?std.Target.Cpu.Arch {
     return switch (id) {
         .base => null,
-        .arm_dotprod, .arm_i8mm, .arm_fp16, .arm_neon => .aarch64,
+        .arm_dotprod, .arm_i8mm, .arm_fp16, .arm_neon, .arm_pmull, .arm_crc32 => .aarch64,
         else => .x86_64,
     };
 }
@@ -29,6 +29,8 @@ pub fn query(base: std.Target.Query, id: m.Profile) std.Target.Query {
         .arm_i8mm => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.i8mm}),
         .arm_fp16 => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.fullfp16}),
         .arm_neon => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.neon}),
+        .arm_pmull => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.aes}),
+        .arm_crc32 => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.crc}),
     }
     return q;
 }

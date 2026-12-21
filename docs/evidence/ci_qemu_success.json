@@ -1,0 +1,22 @@
+{
+  "observed_at": "2026-12-21T20:31:37.808983+00:00",
+  "runs": [
+    {
+      "run": "https://github.com/passchaos/zev/actions/runs/50882684527",
+      "head": "c81b0c8",
+      "state": {
+        "status": "WORKFLOW_RUN_STATUS_COMPLETED",
+        "conclusion": "WORKFLOW_RUN_CONCLUSION_SUCCESS"
+      }
+    },
+    {
+      "run": "https://github.com/passchaos/zev/actions/runs/50882008681",
+      "head": "c38c6b1",
+      "state": {
+        "status": "WORKFLOW_RUN_STATUS_COMPLETED",
+        "conclusion": "WORKFLOW_RUN_CONCLUSION_SUCCESS"
+      }
+    }
+  ],
+  "scope": "overall CI including Linux/macOS/Windows test jobs; benchmark-gate is skipped on ordinary pushes"
+}

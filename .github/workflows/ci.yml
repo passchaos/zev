@@ -23,6 +23,8 @@ jobs:
           python-version: '3.12'
       - name: Unit tests
         run: zig build test --summary all
+      - name: Native polynomial and CRC instruction tests
+        run: zig build test-intrinsics -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
       - name: Kernel generation and dispatch contracts
         timeout-minutes: 10
         run: zig build test-kernels test-dispatch test-kernels-negative test-kernels-import-graph-negative -Doptimize=ReleaseSafe --summary all -j1

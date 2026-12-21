@@ -22,17 +22,24 @@ pub fn inspect(host: Host) error{InvalidHost}!m.Evidence {
     return host._evidence;
 }
 
+fn sysctlTruth(property: [:0]const u8) m.Truth {
+    var value: c_int = 0;
+    var len: usize = @sizeOf(c_int);
+    if (std.posix.system.sysctlbyname(property, &value, &len, null, 0) != 0 or len != @sizeOf(c_int)) return .unknown;
+    return if (value == 0) .no else .yes;
+}
+
 pub fn probe(io: std.Io) Host {
     var e: m.Evidence = .{ .arch = builtin.cpu.arch, .os = builtin.os.tag, .abi = builtin.abi, .yes = builtin.cpu.features, .known = builtin.cpu.features };
     if (comptime builtin.cpu.arch == .x86_64 and builtin.os.tag == .linux) {
         @import("x86_probe.zig").probe(io, &e);
     } else if (comptime builtin.cpu.arch == .aarch64 and builtin.os.tag == .macos) {
         for (rules.arm) |rule| {
-            var value: c_int = 0;
-            var len: usize = @sizeOf(c_int);
-            if (std.posix.system.sysctlbyname(rule.sysctl, &value, &len, null, 0) == 0 and len == @sizeOf(c_int)) {
+            const first = sysctlTruth(rule.sysctl);
+            const observed = if (rule.extra_sysctl) |property| rules.conjunction(first, sysctlTruth(property)) else first;
+            if (observed != .unknown) {
                 e.known.addFeature(@intFromEnum(rule.feature));
-                if (value != 0) e.yes.addFeature(@intFromEnum(rule.feature));
+                if (observed == .yes) e.yes.addFeature(@intFromEnum(rule.feature));
             }
         }
         e.scope = .process;
@@ -50,8 +57,7 @@ pub fn probe(io: std.Io) Host {
             const value = std.mem.bytesToValue(usize, bytes[i + 8 ..][0..8]);
             for (rules.arm) |rule| if (tag == rule.aux) {
                 e.known.addFeature(@intFromEnum(rule.feature));
-                const mask = (@as(usize, 1) << rule.bit) | (if (rule.extra_bit) |bit| @as(usize, 1) << bit else 0);
-                if (value & mask == mask) e.yes.addFeature(@intFromEnum(rule.feature));
+                if (rules.armBits(rule, value)) e.yes.addFeature(@intFromEnum(rule.feature));
             };
         }
         e.scope = .process;

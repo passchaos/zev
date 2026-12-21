@@ -14,3 +14,26 @@ pub inline fn carrylessMul(a: @Vector(2, u64), b: @Vector(2, u64), comptime a_la
     );
     return result;
 }
+
+/// Eight little-endian bytes on a raw CRC-32C accumulator; no complement.
+pub inline fn crc32CWord(accumulator: u32, word: u64) u32 {
+    if (comptime builtin.cpu.arch != .x86_64 or !std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2))
+        @compileError("zev crc32CWord requires an x86_64 object compiled with sse4_2");
+    var result: u64 = accumulator;
+    asm ("crc32q %[word], %[acc]"
+        : [acc] "+r" (result),
+        : [word] "r" (word),
+    );
+    return @truncate(result);
+}
+
+pub inline fn crc32CByte(accumulator: u32, byte: u8) u32 {
+    if (comptime builtin.cpu.arch != .x86_64 or !std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2))
+        @compileError("zev crc32CByte requires an x86_64 object compiled with sse4_2");
+    var result = accumulator;
+    asm ("crc32b %[byte], %[acc]"
+        : [acc] "+r" (result),
+        : [byte] "q" (byte),
+    );
+    return result;
+}

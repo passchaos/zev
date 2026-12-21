@@ -113,6 +113,23 @@ test "fresh real host snapshots preserve the floor and seal the scope" {
     }
 }
 
+test "ARM AES and PMULL require independent affirmative capability facts" {
+    const rules = @import("feature_rules.zig");
+    const truths = [_]m.Truth{ .unknown, .no, .yes };
+    const expected = [_][3]m.Truth{ .{ .unknown, .no, .unknown }, .{ .no, .no, .no }, .{ .unknown, .no, .yes } };
+    for (truths, 0..) |a, i| for (truths, 0..) |b, j| try std.testing.expectEqual(expected[i][j], rules.conjunction(a, b));
+    for (rules.arm) |rule| if (rule.feature == .aes) {
+        try std.testing.expect(!rules.armBits(rule, 0));
+        try std.testing.expect(!rules.armBits(rule, 1 << 3));
+        try std.testing.expect(!rules.armBits(rule, 1 << 4));
+        try std.testing.expect(rules.armBits(rule, (1 << 3) | (1 << 4)));
+        try std.testing.expect(!rules.armBits(rule, 1 << 7));
+    } else if (rule.feature == .crc) {
+        try std.testing.expect(rules.armBits(rule, 1 << 7));
+        try std.testing.expect(!rules.armBits(rule, (1 << 3) | (1 << 4)));
+    };
+}
+
 test "selector never activates removed capabilities across exhaustive small feature sets" {
     const requirements = [_]m.Features{ std.Target.x86.featureSet(&.{.avx512f}), std.Target.x86.featureSet(&.{.avx2}), std.Target.x86.featureSet(&.{.pclmul}) };
     const candidates = [_]m.Candidate{ candidate(.x86_v4, requirements[0], 4, 12), candidate(.x86_v3, requirements[1], 2, 8), candidate(.x86_pclmul, requirements[2], 1, 4) };

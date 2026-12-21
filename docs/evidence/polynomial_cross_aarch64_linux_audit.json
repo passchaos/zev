@@ -1,0 +1,226 @@
+{
+  "schema": "zev.audit/2",
+  "status": "passed",
+  "build_id": "8dfa3b99777dff176427754d55b5091e0bed29ea4706b7efa64258659e9e1628",
+  "build_ids": [
+    "8dfa3b99777dff176427754d55b5091e0bed29ea4706b7efa64258659e9e1628"
+  ],
+  "artifact_sha256": "2ae0c92fbfe5ec1441d5ca6a12e2ee8f892d4d0a35035d88e2dffe347aa41d4a",
+  "configuration": {
+    "schema": "zev.audit/2",
+    "arch": "aarch64",
+    "os": "linux",
+    "baseline_features": [
+      "enable_select_opt",
+      "ete",
+      "fp_armv8",
+      "fuse_adrp_add",
+      "fuse_aes",
+      "neon",
+      "trbe",
+      "use_postra_scheduler"
+    ],
+    "baseline_llvm_features": [
+      "enable-select-opt",
+      "ete",
+      "fp-armv8",
+      "fuse-adrp-add",
+      "fuse-aes",
+      "neon",
+      "trbe",
+      "use-postra-scheduler"
+    ],
+    "groups": [
+      {
+        "identity_symbol": "zev_build_id_a0183c9410c61534204e770b",
+        "components": [
+          {
+            "profile": "arm_neon",
+            "features": [
+              "enable_select_opt",
+              "ete",
+              "fp_armv8",
+              "fuse_adrp_add",
+              "fuse_aes",
+              "neon",
+              "trbe",
+              "use_postra_scheduler"
+            ],
+            "llvm_features": [
+              "enable-select-opt",
+              "ete",
+              "fp-armv8",
+              "fuse-adrp-add",
+              "fuse-aes",
+              "neon",
+              "trbe",
+              "use-postra-scheduler"
+            ],
+            "symbols": [
+              "zev_abi1_a0183c9410c61534204e770b_3c422c0d0da4a73b_851659620325cb7d"
+            ]
+          },
+          {
+            "profile": "arm_pmull",
+            "features": [
+              "aes",
+              "enable_select_opt",
+              "ete",
+              "fp_armv8",
+              "fuse_adrp_add",
+              "fuse_aes",
+              "neon",
+              "trbe",
+              "use_postra_scheduler"
+            ],
+            "llvm_features": [
+              "aes",
+              "enable-select-opt",
+              "ete",
+              "fp-armv8",
+              "fuse-adrp-add",
+              "fuse-aes",
+              "neon",
+              "trbe",
+              "use-postra-scheduler"
+            ],
+            "symbols": [
+              "zev_abi1_a0183c9410c61534204e770b_0d13806a0eed67f1_2b1094bc71e64cd6",
+              "zev_abi1_a0183c9410c61534204e770b_0d13806a0eed67f1_70035161993ee7bd"
+            ]
+          },
+          {
+            "profile": "arm_crc32",
+            "features": [
+              "crc",
+              "enable_select_opt",
+              "ete",
+              "fp_armv8",
+              "fuse_adrp_add",
+              "fuse_aes",
+              "neon",
+              "trbe",
+              "use_postra_scheduler"
+            ],
+            "llvm_features": [
+              "crc",
+              "enable-select-opt",
+              "ete",
+              "fp-armv8",
+              "fuse-adrp-add",
+              "fuse-aes",
+              "neon",
+              "trbe",
+              "use-postra-scheduler"
+            ],
+            "symbols": [
+              "zev_abi1_a0183c9410c61534204e770b_0d13806a0eed67f1_27964bfc2e97e9aa"
+            ]
+          },
+          {
+            "profile": "arm_i8mm",
+            "features": [
+              "enable_select_opt",
+              "ete",
+              "fp_armv8",
+              "fuse_adrp_add",
+              "fuse_aes",
+              "i8mm",
+              "neon",
+              "trbe",
+              "use_postra_scheduler"
+            ],
+            "llvm_features": [
+              "enable-select-opt",
+              "ete",
+              "fp-armv8",
+              "fuse-adrp-add",
+              "fuse-aes",
+              "i8mm",
+              "neon",
+              "trbe",
+              "use-postra-scheduler"
+            ],
+            "symbols": [
+              "zev_abi1_a0183c9410c61534204e770b_d89f1706b887e4a0_4494ef2ff95ec0eb"
+            ]
+          }
+        ]
+      }
+    ],
+    "optimize": "ReleaseSafe",
+    "pic": null,
+    "strip": false,
+    "lto": "none",
+    "link_gc_sections": null
+  },
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "ab796a75762e069c6ce380ba3ffe83146bf384e451d4d9af37c350846b89a752",
+      "instructions": 1075
+    },
+    {
+      "group": 0,
+      "profile": "arm_neon",
+      "sha256": "85c59336d6ba41b48d68f13299483611525e7bef08ac43a580a8ff410f13a444",
+      "instructions": 714
+    },
+    {
+      "group": 0,
+      "profile": "arm_pmull",
+      "sha256": "95a132baf22708096f397346cd94194ffa763dfa94ae680b0e7447617ffcd604",
+      "instructions": 911
+    },
+    {
+      "group": 0,
+      "profile": "arm_crc32",
+      "sha256": "05b3a9fd38bd2d022197857a66d93b19e7fa3b1779a7f93decff18ae024cbf5b",
+      "instructions": 607
+    },
+    {
+      "group": 0,
+      "profile": "arm_i8mm",
+      "sha256": "4052eb52be511d26d3f46b3937c4b6bd1bfafa08b4da6a5df3e9a2ae15e6d631",
+      "instructions": 728
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 487,
+      "instructions": 91217
+    },
+    {
+      "group": 0,
+      "profile": "arm_neon",
+      "functions": 245,
+      "instructions": 50001
+    },
+    {
+      "group": 0,
+      "profile": "arm_pmull",
+      "functions": 249,
+      "instructions": 50213
+    },
+    {
+      "group": 0,
+      "profile": "arm_crc32",
+      "functions": 248,
+      "instructions": 49909
+    },
+    {
+      "group": 0,
+      "profile": "arm_i8mm",
+      "functions": 246,
+      "instructions": 50020
+    }
+  ],
+  "probe_guard": {
+    "xgetbv": 0,
+    "guarded_edges": 0
+  },
+  "low_report": null,
+  "symbol_companion": null
+}
