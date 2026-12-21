@@ -25,6 +25,8 @@ IEEE CRC-32 与 Castagnoli CRC-32C 分别注册为 `ieee` 和 `castagnoli`。IEE
 
 所有新增 case 都没有 `prefer_from`。默认 planned 策略保留基线，available 只用于验证合法版本。尚无校准证据，因此没有把任何额外实现提升为默认。
 
+后续计数候选现在显式使用 `arm_neon` 和 `countOptimized`：它只要求已部署的 NEON 基线，采用 UADDLV widened sum、双块循环和短标量路径。原 `countStarts` 保留通用实现。新候选及计划实验见 [comparison_count.md](comparison_count.md)，仍未提升为默认；新保护页步骤 `test-workloads-memory` 覆盖三种字节分布和全部尾长。
+
 ## 指令归属修正
 
 本批第一次 x86 多档审计被严格拒绝：仅有 PCLMUL 的组件被归属到含 AVX/BMI2 的 v3 panic 格式化助手。实际基线调用闭包没有到达这些助手。

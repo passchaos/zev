@@ -34,9 +34,12 @@ const product = z.intrinsics.x86.carrylessMul(a, b, 0, 1);
 // 在独立编译的 aarch64+dotprod 内核对象里：
 const unsigned_dot = z.intrinsics.aarch64.dotU8(acc, bytes_a, bytes_b);
 const signed_dot = z.intrinsics.aarch64.dotI8(signed_acc, signed_a, signed_b);
+const byte_sum = z.intrinsics.aarch64.sumU8(bytes); // @Vector(16,u8) -> u16
 ```
 
 `carrylessMul` 接收两个 `@Vector(2,u64)`，用两个编译期 lane 选择参数返回完整 128-bit 多项式乘积，直接发出 PCLMULQDQ。`dotU8/dotI8` 每四个字节的乘积累加到一个 32-bit lane，按整数回绕语义分别发出 UDOT/SDOT。
+
+`sumU8` 接收十六个无符号字节，返回完整的 `u16` 和（0..4080）。它使用基线 NEON 的 UADDLV，并由编译器将结果传出到标量寄存器；不回绕、不饱和，不改变浮点控制状态。缺少 AArch64/NEON 的编译目标会被拒绝。文本计数样例用它累加 0/1 判定值，通用 `Mask.count` 继续保持可被编译器折叠的实现。
 
 函数检查**当前编译对象**的架构和必需特性。缺失特性是编译错误，不退到另一种算法。编译目标准入不证明运行机器具有该能力；通用发行程序须通过真实硬件探测和生成计划选择对象。运行时计划已实现，可以将直接接口放在专用入口中，用 `cases` 注册对应档位；基线入口必须提供满足同一契约的实现。
 

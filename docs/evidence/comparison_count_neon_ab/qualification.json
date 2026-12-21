@@ -1,0 +1,5 @@
+{
+  "status": "diagnostic_only",
+  "reason": "own validation compilation overlapped early sampling; full matrix completed before stop check",
+  "matrix_completed": true
+}

@@ -11,7 +11,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     const baseline = b.resolveTargetQuery(query);
     const module = kernels.addKernels(b, dep, .{ .name = "workloads", .source = b.path("bench/workloads/kernels.zig"), .target = baseline, .optimize = optimize, .observe_calls = true }, .{
         .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 0, .cases = .{
-            .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm },
+            .{ .profile = .x86_v3 }, .{ .profile = .arm_neon, .entry = "countOptimized" },
         } },
         .ieee = .{ .signature = fn (u32, []const u8) u32, .length_arg = 1, .cases = .{
             .{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128 },
@@ -37,6 +37,14 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     }) });
     b.step("test-workloads", "Verify real text, incremental CRC and ordered BF16 lexical workloads").dependOn(&b.addRunArtifact(tests).step);
     b.step("test-workloads-compile", "Compile real workloads without executing target code").dependOn(&tests.step);
+    const memory = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/workload_guard_pages.zig"),
+        .target = baseline,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{.{ .name = "workloads", .module = module }},
+    }) });
+    b.step("test-workloads-memory", "Verify real workload kernels against inaccessible neighboring pages").dependOn(&b.addRunArtifact(memory).step);
     const exe = b.addExecutable(.{ .name = "zev-workload-audit", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/workload_audit.zig"),
         .target = baseline,

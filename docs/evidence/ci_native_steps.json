@@ -1,0 +1,346 @@
+{
+  "commit": "ad500737a2bc8ca89981ad8f1722d6c72b919663",
+  "run": 50844483615,
+  "jobs": [
+    {
+      "platform": "test (ubuntu-latest)",
+      "conclusion": "failure",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Unit tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "Kernel generation and dispatch contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real workload contracts and immutable plan sharing",
+          "conclusion": "success"
+        },
+        {
+          "name": "Independent kernel package and mode checks",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install ISA decoder",
+          "conclusion": "success"
+        },
+        {
+          "name": "Instruction audit negative evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Kernel objects and linked ISA audit",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Real workload objects and linked ISA audit",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernel library instances",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernel library ISA audit",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Stripped static kernels",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernels with consumer LTO",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Cross-target compile checks",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Cross-target kernel linking",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Install Wasmtime",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "WASM/WASI run-on-target tests",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Install QEMU user-mode",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Linux QEMU run-on-target tests",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Release tag consistency smoke check",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Signed tag diagnostic smoke check",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "platform": "test (macos-latest)",
+      "conclusion": "failure",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Unit tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "Kernel generation and dispatch contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real workload contracts and immutable plan sharing",
+          "conclusion": "success"
+        },
+        {
+          "name": "Independent kernel package and mode checks",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install ISA decoder",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Instruction audit negative evidence",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Kernel objects and linked ISA audit",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Real workload objects and linked ISA audit",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernel library instances",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernel library ISA audit",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Stripped static kernels",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernels with consumer LTO",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Cross-target compile checks",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Cross-target kernel linking",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Install Wasmtime",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "WASM/WASI run-on-target tests",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Install QEMU user-mode",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Linux QEMU run-on-target tests",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Release tag consistency smoke check",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Signed tag diagnostic smoke check",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "platform": "test (windows-latest)",
+      "conclusion": "failure",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Unit tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "Kernel generation and dispatch contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real workload contracts and immutable plan sharing",
+          "conclusion": "success"
+        },
+        {
+          "name": "Independent kernel package and mode checks",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install ISA decoder",
+          "conclusion": "success"
+        },
+        {
+          "name": "Instruction audit negative evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Kernel objects and linked ISA audit",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Real workload objects and linked ISA audit",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernel library instances",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Static kernel library ISA audit",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Stripped static kernels",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernels with consumer LTO",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Cross-target compile checks",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Cross-target kernel linking",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Install Wasmtime",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "WASM/WASI run-on-target tests",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Install QEMU user-mode",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Linux QEMU run-on-target tests",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Release tag consistency smoke check",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Signed tag diagnostic smoke check",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "platform": "benchmark-gate",
+      "conclusion": "skipped",
+      "steps": []
+    }
+  ],
+  "limitations": [
+    "private job logs require admin access",
+    "successful native test steps prove execution; extra ISA hit is not visible yet",
+    "current changes still require a new CI run"
+  ]
+}

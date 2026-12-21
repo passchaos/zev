@@ -96,3 +96,5 @@ zig build test
 旧原型 API、测试和 Highway 实验保存在 [bench/prototype.zig](bench/prototype.zig) 与[原型说明](bench/README.prototype.md)，供历史对照使用。`zig build install-prototype-bench` 可显式构建旧基准。历史成绩不构成新核心的性能证据。
 
 ICUZ 文本计数、Vort 增量 CRC 与 Hetu BF16 词向量均值的样例和当前证据见 [real_workloads.md](docs/evidence/real_workloads.md)。当前只验证语义、路径和指令合法性，性能对照与校准仍在推进。
+
+同一计数契约的 13 种调用路径已接入真实 Highway/Fearless 对照，采样、冷启动、代码体积和负证据见 [comparison_count.md](docs/evidence/comparison_count.md)。运行 `tools/benchmark_workloads.py` 时提供两个真实源码目录；这些开发期依赖不进入库的运行时。

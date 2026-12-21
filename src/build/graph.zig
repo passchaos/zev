@@ -8,9 +8,22 @@ pub const Graph = struct {
     reuse: bool = false,
     copies: std.AutoHashMapUnmanaged(*std.Build.Module, *std.Build.Module) = .empty,
 
+    fn reusable(self: *@This(), original: *std.Build.Module, seen: *std.AutoHashMapUnmanaged(*std.Build.Module, void)) bool {
+        if (seen.contains(original)) return true;
+        seen.put(self.b.allocator, original, {}) catch @panic("OOM");
+        if (original.resolved_target) |target| if (!equivalent(target.result, self.target.result)) return false;
+        if (original.optimize) |optimize| if (optimize != self.optimize) return false;
+        var imports = original.import_table.iterator();
+        while (imports.next()) |entry| if (!self.reusable(entry.value_ptr.*, seen)) return false;
+        return true;
+    }
+
     pub fn clone(self: *@This(), original: *std.Build.Module) *std.Build.Module {
-        if (self.reuse and (original.resolved_target == null or equivalent(original.resolved_target.?.result, self.target.result)) and
-            (original.optimize == null or original.optimize.? == self.optimize)) return original;
+        if (self.reuse) {
+            var seen: std.AutoHashMapUnmanaged(*std.Build.Module, void) = .empty;
+            defer seen.deinit(self.b.allocator);
+            if (self.reusable(original, &seen)) return original;
+        }
         if (self.copies.get(original)) |copy| return copy;
         const copy = self.b.allocator.create(std.Build.Module) catch @panic("OOM");
         copy.init(self.b, .{ .existing = original });

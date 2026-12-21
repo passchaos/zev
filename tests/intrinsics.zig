@@ -2,6 +2,19 @@ const std = @import("std");
 const builtin = @import("builtin");
 const z = @import("zev");
 
+test "aarch64 UADDLV preserves the widened sum of all sixteen bytes" {
+    if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon)) return error.SkipZigTest;
+    const patterns = [_]u8{ 0, 1, 127, 128, 255 };
+    for (patterns) |value| try std.testing.expectEqual(@as(u16, value) * 16, z.intrinsics.aarch64.sumU8(@splat(value)));
+    var values: [16]u8 = undefined;
+    var expected: u16 = 0;
+    for (0..16) |lane| {
+        values[lane] = @intCast(lane * 17);
+        expected += values[lane];
+    }
+    try std.testing.expectEqual(expected, z.intrinsics.aarch64.sumU8(values));
+}
+
 fn carrylessReference(a: u64, b: u64) u128 {
     var result: u128 = 0;
     for (0..64) |i| if (b & (@as(u64, 1) << @as(u6, @intCast(i))) != 0) {
