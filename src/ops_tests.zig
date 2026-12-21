@@ -1,6 +1,11 @@
 const std = @import("std");
 const z = @import("root.zig");
 
+fn integerEqual(comptime T: type, expected: T, actual: T, comptime operation: []const u8, shift: usize, lane: usize) !void {
+    if (expected != actual) std.debug.print("integer op={s} type={s} shift={d} lane={d} expected={d} actual={d}\n", .{ operation, @typeName(T), shift, lane, expected, actual });
+    try std.testing.expectEqual(expected, actual);
+}
+
 test "interleave and deinterleave are inverse at every supported logical width" {
     inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| {
         const D = z.Block(u16, .{ .fixed = n });
@@ -32,35 +37,42 @@ test "compress expand preserve order signed zeros and NaN payload bits" {
 
 test "integer builtins and rotations match scalar bit semantics for every type" {
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
-        const D = z.Block(T, .{ .fixed = 4 });
-        const U = @Int(.unsigned, @bitSizeOf(T));
-        const Shift = std.math.Log2Int(T);
-        const bits: [4]U = .{ 0, 1, std.math.maxInt(U), 0x55 };
-        const value: D.V = @bitCast(@as(@Vector(4, U), bits));
-        const counts: [4]T = D.popCount(value);
-        const leading: [4]T = D.clz(value);
-        const trailing: [4]T = D.ctz(value);
-        const bytes: [4]T = D.byteSwap(value);
-        const reversed: [4]T = D.bitReverse(value);
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try verifyIntegerWidth(T, n);
+    }
+}
+
+noinline fn verifyIntegerWidth(comptime T: type, comptime n: usize) !void {
+    const D = z.Block(T, .{ .fixed = n });
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const Shift = std.math.Log2Int(T);
+    const high: U = @as(U, 1) << (@bitSizeOf(T) - 1);
+    const patterns = [_]U{ 0, 1, std.math.maxInt(U), 0x55, high, std.math.maxInt(U) - 1, high | 1, 0xaa };
+    var bits: [n]U = undefined;
+    for (&bits, 0..) |*value, lane| value.* = patterns[lane % patterns.len];
+    const value: D.V = @bitCast(@as(@Vector(n, U), bits));
+    const counts: [n]T = D.popCount(value);
+    const leading: [n]T = D.clz(value);
+    const trailing: [n]T = D.ctz(value);
+    const bytes: [n]T = D.byteSwap(value);
+    const reversed: [n]T = D.bitReverse(value);
+    for (bits, 0..) |b, i| {
+        try std.testing.expectEqual(@as(T, @intCast(@popCount(b))), counts[i]);
+        try std.testing.expectEqual(@as(T, @intCast(@clz(b))), leading[i]);
+        try std.testing.expectEqual(@as(T, @intCast(@ctz(b))), trailing[i]);
+        try std.testing.expectEqual(@as(U, @byteSwap(b)), @as(U, @bitCast(bytes[i])));
+        try std.testing.expectEqual(@as(U, @bitReverse(b)), @as(U, @bitCast(reversed[i])));
+    }
+    for (0..@bitSizeOf(T)) |count| {
+        const rotated_left: [n]T = D.rotateLeft(value, @intCast(count));
+        const rotated_right: [n]T = D.rotateRight(value, @intCast(count));
+        const shifted_left: [n]T = D.shiftLeft(value, @intCast(count));
+        const shifted_right: [n]T = D.shiftRight(value, @intCast(count));
         for (bits, 0..) |b, i| {
-            try std.testing.expectEqual(@as(T, @intCast(@popCount(b))), counts[i]);
-            try std.testing.expectEqual(@as(T, @intCast(@clz(b))), leading[i]);
-            try std.testing.expectEqual(@as(T, @intCast(@ctz(b))), trailing[i]);
-            try std.testing.expectEqual(@as(U, @byteSwap(b)), @as(U, @bitCast(bytes[i])));
-            try std.testing.expectEqual(@as(U, @bitReverse(b)), @as(U, @bitCast(reversed[i])));
-        }
-        for (0..@bitSizeOf(T)) |count| {
-            const rotated_left: [4]T = D.rotateLeft(value, @intCast(count));
-            const rotated_right: [4]T = D.rotateRight(value, @intCast(count));
-            const shifted_left: [4]T = D.shiftLeft(value, @intCast(count));
-            const shifted_right: [4]T = D.shiftRight(value, @intCast(count));
-            for (bits, 0..) |b, i| {
-                try std.testing.expectEqual(std.math.rotl(U, b, @as(Shift, @intCast(count))), @as(U, @bitCast(rotated_left[i])));
-                try std.testing.expectEqual(std.math.rotr(U, b, @as(Shift, @intCast(count))), @as(U, @bitCast(rotated_right[i])));
-                const scalar: T = @bitCast(b);
-                try std.testing.expectEqual(scalar << @as(Shift, @intCast(count)), shifted_left[i]);
-                try std.testing.expectEqual(scalar >> @as(Shift, @intCast(count)), shifted_right[i]);
-            }
+            try integerEqual(U, std.math.rotl(U, b, @as(Shift, @intCast(count))), @as(U, @bitCast(rotated_left[i])), "rotateLeft", count, i);
+            try integerEqual(U, std.math.rotr(U, b, @as(Shift, @intCast(count))), @as(U, @bitCast(rotated_right[i])), "rotateRight", count, i);
+            const scalar: T = @bitCast(b);
+            try integerEqual(T, scalar << @as(Shift, @intCast(count)), shifted_left[i], "shiftLeft", count, i);
+            try integerEqual(T, scalar >> @as(Shift, @intCast(count)), shifted_right[i], "shiftRight", count, i);
         }
     }
 }

@@ -16,6 +16,8 @@
 
 ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.json)：三种平台的内核/真实负载执行步骤通过，但 Linux 指令审计、macOS 解码器安装和 Windows 静态库步骤失败。当前补齐完整导入图修正、固定 Python 与公开错误/命中注释，仍需新流水线验证，不能将旧失败计为通过。
 
+冻结文档的完整 Plan 训练/复验和拒绝决定见 [count_calibration.md](evidence/count_calibration.md)；Wasm 双模块三个优化等级的实际执行及 SIMD 整数修复见 [wasm_modules.md](evidence/wasm_modules.md)。当前门禁与历史原型已分开，见 [current_gates.md](evidence/current_gates.md)。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -40,7 +42,7 @@ ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.j
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，x86 v3 调优/ISA 分类已核对；未知特性拒绝 | 其他档位与低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复并加入回归 | 修复后 Linux 真机执行与更多优化矩阵 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 已交叉编译与链接 | Linux 实际执行与平台审计 |
-| §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | 待实现 | 交叉编译与可运行平台行为测试，分别记录 not_run |
+| §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；SVE/RVV 待扩展 | 可伸缩专用后端与其他宿主分别验证 |
 | §5 作用域、亲和性、线程向量状态、失败解释 | 待实现 | 保守回退及重新解析测试 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
@@ -50,7 +52,7 @@ ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.j
 | §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
 | §7.1 基线受限环境和额外档位实际执行 | 待实现 | 真机/模拟器分别记载，交叉编译不代替执行 |
 | §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数内核 13 路径、24 规模与独立进程交错已接入真实库并归档；其余负载待扩展 | 补齐词向量/CRC 等同契约对照 |
-| §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 待实现 | 独立数据复验，不放宽安全与数值规则 |
+| §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 文档行计数的真实完整 Plan 已完成独立冻结复验并拒绝默认提升，原始区间及退化验证通过 | 其他负载和部署场景复验 |
 | §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例本机语义与路径、跨平台最终指令审计通过，Huffman 来源负证据保留 | 完整工程集成、Huffman 新复验与收益验证 |
 | §8 外部包使用、CI、平台状态、可撤销优化 | 待实现 | 发布路径、外部包样例和完整 CI 证据 |
 | 附录 原版 Zig 多对象验证程序 | 待验证 | 本机 8320 输入差分与 x86 交叉链接 |

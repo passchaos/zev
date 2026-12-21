@@ -1,0 +1,169 @@
+{
+  "schema": "zev.wasm-matrix/1",
+  "status": "passed",
+  "execution": "Wasmtime behavior, not hardware throughput",
+  "receipts": [
+    {
+      "schema": "zev.wasm-execution/1",
+      "status": "passed",
+      "runner": "wasmtime 52.0.0 (78604e5c0 2026-12-21)",
+      "optimize": "Debug",
+      "cases": [
+        {
+          "case": "scalar_without_simd",
+          "module_sha256": "8481a4ca4a0e3b87408afe3369a933f10881b24033aa3e92b9d265aa614f10e6",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            "-W",
+            "simd=n",
+            "-W",
+            "relaxed-simd=n",
+            ".zig-cache/o/31fe199a7c3adb166ca979d29ff885d9/zev-wasm32-wasi-scalar-tests.wasm"
+          ],
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "1/21 root.test_0...OK\n2/21 core_tests.test.Block width is measured in elements and respects native bounds...OK\n3/21 core_tests.test.mask bit order Boolean operations and selection...OK\n4/21 core_tests.test.all widths tails exact writes and element-aligned loads...OK\n5/21 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/21 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/21 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/21 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/21 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/21 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/21 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/21 core_tests.test.filterInto retries consume each selected value exactly once...OK\n13/21 core_tests.test.floating sums reproduce specified order for every odd and even length...OK\n14/21 core_tests.test.integer sums declare accumulator and overflow semantics...OK\n15/21 core_tests.test.floating comparisons preserve unordered and signed-zero semantics...OK\n16/21 core_tests.test.native vectors operate for every supported element type...OK\n17/21 ops_tests.test.interleave and deinterleave are inverse at every supported logical width...OK\n18/21 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK\n19/21 ops_tests.test.integer builtins and rotations match scalar bit semantics for every type...OK\n20/21 ops_tests.test.saturating and widening operations preserve integer boundaries...OK\n21/21 ops_tests.test.floating operations define fused rounding NaNs zeros and rounding direction...OK\nAll 21 tests passed.\n",
+          "tests_passed": 21
+        },
+        {
+          "case": "simd_enabled",
+          "module_sha256": "056b854a77ce4cfd0a7ca3897a1fd9427ac193c69a924f2795107748305cb8e4",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            ".zig-cache/o/95eb2570a613b14b2f8e2ce172303bfd/zev-wasm32-wasi-simd-tests.wasm"
+          ],
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "1/21 root.test_0...OK\n2/21 core_tests.test.Block width is measured in elements and respects native bounds...OK\n3/21 core_tests.test.mask bit order Boolean operations and selection...OK\n4/21 core_tests.test.all widths tails exact writes and element-aligned loads...OK\n5/21 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/21 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/21 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/21 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/21 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/21 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/21 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/21 core_tests.test.filterInto retries consume each selected value exactly once...OK\n13/21 core_tests.test.floating sums reproduce specified order for every odd and even length...OK\n14/21 core_tests.test.integer sums declare accumulator and overflow semantics...OK\n15/21 core_tests.test.floating comparisons preserve unordered and signed-zero semantics...OK\n16/21 core_tests.test.native vectors operate for every supported element type...OK\n17/21 ops_tests.test.interleave and deinterleave are inverse at every supported logical width...OK\n18/21 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK\n19/21 ops_tests.test.integer builtins and rotations match scalar bit semantics for every type...OK\n20/21 ops_tests.test.saturating and widening operations preserve integer boundaries...OK\n21/21 ops_tests.test.floating operations define fused rounding NaNs zeros and rounding direction...OK\nAll 21 tests passed.\n",
+          "tests_passed": 21
+        },
+        {
+          "case": "simd_disabled_rejection",
+          "module_sha256": "056b854a77ce4cfd0a7ca3897a1fd9427ac193c69a924f2795107748305cb8e4",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            "-W",
+            "simd=n",
+            "-W",
+            "relaxed-simd=n",
+            ".zig-cache/o/95eb2570a613b14b2f8e2ce172303bfd/zev-wasm32-wasi-simd-tests.wasm"
+          ],
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Error: failed to parse WebAssembly module\n\nCaused by:\n    SIMD support is not enabled (at offset 0xec)\n\n"
+        }
+      ]
+    },
+    {
+      "schema": "zev.wasm-execution/1",
+      "status": "passed",
+      "runner": "wasmtime 52.0.0 (78604e5c0 2026-12-21)",
+      "optimize": "ReleaseFast",
+      "cases": [
+        {
+          "case": "scalar_without_simd",
+          "module_sha256": "9ebfe55c632472477918308039ace419a548dbd6efa3250e14698aa6cdc27b3f",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            "-W",
+            "simd=n",
+            "-W",
+            "relaxed-simd=n",
+            ".zig-cache/o/f33c4375db0ca886b69ee3291df2f737/zev-wasm32-wasi-scalar-tests.wasm"
+          ],
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "1/21 root.test_0...OK\n2/21 core_tests.test.Block width is measured in elements and respects native bounds...OK\n3/21 core_tests.test.mask bit order Boolean operations and selection...OK\n4/21 core_tests.test.all widths tails exact writes and element-aligned loads...OK\n5/21 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/21 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/21 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/21 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/21 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/21 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/21 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/21 core_tests.test.filterInto retries consume each selected value exactly once...OK\n13/21 core_tests.test.floating sums reproduce specified order for every odd and even length...OK\n14/21 core_tests.test.integer sums declare accumulator and overflow semantics...OK\n15/21 core_tests.test.floating comparisons preserve unordered and signed-zero semantics...OK\n16/21 core_tests.test.native vectors operate for every supported element type...OK\n17/21 ops_tests.test.interleave and deinterleave are inverse at every supported logical width...OK\n18/21 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK\n19/21 ops_tests.test.integer builtins and rotations match scalar bit semantics for every type...OK\n20/21 ops_tests.test.saturating and widening operations preserve integer boundaries...OK\n21/21 ops_tests.test.floating operations define fused rounding NaNs zeros and rounding direction...OK\nAll 21 tests passed.\n",
+          "tests_passed": 21
+        },
+        {
+          "case": "simd_enabled",
+          "module_sha256": "61638f5d9848ef14e0f96431aa71abedd9ff0c2579358b7868cefab1c0b150dc",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            ".zig-cache/o/cb084b6c50770200a2b42a7fa55e0e2e/zev-wasm32-wasi-simd-tests.wasm"
+          ],
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "1/21 root.test_0...OK\n2/21 core_tests.test.Block width is measured in elements and respects native bounds...OK\n3/21 core_tests.test.mask bit order Boolean operations and selection...OK\n4/21 core_tests.test.all widths tails exact writes and element-aligned loads...OK\n5/21 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/21 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/21 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/21 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/21 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/21 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/21 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/21 core_tests.test.filterInto retries consume each selected value exactly once...OK\n13/21 core_tests.test.floating sums reproduce specified order for every odd and even length...OK\n14/21 core_tests.test.integer sums declare accumulator and overflow semantics...OK\n15/21 core_tests.test.floating comparisons preserve unordered and signed-zero semantics...OK\n16/21 core_tests.test.native vectors operate for every supported element type...OK\n17/21 ops_tests.test.interleave and deinterleave are inverse at every supported logical width...OK\n18/21 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK\n19/21 ops_tests.test.integer builtins and rotations match scalar bit semantics for every type...OK\n20/21 ops_tests.test.saturating and widening operations preserve integer boundaries...OK\n21/21 ops_tests.test.floating operations define fused rounding NaNs zeros and rounding direction...OK\nAll 21 tests passed.\n",
+          "tests_passed": 21
+        },
+        {
+          "case": "simd_disabled_rejection",
+          "module_sha256": "61638f5d9848ef14e0f96431aa71abedd9ff0c2579358b7868cefab1c0b150dc",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            "-W",
+            "simd=n",
+            "-W",
+            "relaxed-simd=n",
+            ".zig-cache/o/cb084b6c50770200a2b42a7fa55e0e2e/zev-wasm32-wasi-simd-tests.wasm"
+          ],
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Error: failed to compile: wasm[0]::function[31]::test_runner.main\n\nCaused by:\n    0: WebAssembly translation error\n    1: Invalid input WebAssembly code at offset 3681: SIMD support is not enabled\n\n"
+        }
+      ]
+    },
+    {
+      "schema": "zev.wasm-execution/1",
+      "status": "passed",
+      "runner": "wasmtime 52.0.0 (78604e5c0 2026-12-21)",
+      "optimize": "ReleaseSafe",
+      "cases": [
+        {
+          "case": "scalar_without_simd",
+          "module_sha256": "a46e7b900c29e2f40030e7760eac48503664f129063c17ee301ef5dc164fdc33",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            "-W",
+            "simd=n",
+            "-W",
+            "relaxed-simd=n",
+            ".zig-cache/o/3f8e38eb30087f768a985cfa6cfbafee/zev-wasm32-wasi-scalar-tests.wasm"
+          ],
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "1/21 root.test_0...OK\n2/21 core_tests.test.Block width is measured in elements and respects native bounds...OK\n3/21 core_tests.test.mask bit order Boolean operations and selection...OK\n4/21 core_tests.test.all widths tails exact writes and element-aligned loads...OK\n5/21 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/21 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/21 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/21 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/21 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/21 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/21 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/21 core_tests.test.filterInto retries consume each selected value exactly once...OK\n13/21 core_tests.test.floating sums reproduce specified order for every odd and even length...OK\n14/21 core_tests.test.integer sums declare accumulator and overflow semantics...OK\n15/21 core_tests.test.floating comparisons preserve unordered and signed-zero semantics...OK\n16/21 core_tests.test.native vectors operate for every supported element type...OK\n17/21 ops_tests.test.interleave and deinterleave are inverse at every supported logical width...OK\n18/21 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK\n19/21 ops_tests.test.integer builtins and rotations match scalar bit semantics for every type...OK\n20/21 ops_tests.test.saturating and widening operations preserve integer boundaries...OK\n21/21 ops_tests.test.floating operations define fused rounding NaNs zeros and rounding direction...OK\nAll 21 tests passed.\n",
+          "tests_passed": 21
+        },
+        {
+          "case": "simd_enabled",
+          "module_sha256": "0b08c5f2c241986dd22d359929394ffa70a20db6fac30dca97e2dc2235103f73",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            ".zig-cache/o/fd5a64f9ea4cd9edde870d5bd2e2a279/zev-wasm32-wasi-simd-tests.wasm"
+          ],
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "1/21 root.test_0...OK\n2/21 core_tests.test.Block width is measured in elements and respects native bounds...OK\n3/21 core_tests.test.mask bit order Boolean operations and selection...OK\n4/21 core_tests.test.all widths tails exact writes and element-aligned loads...OK\n5/21 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/21 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/21 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/21 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/21 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/21 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/21 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/21 core_tests.test.filterInto retries consume each selected value exactly once...OK\n13/21 core_tests.test.floating sums reproduce specified order for every odd and even length...OK\n14/21 core_tests.test.integer sums declare accumulator and overflow semantics...OK\n15/21 core_tests.test.floating comparisons preserve unordered and signed-zero semantics...OK\n16/21 core_tests.test.native vectors operate for every supported element type...OK\n17/21 ops_tests.test.interleave and deinterleave are inverse at every supported logical width...OK\n18/21 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK\n19/21 ops_tests.test.integer builtins and rotations match scalar bit semantics for every type...OK\n20/21 ops_tests.test.saturating and widening operations preserve integer boundaries...OK\n21/21 ops_tests.test.floating operations define fused rounding NaNs zeros and rounding direction...OK\nAll 21 tests passed.\n",
+          "tests_passed": 21
+        },
+        {
+          "case": "simd_disabled_rejection",
+          "module_sha256": "0b08c5f2c241986dd22d359929394ffa70a20db6fac30dca97e2dc2235103f73",
+          "argv": [
+            "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+            "run",
+            "-W",
+            "simd=n",
+            "-W",
+            "relaxed-simd=n",
+            ".zig-cache/o/fd5a64f9ea4cd9edde870d5bd2e2a279/zev-wasm32-wasi-simd-tests.wasm"
+          ],
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Error: failed to compile: wasm[0]::function[31]::test_runner.main\n\nCaused by:\n    0: WebAssembly translation error\n    1: Invalid input WebAssembly code at offset 3972: SIMD support is not enabled\n\n"
+        }
+      ]
+    }
+  ]
+}

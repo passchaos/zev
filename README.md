@@ -98,3 +98,5 @@ zig build test
 ICUZ 文本计数、Vort 增量 CRC 与 Hetu BF16 词向量均值的样例和当前证据见 [real_workloads.md](docs/evidence/real_workloads.md)。当前只验证语义、路径和指令合法性，性能对照与校准仍在推进。
 
 同一计数契约的 13 种调用路径已接入真实 Highway/Fearless 对照，采样、冷启动、代码体积和负证据见 [comparison_count.md](docs/evidence/comparison_count.md)。运行 `tools/benchmark_workloads.py` 时提供两个真实源码目录；这些开发期依赖不进入库的运行时。
+
+冻结文档的完整 Plan 复验已完成，当前结果支持保留基线，见 [count_calibration.md](docs/evidence/count_calibration.md)。Wasm 分别生成 scalar/simd128 模块，并验证禁用 SIMD 的宿主在实例化前拒绝 SIMD 模块，见 [wasm_modules.md](docs/evidence/wasm_modules.md)。当前 `release-gate` 使用新库验证；历史命令均带 `prototype-` 前缀。
