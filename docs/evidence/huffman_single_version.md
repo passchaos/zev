@@ -63,7 +63,9 @@ Linux x86 CI [50904594443](https://github.com/passchaos/zev/actions/runs/5090459
 
 五个进程的配对加速中位数（experimental baseline Plan / available Plan）分别为 design 1.257、core 1.554、ops 1.159、decoder 1.156、synthetic-skewed 0.975、synthetic-uniform 0.986。实际 CPU 探测选择 x86_v3，planned 仍选择 base，single Plan 仍为零字节。这些结果支持保留实验候选，尚无冻结调用分布及独立 holdout，不提升默认策略。
 
-同一运行的 Windows 真实 FSE 测试失败，根因仍未确定；测试现在输出语料、失败阶段及 Zstd 的具体错误。新增 baseline Linux 执行程序在真实探测下对照计数、IEEE、Castagnoli 与增量 CRC 的 8,224 个偏移/长度输入，并核对实际入口计数；CI 将分别原生运行和用 `qemu-x86_64 -cpu qemu64` 运行。它已交叉链接并完成 28/28 编译/ISA 审计步骤，两种执行尚未取得证据。
+同一运行的 Windows 真实 FSE 测试失败，旧日志未确定具体阶段；测试现在输出语料、失败阶段及 Zstd 的具体错误。后续 Windows CI 先被附录 UTF-8 解码阻断；本机另复现了 Git 文本检出扩大冻结 input.bin 后的 EndOfStream，修正与范围见 [ci_windows_checkout.md](ci_windows_checkout.md)。
+
+新增 baseline Linux 执行程序在真实探测下对照计数、IEEE、Castagnoli 与增量 CRC 的 8,224 个偏移/长度输入，并核对实际入口计数。55b4c2d 的 Linux CI 已实际原生运行和用 `qemu-x86_64 -cpu qemu64` 运行：原生命中三个额外档位，qemu64 全部回退到基线，两个路径全部输入通过。记录见 [restricted_execution_ci.json](restricted_execution_ci.json)，QEMU 不计为硬件吞吐。
 
 ```sh
 zig build test-huffman test-huffman-memory test-huffman-audit -Doptimize=ReleaseSafe -j1

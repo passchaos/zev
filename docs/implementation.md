@@ -28,6 +28,8 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 真实 Vort 四流 x2 Huffman 的单版本组、FSE 压缩语料、独立逐位/整帧参考、保护页及本机/x86 CI 性能记录见 [huffman_single_version.md](evidence/huffman_single_version.md)。单版本 Plan 为 0 字节；x86 的 30 份进程记录已复算并匹配 eba4bb2，但没有全面稳定收益。Windows 真实 FSE 测试仍失败，新增阶段诊断等待 CI。
 
+55b4c2d 的 Linux 全任务通过，同一个 baseline x86 程序原生和 qemu64 各验证 8,224 输入；原生命中三个额外档位，受限环境全部回退，见 [restricted_execution_ci.json](evidence/restricted_execution_ci.json)。Windows 该次停在 Python cp1252 读取附录的错误；已修正 UTF-8 读取、CI 报告输出和冻结二进制 Git 检出属性，见 [ci_windows_checkout.md](evidence/ci_windows_checkout.md)，新 Windows 执行等待 CI。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -50,7 +52,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；稳定性、依赖变化和对象 cached 验证通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，x86 v3 调优/ISA 分类已核对；未知特性拒绝 | 其他档位与低报负例 |
-| §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复并加入回归 | 修复后 Linux 真机执行与更多优化矩阵 |
+| §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复；55b4c2d Linux 原生命中 v3/PCLMUL/SSE4.2，qemu64 保守回退 | 更多档位与优化矩阵 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 已交叉编译与链接 | Linux 实际执行与平台审计 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；SVE/RVV 待扩展 | 可伸缩专用后端与其他宿主分别验证 |
 | §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 保证严格匹配、未知拒绝、普通回退/强选失败及真实快照重新探测 seal 验证通过，见 scope_contract.md | 线程绑定、VL 状态、亲和性变化与热插拔保证仍待实现 |
@@ -60,7 +62,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §6 explain、拒绝原因、writer、实际命中证据 | 结构化 writer、独立选择 ID 与真实入口计数通过 | 补齐所有原因来源与最终 build_id |
 | §7.1 构建负例、选择器性质、逐档差分 | 构建负例、纯选择器分界与性质、本机真实可用档位差分已通过 | 扩展各平台逐档参考比较 |
 | §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
-| §7.1 基线受限环境和额外档位实际执行 | baseline Linux 的 8,224 输入差分与实际入口计数程序已实现，28/28 交叉链接/ISA 审计通过，CI 已接入原生和 qemu64 | 两种实际执行仍待确认；真机/模拟器分别记载 |
+| §7.1 基线受限环境和额外档位实际执行 | baseline Linux 的 8,224 输入差分、实际入口计数和 ISA 审计通过；55b4c2d 原生与 qemu64 两种实际执行均通过，额外命中/全基线回退已验证 | 继续随其他档位验证；模拟器不计为硬件吞吐 |
 | §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数/词向量已接入 Highway/Fearless；CRC 两种多项式接入真实 Highway，13 长度×三进程、增量校验、体积与独立 ISA 审计通过 | CRC Fearless 适配器、Huffman 对照及真实调用分布复验 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 文档行计数的真实完整 Plan 已完成独立冻结复验并拒绝默认提升，原始区间及退化验证通过 | 其他负载和部署场景复验 |
 | §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例与真实 Huffman 单版本组通过本机语义/路径、独立参考、保护页与 ISA；真实 FSE、本机 18 份和 x86 CI 30 份性能归档复算通过 | Windows FSE 失败、完整工程集成与冻结分布复验 |

@@ -5,10 +5,11 @@ import sys
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     argv = sys.argv[1:]
     if argv and argv[0] == "--": argv = argv[1:]
     if not argv: raise SystemExit("report_ci.py requires a command")
-    result = subprocess.run(argv, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    result = subprocess.run(argv, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(result.stdout, end="", flush=True)
     if not result.returncode:
         for line in result.stdout.splitlines():

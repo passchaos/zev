@@ -1,0 +1,5 @@
+# Keep source identities and frozen corpus bytes stable on every checkout.
+* text=auto eol=lf
+*.bin binary
+*.gz binary
+*.zip binary

@@ -1,0 +1,265 @@
+{
+  "schema": "zev.windows-checkout-fix/1",
+  "run_id": 50907509707,
+  "head_sha": "55b4c2d8050444f1dd5a1ae834cf267fb46974e3",
+  "windows_job_id": 157143406385,
+  "observed_failure": [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/55b4c2d8050444f1dd5a1ae834cf267fb46974e3/.github",
+      "start_line": 42,
+      "start_column": null,
+      "end_line": 42,
+      "end_column": null,
+      "annotation_level": "failure",
+      "title": "Zev validation failure",
+      "message": "  File \"C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\Lib\\encodings\\cp1252.py\", line 23, in decode\n    return codecs.charmap_decode(input,self.errors,decoding_table)[0]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nUnicodeDecodeError: 'charmap' codec can't decode byte 0x8f in position 9: character maps to <undefined>\ntest-proof-cross\n+- run D:\\a\\_temp\\31108ae8-a862-45f1-bc8c-646e773ddcc7\\zig-x86_64-windows-0.16.0\\zig.exe\n   +- run python3 failure\nerror: process exited with error code 1\nfailed command: python3 \"D:\\\\a\\\\zev\\\\zev\\\\tools\\\\check_proof_sources.py\"\n\nBuild Summary: 0/5 steps succeeded (1 failed)\ntest-proof transitive failure\n+- run D:\\a\\_temp\\31108ae8-a862-45f1-bc8c-646e773ddcc7\\zig-x86_64-windows-0.16.0\\zig.exe transitive failure\ntest-proof-cross transitive failure\n   +- run python3 (reused)\nerror: the following build command failed with exit code 1:\n.zig-cache\\o\\9aac34047767e9d6d8b7a4c782bb7816\\build.exe D:\\a\\_temp\\31108ae8-a862-45f1-bc8c-646e773ddcc7\\zig-x86_64-windows-0.16.0\\zig.exe D:\\a\\_temp\\31108ae8-a862-45f1-bc8c-646e773ddcc7\\zig-x86_64-windows-0.16.0\\lib D:\\a\\zev\\zev .zig-cache .zig-cache --seed 0x7b863b00 -Z54e7abc3316d9083 test-proof test-proof-cross -j1 --summary all",
+      "raw_details": ""
+    }
+  ],
+  "before": [
+    {
+      "file": "docs/evidence/huffman_corpus/design.weights.bin",
+      "kind": "weights",
+      "blob_bytes": 90,
+      "windows_checkout_bytes": 90,
+      "blob_sha256": "23eabe46def2aa1166f34af57e2c68e9e20398c2e5b0241c9ab536d4021f6de8",
+      "windows_checkout_sha256": "23eabe46def2aa1166f34af57e2c68e9e20398c2e5b0241c9ab536d4021f6de8",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/design.streams.bin",
+      "kind": "streams",
+      "blob_bytes": 15488,
+      "windows_checkout_bytes": 15488,
+      "blob_sha256": "e52b03f0472b37f260f02773b563f7ec39193dea898197359a879ae0ef16c484",
+      "windows_checkout_sha256": "e52b03f0472b37f260f02773b563f7ec39193dea898197359a879ae0ef16c484",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/design.frame.bin",
+      "kind": "frame",
+      "blob_bytes": 22211,
+      "windows_checkout_bytes": 22211,
+      "blob_sha256": "7215fa2dc44b334dbd6fb396ade403b0a977eedae23338369e650eef46b96275",
+      "windows_checkout_sha256": "7215fa2dc44b334dbd6fb396ade403b0a977eedae23338369e650eef46b96275",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/design.input.bin",
+      "kind": "input",
+      "blob_bytes": 65536,
+      "windows_checkout_bytes": 66289,
+      "blob_sha256": "18b61a10ec2aa96c287e2b5438d08d7f6777d20168d7f942697964ebd12b8ed3",
+      "windows_checkout_sha256": "ea103fbc8cfdd922db0eafc870ee91f5ca6f052a015ac092bd1448eab24dab16",
+      "changed": true
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/core.weights.bin",
+      "kind": "weights",
+      "blob_bytes": 63,
+      "windows_checkout_bytes": 63,
+      "blob_sha256": "652df5525bb692487c552ce6f78200fb369e8fd4ba47abaefc23120bf8fcd6a6",
+      "windows_checkout_sha256": "652df5525bb692487c552ce6f78200fb369e8fd4ba47abaefc23120bf8fcd6a6",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/core.streams.bin",
+      "kind": "streams",
+      "blob_bytes": 2175,
+      "windows_checkout_bytes": 2175,
+      "blob_sha256": "94cbaf89775238c1215f3e7d06f1e560af6b75830f711472e00e409d927222a8",
+      "windows_checkout_sha256": "94cbaf89775238c1215f3e7d06f1e560af6b75830f711472e00e409d927222a8",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/core.frame.bin",
+      "kind": "frame",
+      "blob_bytes": 4327,
+      "windows_checkout_bytes": 4327,
+      "blob_sha256": "429f717dbef379e8bfb7e59d0fd6100b005585d1dd954426f5566c6e2f37b58e",
+      "windows_checkout_sha256": "429f717dbef379e8bfb7e59d0fd6100b005585d1dd954426f5566c6e2f37b58e",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/core.input.bin",
+      "kind": "input",
+      "blob_bytes": 65536,
+      "windows_checkout_bytes": 67002,
+      "blob_sha256": "f1bc738256162e781122f1199d35c7406c9cbb9cf5e1397e057260009519b368",
+      "windows_checkout_sha256": "415257128283e1980041bf17d938bf5f586c8acdedeef76beed2374baa17fbfa",
+      "changed": true
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/ops.weights.bin",
+      "kind": "weights",
+      "blob_bytes": 49,
+      "windows_checkout_bytes": 49,
+      "blob_sha256": "266f17e118096220b108d03fb2790e90fbd8f81f1898de9b57566ceed5d5e622",
+      "windows_checkout_sha256": "266f17e118096220b108d03fb2790e90fbd8f81f1898de9b57566ceed5d5e622",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/ops.streams.bin",
+      "kind": "streams",
+      "blob_bytes": 1400,
+      "windows_checkout_bytes": 1400,
+      "blob_sha256": "f5574362cc94a54a23ea17c2bee01bf24160de05cd2a98193c2382778b7d2d01",
+      "windows_checkout_sha256": "f5574362cc94a54a23ea17c2bee01bf24160de05cd2a98193c2382778b7d2d01",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/ops.frame.bin",
+      "kind": "frame",
+      "blob_bytes": 2587,
+      "windows_checkout_bytes": 2587,
+      "blob_sha256": "22c4cae308f842ac5080988a5372a91ad22e1c1e8427fdf2e94e30b101912ce2",
+      "windows_checkout_sha256": "22c4cae308f842ac5080988a5372a91ad22e1c1e8427fdf2e94e30b101912ce2",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/ops.input.bin",
+      "kind": "input",
+      "blob_bytes": 65536,
+      "windows_checkout_bytes": 67122,
+      "blob_sha256": "c1efa274ed4abe96e9fcf479b5251cf2ba778fa1dda2f9cd56272764df2b7b65",
+      "windows_checkout_sha256": "9a90b0df4a6f38383ef7116288c4dbe10325c6d0f83b9e4285eed64dcac70fe0",
+      "changed": true
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/decoder.weights.bin",
+      "kind": "weights",
+      "blob_bytes": 48,
+      "windows_checkout_bytes": 48,
+      "blob_sha256": "b6a087220479922ef00cbf96a8af27be14805f0a5b9edb661e17726966c923bb",
+      "windows_checkout_sha256": "b6a087220479922ef00cbf96a8af27be14805f0a5b9edb661e17726966c923bb",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/decoder.streams.bin",
+      "kind": "streams",
+      "blob_bytes": 1465,
+      "windows_checkout_bytes": 1465,
+      "blob_sha256": "b6a561af04beba7ff69462f4ce298d1b4be14528bd2a750fd179b5ff168b9bb5",
+      "windows_checkout_sha256": "b6a561af04beba7ff69462f4ce298d1b4be14528bd2a750fd179b5ff168b9bb5",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/decoder.frame.bin",
+      "kind": "frame",
+      "blob_bytes": 3490,
+      "windows_checkout_bytes": 3490,
+      "blob_sha256": "2b05d1a5d11e64647b3dbac86f265da4ca7a9095ea1149891cf852021d76f58f",
+      "windows_checkout_sha256": "2b05d1a5d11e64647b3dbac86f265da4ca7a9095ea1149891cf852021d76f58f",
+      "changed": false
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/decoder.input.bin",
+      "kind": "input",
+      "blob_bytes": 65536,
+      "windows_checkout_bytes": 66868,
+      "blob_sha256": "c1ebb7fb16d49517d02abb383973930f0bf01c9b3679021958f2614d8c5740d6",
+      "windows_checkout_sha256": "2ff11222cb87bf9b5680cece4f713042513f0b7f2f921a92ba2b79b106411504",
+      "changed": true
+    }
+  ],
+  "after": [
+    {
+      "file": "docs/evidence/huffman_corpus/design.weights.bin",
+      "bytes": 90,
+      "sha256": "23eabe46def2aa1166f34af57e2c68e9e20398c2e5b0241c9ab536d4021f6de8"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/design.streams.bin",
+      "bytes": 15488,
+      "sha256": "e52b03f0472b37f260f02773b563f7ec39193dea898197359a879ae0ef16c484"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/design.frame.bin",
+      "bytes": 22211,
+      "sha256": "7215fa2dc44b334dbd6fb396ade403b0a977eedae23338369e650eef46b96275"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/design.input.bin",
+      "bytes": 65536,
+      "sha256": "18b61a10ec2aa96c287e2b5438d08d7f6777d20168d7f942697964ebd12b8ed3"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/core.weights.bin",
+      "bytes": 63,
+      "sha256": "652df5525bb692487c552ce6f78200fb369e8fd4ba47abaefc23120bf8fcd6a6"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/core.streams.bin",
+      "bytes": 2175,
+      "sha256": "94cbaf89775238c1215f3e7d06f1e560af6b75830f711472e00e409d927222a8"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/core.frame.bin",
+      "bytes": 4327,
+      "sha256": "429f717dbef379e8bfb7e59d0fd6100b005585d1dd954426f5566c6e2f37b58e"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/core.input.bin",
+      "bytes": 65536,
+      "sha256": "f1bc738256162e781122f1199d35c7406c9cbb9cf5e1397e057260009519b368"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/ops.weights.bin",
+      "bytes": 49,
+      "sha256": "266f17e118096220b108d03fb2790e90fbd8f81f1898de9b57566ceed5d5e622"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/ops.streams.bin",
+      "bytes": 1400,
+      "sha256": "f5574362cc94a54a23ea17c2bee01bf24160de05cd2a98193c2382778b7d2d01"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/ops.frame.bin",
+      "bytes": 2587,
+      "sha256": "22c4cae308f842ac5080988a5372a91ad22e1c1e8427fdf2e94e30b101912ce2"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/ops.input.bin",
+      "bytes": 65536,
+      "sha256": "c1efa274ed4abe96e9fcf479b5251cf2ba778fa1dda2f9cd56272764df2b7b65"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/decoder.weights.bin",
+      "bytes": 48,
+      "sha256": "b6a087220479922ef00cbf96a8af27be14805f0a5b9edb661e17726966c923bb"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/decoder.streams.bin",
+      "bytes": 1465,
+      "sha256": "b6a561af04beba7ff69462f4ce298d1b4be14528bd2a750fd179b5ff168b9bb5"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/decoder.frame.bin",
+      "bytes": 3490,
+      "sha256": "2b05d1a5d11e64647b3dbac86f265da4ca7a9095ea1149891cf852021d76f58f"
+    },
+    {
+      "file": "docs/evidence/huffman_corpus/decoder.input.bin",
+      "bytes": 65536,
+      "sha256": "c1ebb7fb16d49517d02abb383973930f0bf01c9b3679021958f2614d8c5740d6"
+    }
+  ],
+  "reproducer": {
+    "command": [
+      "zig",
+      "run",
+      "/tmp/zev-corpus-checkout-proof.zig",
+      "-OReleaseSafe"
+    ],
+    "source": "const std = @import(\"std\");\nfn decode(input: []const u8) !void {\n    var reader = std.Io.Reader.fixed(@embedFile(\"zev-windows-design.frame.bin\"));\n    var window: [256 * 1024]u8 = undefined;\n    var restored: [70000]u8 = undefined;\n    var decoded = std.compress.zstd.Decompress.init(&reader, &window, .{ .window_len = 128 * 1024 });\n    try decoded.reader.readSliceAll(restored[0..input.len]);\n    if (!std.mem.eql(u8, input, restored[0..input.len])) return error.OutputMismatch;\n}\npub fn main() !void {\n    const converted = @embedFile(\"zev-windows-design.input.bin\");\n    const canonical = @embedFile(\"zev-canonical-design.input.bin\");\n    if (decode(converted)) |_| return error.UnexpectedConvertedSuccess else |err| {\n        if (err != error.EndOfStream) return err;\n        std.debug.print(\"converted bytes={d} phase=frame error={s}\\n\", .{ converted.len, @errorName(err) });\n    }\n    try decode(canonical);\n    std.debug.print(\"canonical bytes={d} phase=frame passed\\n\", .{canonical.len});\n}\n",
+    "stdout": "converted bytes=66289 phase=frame error=EndOfStream\ncanonical bytes=65536 phase=frame passed\n"
+  },
+  "local_validation": [
+    "16 corpus members retain exact manifest bytes under core.autocrlf=true",
+    "exact appendix source check passes with UTF8 disabled and ASCII locale",
+    "CI reporter emits UTF-8 under cp1252 output environment"
+  ],
+  "windows_reexecution": "not_run: new CI required",
+  "huffman_failure_scope": "local reproduction proves checkout damage causes EndOfStream; the old Windows Huffman phase was not available"
+}
