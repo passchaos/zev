@@ -1,0 +1,46 @@
+{
+  "schema": "zev.restricted-execution-ci/1",
+  "run_id": 50907509707,
+  "url": "https://github.com/passchaos/zev/actions/runs/50907509707",
+  "head_sha": "55b4c2d8050444f1dd5a1ae834cf267fb46974e3",
+  "linux_job_id": 157143406969,
+  "linux_job_conclusion": "success",
+  "build_id": "f8148a6120c2e9a588290f7ddb0583bfe874737bb39def9e38e0f0f6209593b4",
+  "native": {
+    "status": "passed",
+    "inputs": 8224,
+    "extra_profiles": 3
+  },
+  "qemu64": {
+    "status": "passed",
+    "inputs": 8224,
+    "extra_profiles": 0
+  },
+  "scope": "same baseline x86_64-linux-musl artifact; CPU-limited QEMU is execution evidence, not hardware throughput",
+  "annotations": [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/55b4c2d8050444f1dd5a1ae834cf267fb46974e3/.github",
+      "start_line": 61,
+      "start_column": null,
+      "end_line": 61,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "restricted inputs=8224 mode=limited extras=0 id=f8148a6120c2e9a588290f7ddb0583bfe874737bb39def9e38e0f0f6209593b4",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/55b4c2d8050444f1dd5a1ae834cf267fb46974e3/.github",
+      "start_line": 56,
+      "start_column": null,
+      "end_line": 56,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "restricted inputs=8224 mode=native extras=3 id=f8148a6120c2e9a588290f7ddb0583bfe874737bb39def9e38e0f0f6209593b4",
+      "raw_details": ""
+    }
+  ]
+}
