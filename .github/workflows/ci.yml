@@ -81,10 +81,12 @@ jobs:
         run: zig build test-wasm -Dwasm-runner=wasmtime --summary all
       - name: Install QEMU user-mode
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+        run: |
+          python tools/report_ci.py -- sudo apt-get update
+          python tools/report_ci.py -- sudo apt-get install -y qemu-user
       - name: Linux QEMU run-on-target tests
         if: runner.os == 'Linux'
-        run: zig build test-qemu -Daarch64-runner=qemu-aarch64-static -Driscv64-runner=qemu-riscv64-static --summary all
+        run: zig build test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 --summary all
       - name: Release tag consistency smoke check
         run: python tools/report_ci.py -- zig build check-release-tag "-Drelease-tag=v0.1.0"
       - name: Signed tag diagnostic smoke check
