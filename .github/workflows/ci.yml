@@ -110,6 +110,13 @@ jobs:
       - name: Linux QEMU run-on-target tests
         if: runner.os == 'Linux'
         run: zig build test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 --summary all
+      - name: Baseline-limited and native x86 execution
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          python tools/report_ci.py -- zig build restricted-execution-artifact restricted-execution-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
+          python tools/report_ci.py -- zig-out/bin/zev-restricted-execution native
+          python tools/report_ci.py -- qemu-x86_64 -cpu qemu64 zig-out/bin/zev-restricted-execution limited
       - name: Release tag consistency smoke check
         run: python tools/report_ci.py -- zig build check-release-tag "-Drelease-tag=v0.1.0"
       - name: Signed tag diagnostic smoke check

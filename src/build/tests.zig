@@ -5,6 +5,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     @import("library_tests.zig").add(b, target, optimize);
     @import("workload_tests.zig").add(b, target, optimize);
     @import("huffman_tests.zig").add(b, target, optimize);
+    @import("restricted_tests.zig").add(b, optimize);
     const dep = b.allocator.create(std.Build.Dependency) catch @panic("OOM");
     dep.* = .{ .builder = b };
     const helper = @import("fixture_graph.zig").helper(b, dep, target, optimize);

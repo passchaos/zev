@@ -59,7 +59,11 @@ Apple M5 Pro 上没有全面稳定收益，部分小负载的百分点变化随�
 
 最终归档包含完整命令、耗时、源码/语料/来源摘要、独立组的 ISA 报告以及原始 gzip 样本。原始记录、配对区间、进程矩阵和唯一基线决定全部复算通过。独立 ISA 报告审计单版本与实验组及其最终程序，不将 host-native 对照混入部署基线审计。
 
-CI 新增原语失败的公开报告、Huffman 语义/保护页/ISA 检查，以及 Linux x86 实验采样和原始 artifact 上传。本批新增 CI 的实际执行仍需确认，不能由本机或交叉编译代替。
+Linux x86 CI [50904594443](https://github.com/passchaos/zev/actions/runs/50904594443) 已实际运行八条路径，原始产物保存在 [comparison_huffman_x86_ci/](comparison_huffman_x86_ci/)。CPU 为 znver4，六个负载各五个独立进程、每进程 32 轮，共 7,680 个计时样本。语料、来源运行时、原始样本、配对区间及 ISA 报告全部复算通过；所有记录的源码摘要逐项匹配 `eba4bb2`。后来 build.zig 已改变，该归档是该提交的硬件执行证据，不能当作当前源码门禁。
+
+五个进程的配对加速中位数（experimental baseline Plan / available Plan）分别为 design 1.257、core 1.554、ops 1.159、decoder 1.156、synthetic-skewed 0.975、synthetic-uniform 0.986。实际 CPU 探测选择 x86_v3，planned 仍选择 base，single Plan 仍为零字节。这些结果支持保留实验候选，尚无冻结调用分布及独立 holdout，不提升默认策略。
+
+同一运行的 Windows 真实 FSE 测试失败，根因仍未确定；测试现在输出语料、失败阶段及 Zstd 的具体错误。新增 baseline Linux 执行程序在真实探测下对照计数、IEEE、Castagnoli 与增量 CRC 的 8,224 个偏移/长度输入，并核对实际入口计数；CI 将分别原生运行和用 `qemu-x86_64 -cpu qemu64` 运行。它已交叉链接并完成 28/28 编译/ISA 审计步骤，两种执行尚未取得证据。
 
 ```sh
 zig build test-huffman test-huffman-memory test-huffman-audit -Doptimize=ReleaseSafe -j1

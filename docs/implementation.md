@@ -24,7 +24,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 后续原语及独立候选见 [polynomial_intrinsics.md](evidence/polynomial_intrinsics.md)：补齐 AArch64 PMULL 和两种架构的 CRC 字/字节更新，两种多项式各自折叠；默认仍未提升。c81b0c8/c38c6b1 的三平台 CI 已成功，见 [ci_qemu_success.json](evidence/ci_qemu_success.json)，新原语的后续 native CI 仍需确认。
 
-真实 Vort 四流 x2 Huffman 的单版本组、FSE 压缩语料、独立逐位/整帧参考、保护页及 18 份性能记录见 [huffman_single_version.md](evidence/huffman_single_version.md)。单版本 Plan 为 0 字节，额外实验没有全面稳定收益；新增 x86 CI 实验仍需实际确认。
+真实 Vort 四流 x2 Huffman 的单版本组、FSE 压缩语料、独立逐位/整帧参考、保护页及本机/x86 CI 性能记录见 [huffman_single_version.md](evidence/huffman_single_version.md)。单版本 Plan 为 0 字节；x86 的 30 份进程记录已复算并匹配 eba4bb2，但没有全面稳定收益。Windows 真实 FSE 测试仍失败，新增阶段诊断等待 CI。
 
 ## 实现与证据
 
@@ -58,10 +58,10 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §6 explain、拒绝原因、writer、实际命中证据 | 结构化 writer、独立选择 ID 与真实入口计数通过 | 补齐所有原因来源与最终 build_id |
 | §7.1 构建负例、选择器性质、逐档差分 | 构建负例、纯选择器分界与性质、本机真实可用档位差分已通过 | 扩展各平台逐档参考比较 |
 | §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
-| §7.1 基线受限环境和额外档位实际执行 | 待实现 | 真机/模拟器分别记载，交叉编译不代替执行 |
+| §7.1 基线受限环境和额外档位实际执行 | baseline Linux 的 8,224 输入差分与实际入口计数程序已实现，28/28 交叉链接/ISA 审计通过，CI 已接入原生和 qemu64 | 两种实际执行仍待确认；真机/模拟器分别记载 |
 | §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数/词向量已接入 Highway/Fearless；CRC 两种多项式接入真实 Highway，13 长度×三进程、增量校验、体积与独立 ISA 审计通过 | CRC Fearless 适配器、Huffman 对照及真实调用分布复验 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 文档行计数的真实完整 Plan 已完成独立冻结复验并拒绝默认提升，原始区间及退化验证通过 | 其他负载和部署场景复验 |
-| §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例与真实 Huffman 单版本组通过本机语义/路径、独立参考、保护页与 ISA；真实 FSE 语料和 18 份性能归档复算通过 | x86 Huffman 硬件实验、完整工程集成与冻结分布复验 |
+| §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例与真实 Huffman 单版本组通过本机语义/路径、独立参考、保护页与 ISA；真实 FSE、本机 18 份和 x86 CI 30 份性能归档复算通过 | Windows FSE 失败、完整工程集成与冻结分布复验 |
 | §8 外部包使用、CI、平台状态、可撤销优化 | 待实现 | 发布路径、外部包样例和完整 CI 证据 |
 | 附录 原版 Zig 多对象验证程序 | 三个源文件与设计逐字一致；原版 0.16 本机 8320 输入匹配两个对象，x86 baseline/v3 交叉链接通过 | 见 appendix_proof.md；该私有程序不提供运行时准入或吞吐证据 |
 

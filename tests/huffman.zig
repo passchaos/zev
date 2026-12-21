@@ -68,7 +68,10 @@ test "real compressed FSE-weight literals match scalar bits and independent Zstd
         defer std.testing.allocator.free(expected);
         const actual = try std.testing.allocator.alloc(u8, input.output_bytes + 2);
         defer std.testing.allocator.free(actual);
-        try fixture.oracle(input.weights, input.streams, input.lengths, expected);
+        fixture.oracle(input.weights, input.streams, input.lengths, expected) catch |err| {
+            std.debug.print("Huffman case={s} phase=oracle error={s}\n", .{ input.name, @errorName(err) });
+            return err;
+        };
         @memset(actual, 0xcc);
         try std.testing.expectEqual(expected.len, single.huffman(input.weights, input.streams, &input.lengths, actual[1..][0..expected.len]));
         try std.testing.expectEqualSlices(u8, expected, actual[1..][0..expected.len]);
@@ -82,7 +85,10 @@ test "real compressed FSE-weight literals match scalar bits and independent Zstd
         const restored = try std.testing.allocator.alloc(u8, input.input.len);
         defer std.testing.allocator.free(restored);
         var decoded = std.compress.zstd.Decompress.init(&reader, window, .{ .window_len = 128 * 1024 });
-        try decoded.reader.readSliceAll(restored);
+        decoded.reader.readSliceAll(restored) catch |err| {
+            std.debug.print("Huffman case={s} phase=frame error={s} decoder_error={any}\n", .{ input.name, @errorName(err), decoded.err });
+            return err;
+        };
         try std.testing.expectEqualSlices(u8, input.input, restored);
     }
 }
