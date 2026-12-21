@@ -1,0 +1,297 @@
+{
+  "schema": "zev.audit/2",
+  "status": "passed",
+  "build_id": "7dd9d540571b7b77e991272214899d4993f06d5163aaf0aac6f9d0e2008ae69d",
+  "build_ids": [
+    "ced1418e84b1059afba462ea37d434309f0dda9375f6895ad173ee42ed826785",
+    "f1147e89b5acd8e518a44f36b03616fba2085da77f697034654b777c85606a65"
+  ],
+  "artifact_sha256": "26d529f22b8e21a02d29c2c375f3c387f72475806f846c56b86929b00843e4ae",
+  "configuration": {
+    "schema": "zev.audit/2",
+    "arch": "x86_64",
+    "os": "linux",
+    "baseline_features": [
+      "64bit",
+      "cmov",
+      "cx8",
+      "fxsr",
+      "idivq_to_divl",
+      "macrofusion",
+      "mmx",
+      "nopl",
+      "slow_3ops_lea",
+      "slow_incdec",
+      "sse",
+      "sse2",
+      "vzeroupper",
+      "x87"
+    ],
+    "baseline_llvm_features": [
+      "64bit",
+      "cmov",
+      "cx8",
+      "fxsr",
+      "idivq-to-divl",
+      "macrofusion",
+      "mmx",
+      "nopl",
+      "slow-3ops-lea",
+      "slow-incdec",
+      "sse",
+      "sse2",
+      "vzeroupper",
+      "x87"
+    ],
+    "groups": [
+      {
+        "identity_symbol": "zev_build_id_3b267feb19f6e58bef724d7e",
+        "components": [
+          {
+            "profile": "x86_v3",
+            "features": [
+              "64bit",
+              "allow_light_256_bit",
+              "avx",
+              "avx2",
+              "bmi",
+              "bmi2",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "f16c",
+              "false_deps_lzcnt_tzcnt",
+              "false_deps_popcnt",
+              "fast_15bytenop",
+              "fast_scalar_fsqrt",
+              "fast_shld_rotate",
+              "fast_variable_crosslane_shuffle",
+              "fast_variable_perlane_shuffle",
+              "fma",
+              "fxsr",
+              "idivq_to_divl",
+              "lzcnt",
+              "macrofusion",
+              "mmx",
+              "movbe",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow_3ops_lea",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4_1",
+              "sse4_2",
+              "ssse3",
+              "vzeroupper",
+              "x87",
+              "xsave"
+            ],
+            "llvm_features": [
+              "64bit",
+              "allow-light-256-bit",
+              "avx",
+              "avx2",
+              "bmi",
+              "bmi2",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "f16c",
+              "false-deps-lzcnt-tzcnt",
+              "false-deps-popcnt",
+              "fast-15bytenop",
+              "fast-scalar-fsqrt",
+              "fast-shld-rotate",
+              "fast-variable-crosslane-shuffle",
+              "fast-variable-perlane-shuffle",
+              "fma",
+              "fxsr",
+              "idivq-to-divl",
+              "lzcnt",
+              "macrofusion",
+              "mmx",
+              "movbe",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow-3ops-lea",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4.1",
+              "sse4.2",
+              "ssse3",
+              "vzeroupper",
+              "x87",
+              "xsave"
+            ],
+            "symbols": [
+              "zev_abi1_3b267feb19f6e58bef724d7e_3c422c0d0da4a73b_db92050447e7f483"
+            ]
+          }
+        ]
+      },
+      {
+        "identity_symbol": "zev_build_id_abc811022be94ff791e83249",
+        "components": [
+          {
+            "profile": "x86_v3",
+            "features": [
+              "64bit",
+              "allow_light_256_bit",
+              "avx",
+              "avx2",
+              "bmi",
+              "bmi2",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "f16c",
+              "false_deps_lzcnt_tzcnt",
+              "false_deps_popcnt",
+              "fast_15bytenop",
+              "fast_scalar_fsqrt",
+              "fast_shld_rotate",
+              "fast_variable_crosslane_shuffle",
+              "fast_variable_perlane_shuffle",
+              "fma",
+              "fxsr",
+              "idivq_to_divl",
+              "lzcnt",
+              "macrofusion",
+              "mmx",
+              "movbe",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow_3ops_lea",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4_1",
+              "sse4_2",
+              "ssse3",
+              "vzeroupper",
+              "x87",
+              "xsave"
+            ],
+            "llvm_features": [
+              "64bit",
+              "allow-light-256-bit",
+              "avx",
+              "avx2",
+              "bmi",
+              "bmi2",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "f16c",
+              "false-deps-lzcnt-tzcnt",
+              "false-deps-popcnt",
+              "fast-15bytenop",
+              "fast-scalar-fsqrt",
+              "fast-shld-rotate",
+              "fast-variable-crosslane-shuffle",
+              "fast-variable-perlane-shuffle",
+              "fma",
+              "fxsr",
+              "idivq-to-divl",
+              "lzcnt",
+              "macrofusion",
+              "mmx",
+              "movbe",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow-3ops-lea",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4.1",
+              "sse4.2",
+              "ssse3",
+              "vzeroupper",
+              "x87",
+              "xsave"
+            ],
+            "symbols": [
+              "zev_abi1_abc811022be94ff791e83249_3c422c0d0da4a73b_db92050447e7f483"
+            ]
+          }
+        ]
+      }
+    ],
+    "optimize": "ReleaseFast",
+    "pic": null,
+    "strip": true,
+    "lto": "none",
+    "link_gc_sections": null
+  },
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "70fdbcdc87e835694d052ff2ad4ae12db3b365582afe3621a528296a5a3c054b",
+      "instructions": 70
+    },
+    {
+      "group": 1,
+      "profile": "base",
+      "sha256": "28b7cf103dc96b547b7acf1b2e0ea8b60e0efe2e3ec0e5e8b7601735ec953525",
+      "instructions": 70
+    },
+    {
+      "group": 0,
+      "profile": "x86_v3",
+      "sha256": "d866bea99efd55fb311ed48bf8e92f9f8d375ab722cc52ecefea3e8c2cce3070",
+      "instructions": 108
+    },
+    {
+      "group": 1,
+      "profile": "x86_v3",
+      "sha256": "75e9d1d41c6b49bcacc8632b93691ffe2130d84f4a9495ba9da2e0f3082aff4e",
+      "instructions": 108
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 915,
+      "instructions": 266706
+    },
+    {
+      "group": 0,
+      "profile": "x86_v3",
+      "functions": 2,
+      "instructions": 230
+    },
+    {
+      "group": 1,
+      "profile": "x86_v3",
+      "functions": 2,
+      "instructions": 230
+    }
+  ],
+  "probe_guard": {
+    "xgetbv": 2,
+    "guarded_edges": 2
+  },
+  "low_report": {
+    "profile": "x86_v3",
+    "feature": "avx2",
+    "rejected": true
+  },
+  "symbol_companion": {
+    "sha256": "78338b948cc3edb9f834ae8d327a3d84c5d40d16870ce74c67ac8ec0e2276422",
+    "runtime_sections": 9,
+    "runtime_sha256": "7e5820a6d3fb41a9ce833991eeda7794eda621c58a64d8c8d68e6f9c657943d8",
+    "loader_sha256": "c6ceb9c552c68317ea7e83e3925239abf3ff13b2f538778e2d51351aaacc1d0d",
+    "retained_exports": 0
+  }
+}

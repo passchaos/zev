@@ -9,3 +9,13 @@ Linux 已执行裁剪后的静态消费程序，随后符号伴随审计报 `run
 新增回归覆盖非分配节的重新排序，以及真正改变 ELF 文件类型必须拒绝。原有代码、数据、执行段填充、入口、地址和 Mach-O 导出变更负例继续保留。
 
 本机验证：符号伴随 19 项测试和性能统计 8 项测试通过，quoted release-tag 与 signed-tag diagnose 检查通过。x86-64 Linux musl 消费程序交叉链接成功；本机没有可用的 ELF strip 工具，原版 Zig 0.16 的 objcopy 对这次 `--strip-all` 报 `unimplemented`，因此本次未完成实际 ELF 裁剪审计。该失败不计为 Linux 执行或审计通过。修正后的远端平台结果继续单独记录。
+
+## GNU strip 的后续复现与严格修正
+
+50888b2 的公开 run 50876529048 仍报告 Linux 裁剪布局不匹配，同时真实负载的 PCLMUL、SSE4.2 和 x86_v3 入口已执行。文件类型修正消除了一个解析错误，但不是这项 CI 失败的全部原因。
+
+后续在本机找到 WebRTC 工具链的 LLVM strip，并取得 SHA-256 核对通过的 GNU binutils 2.47 / zstd 1.6.0 macOS 工具包。对同一个原版 Zig 0.16 生成的 x86-64 Linux ELF：LLVM strip 保留布局；GNU strip 把 PT_TLS 的文件偏移从 1,353,888 移到 1,411,376。该 TLS 段 `p_filesz=0`，仅包含零初始化内存，文件偏移没有加载语义；地址、内存大小、对齐和权限均未改变。
+
+审计现在只对 `PT_TLS && p_filesz == 0` 归一化 p_offset，包含已解析头及 PT_LOAD/PT_PHDR 内映射的同一头字段。非零初始化 TLS 的文件偏移，以及零初始化 TLS 的地址、大小、对齐和权限改变仍拒绝；普通执行段填充、代码和数据保持严格核对。错误报告另给出首个段字段或字节偏移，便于定位后续真实差异。
+
+23 项伴随测试通过。GNU 和 LLVM 裁剪产物得到相同的加载身份及运行节摘要；完整 GNU 裁剪静态库 ISA 审计 28/28 步骤通过，核对两个独立内核组及两个受守卫的 XGETBV 边界，见 [gnu_strip_tls_audit.json](gnu_strip_tls_audit.json)。这是本机交叉链接和审计证据，不计 Linux 硬件执行，也不预判修正后的远端 CI 结果。
