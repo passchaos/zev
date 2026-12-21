@@ -27,10 +27,10 @@ def text_size(path):
 
 
 def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=None, workload="count", audit_python=None):
-    if workload not in {"count", "lexical"}:
+    if workload not in {"count", "lexical", "crc"}:
         raise ValueError("unknown comparison workload")
-    if workload == "lexical" and prefer_from is not None:
-        raise ValueError("lexical shape policy has not been calibrated")
+    if workload != "count" and prefer_from is not None:
+        raise ValueError(workload + " policy has not been calibrated")
     directory.mkdir(parents=True, exist_ok=True)
     records = []
 
@@ -44,11 +44,14 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
             raise RuntimeError(result.stdout)
         return result.stdout
 
+    baseline_flag = "-mcpu=generic" if os.uname().machine in {"arm64", "aarch64"} else "-march=x86-64"
+    if workload == "crc" and os.uname().sysname == "Darwin" and os.uname().machine in {"arm64", "aarch64"}:
+        baseline_flag = "-mcpu=apple-m1"  # stock Zig's AArch64 macOS deployment floor
     flags = [clang, "-std=c++17", "-O3", "-DNDEBUG", "-fno-exceptions", "-fno-rtti", "-fno-lto", "-fno-fast-math", "-ffp-contract=off",
-             "-mcpu=generic" if os.uname().machine in {"arm64", "aarch64"} else "-march=x86-64",
+             baseline_flag,
              "-I" + str(highway), "-I" + str(repo / "bench/comparison")]
     objects = []
-    highway_source = repo / ("bench/comparison/highway.cc" if workload == "count" else "bench/comparison/lexical_highway.cc")
+    highway_source = repo / {"count": "bench/comparison/highway.cc", "lexical": "bench/comparison/lexical_highway.cc", "crc": "bench/comparison/crc/highway.cc"}[workload]
     for source, name in [(highway_source, "highway.o"),
                          (highway / "hwy/targets.cc", "targets.o"), (highway / "hwy/abort.cc", "abort.o")]:
         output = directory / name
@@ -57,20 +60,22 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
     archive = directory / "highway.a"
     command(["ar", "rcs", str(archive)] + [str(path) for path in objects])
     native = directory / "highway-native.o"
-    native_flags = [flag for flag in flags if flag not in {"-mcpu=generic", "-march=x86-64"}]
+    native_flags = [flag for flag in flags if flag != baseline_flag]
     native_flags += ["-mcpu=native" if os.uname().machine in {"arm64", "aarch64"} else "-march=native"]
     command(native_flags + ["-DHWY_COMPILE_ONLY_STATIC", "-DZEV_HWY_NATIVE_STATIC", "-DZEV_HWY_NAMESPACE=zev_highway_native",
                             "-c", str(highway_source), "-o", str(native)])
-    rust = directory / "rust"
-    rust.mkdir(exist_ok=True)
-    manifest = "\n".join(['[package]', 'name="zev_fearless_comparison"', 'version="0.0.0"', 'edition="2024"',
-                          '[lib]', 'path=' + json.dumps(str(repo / 'bench/comparison/fearless.rs')), 'crate-type=["staticlib"]',
-                          '[dependencies]', 'fearless_simd={path=' + json.dumps(str(fearless / 'fearless_simd')) + '}',
-                          '[profile.release]', 'opt-level=3', 'codegen-units=1', 'lto=false', 'panic="abort"', ''])
-    (rust / "Cargo.toml").write_text(manifest)
-    rust_env = dict(os.environ, RUSTFLAGS="-C target-cpu=generic")
-    command([cargo, "build", "--release", "--manifest-path", str(rust / "Cargo.toml")], env=rust_env)
-    rust_archive = rust / "target/release/libzev_fearless_comparison.a"
+    rust_archive = None
+    if workload != "crc":
+        rust = directory / "rust"
+        rust.mkdir(exist_ok=True)
+        manifest = "\n".join(['[package]', 'name="zev_fearless_comparison"', 'version="0.0.0"', 'edition="2024"',
+                              '[lib]', 'path=' + json.dumps(str(repo / 'bench/comparison/fearless.rs')), 'crate-type=["staticlib"]',
+                              '[dependencies]', 'fearless_simd={path=' + json.dumps(str(fearless / 'fearless_simd')) + '}',
+                              '[profile.release]', 'opt-level=3', 'codegen-units=1', 'lto=false', 'panic="abort"', ''])
+        (rust / "Cargo.toml").write_text(manifest)
+        rust_env = dict(os.environ, RUSTFLAGS="-C target-cpu=generic")
+        command([cargo, "build", "--release", "--manifest-path", str(rust / "Cargo.toml")], env=rust_env)
+        rust_archive = rust / "target/release/libzev_fearless_comparison.a"
     prefix = directory / "install"
     zig_env = dict(os.environ, TRAE_ZIG_GUARD_DISABLED="1")
     project = directory / "project"
@@ -83,35 +88,38 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
     if not base.exists(): base.symlink_to(repo / "build.zig")
     value = "null" if prefer_from is None else str(prefer_from)
     (project / "build.zig").write_text('const std = @import("std");\npub fn build(b: *std.Build) void { @import("base_build.zig").buildWithComparisonPreference(b, ' + value + '); }\n')
-    steps = ["comparison-artifact", "comparison-size-artifacts"] if workload == "count" else ["comparison-lexical-artifact", "comparison-lexical-size-artifacts"]
+    steps = ["comparison-artifact", "comparison-size-artifacts"] if workload == "count" else [f"comparison-{workload}-artifact", f"comparison-{workload}-size-artifacts"]
     audit_args = []
     if audit_python:
-        if workload != "lexical": raise ValueError("this comparison audit currently supports lexical consumers")
-        steps.append("comparison-lexical-audit")
+        if workload not in {"lexical", "crc"}: raise ValueError("this comparison audit supports lexical and CRC consumers")
+        steps.append(f"comparison-{workload}-audit")
         audit_args = ["-Daudit-python=" + audit_python]
+    rust_args = ["-Dcomparison-fearless-archive=" + str(rust_archive)] if rust_archive else []
     command([zig, "build", *steps, "-Doptimize=ReleaseFast", "-j1", "--summary", "all",
              "-Dcomparison-highway-archive=" + str(archive), "-Dcomparison-highway-native=" + str(native),
-             "-Dcomparison-fearless-archive=" + str(rust_archive), "--prefix", str(prefix),
+             *rust_args, "--prefix", str(prefix),
              "--build-file", str(project / "build.zig"), "--cache-dir", str(directory / "zig-cache"), *audit_args], env=zig_env)
-    executable = prefix / ("bin/zev-workload-comparison" if workload == "count" else "bin/zev-lexical-comparison")
+    executable = prefix / ("bin/zev-workload-comparison" if workload == "count" else f"bin/zev-{workload}-comparison")
     snapshots = directory / "snapshots"
     snapshots.mkdir(exist_ok=True)
     digest = sha(executable)
     snapshot = snapshots / (executable.name + "-" + digest)
     if not snapshot.exists(): shutil.copy2(executable, snapshot)
     metadata = {"commands": records, "artifact": str(snapshot), "artifact_sha256": digest, "workload": workload,
-                "foreign": {"highway": sha(archive), "highway_native": sha(native), "fearless": sha(rust_archive)},
+                "foreign": {"highway": sha(archive), "highway_native": sha(native), "fearless": sha(rust_archive) if rust_archive else "not_run: no CRC adapter"},
                 "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory"}
     sources = set(subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard"], cwd=repo, text=True).splitlines())
     metadata["source_file_sha256"] = {path: sha(repo / path) for path in sorted(sources)
                                       if Path(path).suffix in {".zig", ".zon", ".rs", ".cc", ".py"}}
-    metadata["cargo_lock"] = {"sha256": sha(rust / "Cargo.lock"), "text": (rust / "Cargo.lock").read_text()}
-    metadata["isa_audit"] = "isolated Zev direct/runtime consumers passed" if audit_python else "not_run"
+    if rust_archive:
+        metadata["cargo_lock"] = {"sha256": sha(rust / "Cargo.lock"), "text": (rust / "Cargo.lock").read_text()}
+    metadata["isa_audit"] = ("isolated Zev direct/auto consumers passed" if workload == "crc" else "isolated Zev direct/runtime consumers passed") if audit_python else "not_run"
     metadata["sizes"] = {"benchmark_text": text_size(executable)}
-    stem = "zev-size-" if workload == "count" else "zev-lexical-size-"
-    direct, runtime = [prefix / ("bin/" + stem + mode) for mode in ["direct", "runtime"]]
-    metadata["sizes"].update({"direct_text": text_size(direct), "runtime_text": text_size(runtime),
-                                  "runtime_text_delta": text_size(runtime) - text_size(direct),
-                              "direct_execution": command([str(direct)]), "runtime_execution": command([str(runtime)])})
+    stem = "zev-size-" if workload == "count" else f"zev-{workload}-size-"
+    second = "auto" if workload == "crc" else "runtime"
+    direct, runtime = [prefix / ("bin/" + stem + mode) for mode in ["direct", second]]
+    metadata["sizes"].update({"direct_text": text_size(direct), second + "_text": text_size(runtime),
+                              second + "_text_delta": text_size(runtime) - text_size(direct),
+                              "direct_execution": command([str(direct)]), second + "_execution": command([str(runtime)])})
     (directory / "build.json").write_text(json.dumps(metadata, indent=2) + "\n")
     return snapshot, metadata

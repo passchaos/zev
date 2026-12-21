@@ -9,3 +9,7 @@
 CI 的实际失败现已能够通过公开注释定位：046dd33 的 Linux 失败是缺少 llvm-objdump；36f57d7 已推进到裁剪文件审计，但 ELF 文件类型被节类型覆盖造成误判。Windows 静态库已经通过，标签 smoke 的未引用参数被 shell 拆成 `-Drelease-tag=v0 .1.0`。50888b2 修正这两项原因，具体证据与本机工具限制见 [ci_platform_fixes.md](ci_platform_fixes.md)。修正后的远端结果仍待确认。
 
 词向量真实库对照已归档，并由 `tools/check_lexical_evidence.py` 从原始记录复算。该证据覆盖正确性、独立消费程序 ISA 审计与合成形状性能；冻结真实 Hetu 分布复验仍为 not_run，因此没有进入默认策略准入，也不将它当成整个设计的完成证据。
+
+CRC 的两种多项式真实 Highway 对照同样归档，由 `tools/check_crc_evidence.py` 复算。AArch64 的 auto 明确落到单版本 direct；Highway PMULL 折叠在大输入上明显更快，说明 Zev 后端仍需补齐。合成测量没有提升默认策略。
+
+9f0fb77 的 Windows/macOS 全任务已通过；Linux 完成前序内核、裁剪/LTO、交叉和 Wasm 检查后，在 QEMU 安装返回 100。工作流改用 qemu-user 并公开安装错误，后续结果仍待确认，见 [ci_9f0fb77_status.json](ci_9f0fb77_status.json)。

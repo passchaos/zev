@@ -52,13 +52,14 @@ def summarize(rows):
     for reference, candidate in [("baseline_object", "plan_baseline"), ("specialized_object", "plan_available"),
                                  ("plan_baseline", "plan_available"), ("highway_static", "highway_dynamic"),
                                  ("fearless_static", "fearless_dynamic")]:
-        pairs[reference + "/" + candidate] = paired(by_mode[reference], by_mode[candidate])
+        if reference in by_mode and candidate in by_mode:
+            pairs[reference + "/" + candidate] = paired(by_mode[reference], by_mode[candidate])
     for candidate in modes:
         pairs["native_inline/" + candidate] = paired(by_mode["native_inline"], by_mode[candidate])
     if "plan_planned" in by_mode:
         pairs["plan_baseline/plan_planned"] = paired(by_mode["plan_baseline"], by_mode["plan_planned"])
     resolution = [row["ns"] for row in rows if row["type"] == "resolve"]
-    if len(resolution) != rounds or any(value <= 0 for value in resolution):
+    if len(resolution) != rounds or any(value < 0 or (value == 0 and info.get("mode") != "direct") for value in resolution):
         raise ValueError("incomplete resolution samples")
     return {"metadata": info, "timings": timings, "paired": pairs,
             "resolve": {"first_ns": info["first_resolve_ns"], "median_ns": statistics.median(resolution), "p95_ns": percentile(resolution, .95)},

@@ -1,0 +1,28 @@
+[
+  {
+    "object": "highway.o",
+    "sha256": "f4017e4d2273ca2ea19ee3da2adb09d4ee9b2160b1f1e241d1182fd3a7ba6a84",
+    "pmull_instructions": 8,
+    "examples": [
+      "88: 0ee1e004     \tpmull.1q\tv4, v0, v1",
+      "8c: 4ee2e000     \tpmull2.1q\tv0, v0, v2",
+      "104: 0ee1e004     \tpmull.1q\tv4, v0, v1",
+      "108: 4ee2e000     \tpmull2.1q\tv0, v0, v2",
+      "534: 0ee1e004     \tpmull.1q\tv4, v0, v1",
+      "538: 4ee2e000     \tpmull2.1q\tv0, v0, v2"
+    ],
+    "scope": "presence evidence for CRC polynomial fold, not complete foreign ISA isolation audit"
+  },
+  {
+    "object": "highway-native.o",
+    "sha256": "21b0ba3d87d0bb242d13044dba7c3fa5defd10bec86e7d2a487d4b8f0e2bf376",
+    "pmull_instructions": 4,
+    "examples": [
+      "88: 0ee1e004     \tpmull.1q\tv4, v0, v1",
+      "8c: 4ee2e000     \tpmull2.1q\tv0, v0, v2",
+      "104: 0ee1e004     \tpmull.1q\tv4, v0, v1",
+      "108: 4ee2e000     \tpmull2.1q\tv0, v0, v2"
+    ],
+    "scope": "presence evidence for CRC polynomial fold, not complete foreign ISA isolation audit"
+  }
+]
