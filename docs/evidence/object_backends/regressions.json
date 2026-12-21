@@ -1,0 +1,63 @@
+{
+  "schema": "zev.object-backend-regressions/1",
+  "checks": [
+    {
+      "name": "native-debug-final-audit",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "object-backends-artifact",
+        "test-object-backends-audit",
+        "-Dtest-object-backend=self_hosted",
+        "-Doptimize=Debug",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "-j1",
+        "--summary",
+        "all",
+        "--prefix",
+        "/tmp/zev-backend-debug"
+      ],
+      "exit_code": 0,
+      "seconds": 23.399,
+      "execution": "native_aarch64",
+      "log": "native-debug-final-audit.txt"
+    },
+    {
+      "name": "x86-release-safe-compile-audit",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-object-backends-compile",
+        "test-object-backends-audit",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dtest-object-backend=self_hosted",
+        "-Doptimize=ReleaseSafe",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "seconds": 2.05,
+      "execution": "compile_only",
+      "log": "x86-release-safe-compile-audit.txt"
+    },
+    {
+      "name": "huffman-regression",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-huffman",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "seconds": 1.471,
+      "execution": "native_aarch64",
+      "log": "huffman-regression.txt"
+    }
+  ],
+  "x86_debug": "unverified: stock compiler_rt TZCNT exceeds baseline; see x86-debug-self-hosted-rejected.json"
+}

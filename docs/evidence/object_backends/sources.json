@@ -1,0 +1,15 @@
+{
+  "schema": "zev.object-backend-sources/1",
+  "sha256": {
+    "src/build/backend.zig": "c3d39e6888002b6508695a5913c4497b8d84e7645e221ebd3160eed1d411d102",
+    "src/build/backend_tests.zig": "5bfe9837c9e337f175eef0958b98a333b8ba58c90addd87bba3356a51a2a29ca",
+    "src/build/kernels.zig": "40d4e1e90f65db546e7f407b8bf369ac9ba9d8c2808d4f049c69ccf06636fb04",
+    "src/build/audit.zig": "0a8f75719e9af4720c7aa71d25c44a1ced3c50dff57df0324470e15e30a3d907",
+    "src/dispatch/diagnostic.zig": "7efa68074b374c2edea55a74f866bf3085673b4194ec2334656a7075a82fd5c9",
+    "tests/kernels/backend_source.zig": "b8c88cee3cc107e3be2a06ea2f0d7ad7d5605aa05e22c0aed450744805aa39d5",
+    "tests/kernels/backend_consumer.zig": "7ada6b4ee00d35aa3be244fa32dae509e476c72c524d5ac4f9d2407ab5d32bb1",
+    "tools/isa_audit/disassembly.py": "2014065ad65914b30eed8663ddbcdb4fa5e8ba307f462869258529f870c1e9bb",
+    "tools/isa_audit/elf_tables.py": "39bc24d1244d7e8eb7b5bb937182be7073562cbefc228f416ba0c8f0db6377c6",
+    "tools/test_disassembly_bounds.py": "77c0d04823286587a50ad06b9f1698481f57c06a16f2d8c9cfe425229bbc53e5"
+  }
+}

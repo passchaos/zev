@@ -253,7 +253,7 @@
       "-OReleaseSafe"
     ],
     "source": "const std = @import(\"std\");\nfn decode(input: []const u8) !void {\n    var reader = std.Io.Reader.fixed(@embedFile(\"zev-windows-design.frame.bin\"));\n    var window: [256 * 1024]u8 = undefined;\n    var restored: [70000]u8 = undefined;\n    var decoded = std.compress.zstd.Decompress.init(&reader, &window, .{ .window_len = 128 * 1024 });\n    try decoded.reader.readSliceAll(restored[0..input.len]);\n    if (!std.mem.eql(u8, input, restored[0..input.len])) return error.OutputMismatch;\n}\npub fn main() !void {\n    const converted = @embedFile(\"zev-windows-design.input.bin\");\n    const canonical = @embedFile(\"zev-canonical-design.input.bin\");\n    if (decode(converted)) |_| return error.UnexpectedConvertedSuccess else |err| {\n        if (err != error.EndOfStream) return err;\n        std.debug.print(\"converted bytes={d} phase=frame error={s}\\n\", .{ converted.len, @errorName(err) });\n    }\n    try decode(canonical);\n    std.debug.print(\"canonical bytes={d} phase=frame passed\\n\", .{canonical.len});\n}\n",
-    "stdout": "converted bytes=66289 phase=frame error=EndOfStream\ncanonical bytes=65536 phase=frame passed\n"
+    "combined_output": "converted bytes=66289 phase=frame error=EndOfStream\ncanonical bytes=65536 phase=frame passed\n"
   },
   "local_validation": [
     "16 corpus members retain exact manifest bytes under core.autocrlf=true",

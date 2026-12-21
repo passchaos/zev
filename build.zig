@@ -2,6 +2,7 @@ const std = @import("std");
 const package = @import("build.zig.zon");
 pub const addKernels = @import("src/build/kernels.zig").addKernels;
 pub const KernelOptions = @import("src/build/kernels.zig").Options;
+pub const KernelObjectBackend = @import("src/build/backend.zig").Choice;
 pub const auditKernels = @import("src/build/kernels.zig").auditKernels;
 pub const auditKernelGroups = @import("src/build/kernels.zig").auditKernelGroups;
 pub const auditKernelGroupsWithOptions = @import("src/build/kernels.zig").auditKernelGroupsWithOptions;

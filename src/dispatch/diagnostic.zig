@@ -16,6 +16,8 @@ pub fn Explanation(comptime n: usize) type {
         selected: m.Profile,
         observed: ?m.Profile = null,
         probe_source: []const u8,
+        backend: []const u8 = "unknown",
+        zig_version: []const u8 = @import("builtin").zig_version_string,
 
         pub fn write(self: @This(), writer: *std.Io.Writer) std.Io.Writer.Error!void {
             var eligible: [n + 1]m.Profile = undefined;
@@ -48,6 +50,8 @@ pub fn Explanation(comptime n: usize) type {
                 .selected = self.selected,
                 .observed = self.observed,
                 .probe_source = self.probe_source,
+                .backend = self.backend,
+                .zig_version = self.zig_version,
             }, .{}, writer);
         }
     };

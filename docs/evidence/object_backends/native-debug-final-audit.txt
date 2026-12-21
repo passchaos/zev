@@ -1,0 +1,39 @@
+Build Summary: 23/23 steps succeeded
+object-backends-artifact success
++- install zev-object-backends success
+   +- compile exe zev-object-backends Debug native-native success 1s MaxRSS:277M
+      +- WriteFile 6b3dc31d5b1e2170386db147/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-6b3dc31d5b1e2170386db147-arm_i8mm Debug native-native success 308ms MaxRSS:87M
+      |  +- WriteFile 6b3dc31d5b1e2170386db147/arm_i8mm.zig success
+      +- compile obj zev-6b3dc31d5b1e2170386db147-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- WriteFile e15e52ba1d503356595a0b5b/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-e15e52ba1d503356595a0b5b-arm_i8mm Debug native-native success 321ms MaxRSS:102M
+      |  +- WriteFile e15e52ba1d503356595a0b5b/arm_i8mm.zig success
+      +- compile obj zev-e15e52ba1d503356595a0b5b-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- run exe zev-build-identity success 6ms
+      |  +- compile exe zev-build-identity ReleaseFast native cached 294ms MaxRSS:31M
+      |  +- WriteFile configuration.txt success
+      |  +- WriteFile configuration.txt (reused)
+      |  +- compile obj zev-6b3dc31d5b1e2170386db147-identity-base Debug native-native success 300ms MaxRSS:95M
+      |  |  +- WriteFile base_identity.zig cached
+      |  +- compile obj zev-6b3dc31d5b1e2170386db147-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- run exe zev-build-identity success 14ms
+         +- compile exe zev-build-identity ReleaseFast native (reused)
+         +- WriteFile configuration.txt success
+         +- WriteFile configuration.txt (reused)
+         +- compile obj zev-e15e52ba1d503356595a0b5b-identity-base Debug native-native success 254ms MaxRSS:102M
+         |  +- WriteFile base_identity.zig cached
+         +- compile obj zev-e15e52ba1d503356595a0b5b-arm_i8mm Debug native-native (+1 more reused dependencies)
+test-object-backends-audit success
++- run /tmp/zev-audit-venv/bin/python (instruction_audit.json) success 19s
+   +- WriteFile audit_manifest.json success
+   +- compile exe zev-object-backends Debug native-native (+10 more reused dependencies)
+   +- run exe zev-build-identity (+5 more reused dependencies)
+   +- compile obj zev-6b3dc31d5b1e2170386db147-identity-base Debug native-native (+1 more reused dependencies)
+   +- compile obj zev-6b3dc31d5b1e2170386db147-arm_i8mm Debug native-native (+1 more reused dependencies)
+   +- run exe zev-build-identity (+5 more reused dependencies)
+   +- compile obj zev-e15e52ba1d503356595a0b5b-identity-base Debug native-native (+1 more reused dependencies)
+   +- compile obj zev-e15e52ba1d503356595a0b5b-arm_i8mm Debug native-native (+1 more reused dependencies)
+

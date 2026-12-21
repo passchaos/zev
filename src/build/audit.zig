@@ -74,7 +74,7 @@ pub fn addGroupsWithOptions(b: *std.Build, artifact: *std.Build.Step.Compile, gr
     const files = b.addWriteFiles();
     const run = b.addSystemCommand(&.{python(b)});
     run.addFileArg(dep.path("tools/audit_instructions.py"));
-    for ([_][]const u8{ "disassembly.py", "sections.py", "x86.py", "arm.py", "__init__.py" }) |name| run.addFileInput(dep.path(b.fmt("tools/isa_audit/{s}", .{name})));
+    for ([_][]const u8{ "disassembly.py", "elf_tables.py", "sections.py", "x86.py", "arm.py", "__init__.py" }) |name| run.addFileInput(dep.path(b.fmt("tools/isa_audit/{s}", .{name})));
     run.addArgs(&.{"--manifest"});
     run.addFileArg(files.add("audit_manifest.json", metadata));
     run.addArg("--artifact");

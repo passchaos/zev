@@ -1,0 +1,38 @@
+Build Summary: 22/22 steps succeeded
+test-object-backends-compile cached
++- compile exe zev-object-backends ReleaseSafe x86_64-linux-musl cached 275ms MaxRSS:31M
+   +- WriteFile 6b3dc31d5b1e2170386db147/plan.zig cached
+   +- WriteFile cached
+   +- compile obj zev-6b3dc31d5b1e2170386db147-x86_v3 ReleaseSafe x86_64-linux-musl cached 200ms MaxRSS:31M
+   |  +- WriteFile 6b3dc31d5b1e2170386db147/x86_v3.zig cached
+   +- compile obj zev-6b3dc31d5b1e2170386db147-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+   +- WriteFile e15e52ba1d503356595a0b5b/plan.zig cached
+   +- WriteFile cached
+   +- compile obj zev-e15e52ba1d503356595a0b5b-x86_v3 ReleaseSafe x86_64-linux-musl cached 199ms MaxRSS:31M
+   |  +- WriteFile e15e52ba1d503356595a0b5b/x86_v3.zig cached
+   +- compile obj zev-e15e52ba1d503356595a0b5b-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+   +- run exe zev-build-identity cached
+   |  +- compile exe zev-build-identity ReleaseFast native cached 261ms MaxRSS:31M
+   |  +- WriteFile configuration.txt cached
+   |  +- WriteFile configuration.txt (reused)
+   |  +- compile obj zev-6b3dc31d5b1e2170386db147-identity-base ReleaseSafe x86_64-linux-musl cached 189ms MaxRSS:31M
+   |  |  +- WriteFile base_identity.zig cached
+   |  +- compile obj zev-6b3dc31d5b1e2170386db147-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+   +- run exe zev-build-identity cached
+      +- compile exe zev-build-identity ReleaseFast native (reused)
+      +- WriteFile configuration.txt cached
+      +- WriteFile configuration.txt (reused)
+      +- compile obj zev-e15e52ba1d503356595a0b5b-identity-base ReleaseSafe x86_64-linux-musl cached 203ms MaxRSS:31M
+      |  +- WriteFile base_identity.zig cached
+      +- compile obj zev-e15e52ba1d503356595a0b5b-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+test-object-backends-audit cached
++- run /tmp/zev-audit-venv/bin/python (instruction_audit.json) cached
+   +- WriteFile audit_manifest.json cached
+   +- compile exe zev-object-backends ReleaseSafe x86_64-linux-musl (+10 more reused dependencies)
+   +- run exe zev-build-identity (+5 more reused dependencies)
+   +- compile obj zev-6b3dc31d5b1e2170386db147-identity-base ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+   +- compile obj zev-6b3dc31d5b1e2170386db147-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+   +- run exe zev-build-identity (+5 more reused dependencies)
+   +- compile obj zev-e15e52ba1d503356595a0b5b-identity-base ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+   +- compile obj zev-e15e52ba1d503356595a0b5b-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+
