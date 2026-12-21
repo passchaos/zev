@@ -22,6 +22,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
         .optimize = optimize,
     });
     @import("src/build/tests.zig").add(b, target, optimize);
+    @import("src/build/proof_tests.zig").add(b);
     @import("src/build/comparison.zig").add(b, target, optimize, preferred);
 
     const exe = b.addExecutable(.{
@@ -446,6 +447,8 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     release_gate_step.dependOn(tag_check_step);
     release_gate_step.dependOn(current_performance_gate);
     release_gate_step.dependOn(wasm.run);
+    release_gate_step.dependOn(&b.top_level_steps.get("test-proof").?.step);
+    release_gate_step.dependOn(&b.top_level_steps.get("test-proof-cross").?.step);
     for ([_][]const u8{ "test-kernels", "test-dispatch", "test-kernels-negative", "test-kernels-import-graph-negative", "test-kernels-package", "test-kernels-static", "test-kernels-static-negative", "test-workloads", "test-workloads-memory" }) |name|
         release_gate_step.dependOn(&b.top_level_steps.get(name).?.step);
     if ((target.result.cpu.arch == .x86_64 or target.result.cpu.arch == .aarch64) and (target.result.os.tag == .linux or target.result.os.tag == .macos)) {

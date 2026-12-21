@@ -1,0 +1,29 @@
+{
+  "scope": "standalone stock Zig proof, not dispatch or throughput evidence",
+  "zig": "0.16.0",
+  "native": {
+    "status": "passed",
+    "inputs": 8320,
+    "entries": [
+      "proof_base",
+      "proof_alt"
+    ],
+    "build_steps": "9/9",
+    "executed": true
+  },
+  "x86_linux_musl": {
+    "status": "cross_link_passed",
+    "profiles": [
+      "baseline",
+      "x86_64_v3"
+    ],
+    "build_steps": "8/8",
+    "executed": false
+  },
+  "source_sha256": {
+    "build.zig": "b0a3859000e9a3d234f2c68b154a636ac66c193f1ccd4cd819df804765605584",
+    "main.zig": "b7bb204613834ab9b4fc8595c8ab2d9a4f5d939c8290ae7bb0cd2d254c05b99b",
+    "leaf.zig": "362b4f6a3793d8b0d7f53e405ad06b21374c17c7b37d54ba5cf9528ebb656fed"
+  },
+  "source_identity": "exact docs/design.md appendix; check_proof_sources.py passed"
+}
