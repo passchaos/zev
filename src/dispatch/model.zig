@@ -51,7 +51,10 @@ pub fn subset(a: Features, b: Features) bool {
 pub fn eligible(candidate: Candidate, host: Evidence, policy: Policy) Reason {
     if (candidate.arch != host.arch or candidate.os != host.os or candidate.abi != host.abi) return .scope_mismatch;
     if (policy.deny.contains(candidate.profile)) return .disabled;
-    if (host.scope == .unknown or (candidate.scope == .thread and host.scope != .thread)) return .scope_mismatch;
+    // Thread-local facts cannot authorize a Plan shared across a process.
+    // Thread candidates may additionally depend on thread vector state, which
+    // a process snapshot does not establish. Unknown scopes authorize neither.
+    if (candidate.scope == .unknown or host.scope != candidate.scope) return .scope_mismatch;
     if (!subset(candidate.need, host.known)) return .probe_unknown;
     if (!subset(candidate.need, host.yes)) return .isa_missing;
     if ((candidate.need_xsave and host.xsave == .unknown) or (candidate.need_avx and host.avx == .unknown) or

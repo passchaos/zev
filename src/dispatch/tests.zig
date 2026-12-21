@@ -78,6 +78,41 @@ test "unknown CPU bits OS state and scope remain separate rejection reasons" {
     try std.testing.expectEqual(m.Reason.scope_mismatch, m.eligible(c, h, .{}));
 }
 
+test "thread and process scope guarantees cannot authorize each other" {
+    const scopes = [_]m.Scope{ .unknown, .process, .thread };
+    for (scopes) |required| for (scopes) |observed| {
+        var c = candidate(.x86_v3, .empty, 0, 0);
+        c.scope = required;
+        var h = host(.empty);
+        h.scope = observed;
+        const expected: m.Reason = if (required != .unknown and required == observed) .eligible else .scope_mismatch;
+        try std.testing.expectEqual(expected, m.eligible(c, h, .{}));
+    };
+    const c = candidate(.x86_v3, .empty, 0, 0);
+    var h = host(.empty);
+    h.scope = .thread;
+    inline for (.{ m.Pick.planned, m.Pick.available }) |pick| {
+        const plan = try selector.select(1, .{c}, h, .{ .pick = pick });
+        try std.testing.expectEqual(m.Reason.scope_mismatch, plan.reasons[0]);
+        for ([_]usize{ 0, 127, std.math.maxInt(usize) }) |len| try std.testing.expect(plan.at(len) == null);
+    }
+    try std.testing.expectError(error.UnavailableProfile, selector.select(1, .{c}, h, .{ .require = .x86_v3 }));
+}
+
+test "fresh real host snapshots preserve the floor and seal the scope" {
+    const builtin = @import("builtin");
+    const first = probe.probe(std.testing.io);
+    const fresh = probe.probe(std.testing.io);
+    for ([_]probe.Host{ first, fresh }) |snapshot| {
+        const evidence = try probe.inspect(snapshot);
+        try std.testing.expect(m.subset(builtin.cpu.features, evidence.yes));
+        try std.testing.expect(m.subset(builtin.cpu.features, evidence.known));
+        var altered = snapshot;
+        altered._evidence.scope = if (evidence.scope == .process) .thread else .process;
+        try std.testing.expectError(error.InvalidHost, probe.inspect(altered));
+    }
+}
+
 test "selector never activates removed capabilities across exhaustive small feature sets" {
     const requirements = [_]m.Features{ std.Target.x86.featureSet(&.{.avx512f}), std.Target.x86.featureSet(&.{.avx2}), std.Target.x86.featureSet(&.{.pclmul}) };
     const candidates = [_]m.Candidate{ candidate(.x86_v4, requirements[0], 4, 12), candidate(.x86_v3, requirements[1], 2, 8), candidate(.x86_pclmul, requirements[2], 1, 4) };
