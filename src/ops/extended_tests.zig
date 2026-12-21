@@ -1,0 +1,146 @@
+const std = @import("std");
+const z = @import("../root.zig");
+
+test "extended byte lookup zeros every invalid index at every logical width" {
+    inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| {
+        const D = z.Block(u8, .{ .fixed = n });
+        var a: [n]u8 = undefined;
+        var b: [n]u8 = undefined;
+        for (0..n) |i| {
+            a[i] = @intCast(i + 1);
+            b[i] = @intCast(i + 129);
+        }
+        for (0..256) |start| {
+            var indices: [n]u8 = undefined;
+            for (&indices, 0..) |*index, i| index.* = @truncate(start + i);
+            const single: [n]u8 = D.tableLookup(a, indices);
+            const double: [n]u8 = D.tableLookup2(a, b, indices);
+            for (indices, 0..) |index, i| {
+                try std.testing.expectEqual(if (index < n) a[index] else @as(u8, 0), single[i]);
+                const expected: u8 = if (index < n) a[index] else if (index < 2 * n) b[index - n] else 0;
+                try std.testing.expectEqual(expected, double[i]);
+            }
+        }
+    }
+}
+
+noinline fn checkIntegers(comptime T: type, comptime n: usize) !void {
+    const D = z.Block(T, .{ .fixed = n });
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const W = @Int(@typeInfo(T).int.signedness, @bitSizeOf(T) * 2);
+    const patterns = [_]U{ 0, 1, 2, 3, std.math.maxInt(U), std.math.maxInt(U) - 1, @as(U, 1) << (@bitSizeOf(T) - 1), (@as(U, 1) << (@bitSizeOf(T) - 1)) - 1 };
+    var state: u64 = 0x12345678;
+    for (0..80) |iteration| {
+        var a: [n]T = undefined;
+        var b: [n]T = undefined;
+        for (0..n) |lane| {
+            state = state *% 6364136223846793005 +% 1;
+            a[lane] = @bitCast(if (iteration < 64) patterns[(iteration / 8 + lane) % 8] else @as(U, @truncate(state)));
+            state = state *% 6364136223846793005 +% 1;
+            b[lane] = @bitCast(if (iteration < 64) patterns[(iteration + lane) % 8] else @as(U, @truncate(state)));
+        }
+        const high: [n]T = D.mulHigh(a, b);
+        const floor: [n]T = D.averageFloor(a, b);
+        const ceil: [n]T = D.averageCeil(a, b);
+        for (0..n) |lane| {
+            const product = @as(W, a[lane]) * @as(W, b[lane]);
+            const divisor: W = @as(W, 1) << @bitSizeOf(T);
+            try std.testing.expectEqual(@as(T, @intCast(@divFloor(product, divisor))), high[lane]);
+            const sum = @as(i128, a[lane]) + @as(i128, b[lane]);
+            try std.testing.expectEqual(@as(T, @intCast(@divFloor(sum, 2))), floor[lane]);
+            try std.testing.expectEqual(@as(T, @intCast(@divFloor(sum + 1, 2))), ceil[lane]);
+        }
+    }
+}
+
+test "extended high products and averages match wide scalar arithmetic" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try checkIntegers(T, n);
+    }
+}
+
+test "extended eight-bit averages and products exhaust every operand pair" {
+    inline for (.{ u8, i8 }) |T| {
+        const D = z.Block(T, .{ .fixed = 16 });
+        for (0..256) |left| for (0..16) |batch| {
+            var right: [16]T = undefined;
+            for (&right, 0..) |*value, lane| value.* = @bitCast(@as(u8, @intCast(batch * 16 + lane)));
+            const a: T = @bitCast(@as(u8, @intCast(left)));
+            const high: [16]T = D.mulHigh(D.splat(a), right);
+            const floor: [16]T = D.averageFloor(D.splat(a), right);
+            const ceil: [16]T = D.averageCeil(D.splat(a), right);
+            for (right, 0..) |b, lane| {
+                try std.testing.expectEqual(@as(T, @intCast(@divFloor(@as(i32, a) * @as(i32, b), 256))), high[lane]);
+                try std.testing.expectEqual(@as(T, @intCast(@divFloor(@as(i32, a) + b, 2))), floor[lane]);
+                try std.testing.expectEqual(@as(T, @intCast(@divFloor(@as(i32, a) + b + 1, 2))), ceil[lane]);
+            }
+        };
+    }
+}
+
+test "extended ties-even preserves zeros NaN payloads and exact large values" {
+    inline for (.{ f32, f64 }) |T| {
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const sign: Bits = @as(Bits, 1) << (@bitSizeOf(T) - 1);
+        const nan: T = @bitCast(@as(Bits, if (T == f32) 0x7fc12345 else 0x7ff8123456789abc));
+        const snan: T = @bitCast(@as(Bits, if (T == f32) 0x7f812345 else 0x7ff0123456789abc));
+        const tiny: T = @bitCast(@as(Bits, 1));
+        const limit: T = if (T == f32) 0x1p23 else 0x1p52;
+        const values = [_]T{ -0.0, 0.0, -0.5, 0.5, -1.5, 1.5, -2.5, 2.5, -3.5, 3.5, -0.75, 0.75, -tiny, tiny, nan, snan, std.math.inf(T), -std.math.inf(T), limit, -limit };
+        const expected = [_]T{ -0.0, 0.0, -0.0, 0.0, -2, 2, -2, 2, -4, 4, -1, 1, -0.0, 0.0, nan, snan, std.math.inf(T), -std.math.inf(T), limit, -limit };
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| {
+            const D = z.Block(T, .{ .fixed = n });
+            for (0..values.len) |start| {
+                var input: [n]T = undefined;
+                for (&input, 0..) |*value, lane| value.* = values[(start + lane) % values.len];
+                const actual: [n]T = D.roundTiesEven(input);
+                for (actual, 0..) |value, lane| try std.testing.expectEqual(@as(Bits, @bitCast(expected[(start + lane) % values.len])), @as(Bits, @bitCast(value)));
+            }
+            // Every halfway case around zero, plus a representable value on
+            // either side, is checked against integer parity as the oracle.
+            for (0..128) |integer| {
+                const lower: T = @floatFromInt(integer);
+                const half = lower + 0.5;
+                const even: T = @floatFromInt(integer + (integer & 1));
+                const result: [n]T = D.roundTiesEven(D.splat(half));
+                const below: [n]T = D.roundTiesEven(D.splat(std.math.nextAfter(T, half, 0)));
+                const above: [n]T = D.roundTiesEven(D.splat(std.math.nextAfter(T, half, std.math.inf(T))));
+                try std.testing.expectEqual(even, result[0]);
+                try std.testing.expectEqual(lower, below[0]);
+                try std.testing.expectEqual(lower + 1, above[0]);
+            }
+            const negative_zero: [n]Bits = @bitCast(D.roundTiesEven(D.splat(-0.5)));
+            try std.testing.expectEqual(sign, negative_zero[0]);
+        }
+    }
+}
+
+noinline fn checkConversion(comptime F: type, comptime I: type, comptime n: usize) !void {
+    const D = z.Block(F, .{ .fixed = n });
+    const ID = z.Block(I, .{ .fixed = n });
+    const signed = @typeInfo(I).int.signedness == .signed;
+    const bound = @as(u128, 1) << (@bitSizeOf(I) - @as(usize, @intFromBool(signed)));
+    const upper: F = @floatFromInt(bound);
+    const lower: F = @floatFromInt(std.math.minInt(I));
+    const inputs = [_]F{ std.math.nan(F), std.math.inf(F), -std.math.inf(F), -0.0, 0.0, -1.75, 1.75, lower, upper, std.math.nextAfter(F, upper, 0), std.math.nextAfter(F, lower, -std.math.inf(F)), std.math.nextAfter(F, lower, std.math.inf(F)) };
+    for (0..inputs.len) |start| {
+        var input: [n]F = undefined;
+        for (&input, 0..) |*value, lane| value.* = inputs[(start + lane) % inputs.len];
+        const actual: [n]I = D.floatToIntSat(I, input);
+        for (input, 0..) |value, lane| {
+            const expected: I = if (std.math.isNan(value)) 0 else if (value >= upper) std.math.maxInt(I) else if (value <= lower) std.math.minInt(I) else @intFromFloat(value);
+            try std.testing.expectEqual(expected, actual[lane]);
+        }
+    }
+    const integers = [_]I{ 0, 1, std.math.minInt(I), std.math.maxInt(I) };
+    for (integers) |integer| {
+        const actual: [n]F = ID.intToFloat(F, ID.splat(integer));
+        for (actual) |value| try std.testing.expectEqual(@as(F, @floatFromInt(integer)), value);
+    }
+}
+
+test "extended saturating conversions cover exact exclusive integer bounds" {
+    inline for (.{ f32, f64 }) |F| inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |I| {
+        inline for (.{ 1, 4, 16 }) |n| try checkConversion(F, I, n);
+    };
+}

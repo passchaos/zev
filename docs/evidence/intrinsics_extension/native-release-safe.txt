@@ -1,0 +1,62 @@
+Build Summary: 59/59 steps succeeded; 14/17 tests passed (3 skipped)
+test-ops-extension success
++- run test zev-ops-extension-tests 6 pass (6 total) 366ms MaxRSS:2M
+   +- compile test zev-ops-extension-tests ReleaseSafe native success 5s MaxRSS:452M
+test-intrinsics-examples success
++- run test 2 pass (2 total) 395ms MaxRSS:1M
+   +- compile test ReleaseSafe native success 4s MaxRSS:352M
+test-intrinsics success
++- run test zev-intrinsics-tests 3 pass, 3 skip (6 total) 742ms MaxRSS:2M
+|  +- compile test zev-intrinsics-tests ReleaseSafe native success 4s MaxRSS:346M
++- test-intrinsics-polynomial success
+   +- run test 3 pass (3 total) 380ms MaxRSS:1M
+      +- compile test ReleaseSafe native success 4s MaxRSS:349M
+test-intrinsics-negative success
++- compile obj extended-intrinsics-negative-0 ReleaseSafe x86_64-linux-musl success 250ms MaxRSS:84M
+|  +- options cached
++- compile obj extended-intrinsics-negative-1 ReleaseSafe x86_64-linux-musl success 256ms MaxRSS:85M
+|  +- options cached
++- compile obj extended-intrinsics-negative-2 ReleaseSafe x86_64-linux-musl success 245ms MaxRSS:85M
+|  +- options cached
++- compile obj extended-intrinsics-negative-3 ReleaseSafe x86_64-linux-musl success 257ms MaxRSS:85M
+|  +- options cached
++- compile obj extended-intrinsics-negative-4 ReleaseSafe x86_64-linux-musl success 245ms MaxRSS:85M
+|  +- options cached
++- compile obj extended-intrinsics-negative-5 ReleaseSafe aarch64-linux-musl success 257ms MaxRSS:84M
+|  +- options cached
++- compile obj packed-self-hosted-negative Debug x86_64-linux-musl success 250ms MaxRSS:84M
+|  +- options cached
++- compile obj intrinsics-negative-x86_64 ReleaseSafe x86_64-linux-musl success 248ms MaxRSS:84M
++- compile obj intrinsics-negative-aarch64 ReleaseSafe aarch64-linux-musl success 257ms MaxRSS:85M
++- compile obj pmull-negative ReleaseSafe aarch64-linux-musl success 257ms MaxRSS:84M
+|  +- options cached
++- compile obj crc32c-word-negative ReleaseSafe aarch64-linux-musl success 233ms MaxRSS:84M
+|  +- options cached
++- compile obj neon-sum-negative ReleaseSafe aarch64-linux-musl success 235ms MaxRSS:84M
++- compile obj crc-negative-x86_64-word ReleaseSafe x86_64-linux-musl success 257ms MaxRSS:84M
+|  +- options cached
++- compile obj crc-negative-x86_64-byte ReleaseSafe x86_64-linux-musl success 270ms MaxRSS:84M
+|  +- options cached
++- compile obj crc-negative-aarch64-word ReleaseSafe aarch64-linux-musl success 270ms MaxRSS:84M
+|  +- options cached
++- compile obj crc-negative-aarch64-byte ReleaseSafe aarch64-linux-musl success 248ms MaxRSS:84M
+   +- options cached
+test-ops-extension-negative success
++- compile obj extended-ops-negative-0 ReleaseSafe native success 1s MaxRSS:108M
+|  +- options cached
++- compile obj extended-ops-negative-1 ReleaseSafe native success 253ms MaxRSS:84M
+|  +- options cached
++- compile obj extended-ops-negative-2 ReleaseSafe native success 234ms MaxRSS:84M
+|  +- options cached
++- compile obj extended-ops-negative-3 ReleaseSafe native success 269ms MaxRSS:84M
+|  +- options cached
++- compile obj extended-ops-negative-4 ReleaseSafe native success 269ms MaxRSS:84M
+|  +- options cached
++- compile obj extended-ops-negative-5 ReleaseSafe native success 1s MaxRSS:84M
+|  +- options cached
++- compile obj extended-ops-negative-6 ReleaseSafe native success 249ms MaxRSS:84M
+   +- options cached
+intrinsics-artifact success
++- install zev-intrinsics-tests success
+   +- compile test zev-intrinsics-tests ReleaseSafe native (reused)
+

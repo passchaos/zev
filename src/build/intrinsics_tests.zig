@@ -1,6 +1,24 @@
 const std = @import("std");
 
 pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    const extension = b.addTest(.{ .name = "zev-ops-extension-tests", .root_module = zev_mod, .filters = &.{"extended "} });
+    b.step("test-ops-extension", "Verify extended portable integer, lookup and numeric semantics").dependOn(&b.addRunArtifact(extension).step);
+    b.step("test-ops-extension-compile", "Compile extended portable operations without executing foreign code").dependOn(&extension.step);
+    b.step("ops-extension-artifact", "Install extended portable operation tests for target inspection").dependOn(&b.addInstallArtifact(extension, .{}).step);
+    const examples = b.createModule(.{
+        .root_source_file = b.path("examples/intrinsics.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zev", .module = zev_mod }},
+    });
+    const example_tests = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/intrinsics_examples.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "intrinsics_examples", .module = examples }},
+    }) });
+    b.step("test-intrinsics-examples", "Verify byte, pixel and PCM consumers of extended intrinsics").dependOn(&b.addRunArtifact(example_tests).step);
+    b.step("test-intrinsics-examples-compile", "Compile extended intrinsics consumers without executing foreign code").dependOn(&example_tests.step);
     const intrinsics = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("src/intrinsics/tests.zig"),
         .target = target,
@@ -18,6 +36,9 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
             .imports = &.{.{ .name = "zev", .module = zev_mod }},
         }),
     });
+    // Use the stock LLVM backend for packed x86 assembly, including Debug.
+    // Portable operation tests keep the default compiler backend.
+    if (target.result.cpu.arch == .x86_64) intrinsic_tests.use_llvm = true;
     const intrinsics_step = b.step("test-intrinsics", "Run ISA intrinsics on supported compiled targets");
     intrinsics_step.dependOn(&b.addRunArtifact(intrinsic_tests).step);
     intrinsics_step.dependOn(&b.top_level_steps.get("test-intrinsics-polynomial").?.step);
@@ -27,6 +48,63 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
     intrinsic_artifact_step.dependOn(&b.addInstallArtifact(intrinsic_tests, .{}).step);
 
     const intrinsics_negative_step = b.step("test-intrinsics-negative", "Reject ISA intrinsics outside their compiled target features");
+    for (0..6) |operation| {
+        const architecture: std.Target.Cpu.Arch = if (operation == 5) .aarch64 else .x86_64;
+        const sub = if (architecture == .aarch64) std.Target.aarch64.featureSet(&.{.neon}) else if (operation != 0) std.Target.x86.featureSet(&.{.sse2}) else std.Target.Cpu.Feature.Set.empty;
+        const baseline = b.resolveTargetQuery(.{ .cpu_arch = architecture, .os_tag = .linux, .abi = .musl, .cpu_model = .baseline, .cpu_features_sub = sub });
+        const lib = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = baseline, .optimize = optimize });
+        const options = b.addOptions();
+        options.addOption(usize, "operation", operation);
+        const mod = b.createModule(.{
+            .root_source_file = b.path("tests/negative_extended_intrinsics.zig"),
+            .target = baseline,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zev", .module = lib }},
+        });
+        mod.addOptions("negative_options", options);
+        const obj = b.addObject(.{ .name = b.fmt("extended-intrinsics-negative-{d}", .{operation}), .root_module = mod });
+        obj.expect_errors = .{ .contains = if (operation == 0) "zev shuffleBytes requires an x86_64 object compiled with ssse3" else if (operation == 5) "zev tableLookup requires an aarch64 object compiled with neon" else "zev packed integer instruction requires an x86_64 object compiled with sse2" };
+        intrinsics_negative_step.dependOn(&obj.step);
+    }
+    const self_hosted_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl, .cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64_v3 } });
+    const self_hosted_lib = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = self_hosted_target, .optimize = .Debug });
+    const self_hosted_options = b.addOptions();
+    self_hosted_options.addOption(usize, "operation", 0);
+    const self_hosted_module = b.createModule(.{
+        .root_source_file = b.path("tests/negative_extended_intrinsics.zig"),
+        .target = self_hosted_target,
+        .optimize = .Debug,
+        .imports = &.{.{ .name = "zev", .module = self_hosted_lib }},
+    });
+    self_hosted_module.addOptions("negative_options", self_hosted_options);
+    const self_hosted = b.addObject(.{ .name = "packed-self-hosted-negative", .root_module = self_hosted_module });
+    self_hosted.use_llvm = false;
+    self_hosted.expect_errors = .{ .contains = "zev x86 packed intrinsics require Zig's LLVM backend (-fllvm)" };
+    intrinsics_negative_step.dependOn(&self_hosted.step);
+    const extension_negative = b.step("test-ops-extension-negative", "Reject invalid extended operation element categories");
+    const extension_errors = [_][]const u8{
+        "zev table lookup requires u8 elements",
+        "zev integer operation requires integer elements",
+        "zev integer operation requires integer elements",
+        "zev floating operation requires floating elements",
+        "zev intToFloat requires integer input and floating output",
+        "zev intToFloat requires integer input and floating output",
+        "zev floatToIntSat requires integer output",
+    };
+    for (extension_errors, 0..) |message, operation| {
+        const options = b.addOptions();
+        options.addOption(usize, "operation", operation);
+        const mod = b.createModule(.{
+            .root_source_file = b.path("tests/negative_extended_ops.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zev", .module = zev_mod }},
+        });
+        mod.addOptions("negative_options", options);
+        const obj = b.addObject(.{ .name = b.fmt("extended-ops-negative-{d}", .{operation}), .root_module = mod });
+        obj.expect_errors = .{ .contains = message };
+        extension_negative.dependOn(&obj.step);
+    }
     const intrinsic_negatives = [_]struct { arch: std.Target.Cpu.Arch, message: []const u8 }{
         .{ .arch = .x86_64, .message = "zev carrylessMul requires an x86_64 object compiled with pclmul" },
         .{ .arch = .aarch64, .message = "zev dot product requires an aarch64 object compiled with dotprod" },

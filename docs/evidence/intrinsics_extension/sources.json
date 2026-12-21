@@ -1,0 +1,18 @@
+{
+  "schema": "zev.intrinsics-extension-sources/1",
+  "source_file_sha256": {
+    "src/block.zig": "cde5a741a73191b370bda149d31d5c67fef2bf18dfbba916f54018047704ea80",
+    "src/root.zig": "d6f856ccf37a7dd524acefcadb62b1bbe20d9b4121408d9e018c62a5743f34fd",
+    "src/ops/integer.zig": "a7b1bf9931d63ad6359aace4b8e1a16a4a85995ebfb5cf5c9a4d8d66f775a195",
+    "src/ops/lookup.zig": "49c76252d4bfdba1bc61bb864f407ef16469b862d289401b9424d762581dccae",
+    "src/ops/numeric.zig": "6ce716d7a694f63a68f4b316cc622027dc7a7fd6c258323f53f541112fcfd09b",
+    "src/ops/extended_tests.zig": "726f66ea255b11a8898b23e0dd00abebde61dcd71ec47bdb737f493016b2bd65",
+    "src/intrinsics/x86.zig": "150b9cca2ab420e94c3d680218e226c1483bd5e17ca31757b6b32330fff1ab3d",
+    "src/intrinsics/aarch64.zig": "a7afbc891a8fb6e8c4a2896fd5bf5c894dbf467ec2488d46b1f9a5e037a98feb",
+    "tests/intrinsics.zig": "a6262dfc6b84cde86d44805d50c6643248a6a7688bd933b2c6143871c5946930",
+    "examples/intrinsics.zig": "ef7d33f97a9374bf8cdbfc65fba2ff159ad0969175c77c470ca1e5040bc537ca",
+    "tests/intrinsics_examples.zig": "6f14b02dcca117791a1f91d8180a1229cc3bb3eb761d6e7d58d6b180c8037af0",
+    "tests/negative_extended_intrinsics.zig": "cef91b4060b7b0debb61041e9815e3578c884f028b15d947cb5520fb054de312",
+    "tests/negative_extended_ops.zig": "d44855d2e0db91aa2ed88e13d7f31626c60e259a67bb93d48859cdff94b80732"
+  }
+}

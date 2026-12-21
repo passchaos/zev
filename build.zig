@@ -123,6 +123,8 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     test_step.dependOn(memory_step);
     test_step.dependOn(&b.top_level_steps.get("test-intrinsics").?.step);
     test_step.dependOn(&b.top_level_steps.get("test-intrinsics-negative").?.step);
+    test_step.dependOn(&b.top_level_steps.get("test-intrinsics-examples").?.step);
+    test_step.dependOn(&b.top_level_steps.get("test-ops-extension-negative").?.step);
 
     const wasm = @import("src/build/wasm_tests.zig").add(b, optimize);
     const wasm_compile_step = wasm.compile;

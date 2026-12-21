@@ -1,0 +1,7 @@
+1/6 root.test_0...OK
+2/6 ops.extended_tests.test.extended byte lookup zeros every invalid index at every logical width...OK
+3/6 ops.extended_tests.test.extended high products and averages match wide scalar arithmetic...OK
+4/6 ops.extended_tests.test.extended eight-bit averages and products exhaust every operand pair...OK
+5/6 ops.extended_tests.test.extended ties-even preserves zeros NaN payloads and exact large values...OK
+6/6 ops.extended_tests.test.extended saturating conversions cover exact exclusive integer bounds...OK
+All 6 tests passed.

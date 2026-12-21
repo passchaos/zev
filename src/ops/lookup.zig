@@ -1,0 +1,43 @@
+const std = @import("std");
+const builtin = @import("builtin");
+const isa = @import("../intrinsics/root.zig");
+
+/// Dynamic byte lookup has one portable contract at every logical width.
+pub fn Of(comptime D: type) type {
+    return struct {
+        const V = D.V;
+        const N = D.N;
+
+        fn requireBytes() void {
+            if (D.T != u8) @compileError("zev table lookup requires u8 elements");
+        }
+
+        /// Index the entire vector; indices >= N produce zero. Sixteen-byte
+        /// targets use TBL or a zeroing PSHUFB combination when admitted.
+        pub inline fn tableLookup(table: V, indices: V) V {
+            requireBytes();
+            if (comptime N == 16 and builtin.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon))
+                return isa.aarch64.tableLookup(table, indices);
+            if (comptime N == 16 and builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3)) {
+                const zeroing = @select(u8, indices < D.splat(16), indices, D.splat(0x80));
+                return isa.x86.shuffleBytes(table, zeroing);
+            }
+            const values: [N]u8 = table;
+            const offsets: [N]u8 = indices;
+            var result: [N]u8 = @splat(0);
+            for (offsets, 0..) |offset, lane| {
+                if (offset < N) result[lane] = values[offset];
+            }
+            return result;
+        }
+
+        /// Index a followed by b; indices >= 2*N produce zero. The lookup is
+        /// global, including when N spans several physical SIMD registers.
+        pub inline fn tableLookup2(a: V, b: V, indices: V) V {
+            requireBytes();
+            // A wrapping subtraction puts indices below N out of the second
+            // table's range. N <= 64 keeps every out-of-range index invalid.
+            return tableLookup(a, indices) | tableLookup(b, indices -% D.splat(N));
+        }
+    };
+}
