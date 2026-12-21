@@ -1,0 +1,13 @@
+# 作用域保证与重新探测
+
+设计 §5/§6 要求进程共享 Plan 只使用调度范围内共同保证的能力。纯选择器此前允许 `host.scope = thread` 授权 `candidate.scope = process`，把线程事实提升成整个进程的保证；这不满足可复制、跨线程共享计划的契约。
+
+选择器现在要求候选与快照的作用域完全一致，并拒绝 unknown 候选。线程候选也可能依赖线程向量状态，进程快照不能建立这样的事实。因此 process/thread 双向不匹配都返回 `scope_mismatch`，普通 available/planned 策略退回基线，强选返回 `UnavailableProfile`。基线仍是独立的部署承诺。
+
+9 种 required/observed 组合逐一验证：只有 process/process 和 thread/thread 通过。线程事实对进程候选的拒绝还覆盖 0、127 和 usize 最大长度，available/planned 和 require 三种策略；纯选择器只产生 ID，不生成或调用机器码指针。
+
+真实 `probe(io)` 可重新创建冷启动快照。测试分别验证两个新快照保持编译基线的 yes/known 特性，且修改其作用域会使 `inspect` 返回 `InvalidHost`。已有快照复制和 seal 篡改拒绝测试继续通过。原版 Zig 0.16、本机 ReleaseSafe 的 11/11 dispatch 测试通过。
+
+库当前的公开可执行计划只使用进程候选。Linux x86 通过独立 CPUID 与所有 CPUinfo 记录交集建立进程范围，macOS AArch64 使用 sysctl，Linux AArch64 使用 HWCAP；失败保守回退。库没有改变亲和性或向量状态。调用方改变亲和性、向量许可或 VL 后必须重新调用 `probe`/`resolve`，旧快照不自动刷新。
+
+本批修正保证匹配和重新探测契约，不计为线程绑定、SVE/RVV VL 状态或 CPU 热插拔处理的完整实现；这些仍在完整设计清单中。
