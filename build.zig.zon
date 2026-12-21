@@ -11,6 +11,7 @@
         "docs",
         "package_test.zig",
         "src",
+        "tests",
         "tools",
         "README.md",
         ".gitignore",

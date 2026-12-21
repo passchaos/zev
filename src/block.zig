@@ -1,0 +1,280 @@
+const std = @import("std");
+const masks = @import("mask.zig");
+
+/// Every explicit width is an element count.
+pub const Width = union(enum) { native, cap: usize, fixed: usize };
+
+pub fn requireElement(comptime Element: type) void {
+    if (Element != u8 and Element != i8 and Element != u16 and Element != i16 and
+        Element != u32 and Element != i32 and Element != u64 and Element != i64 and
+        Element != f32 and Element != f64)
+        @compileError("zev elements must be u8/i8/u16/i16/u32/i32/u64/i64/f32/f64");
+}
+
+fn floorPowerOfTwo(comptime n: usize) usize {
+    var result: usize = 1;
+    while (result <= n / 2) result *= 2;
+    return result;
+}
+
+fn laneCount(comptime Element: type, comptime width: Width) usize {
+    @setEvalBranchQuota(10_000);
+    requireElement(Element);
+    switch (width) {
+        .fixed => |fixed| {
+            if (fixed == 0 or fixed > 64 or fixed & (fixed - 1) != 0)
+                @compileError("zev fixed width must be a power of two from 1 through 64");
+            return fixed;
+        },
+        else => {},
+    }
+    const native = floorPowerOfTwo(@min(std.simd.suggestVectorLength(Element) orelse 1, 512 / @bitSizeOf(Element)));
+    return switch (width) {
+        .native => native,
+        .cap => |cap| if (cap == 0) @compileError("zev cap must be positive") else floorPowerOfTwo(@min(native, cap)),
+        .fixed => unreachable,
+    };
+}
+
+/// A zero-state namespace over Zig's native vector type.
+pub fn Block(comptime Element: type, comptime width: Width) type {
+    const lanes = laneCount(Element, width);
+    return struct {
+        const Self = @This();
+        pub const T = Element;
+        pub const N = lanes;
+        pub const V = @Vector(N, T);
+        pub const Mask = masks.Of(Self);
+        pub const Indices = @Vector(N, usize);
+        const ops = @import("ops.zig").Of(Self);
+        pub const popCount = ops.popCount;
+        pub const clz = ops.clz;
+        pub const ctz = ops.ctz;
+        pub const byteSwap = ops.byteSwap;
+        pub const bitReverse = ops.bitReverse;
+        pub const shiftLeft = ops.shiftLeft;
+        pub const shiftRight = ops.shiftRight;
+        pub const rotateLeft = ops.rotateLeft;
+        pub const rotateRight = ops.rotateRight;
+        pub const saturatingAdd = ops.saturatingAdd;
+        pub const saturatingSub = ops.saturatingSub;
+        pub const saturatingAbs = ops.saturatingAbs;
+        pub const fusedMulAdd = ops.fusedMulAdd;
+        pub const sqrt = ops.sqrt;
+        pub const floor = ops.floor;
+        pub const ceil = ops.ceil;
+        pub const trunc = ops.trunc;
+        pub const round = ops.round;
+        pub const minNumber = ops.minNumber;
+        pub const maxNumber = ops.maxNumber;
+        pub const wideningMul = ops.wideningMul;
+        pub const pairwiseWideningAdd = ops.pairwiseWideningAdd;
+        pub const interleaveLow = ops.interleaveLow;
+        pub const interleaveHigh = ops.interleaveHigh;
+        pub const deinterleaveEven = ops.deinterleaveEven;
+        pub const deinterleaveOdd = ops.deinterleaveOdd;
+        pub const compress = ops.compress;
+        pub const expand = ops.expand;
+
+        pub fn rebind(comptime U: type) type {
+            return Block(U, .{ .fixed = N });
+        }
+
+        pub fn repartition(comptime U: type) type {
+            requireElement(U);
+            if (N * @bitSizeOf(T) % @bitSizeOf(U) != 0)
+                @compileError("zev repartition requires an integral element count");
+            return Block(U, .{ .fixed = N * @bitSizeOf(T) / @bitSizeOf(U) });
+        }
+
+        pub inline fn splat(value: T) V {
+            return @splat(value);
+        }
+
+        pub inline fn eq(a: V, b: V) Mask {
+            return .{ .lanes = a == b };
+        }
+        pub inline fn ne(a: V, b: V) Mask {
+            return .{ .lanes = a != b };
+        }
+        pub inline fn lt(a: V, b: V) Mask {
+            return .{ .lanes = a < b };
+        }
+        pub inline fn le(a: V, b: V) Mask {
+            return .{ .lanes = a <= b };
+        }
+        pub inline fn gt(a: V, b: V) Mask {
+            return .{ .lanes = a > b };
+        }
+        pub inline fn ge(a: V, b: V) Mask {
+            return .{ .lanes = a >= b };
+        }
+        pub inline fn select(mask: Mask, yes: V, no: V) V {
+            return mask.select(yes, no);
+        }
+
+        /// Only element alignment is required. The slice must contain N elements.
+        pub inline fn load(src: []const T) V {
+            return src[0..N].*;
+        }
+
+        pub inline fn store(dst: []T, value: V) void {
+            dst[0..N].* = value;
+        }
+
+        pub const Full = struct {
+            offset: usize,
+            pub inline fn load(self: Full, src: []const T) V {
+                return Self.load(src[self.offset..]);
+            }
+            pub inline fn store(self: Full, dst: []T, value: V) void {
+                Self.store(dst[self.offset..], value);
+            }
+        };
+
+        pub const Tail = struct {
+            offset: usize,
+            len: usize,
+
+            /// Reads exactly len elements. Fill does not suppress later arithmetic.
+            pub inline fn loadOr(self: Tail, src: []const T, fill: T) V {
+                std.debug.assert(self.len > 0 and self.len < N);
+                var result: [N]T = @splat(fill);
+                @memcpy(result[0..self.len], src[self.offset..][0..self.len]);
+                return result;
+            }
+
+            /// Writes exactly len elements, leaving adjacent elements untouched.
+            pub inline fn store(self: Tail, dst: []T, value: V) void {
+                std.debug.assert(self.len > 0 and self.len < N);
+                const values: [N]T = value;
+                @memcpy(dst[self.offset..][0..self.len], values[0..self.len]);
+            }
+
+            pub inline fn active(self: Tail) Mask {
+                var result: @Vector(N, bool) = undefined;
+                inline for (0..N) |i| result[i] = i < self.len;
+                return .{ .lanes = result };
+            }
+        };
+
+        pub const Chunks = struct {
+            len: usize,
+            offset: usize = 0,
+
+            pub inline fn full(self: *Chunks) ?Full {
+                if (self.len - self.offset < N) return null;
+                const result: Full = .{ .offset = self.offset };
+                self.offset += N;
+                return result;
+            }
+
+            /// Call after exhausting full(). The remainder is delivered once.
+            pub inline fn tail(self: *Chunks) ?Tail {
+                const remaining = self.len - self.offset;
+                std.debug.assert(remaining < N);
+                if (remaining == 0) return null;
+                const result: Tail = .{ .offset = self.offset, .len = remaining };
+                self.offset = self.len;
+                return result;
+            }
+        };
+
+        pub inline fn chunks(len: usize) Chunks {
+            return .{ .len = len };
+        }
+
+        /// Stable compaction. The destination must have at least mask.count() elements.
+        /// This portable implementation writes one selected lane at a time.
+        pub inline fn compressStore(dst: []T, mask: Mask, value: V) usize {
+            std.debug.assert(dst.len >= mask.count());
+            const selected: [N]bool = mask.lanes;
+            const values: [N]T = value;
+            var written: usize = 0;
+            for (0..N) |i| {
+                if (selected[i]) {
+                    dst.ptr[written] = values[i];
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        /// Indices are element offsets. Inactive lanes never form an address.
+        pub inline fn gather(src: []const T, indices: Indices, active: Mask, fill: T) V {
+            const selected: [N]bool = active.lanes;
+            const offsets: [N]usize = indices;
+            var result: [N]T = @splat(fill);
+            for (0..N) |i| if (selected[i]) {
+                std.debug.assert(offsets[i] < src.len);
+                result[i] = src.ptr[offsets[i]];
+            };
+            return result;
+        }
+
+        /// Ordered portable scatter: later active lanes overwrite repeated indices.
+        pub inline fn scatter(dst: []T, indices: Indices, active: Mask, value: V) void {
+            const selected: [N]bool = active.lanes;
+            const offsets: [N]usize = indices;
+            const values: [N]T = value;
+            for (0..N) |i| if (selected[i]) {
+                std.debug.assert(offsets[i] < dst.len);
+                dst.ptr[offsets[i]] = values[i];
+            };
+        }
+
+        pub inline fn widen(comptime U: type, value: V) rebind(U).V {
+            requireElement(U);
+            if (@bitSizeOf(U) <= @bitSizeOf(T)) @compileError("zev widen requires wider elements");
+            return switch (@typeInfo(T)) {
+                .int => if (@typeInfo(U) == .int) blk: {
+                    if (@typeInfo(T).int.signedness != @typeInfo(U).int.signedness)
+                        @compileError("zev widen preserves signedness");
+                    break :blk @intCast(value);
+                } else @compileError("zev widen preserves numeric category"),
+                .float => if (@typeInfo(U) == .float) @floatCast(value) else @compileError("zev widen preserves numeric category"),
+                else => unreachable,
+            };
+        }
+
+        /// Saturating integer conversion, distinct from truncation and bit reinterpretation.
+        pub inline fn narrowSat(comptime U: type, value: V) rebind(U).V {
+            requireElement(U);
+            if (@typeInfo(T) != .int or @typeInfo(U) != .int or @bitSizeOf(U) >= @bitSizeOf(T))
+                @compileError("zev narrowSat requires a narrower integer element");
+            var result: rebind(U).V = undefined;
+            const Wide = i128;
+            inline for (0..N) |i| {
+                const scalar: Wide = value[i];
+                result[i] = @intCast(@min(@max(scalar, @as(Wide, std.math.minInt(U))), @as(Wide, std.math.maxInt(U))));
+            }
+            return result;
+        }
+
+        pub inline fn narrowWrap(comptime U: type, value: V) rebind(U).V {
+            requireElement(U);
+            if (@typeInfo(T) != .int or @typeInfo(U) != .int or @bitSizeOf(U) >= @bitSizeOf(T))
+                @compileError("zev narrowWrap requires a narrower integer element");
+            const Unsigned = @Vector(N, @Int(.unsigned, @bitSizeOf(U)));
+            const bits: @Vector(N, @Int(.unsigned, @bitSizeOf(T))) = @bitCast(value);
+            return @bitCast(@as(Unsigned, @truncate(bits)));
+        }
+
+        pub inline fn bitReinterpret(comptime U: type, value: V) repartition(U).V {
+            return @bitCast(value);
+        }
+
+        /// Compile-time permutation. Indices are lanes, independent of physical registers.
+        pub inline fn shuffle(value: V, comptime indices: [N]usize) V {
+            const permutation = comptime blk: {
+                var result: [N]i32 = undefined;
+                for (indices, 0..) |index, i| {
+                    if (index >= N) @compileError("zev shuffle index is outside the vector");
+                    result[i] = @intCast(index);
+                }
+                break :blk result;
+            };
+            return @shuffle(T, value, undefined, permutation);
+        }
+    };
+}

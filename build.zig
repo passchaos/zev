@@ -30,6 +30,83 @@ pub fn build(b: *std.Build) void {
 
     const lib_tests = b.addTest(.{ .root_module = zev_mod });
     const run_lib_tests = b.addRunArtifact(lib_tests);
+    const core_step = b.step("test-core", "Test Block, masks, safe tails and portable algorithms");
+    core_step.dependOn(&run_lib_tests.step);
+    const core_compile_step = b.step("test-core-compile", "Compile core tests without running target code");
+    core_compile_step.dependOn(&lib_tests.step);
+
+    const memory_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/guard_pages.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{.{ .name = "zev", .module = zev_mod }},
+        }),
+    });
+    const memory_step = b.step("test-memory", "Verify SIMD access against protected pages");
+    memory_step.dependOn(&b.addRunArtifact(memory_tests).step);
+
+    const intrinsic_tests = b.addTest(.{
+        .name = "zev-intrinsics-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/intrinsics.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zev", .module = zev_mod }},
+        }),
+    });
+    const intrinsics_step = b.step("test-intrinsics", "Run ISA intrinsics on supported compiled targets");
+    intrinsics_step.dependOn(&b.addRunArtifact(intrinsic_tests).step);
+    const intrinsics_compile_step = b.step("test-intrinsics-compile", "Compile ISA intrinsic tests without executing target code");
+    intrinsics_compile_step.dependOn(&intrinsic_tests.step);
+    const intrinsic_artifact_step = b.step("intrinsics-artifact", "Install the ISA test executable for instruction inspection");
+    intrinsic_artifact_step.dependOn(&b.addInstallArtifact(intrinsic_tests, .{}).step);
+
+    const intrinsics_negative_step = b.step("test-intrinsics-negative", "Reject ISA intrinsics outside their compiled target features");
+    const intrinsic_negatives = [_]struct { arch: std.Target.Cpu.Arch, message: []const u8 }{
+        .{ .arch = .x86_64, .message = "zev carrylessMul requires an x86_64 object compiled with pclmul" },
+        .{ .arch = .aarch64, .message = "zev dot product requires an aarch64 object compiled with dotprod" },
+    };
+    for (intrinsic_negatives) |negative| {
+        const baseline = b.resolveTargetQuery(.{ .cpu_arch = negative.arch, .os_tag = .linux, .abi = .musl, .cpu_model = .baseline });
+        const lib = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = baseline, .optimize = optimize });
+        const mod = b.createModule(.{
+            .root_source_file = b.path("tests/negative_intrinsics.zig"),
+            .target = baseline,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zev", .module = lib }},
+        });
+        const obj = b.addObject(.{ .name = b.fmt("intrinsics-negative-{s}", .{@tagName(negative.arch)}), .root_module = mod });
+        obj.expect_errors = .{ .contains = negative.message };
+        intrinsics_negative_step.dependOn(&obj.step);
+    }
+
+    const negative_step = b.step("test-core-negative", "Verify core compile-time rejection contracts");
+    const expected_errors = [_][]const u8{
+        "zev elements must be u8/i8/u16/i16/u32/i32/u64/i64/f32/f64",
+        "zev cap must be positive",
+        "zev fixed width must be a power of two from 1 through 64",
+        "zev fixed width must be a power of two from 1 through 64",
+        "zev repartition requires an integral element count",
+        "expected type 'mask.Of(block.Block(u8,.{ .fixed = 4 }))', found 'mask.Of(block.Block(u16,.{ .fixed = 4 }))'",
+        "integer sums require sumOrderedAs/sumTreeAs with explicit overflow semantics",
+        "zev shuffle index is outside the vector",
+    };
+    for (expected_errors, 0..) |message, i| {
+        const config = b.addOptions();
+        config.addOption(usize, "case", i);
+        const mod = b.createModule(.{
+            .root_source_file = b.path("tests/negative_core.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zev", .module = zev_mod }},
+        });
+        mod.addOptions("negative_config", config);
+        const obj = b.addObject(.{ .name = b.fmt("core-negative-{d}", .{i}), .root_module = mod });
+        obj.expect_errors = .{ .contains = message };
+        negative_step.dependOn(&obj.step);
+    }
 
     const exe_tests = b.addTest(.{ .root_module = exe.root_module });
     const run_exe_tests = b.addRunArtifact(exe_tests);
@@ -43,6 +120,9 @@ pub fn build(b: *std.Build) void {
         }),
     });
     const run_package_tests = b.addRunArtifact(package_tests);
+    const package_step = b.step("test-package", "Verify public package metadata and the consumer demo");
+    package_step.dependOn(&run_package_tests.step);
+    package_step.dependOn(&run_exe_tests.step);
 
     const signed_tag_tool_tests = b.addTest(.{
         .root_module = b.createModule(.{
@@ -58,6 +138,10 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_exe_tests.step);
     test_step.dependOn(&run_package_tests.step);
     test_step.dependOn(&run_signed_tag_tool_tests.step);
+    test_step.dependOn(negative_step);
+    test_step.dependOn(memory_step);
+    test_step.dependOn(intrinsics_step);
+    test_step.dependOn(intrinsics_negative_step);
 
     const wasm_test_query: std.Target.Query = .{
         .cpu_arch = .wasm32,
@@ -298,11 +382,18 @@ pub fn build(b: *std.Build) void {
     const bench_options = b.addOptions();
     bench_options.addOption([]const u8, "highway_backend", if (highway_path) |_| "google-highway" else "compat-shim");
 
+    // Historical prototype benchmarks remain reproducible without exposing their API
+    // through the new portable kernel package.
+    const prototype_mod = b.createModule(.{
+        .root_source_file = b.path("bench/prototype.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
     const bench_mod = b.createModule(.{
         .root_source_file = b.path("bench/compare.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "zev", .module = zev_mod }},
+        .imports = &.{.{ .name = "zev", .module = prototype_mod }},
     });
     bench_mod.addOptions("bench_options", bench_options);
     bench_mod.addIncludePath(if (highway_path) |path| .{ .cwd_relative = path } else b.path("tools/highway_compat"));
@@ -317,7 +408,8 @@ pub fn build(b: *std.Build) void {
         .name = "zev-bench",
         .root_module = bench_mod,
     });
-    b.installArtifact(bench_exe);
+    const install_bench_step = b.step("install-prototype-bench", "Build and install the historical prototype benchmark");
+    install_bench_step.dependOn(&b.addInstallArtifact(bench_exe, .{}).step);
 
     const bench_step = b.step("bench", "Run zev-vs-Highway comparison benchmarks");
     const bench_cmd = b.addRunArtifact(bench_exe);

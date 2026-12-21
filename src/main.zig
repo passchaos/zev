@@ -1,27 +1,15 @@
 const std = @import("std");
-const Io = std.Io;
+const z = @import("zev");
 
-const zev = @import("zev");
-
-pub fn main(init: std.process.Init) !void {
-    const io = init.io;
-
-    var stdout_buffer: [1024]u8 = undefined;
-    var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
-    const stdout = &stdout_file_writer.interface;
-
-    const V = zev.Fixed(f32, 128);
-    const input = [_]f32{ 1, 2, 3, 4 };
-    const y = V.load(&input).mulAdd(V.splat(2), V.splat(1));
-
-    try stdout.print("zev {s} on {s}\n", .{ zev.version, zev.targetSummary() });
-    try stdout.print("Fixed(f32, 128): lanes={}, result={any}\n", .{ V.lane_count, y.toArray() });
-    try stdout.flush();
+fn starts(comptime D: type, value: D.V) D.Mask {
+    return D.ne(value & D.splat(0xc0), D.splat(0x80));
 }
 
-test "demo vector" {
-    const V = zev.Fixed(u8, 128);
-    const v = V.iota(0, 1).addScalar(1);
-    try std.testing.expectEqual(@as(u8, 1), v.lane(0));
-    try std.testing.expectEqual(@as(u8, 16), v.lane(15));
+pub fn main() void {
+    const text = "Zig 和 SIMD";
+    std.debug.print("zev {s}: {d} codepoint starts\n", .{ z.version, z.countIf(u8, text, starts) });
+}
+
+test "demo counts UTF-8 starts" {
+    try std.testing.expectEqual(@as(usize, 10), z.countIf(u8, "Zig 和 SIMD", starts));
 }

@@ -99,6 +99,7 @@ Zev 只有两个面向使用者的入口：**写内核的 `zev` 包，构建内�
 - [Google Highway：设计原则](https://google.github.io/highway/en/master/design_philosophy.html)与[快速参考](https://google.github.io/highway/en/master/quick_reference.html)：借鉴描述符、独立 mask、按目标重编译同一算法以及把分派提到外层。Zev 用 Zig 类型函数和独立编译步骤替代反复包含头文件、宏和目标命名空间。
 - [Oma](https://github.com/ATTron/oma) 与[作者的设计说明](https://ziggit.dev/t/oma-runtime-simd-dispatch-for-zig/14438)：借鉴单文件注册、每档生成包装、显式解析有类型的函数指针。Zev 不把所有 `pub` 函数自动变成导出，也不把可变的 SIMD 类型放进跨目标签名。
 - [Arch](https://baskingspot.dev/arch/) 与[版本记录](https://baskingspot.dev/arch/changelog/)：借鉴用数据描述 CPU 档位、清单校验、生成具名接口、直接编译快路径和指令审计。Zev 默认显式生成调用计划，不依赖 ELF/Mach-O/COFF 启动钩子；只展开受支持的 Zig 类型，不引入通用机器字打包协议。
+- [Fearless SIMD](https://github.com/linebender/fearless_simd)：借鉴能力证明与执行边界分离、固定/native 宽度并存、明确的快速/精确数值契约和逐后端差分测试。其 `Simd` token 与 `target_feature` 是 Rust 的实现方式；Zev 用独立目标对象隔离机器码，按入口和输入长度生成调用计划。
 - [Zig 0.16 向量](https://ziglang.org/documentation/0.16.0/#Vectors)和[构建系统](https://ziglang.org/learn/build-system/)是实现底座。上述项目是设计参考，不是运行时依赖；消费方无需 C++、外部生成器、编译器补丁或 JIT。
 
 Zev 不做张量框架、任务调度器、GPU 运行时或自动改写任意 Zig 程序的编译器。CPU 多版本解决的是**同一架构、同一 ABI** 下的能力差异。不同架构分别构建；CUDA、Metal 的数据驻留、提交和同步不伪装成一次 CPU 分派。
@@ -138,6 +139,8 @@ Zev 不做张量框架、任务调度器、GPU 运行时或自动改写任意 Zi
 - 浮点默认严格，普通乘加和显式 `@mulAdd` 不可互换。`sumOrdered` 从正零按下标递增累加；`sumTree` 每轮相邻配对相加，奇数个时最后一项原样进入下一轮，空输入返回正零。两种顺序都不依赖 lane 数。允许其他重排或近似的入口必须单独声明误差准则。不同 ISA 不得暗中改变舍入、NaN、符号零、极值并列规则或进程浮点环境。
 - 以 `argmax` 为例，若要求分数逐位等于参考实现，返回相同下标仍不够。以 `countStarts` 为例，补零的无效字节也会被识别为起始字节，因此计数必须与有效掩码相交，或逐个处理余项。
 - 算法作者可在**内核内部**调用目标专用 Zig、intrinsic 或汇编。通用操作先有标量语义，再做 `@Vector` 实现，最后用实测支持专用替换。文档标明后端是直接指令、组合操作还是逐 lane 模拟，不能把存在函数名当作硬件加速。
+
+首批额外原语与直接 ISA 接口见 [intrinsics 清单](intrinsics.md)。直接指令入口在编译期核对当前对象的架构与必需特性；通用发行模式还须经过真实硬件探测与运行时计划。可移植位运算、重排和显式浮点操作与直接 ISA 指令分别标注实现方式，分别验证。
 
 <a id="build"></a>
 
