@@ -4,6 +4,8 @@
 
 实现正在按目标设计推进。当前提供 SIMD 核心、`addKernels`、独立目标对象、硬件探测、按入口和长度选择的具名 `Plan`。完整指令审计、更多平台的运行证据和性能校准仍在推进，状态见实现清单。
 
+生成模块提供基于源码、配置和实际对象的 `build_id`。`zev.auditKernels(b, exe, text)` 可将对象与最终产物的 ISA 检查加入构建；审计方法与当前范围见 [构建身份与指令审计](docs/evidence/identity_and_isa.md)。
+
 额外原语与直接 ISA 接口见 [intrinsics 说明](docs/intrinsics.md)。可移植层包含位计数、移位/旋转、宽化、饱和、重排和显式浮点操作；直接接口目前包含 x86 PCLMULQDQ 与 AArch64 UDOT/SDOT。
 
 ## 写一个普通 Zig 内核

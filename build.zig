@@ -2,6 +2,7 @@ const std = @import("std");
 const package = @import("build.zig.zon");
 pub const addKernels = @import("src/build/kernels.zig").addKernels;
 pub const KernelOptions = @import("src/build/kernels.zig").Options;
+pub const auditKernels = @import("src/build/kernels.zig").auditKernels;
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});

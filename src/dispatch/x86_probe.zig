@@ -21,7 +21,7 @@ fn cpuid(leaf: u32) Leaf {
 }
 
 /// Kept out of line. Every caller first proves XSAVE, OSXSAVE and AVX bits.
-pub noinline fn readXcr0() u64 {
+noinline fn readXcr0() u64 {
     var low: u32 = undefined;
     var high: u32 = undefined;
     asm volatile ("xgetbv"
@@ -30,6 +30,17 @@ pub noinline fn readXcr0() u64 {
         : [_] "{ecx}" (@as(u32, 0)),
     );
     return @as(u64, high) << 32 | low;
+}
+
+/// Owns the real CPUID check so the instruction exception has one auditable edge.
+pub noinline fn readXcr0IfEnabled() u64 {
+    if (cpuid(0).eax < 1) return 0;
+    const flags = asm volatile ("movl $1, %%eax\n\txorl %%ecx, %%ecx\n\tcpuid"
+        : [_] "={ecx}" (-> u32),
+        :
+        : .{ .eax = true, .ebx = true, .edx = true });
+    if (flags & 0x1c000000 != 0x1c000000) return 0;
+    return readXcr0();
 }
 
 pub fn probe(io: std.Io, host: *m.Evidence) void {
@@ -57,7 +68,7 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
     host.avx = .no;
     host.avx512 = .no;
     if (host.xsave == .yes and one.ecx & (1 << 28) != 0) {
-        const xcr0 = readXcr0();
+        const xcr0 = readXcr0IfEnabled();
         host.avx = if (xcr0 & 0x6 == 0x6) .yes else .no;
         host.avx512 = if (xcr0 & 0xe6 == 0xe6) .yes else .no;
     }

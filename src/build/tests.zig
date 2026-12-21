@@ -21,9 +21,24 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     };
     const step = b.step("test-kernels", "Run generated kernel consumers in direct and runtime modes");
     const package_step = b.step("test-kernels-package", "Verify independent package usage and invalid build configurations");
+    const release_compile_step = b.step("check-release-tools-compile", "Compile release tools without running foreign binaries");
+    const release_options = b.addOptions();
+    release_options.addOption([]const u8, "version", "0.1.0");
+    const release_mod = b.createModule(.{ .root_source_file = b.path("tools/check_release_tag.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "zev", .module = dep.module("zev") }} });
+    release_mod.addOptions("release_options", release_options);
+    const release = b.addExecutable(.{ .name = "release-tool-compile", .root_module = release_mod });
+    const signed_release = b.addExecutable(.{ .name = "signed-tool-compile", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/check_signed_tag.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    release_compile_step.dependOn(&release.step);
+    release_compile_step.dependOn(&signed_release.step);
     const package_check = b.addSystemCommand(&.{ "python3", "tools/check_kernel_package.py", "--zig", b.graph.zig_exe, "--repo", b.build_root.path orelse "." });
     package_step.dependOn(&package_check.step);
     const compile_step = b.step("test-kernels-compile", "Compile and link generated kernels without running target code");
+    const audit_step = b.step("test-kernels-audit", "Audit object and final artifact ISA requirements");
+    const artifacts_step = b.step("kernel-audit-artifacts", "Install kernel audit executables");
     const dispatch = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("src/dispatch/tests.zig"),
         .target = target,
@@ -63,8 +78,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     };
     for (sources, 0..) |bad, i| {
         const module = kernels.addKernels(b, dep, .{ .name = b.fmt("source-negative-{d}", .{i}), .source = b.path(b.fmt("tests/kernels/{s}", .{bad.file})), .target = target, .optimize = optimize, .mode = .direct }, .{ .countStarts = fn ([]const u8) usize });
-        const consumer = b.createModule(.{ .root_source_file = b.path("tests/kernels/force_source.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "text", .module = module }} });
-        const obj = b.addObject(.{ .name = b.fmt("source-negative-{d}", .{i}), .root_module = consumer });
+        const obj = kernels.validationArtifact(b, module);
         obj.expect_errors = .{ .contains = bad.error_message };
         negative_step.dependOn(&obj.step);
     }
@@ -83,5 +97,13 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         }) });
         step.dependOn(&b.addRunArtifact(consumer).step);
         compile_step.dependOn(&consumer.step);
+        const exe = b.addExecutable(.{ .name = b.fmt("zev-kernel-audit-{d}", .{i}), .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/kernels/audit_main.zig"),
+            .target = resolved,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "text", .module = generated }},
+        }) });
+        artifacts_step.dependOn(&b.addInstallArtifact(exe, .{}).step);
+        audit_step.dependOn(&kernels.auditKernels(b, exe, generated).step);
     }
 }

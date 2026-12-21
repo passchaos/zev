@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,15 +15,17 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const dep = b.dependency("zev", .{ .target = target, .optimize = optimize });
+    const helper = b.createModule(.{ .root_source_file = b.path("helper/root.zig"), .target = target, .optimize = optimize });
+    const imports: []const std.Build.Module.Import = &.{.{ .name = "helper", .module = helper }};
     const api = API;
     const options: zev.KernelOptions = .{ .name = "text", .source = b.path("kernels.zig"), .target = target,
-        .optimize = optimize, .mode = MODE, .observe_calls = true };
+        .optimize = optimize, .mode = MODE, .observe_calls = true, .imports = imports };
     const text = zev.addKernels(b, dep, options, api);
     const same = zev.addKernels(b, dep, options, api);
     if (same != text) @panic("identical registration did not reuse its module");
     EXTRA
     const other = zev.addKernels(b, dep, .{ .name = "text", .namespace = "other",
-        .source = b.path("kernels.zig"), .target = target, .optimize = optimize }, api);
+        .source = b.path("kernels.zig"), .target = target, .optimize = optimize, .imports = imports }, api);
     const exe = b.addExecutable(.{ .name = "consumer", .root_module = b.createModule(.{
         .root_source_file = b.path("main.zig"), .target = target, .optimize = optimize,
         .imports = &.{ .{ .name = "text", .module = text }, .{ .name = "other", .module = other },
@@ -37,7 +40,8 @@ API = '''.{ .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 
 
 SOURCE = r'''
 const z = @import("zev");
-pub fn countStarts(bytes: []const u8) usize { return z.countIf(u8, bytes, starts); }
+const helper = @import("helper");
+pub fn countStarts(bytes: []const u8) usize { return z.countIf(u8, bytes, starts) + helper.zero; }
 pub fn starts(comptime D: type, x: D.V) D.Mask { return D.ne(x & D.splat(0xc0), D.splat(0x80)); }
 '''
 
@@ -59,6 +63,7 @@ pub fn main(init: std.process.Init) !void {
     if (z.countIf(u8, &input, starts) != 129) return error.BadSharedModule;
     std.debug.print("external package mode={s} reason={s} selected={s} observed=1\n", .{
         @tagName(text.Manifest.mode), @tagName(text.Manifest.reason), @tagName(selected) });
+    std.debug.print("build_id={s}\n", .{text.build_id});
 }
 '''
 
@@ -92,16 +97,30 @@ def main():
             '.fingerprint = 0x0a66cf0a904649a3, .minimum_zig_version = "0.16.0", '
             f'.dependencies = .{{ .zev = .{{ .path = {path} }} }}, .paths = .{{ "" }} }}')
         (directory / "kernels.zig").write_text(SOURCE)
+        (directory / "helper").mkdir()
+        (directory / "helper/root.zig").write_text("pub const zero: usize = 0;\n")
         (directory / "main.zig").write_text(MAIN)
         (directory / "build.zig").write_text(build_text())
         execute(args.zig, directory, [])
         baseline = execute(args.zig, directory, ["-Dcpu=baseline"])
+        def identity(output):
+            return re.search(r"build_id=([0-9a-f]{64})", output).group(1)
+        unchanged = execute(args.zig, directory, ["-Dcpu=baseline"])
+        if identity(unchanged) != identity(baseline):
+            raise RuntimeError("unchanged build identity was unstable")
         (directory / "build.zig").write_text(build_text(api=API.replace("prefer_from = 64", "prefer_from = 128")))
         cached = execute(args.zig, directory, ["-Dcpu=baseline"])
         objects = [line for line in cached.splitlines() if "compile obj zev-" in line and "more reused" not in line]
         if (not objects and "mode=runtime" in cached) or any("cached" not in line and "reused" not in line for line in objects):
             raise RuntimeError("changing only performance cuts recompiled kernel objects\n" + cached)
         print("external performance-only change reused kernel objects: " + ("passed" if objects else "not applicable to direct target"), flush=True)
+        if identity(cached) == identity(baseline):
+            raise RuntimeError("changed plan did not change build identity")
+        (directory / "helper/root.zig").write_text("pub const zero: usize = 0;\n// dependency provenance changed\n")
+        dependency = execute(args.zig, directory, ["-Dcpu=baseline"])
+        if identity(dependency) == identity(cached):
+            raise RuntimeError("dependency source change was absent from build identity")
+        print("external stable identity and dependency identity changes: passed", flush=True)
         cases = [
             ("native_runtime", build_text(mode=".runtime"), ["-Dcpu=native"], "zev runtime unavailable: native_target"),
             ("no_candidates", build_text(api='.{ .countStarts = .{ .signature = fn ([]const u8) usize, .cases = .{} } }', mode=".runtime"), ["-Dcpu=baseline"], "zev runtime unavailable: " + ("unsupported_platform" if "reason=unsupported_platform" in baseline else "no_candidates")),

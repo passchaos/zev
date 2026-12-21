@@ -42,7 +42,7 @@ Linux x86 的 CPUID 结果与所有在线 CPU 的 `/proc/cpuinfo` flags 取交�
 
 ## 仍待补齐
 
-完整对象/最终产物指令审计、低报负例、真实 Linux 执行、更多 profile/platform 运行证据、静态库重复嵌入、性能对照与默认策略校准仍待完成。当前 `manifest_id` 关联规范配置；`build_id` 为 null，尚未用最终对象与链接产物的摘要替代。
+本批之后已增加构建身份、对象/最终产物指令审计和实际对象低报负例，见 [identity_and_isa.md](identity_and_isa.md)。真实 Linux 执行、更多 profile/platform 运行证据、静态库重复嵌入、完整优化矩阵和性能校准仍待完成。
 
 依赖图验证提供一个同时引用 Zev 的辅助模块，在编译期核对它与内核的完整 CPU 特性集合及向量宽度；native、baseline、Linux AArch64 与 x86 v3 的构建均通过。
 

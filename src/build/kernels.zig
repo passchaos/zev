@@ -4,6 +4,8 @@ const abi = @import("abi.zig");
 const text = @import("text.zig");
 const profiles = @import("profiles.zig");
 const graph = @import("graph.zig");
+const build_identity = @import("identity.zig");
+const audit = @import("audit.zig");
 
 pub const Options = struct {
     name: []const u8,
@@ -19,7 +21,7 @@ pub const Options = struct {
 
 const Case = struct { profile: m.Profile, entry: []const u8, requires_len: usize = 0, prefer_from: ?usize = null, target: std.Build.ResolvedTarget, need: m.Features };
 const Entry = struct { name: []const u8, sig: abi.Signature, length_arg: ?usize, cases: std.ArrayList(Case) = .empty };
-const Record = struct { b: *std.Build, key: []const u8, fingerprint: []const u8, module: *std.Build.Module };
+const Record = struct { b: *std.Build, key: []const u8, fingerprint: []const u8, module: *std.Build.Module, dep: *std.Build.Dependency, audit: audit.Description };
 var records: std.ArrayList(Record) = .empty;
 const ImplRecord = struct { b: *std.Build, key: []const u8, module: *std.Build.Module };
 var implementations: std.ArrayList(ImplRecord) = .empty;
@@ -96,7 +98,7 @@ fn collect(b: *std.Build, options: Options, comptime api: anytype) []Entry {
         const bare = @TypeOf(value) == type;
         const Signature = if (bare) value else value.signature;
         entries[i] = .{ .name = field.name, .sig = abi.parse(b, Signature), .length_arg = if (!bare and @hasField(@TypeOf(value), "length_arg")) value.length_arg else null };
-        inline for (.{ "direct", "Plan", "Policy", "Manifest", "Kernel", "resolve", "resolveWith", "probe", "explain", "Profile", "manifest_id" }) |reserved|
+        inline for (.{ "direct", "Plan", "Policy", "Manifest", "Kernel", "resolve", "resolveWith", "probe", "explain", "Profile", "manifest_id", "build_id", "object_ids" }) |reserved|
             if (std.mem.eql(u8, field.name, reserved)) std.debug.panic("zev reserved kernel name: {s}", .{field.name});
         if (entries[i].length_arg) |arg| {
             if (arg >= entries[i].sig.params.len or !entries[i].sig.params[arg].slice)
@@ -125,6 +127,12 @@ fn symbol(b: *std.Build, instance: []const u8, entry: Entry, id: m.Profile) []co
 
 fn header(out: *text.Text) void {
     out.add("const std = @import(\"std\"); const impl = @import(\"impl\");\n");
+}
+
+fn objectHeader(out: *text.Text, panic_symbol: []const u8) void {
+    header(out);
+    out.add("pub const panic = std.debug.FullPanic(forwardPanic);\nfn forwardPanic(message: []const u8, return_address: ?usize) noreturn { _ = return_address; ");
+    out.print("@extern(*const fn ([*]const u8, usize) callconv(.c) noreturn, .{{ .name = {s} }})(message.ptr, message.len); }}\n", .{text.quoted(out.b, panic_symbol)});
 }
 
 fn directSource(out: *text.Text, entries: []const Entry, observe: bool) void {
@@ -227,9 +235,9 @@ fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []c
             out.print("for (candidates_{d}, 0..) |c, j| {{ if (chosen == j) selected = c.profile; if (reasons[j] == .eligible) {{ if (len < c.requires_len) {{ reasons[j] = .below_required_length; }} else if (self.policy.require.{s} == null and self.policy.pick == .planned and len < (c.prefer_from orelse 0)) {{ reasons[j] = .below_preferred_length; }} else if (chosen != j) {{ reasons[j] = .lower_priority; }} }} }}\n", .{ index, text.identifier(out.b, entry.name) });
             out.print("return .{{ .kernel = {s}, .mode = .runtime, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{ .base,", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
             for (entry.cases.items) |c| out.print(".{s},", .{@tagName(c.profile)});
-            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source) };\n");
+            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .build_id = build_id };\n");
         } else {
-            out.print("_ = self; return .{{ .kernel = {s}, .mode = .direct, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{.base}}, .reasons = .{{}}, .selected = .base, .probe_source = \"baseline\" }};\n", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
+            out.print("_ = self; return .{{ .kernel = {s}, .mode = .direct, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{.base}}, .reasons = .{{}}, .selected = .base, .probe_source = \"baseline\", .build_id = build_id }};\n", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
         }
         out.add("},\n");
     }
@@ -309,6 +317,8 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
         return record.module;
     };
     source.print("pub const manifest_id = {s};\n", .{text.quoted(b, manifest_id)});
+    source.add("const stamp = @import(\"build_stamp\"); pub const build_id = stamp.identity_bytes[0..]; pub const object_ids = stamp.object_ids;\n");
+    source.print("comptime {{ @export(&stamp.identity_bytes, .{{ .name = {s} }}); }}\n", .{text.quoted(b, b.fmt("zev_build_id_{s}", .{instance[0..24]}))});
     const generated = b.addWriteFiles();
     const plan_path = generated.add(b.fmt("{s}/plan.zig", .{instance[0..24]}), source.slice());
     const impl = makeImpl(b, dep, options, options.target, true);
@@ -316,15 +326,26 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
     const plan = b.createModule(.{ .root_source_file = plan_path, .target = options.target, .optimize = options.optimize, .pic = options.pic });
     plan.addImport("impl", impl);
     plan.addImport("dispatch", dispatch);
+    var proof_source: text.Text = .{ .b = b };
+    objectHeader(&proof_source, panic_symbol);
+    for (entries, 0..) |entry, i| {
+        wrapper(&proof_source, entry, i, entry.name, .base, 0, "entry", observer);
+        proof_source.print("comptime {{ @export(&entry_{d}, .{{ .name = {s} }}); }}\n", .{ i, text.quoted(b, b.fmt("zev_identity_base_{s}_{d}", .{ instance[0..24], i })) });
+    }
+    const proof_files = b.addWriteFiles();
+    const proof_root = b.createModule(.{ .root_source_file = proof_files.add("base_identity.zig", proof_source.slice()), .target = options.target, .optimize = options.optimize, .pic = options.pic });
+    proof_root.addImport("impl", impl);
+    const baseline = b.addObject(.{ .name = b.fmt("zev-{s}-identity-base", .{instance[0..24]}), .root_module = proof_root });
+    var objects: std.ArrayList(*std.Build.Step.Compile) = .empty;
+    var object_profiles: std.ArrayList([]const u8) = .empty;
+    var audit_components: std.ArrayList(audit.Component) = .empty;
     if (mode == .runtime) {
         var built: std.EnumSet(m.Profile) = .empty;
         for (entries) |entry| for (entry.cases.items) |c| {
             if (built.contains(c.profile)) continue;
             built.insert(c.profile);
             var object_source: text.Text = .{ .b = b };
-            header(&object_source);
-            object_source.add("pub const panic = std.debug.FullPanic(forwardPanic);\nfn forwardPanic(message: []const u8, return_address: ?usize) noreturn { _ = return_address; ");
-            object_source.print("@extern(*const fn ([*]const u8, usize) callconv(.c) noreturn, .{{ .name = {s} }})(message.ptr, message.len); }}\n", .{text.quoted(b, panic_symbol)});
+            objectHeader(&object_source, panic_symbol);
             for (entries, 0..) |registered, i| for (registered.cases.items) |variant| if (variant.profile == c.profile) {
                 wrapper(&object_source, registered, i, variant.entry, c.profile, variant.requires_len, "entry", observer);
                 object_source.print("comptime {{ @export(&entry_{d}, .{{ .name = {s} }}); }}\n", .{ i, text.quoted(b, symbol(b, instance, registered, c.profile)) });
@@ -337,8 +358,33 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
             root.addImport("impl", leaf);
             const object = b.addObject(.{ .name = b.fmt("zev-{s}-{s}", .{ instance[0..24], @tagName(c.profile) }), .root_module = root });
             plan.addObject(object);
+            objects.append(b.allocator, object) catch @panic("OOM");
+            object_profiles.append(b.allocator, @tagName(c.profile)) catch @panic("OOM");
+            var symbols: std.ArrayList([]const u8) = .empty;
+            for (entries) |registered| for (registered.cases.items) |variant| if (variant.profile == c.profile) {
+                symbols.append(b.allocator, symbol(b, instance, registered, c.profile)) catch @panic("OOM");
+            };
+            audit_components.append(b.allocator, .{ .profile = @tagName(c.profile), .object = object, .target = c.target.result, .symbols = symbols.items }) catch @panic("OOM");
         };
     }
-    records.append(b.allocator, .{ .b = b, .key = key, .fingerprint = fingerprint, .module = plan }) catch @panic("OOM");
+    build_identity.add(b, dep, plan, options.source, impl, source.slice(), baseline, objects.items, object_profiles.items);
+    records.append(b.allocator, .{ .b = b, .key = key, .fingerprint = fingerprint, .module = plan, .dep = dep, .audit = .{
+        .target = options.target.result,
+        .runtime = mode == .runtime,
+        .instance = instance,
+        .baseline = baseline,
+        .components = audit_components.items,
+    } }) catch @panic("OOM");
     return plan;
+}
+
+pub fn auditKernels(b: *std.Build, artifact: *std.Build.Step.Compile, module: *std.Build.Module) *std.Build.Step.Run {
+    for (records.items) |record| if (record.b == b and record.module == module) return audit.add(b, record.dep, artifact, module, record.audit);
+    std.debug.panic("zev audit requires a module returned by addKernels", .{});
+}
+
+/// Internal build-test hook: signature errors now occur in the identity object.
+pub fn validationArtifact(b: *std.Build, module: *std.Build.Module) *std.Build.Step.Compile {
+    for (records.items) |record| if (record.b == b and record.module == module) return record.audit.baseline;
+    std.debug.panic("zev validation requires an addKernels module", .{});
 }

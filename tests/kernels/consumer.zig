@@ -4,6 +4,10 @@ const builtin = @import("builtin");
 
 test "generated named methods preserve public slices and scalars" {
     const plan = try text.resolve(std.testing.io, .{});
+    try std.testing.expectEqual(@as(usize, 64), text.build_id.len);
+    try std.testing.expectEqualStrings(text.build_id, plan.explain(.countStarts, 0).build_id.?);
+    try std.testing.expectEqualStrings("base", text.object_ids[0].profile);
+    for (text.object_ids) |object| try std.testing.expectEqual(@as(usize, 64), object.sha256.len);
     var input: [193]u8 = undefined;
     for (&input, 0..) |*p, i| p.* = @truncate(i * 37);
     for (0..64) |offset| for (0..130) |len| {

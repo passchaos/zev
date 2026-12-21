@@ -6,7 +6,7 @@ pub fn main(init: std.process.Init) !void {
     const expected_tag = comptime "v" ++ release_options.version;
     if (!std.mem.eql(u8, zev.version, release_options.version)) return error.ReleaseVersionMismatch;
 
-    var args = init.minimal.args.iterate();
+    var args = try init.minimal.args.iterateAllocator(init.gpa);
     defer args.deinit();
     _ = args.skip();
     const actual_tag = args.next() orelse expected_tag;

@@ -1,0 +1,70 @@
+{
+  "schema": "zev.evidence/1",
+  "reports": [
+    {
+      "arch": "x86_64",
+      "build_id": "04dde616cea28ccdd0d4e5901c5acd9bb07bc21de48935af8ffe2f05406688d5",
+      "artifact_sha256": "4a4c602e173e2e588de73266c50a68a73bf0c96ab853aba561ab5c171adb80d1",
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 502,
+          "instructions": 97501
+        },
+        {
+          "profile": "x86_v3",
+          "functions": 225,
+          "instructions": 52168
+        }
+      ],
+      "probe_guard": {
+        "xgetbv": 1,
+        "guarded_edges": 1
+      },
+      "low_report": {
+        "profile": "x86_v3",
+        "feature": "avx2",
+        "rejected": true
+      }
+    },
+    {
+      "arch": "aarch64",
+      "build_id": "cbff9f3184eac108c28f7378f18270f08776e5f01f4aaf8e7c6349d6a44a8ec5",
+      "artifact_sha256": "e95f115d7d152f3dd72d3d1ec74e81ce6be974fdb0ad4a10b9b6a4566ea2e229",
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 558,
+          "instructions": 70481
+        },
+        {
+          "profile": "arm_i8mm",
+          "functions": 227,
+          "instructions": 42919
+        }
+      ],
+      "probe_guard": {
+        "xgetbv": 0,
+        "guarded_edges": 0
+      },
+      "low_report": null
+    },
+    {
+      "arch": "aarch64",
+      "build_id": "3f3489a06441ace2874eb6b3c08f2764c103de05512e648e05796a27ce129dd7",
+      "artifact_sha256": "99763ec0a513eac9866f8d7a52c9834ecce12af8bf58bf2b3c1771e06ad7aa99",
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 547,
+          "instructions": 68996
+        }
+      ],
+      "probe_guard": {
+        "xgetbv": 0,
+        "guarded_edges": 0
+      },
+      "low_report": null
+    }
+  ]
+}

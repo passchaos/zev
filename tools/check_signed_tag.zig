@@ -25,7 +25,7 @@ pub fn main(init: std.process.Init) !void {
     const stderr = &stderr_file_writer.interface;
     defer stderr.flush() catch {};
 
-    var args = init.minimal.args.iterate();
+    var args = try init.minimal.args.iterateAllocator(init.gpa);
     defer args.deinit();
     _ = args.skip();
 

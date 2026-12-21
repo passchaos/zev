@@ -23,6 +23,13 @@ jobs:
         run: zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe --summary all -j1
       - name: Independent kernel package and mode checks
         run: zig build test-kernels-package --summary all -j1
+      - name: Install ISA decoder
+        run: python3 -m pip install -r tools/requirements-audit.txt
+      - name: Instruction audit negative evidence
+        run: python3 tools/test_instruction_audit.py
+      - name: Kernel objects and linked ISA audit
+        if: runner.os != 'Windows'
+        run: zig build test-kernels-audit -Doptimize=ReleaseSafe -j1 --summary all
       - name: Cross-target compile checks
         if: runner.os == 'Linux'
         run: zig build check-cross --summary all
