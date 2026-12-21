@@ -249,6 +249,14 @@ fn referenceTree(comptime T: type, values: []const T) T {
     return scratch[0];
 }
 
+fn expectFloatBits(comptime T: type, expected: T, actual: T, mode: []const u8, length: usize) !void {
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
+    const expected_bits: Bits = @bitCast(expected);
+    const actual_bits: Bits = @bitCast(actual);
+    if (expected_bits != actual_bits) std.debug.print("float sum type={s} mode={s} length={d} expected=0x{x} found=0x{x}\n", .{ @typeName(T), mode, length, expected_bits, actual_bits });
+    try equal(expected_bits, actual_bits);
+}
+
 test "floating sums reproduce specified order for every odd and even length" {
     inline for (.{ f32, f64 }) |T| {
         const Bits = @Int(.unsigned, @bitSizeOf(T));
@@ -262,18 +270,19 @@ test "floating sums reproduce specified order for every odd and even length" {
         for (0..130) |len| {
             var ordered: T = 0;
             for (values[0..len]) |v| ordered += v;
-            try equal(@as(Bits, @bitCast(ordered)), @as(Bits, @bitCast(z.sumOrdered(T, values[0..len]))));
-            try equal(@as(Bits, @bitCast(referenceTree(T, values[0..len]))), @as(Bits, @bitCast(z.sumTree(T, values[0..len]))));
+            try expectFloatBits(T, ordered, z.sumOrdered(T, values[0..len]), "ordered", len);
+            try expectFloatBits(T, referenceTree(T, values[0..len]), z.sumTree(T, values[0..len]), "tree", len);
         }
-        try equal(@as(Bits, 0), @as(Bits, @bitCast(z.sumOrdered(T, &.{}))));
-        try equal(@as(Bits, 0), @as(Bits, @bitCast(z.sumTree(T, &.{}))));
-        try equal(@as(Bits, 0), @as(Bits, @bitCast(z.sumOrdered(T, &.{-0.0}))));
-        try equal(@as(Bits, 1) << (@bitSizeOf(T) - 1), @as(Bits, @bitCast(z.sumTree(T, &.{-0.0}))));
+        try expectFloatBits(T, 0, z.sumOrdered(T, &.{}), "ordered-empty", 0);
+        try expectFloatBits(T, 0, z.sumTree(T, &.{}), "tree-empty", 0);
+        try expectFloatBits(T, 0, z.sumOrdered(T, &.{-0.0}), "ordered-zero", 1);
+        try expectFloatBits(T, -0.0, z.sumTree(T, &.{-0.0}), "tree-zero", 1);
         try expect(std.math.isNan(z.sumOrdered(T, &.{ std.math.inf(T), -std.math.inf(T) })));
         try expect(std.math.isNan(z.sumTree(T, &.{std.math.nan(T)})));
         const smallest: T = @bitCast(@as(Bits, 1));
-        try equal(@as(Bits, 2), @as(Bits, @bitCast(z.sumOrdered(T, &.{ smallest, smallest }))));
-        try equal(@as(Bits, 2), @as(Bits, @bitCast(z.sumTree(T, &.{ smallest, smallest }))));
+        const expected_smallest: T = @bitCast(@as(Bits, 2));
+        try expectFloatBits(T, expected_smallest, z.sumOrdered(T, &.{ smallest, smallest }), "ordered-subnormal", 2);
+        try expectFloatBits(T, expected_smallest, z.sumTree(T, &.{ smallest, smallest }), "tree-subnormal", 2);
     }
 }
 

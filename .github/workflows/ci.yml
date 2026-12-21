@@ -27,7 +27,7 @@ jobs:
       - name: Frozen corpus checkout identity
         run: python tools/report_ci.py -- python tools/check_corpus_checkout.py
       - name: Unit tests
-        run: python tools/report_ci.py -- zig build test --summary all
+        run: python tools/report_ci.py -- zig build test -j1 --summary all
       - name: Stock Zig multi-object appendix
         run: python tools/report_ci.py -- zig build test-proof test-proof-cross -j1 --summary all
       - name: Native polynomial and CRC instruction tests
@@ -133,6 +133,13 @@ jobs:
           python tools/report_ci.py -- zig build restricted-execution-artifact restricted-execution-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
           python tools/report_ci.py -- zig-out/bin/zev-restricted-execution native
           python tools/report_ci.py -- qemu-x86_64 -cpu qemu64 zig-out/bin/zev-restricted-execution limited
+      - name: Independent x86 profile execution
+        if: runner.os == 'Linux' && !cancelled()
+        timeout-minutes: 10
+        run: |
+          python tools/report_ci.py -- zig build profile-execution-artifact profile-execution-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
+          python tools/report_ci.py -- zig-out/bin/zev-profile-execution native
+          python tools/report_ci.py -- qemu-x86_64 -cpu qemu64 zig-out/bin/zev-profile-execution limited
       - name: Release tag consistency smoke check
         run: python tools/report_ci.py -- zig build check-release-tag "-Drelease-tag=v0.1.0"
       - name: Signed tag diagnostic smoke check

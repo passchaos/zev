@@ -53,7 +53,7 @@ pub fn requirements(base: std.Target, candidate: std.Target) m.Features {
         need.removeFeatureSet(std.Target.x86.featureSet(&.{
             .prefer_256_bit,                .allow_light_256_bit, .false_deps_lzcnt_tzcnt, .false_deps_popcnt,
             .fast_15bytenop,                .fast_scalar_fsqrt,   .fast_shld_rotate,       .fast_variable_crosslane_shuffle,
-            .fast_variable_perlane_shuffle,
+            .fast_variable_perlane_shuffle, .fast_gather,         .fast_vector_fsqrt,      .slow_unaligned_mem_32,
         }));
     }
     for (0..m.Features.needed_bit_count) |i| {

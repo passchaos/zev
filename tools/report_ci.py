@@ -20,7 +20,7 @@ def main():
         lines = result.stdout.splitlines()
         selected = []
         for index, line in enumerate(lines):
-            if re.search(r"error|failure|undeclared|unverified|missing|duplicate|externally-managed", line, re.I):
+            if re.search(r"error|failure|undeclared|unverified|missing|duplicate|externally-managed|expected|found", line, re.I):
                 selected.extend(lines[max(0, index - 1):index + 3])
         message = "\n".join(dict.fromkeys(selected or lines[-20:]))[:3500]
         message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")

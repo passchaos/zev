@@ -20,6 +20,9 @@ pub const x86 = [_]X86Rule{
     .{ .feature = .avx2, .leaf = 7, .register = .ebx, .bit = 5, .linux = "avx2" },
     .{ .feature = .bmi2, .leaf = 7, .register = .ebx, .bit = 8, .linux = "bmi2" },
     .{ .feature = .avx512f, .leaf = 7, .register = .ebx, .bit = 16, .linux = "avx512f" },
+    // LLVM's EVEX-512 encoding mode is admitted by AVX-512F. It is an ISA
+    // requirement, not a tuning flag, and retains the AVX-512 XCR0 guard.
+    .{ .feature = .evex512, .leaf = 7, .register = .ebx, .bit = 16, .linux = "avx512f" },
     .{ .feature = .avx512dq, .leaf = 7, .register = .ebx, .bit = 17, .linux = "avx512dq" },
     .{ .feature = .avx512cd, .leaf = 7, .register = .ebx, .bit = 28, .linux = "avx512cd" },
     .{ .feature = .avx512bw, .leaf = 7, .register = .ebx, .bit = 30, .linux = "avx512bw" },

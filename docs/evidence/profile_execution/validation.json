@@ -1,0 +1,17 @@
+{
+  "schema": "zev.profile-execution-validation/1",
+  "artifact_sha256": "3778acde497d3ce7d7017b0ba207dc7f184fda44747c51dacbf73be11be7cc67",
+  "build_id": "ca0b07647118b21b295fc85b589b9d74f1d4d709206e222d8530ab76e7f5d9ae",
+  "compiled_profiles": [
+    "base",
+    "x86_v2",
+    "x86_v3",
+    "x86_v4",
+    "x86_v4_vpopcntdq"
+  ],
+  "native_execution": "not_run: requires Linux x86 host",
+  "qemu64_execution": "not_run: new CI step",
+  "input_pairs_per_available_profile": 4112,
+  "actual_vpopcnt_encoding_present": true,
+  "scope": "ISA audit and instruction presence are independent from hardware execution"
+}

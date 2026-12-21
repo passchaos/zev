@@ -11,7 +11,7 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
         .optimize = optimize,
         .imports = &.{.{ .name = "zev", .module = zev_mod }},
     });
-    const example_tests = b.addTest(.{ .root_module = b.createModule(.{
+    const example_tests = b.addTest(.{ .name = "zev-intrinsics-examples-tests", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/intrinsics_examples.zig"),
         .target = target,
         .optimize = optimize,
@@ -19,7 +19,7 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
     }) });
     b.step("test-intrinsics-examples", "Verify byte, pixel and PCM consumers of extended intrinsics").dependOn(&b.addRunArtifact(example_tests).step);
     b.step("test-intrinsics-examples-compile", "Compile extended intrinsics consumers without executing foreign code").dependOn(&example_tests.step);
-    const intrinsics = b.addTest(.{ .root_module = b.createModule(.{
+    const intrinsics = b.addTest(.{ .name = "zev-polynomial-tests", .root_module = b.createModule(.{
         .root_source_file = b.path("src/intrinsics/tests.zig"),
         .target = target,
         .optimize = optimize,
