@@ -48,8 +48,9 @@ pub fn main(init: std.process.Init) !void {
     const probe_ns = @max(1, now(io) - start);
     std.mem.doNotOptimizeAway(result);
     const iterations: usize = @intCast(@max(1, @min(1_000_000, @divTrunc(@as(i96, @intCast(target_ns)) * probe_iterations, probe_ns))));
-    const report = if (kind == .ieee) available.explain(.ieee, length) else available.explain(.castagnoli, length);
-    const planned_report = if (kind == .ieee) planned.explain(.ieee, length) else planned.explain(.castagnoli, length);
+    const selected = if (kind == .ieee) available.explain(.ieee, length).selected else available.explain(.castagnoli, length).selected;
+    const probe_source = if (kind == .ieee) available.explain(.ieee, length).probe_source else available.explain(.castagnoli, length).probe_source;
+    const planned_selected = if (kind == .ieee) planned.explain(.ieee, length).selected else planned.explain(.castagnoli, length).selected;
     try emit(writer, .{
         .type = "metadata",
         .schema = "zev.comparison/1",
@@ -75,10 +76,10 @@ pub fn main(init: std.process.Init) !void {
         .native_features = config.native_features,
         .build_id = text.build_id,
         .object_ids = text.object_ids,
-        .selected = report.selected,
-        .planned_selected = planned_report.selected,
+        .selected = selected,
+        .planned_selected = planned_selected,
         .prefer_from = @as(?usize, null),
-        .probe_source = report.probe_source,
+        .probe_source = probe_source,
         .highway_selected = std.mem.span(shared.zev_hwy_crc_target()),
         .first_resolve_ns = first_resolve_ns,
         .expected = expected,

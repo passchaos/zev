@@ -1,4 +1,5 @@
 const std = @import("std");
+const m = @import("model.zig");
 
 pub const X86Rule = struct { feature: std.Target.x86.Feature, leaf: u32, register: enum { ecx, edx, ebx }, bit: u5, linux: []const u8 };
 pub const x86 = [_]X86Rule{
@@ -28,9 +29,23 @@ pub const x86 = [_]X86Rule{
     .{ .feature = .lzcnt, .leaf = 0x80000001, .register = .ecx, .bit = 5, .linux = "abm" },
 };
 
-pub const ArmRule = struct { feature: std.Target.aarch64.Feature, sysctl: [:0]const u8, aux: u8, bit: u6, extra_bit: ?u6 = null };
+pub const ArmRule = struct { feature: std.Target.aarch64.Feature, sysctl: [:0]const u8, extra_sysctl: ?[:0]const u8 = null, aux: u8, bit: u6, extra_bit: ?u6 = null };
 pub const arm = [_]ArmRule{
     .{ .feature = .dotprod, .sysctl = "hw.optional.arm.FEAT_DotProd", .aux = 16, .bit = 20 },
     .{ .feature = .i8mm, .sysctl = "hw.optional.arm.FEAT_I8MM", .aux = 26, .bit = 13 },
     .{ .feature = .fullfp16, .sysctl = "hw.optional.arm.FEAT_FP16", .aux = 16, .bit = 10, .extra_bit = 9 },
+    .{ .feature = .aes, .sysctl = "hw.optional.arm.FEAT_AES", .extra_sysctl = "hw.optional.arm.FEAT_PMULL", .aux = 16, .bit = 3, .extra_bit = 4 },
+    .{ .feature = .crc, .sysctl = "hw.optional.arm.FEAT_CRC32", .aux = 16, .bit = 7 },
 };
+
+/// A known missing prerequisite proves absence; unknown never proves presence.
+pub fn conjunction(first: m.Truth, second: m.Truth) m.Truth {
+    if (first == .no or second == .no) return .no;
+    if (first == .unknown or second == .unknown) return .unknown;
+    return .yes;
+}
+
+pub fn armBits(rule: ArmRule, value: usize) bool {
+    const mask = (@as(usize, 1) << rule.bit) | (if (rule.extra_bit) |bit| @as(usize, 1) << bit else 0);
+    return value & mask == mask;
+}

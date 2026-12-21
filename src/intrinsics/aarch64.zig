@@ -1,6 +1,65 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
+/// Full 64x64 polynomial product. LLVM's aes feature admits AES and PMULL;
+/// runtime objects must additionally establish both capabilities via a Plan.
+pub inline fn carrylessMul(a: @Vector(2, u64), b: @Vector(2, u64), comptime a_lane: u1, comptime b_lane: u1) @Vector(2, u64) {
+    if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .aes))
+        @compileError("zev carrylessMul requires an aarch64 object compiled with aes (PMULL)");
+    if (comptime a_lane == 1 and b_lane == 1) {
+        return asm ("pmull2 %[product].1q, %[a].2d, %[b].2d"
+            : [product] "=w" (-> @Vector(2, u64)),
+            : [a] "w" (a),
+              [b] "w" (b),
+        );
+    }
+    const left = if (comptime a_lane == 0) a else @shuffle(u64, a, a, @Vector(2, i32){ 1, 0 });
+    const right = if (comptime b_lane == 0) b else @shuffle(u64, b, b, @Vector(2, i32){ 1, 0 });
+    return asm ("pmull %[product].1q, %[a].1d, %[b].1d"
+        : [product] "=w" (-> @Vector(2, u64)),
+        : [a] "w" (left),
+          [b] "w" (right),
+    );
+}
+
+/// CRC-32C of eight little-endian bytes in a u64 word, on a raw accumulator.
+/// Initial/final complement belongs to the caller; IEEE uses another polynomial.
+pub inline fn crc32CWord(accumulator: u32, word: u64) u32 {
+    if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .crc))
+        @compileError("zev crc32CWord requires an aarch64 object compiled with crc");
+    var result = accumulator;
+    // Stock Zig formats unconstrained AArch64 GPR operands as x registers.
+    // Bind the 32-bit accumulator explicitly; the word remains a u64 register.
+    asm ("crc32cx w0, w0, %[word]"
+        : [acc] "+{w0}" (result),
+        : [word] "r" (word),
+    );
+    return result;
+}
+
+/// One byte on a raw IEEE CRC-32 accumulator. Distinct from CRC-32C.
+pub inline fn crc32Byte(accumulator: u32, byte: u8) u32 {
+    if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .crc))
+        @compileError("zev crc32Byte requires an aarch64 object compiled with crc");
+    var result = accumulator;
+    asm ("crc32b w0, w0, w1"
+        : [acc] "+{w0}" (result),
+        : [byte] "{w1}" (@as(u32, byte)),
+    );
+    return result;
+}
+
+pub inline fn crc32CByte(accumulator: u32, byte: u8) u32 {
+    if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .crc))
+        @compileError("zev crc32CByte requires an aarch64 object compiled with crc");
+    var result = accumulator;
+    asm ("crc32cb w0, w0, w1"
+        : [acc] "+{w0}" (result),
+        : [byte] "{w1}" (@as(u32, byte)),
+    );
+    return result;
+}
+
 /// Exact unsigned sum of sixteen bytes (0..4080). UADDLV followed by a scalar
 /// register transfer; requires baseline NEON, with no wrapping or saturation.
 pub inline fn sumU8(value: @Vector(16, u8)) u16 {

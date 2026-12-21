@@ -13,3 +13,5 @@ CI 的实际失败现已能够通过公开注释定位：046dd33 的 Linux 失�
 CRC 的两种多项式真实 Highway 对照同样归档，由 `tools/check_crc_evidence.py` 复算。AArch64 的 auto 明确落到单版本 direct；Highway PMULL 折叠在大输入上明显更快，说明 Zev 后端仍需补齐。合成测量没有提升默认策略。
 
 9f0fb77 的 Windows/macOS 全任务已通过；Linux 完成前序内核、裁剪/LTO、交叉和 Wasm 检查后，在 QEMU 安装返回 100。工作流改用 qemu-user 并公开安装错误，后续结果仍待确认，见 [ci_9f0fb77_status.json](ci_9f0fb77_status.json)。
+
+后续 c38c6b1/c81b0c8 的三平台 CI 已成功，QEMU 安装及执行不再阻塞，见 [ci_qemu_success.json](ci_qemu_success.json)。本批后续 PMULL 与硬件 CRC 原语单独验证语义、保护页、特性拒绝及 ISA 隔离；最终 42 份真实 Highway 对照表明长输入改善，也保留短输入和 native 对照退化，因此默认性能 case 仍未提升，见 [polynomial_intrinsics.md](polynomial_intrinsics.md)。

@@ -2,8 +2,8 @@ const std = @import("std");
 const kernels = @import("kernels.zig");
 const signature = fn (u32, []const u8) u32;
 const entries = .{
-    .ieee = .{ .signature = signature, .length_arg = 1, .cases = .{.{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128 }} },
-    .castagnoli = .{ .signature = signature, .length_arg = 1, .cases = .{.{ .profile = .x86_sse42, .entry = "castagnoliSse42" }} },
+    .ieee = .{ .signature = signature, .length_arg = 1, .cases = .{ .{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128 }, .{ .profile = .arm_pmull, .entry = "ieeePmull", .requires_len = 128 } } },
+    .castagnoli = .{ .signature = signature, .length_arg = 1, .cases = .{ .{ .profile = .x86_pclmul, .entry = "castagnoliPclmul", .requires_len = 128 }, .{ .profile = .x86_sse42, .entry = "castagnoliSse42" }, .{ .profile = .arm_pmull, .entry = "castagnoliPmull", .requires_len = 128 }, .{ .profile = .arm_crc32, .entry = "castagnoliArm" } } },
 };
 pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, highway: ?[]const u8, native_highway: ?[]const u8) void {
     const step = b.step("comparison-crc-artifact", "Install streaming CRC comparison against real Highway");
