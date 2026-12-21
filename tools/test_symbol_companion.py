@@ -61,6 +61,22 @@ class SymbolCompanionTests(unittest.TestCase):
     def test_elf_debug_removal_preserves_runtime(self):
         self.assertEqual(self.compare(elf(debug=b""), elf())["runtime_sections"], 3)
 
+    def test_elf_nonallocated_section_order_preserves_runtime(self):
+        actual = bytearray(elf())
+        table, = struct.unpack_from("<Q", actual, 40)
+        strings = bytes(actual[table + 4 * 64:table + 5 * 64])
+        debug = bytes(actual[table + 5 * 64:table + 6 * 64])
+        actual[table + 4 * 64:table + 5 * 64] = debug
+        actual[table + 5 * 64:table + 6 * 64] = strings
+        struct.pack_into("<H", actual, 62, 5)
+        self.assertEqual(self.compare(actual, elf())["runtime_sections"], 3)
+
+    def test_elf_changed_file_type_is_rejected(self):
+        actual = bytearray(elf())
+        struct.pack_into("<H", actual, 16, 3)
+        with self.assertRaisesRegex(RuntimeError, "layout mismatch"):
+            self.compare(actual, elf())
+
     def test_elf_changed_code_or_padding_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "mismatch"):
             self.compare(elf(code=b"\xc3\xcc"), elf(code=b"\xc3\x90"))

@@ -70,7 +70,7 @@ def sections(data):
         result[key] = (address, size, flags, raw)
 
     if data[:6] == b"\x7fELF\x02\x01":
-        kind, machine, version = unpack(data, "<HHI", 16)
+        elf_kind, machine, version = unpack(data, "<HHI", 16)
         entry, = unpack(data, "<Q", 24)
         phoff, = unpack(data, "<Q", 32)
         phstride, phcount = unpack(data, "<HH", 54)
@@ -102,7 +102,7 @@ def sections(data):
                 raise RuntimeError("invalid ELF section name")
             add(name(names[label:]), address, size, (kind, flags, alignment),
                 b"" if kind == 8 else region(data, pos, size))
-        identity = ("ELF64", data[:16], kind, machine, version, entry, tuple(segments))
+        identity = ("ELF64", data[:16], elf_kind, machine, version, entry, tuple(segments))
     elif data[:4] == b"\xcf\xfa\xed\xfe":
         cpu, subtype, kind, count, commands_size, flags = unpack(data, "<IIIIII", 4)
         position, end = 32, 32 + commands_size

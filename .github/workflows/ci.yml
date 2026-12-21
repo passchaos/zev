@@ -86,9 +86,9 @@ jobs:
         if: runner.os == 'Linux'
         run: zig build test-qemu -Daarch64-runner=qemu-aarch64-static -Driscv64-runner=qemu-riscv64-static --summary all
       - name: Release tag consistency smoke check
-        run: python tools/report_ci.py -- zig build check-release-tag -Drelease-tag=v0.1.0
+        run: python tools/report_ci.py -- zig build check-release-tag "-Drelease-tag=v0.1.0"
       - name: Signed tag diagnostic smoke check
-        run: python tools/report_ci.py -- zig build check-signed-tag -Drelease-tag=v0.1.0 -Dsigned-tag-mode=diagnose
+        run: python tools/report_ci.py -- zig build check-signed-tag "-Drelease-tag=v0.1.0" "-Dsigned-tag-mode=diagnose"
 
   benchmark-gate:
     runs-on: ubuntu-latest
