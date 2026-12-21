@@ -2,7 +2,7 @@
 
 可移植 SIMD 与函数多版本编译库，使用 Zig 0.16。完整接口与验收要求见[目标设计](docs/design.md)，当前交付证据见[实现清单](docs/implementation.md)。
 
-实现正在按目标设计推进。当前核心提供 `Block`、独立 mask、安全尾部、组合算法和顺序固定的归约；`addKernels`、硬件探测和运行时计划尚未交付。
+实现正在按目标设计推进。当前提供 SIMD 核心、`addKernels`、独立目标对象、硬件探测、按入口和长度选择的具名 `Plan`。完整指令审计、更多平台的运行证据和性能校准仍在推进，状态见实现清单。
 
 额外原语与直接 ISA 接口见 [intrinsics 说明](docs/intrinsics.md)。可移植层包含位计数、移位/旋转、宽化、饱和、重排和显式浮点操作；直接接口目前包含 x86 PCLMULQDQ 与 AArch64 UDOT/SDOT。
 
@@ -41,10 +41,46 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 
 浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。
 
+## 构建与选择内核
+
+消费包在 `build.zig` 中导入 Zev 的构建 API，并声明公开签名：
+
+```zig
+const zev = @import("zev");
+const dep = b.dependency("zev", .{ .target = target, .optimize = optimize });
+const text = zev.addKernels(b, dep, .{
+    .name = "text",
+    .source = b.path("src/text_kernels.zig"),
+    .target = target,
+    .optimize = optimize,
+    .mode = .auto,
+}, .{ .countStarts = fn ([]const u8) usize });
+exe.root_module.addImport("text", text);
+```
+
+需要复用选项时，使用 `zev.KernelOptions`。同一组重复注册相同配置会复用模块；不同配置须使用不同 `name` 或 `namespace`。
+
+```zig
+const text = @import("text");
+const ops = try text.resolve(init.io, .{ .pick = .available });
+const n = ops.countStarts("Zig 和 SIMD");
+const report = ops.explain(.countStarts, 128);
+```
+
+`.auto` 对本机默认或命名 CPU 使用 direct；对受支持平台的标准 baseline，在存在额外候选时使用 runtime。`.runtime` 会拒绝 native、非标准基线、未支持的平台或没有额外候选的配置。实际模式与原因在 `text.Manifest` 中。direct 还可使用 `text.direct.countStarts`，解析不探测 CPU。
+
+裸签名的默认性能策略保留基线。`.available` 显式试用合法候选；发布策略通过清单中的 `cases`、`length_arg`、`requires_len`、`prefer_from` 配置。算法安全下限始终有效，强选也不能绕过。默认候选与控制规则见[完整设计](docs/design.md)。
+
+签名支持 `void`/标准标量结果，以及标准标量与普通连续切片参数。生成器在目标侧核对函数签名，切片内部展开成指针和元素数；注册入口不能返回切片、错误联合或向量。用户显式声明的 `noalias` 保留在公开函数契约中，内部 C 包装不增加该属性。
+
+`resolve` 在初始化阶段执行，返回的计划不分配、不持有指向自身或解析栈帧的指针。多个组可共享 `text.probe(io)` 返回的真实快照，再分别 `resolveWith`。合成特性仅供纯选择器测试使用。
+
 ## 构建与验证
 
 ```sh
 zig build test-core --summary all
+zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe -j1 --summary all
+zig build test-kernels-package -j1 --summary all
 zig build run
 zig build test
 ```

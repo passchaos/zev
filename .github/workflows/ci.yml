@@ -19,9 +19,18 @@ jobs:
           version: 0.16.0
       - name: Unit tests
         run: zig build test --summary all
+      - name: Kernel generation and dispatch contracts
+        run: zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe --summary all -j1
+      - name: Independent kernel package and mode checks
+        run: zig build test-kernels-package --summary all -j1
       - name: Cross-target compile checks
         if: runner.os == 'Linux'
         run: zig build check-cross --summary all
+      - name: Cross-target kernel linking
+        if: runner.os == 'Linux'
+        run: |
+          zig build test-kernels-compile -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
+          zig build test-kernels-compile -Dtarget=aarch64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
       - name: Install Wasmtime
         if: runner.os == 'Linux'
         run: |

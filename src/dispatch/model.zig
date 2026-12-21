@@ -1,0 +1,62 @@
+const std = @import("std");
+
+pub const Features = std.Target.Cpu.Feature.Set;
+pub const Mode = enum { direct, runtime, auto };
+pub const ModeReason = enum { explicit_direct, native_target, nonbaseline_target, unsupported_platform, no_candidates, runtime_selected };
+pub const Profile = enum { base, x86_v2, x86_v3, x86_v4, x86_v4_vpopcntdq, x86_pclmul, x86_sse42, arm_dotprod, arm_i8mm, arm_fp16 };
+pub const Truth = enum { unknown, no, yes };
+pub const Scope = enum { unknown, process, thread };
+pub const Pick = enum { planned, available };
+pub const Reason = enum { eligible, not_built, isa_missing, os_state_missing, probe_unknown, scope_mismatch, disabled, below_required_length, below_preferred_length, unplanned, lower_priority };
+
+/// Plain facts for the pure selector. This type carries no executable addresses.
+pub const Evidence = struct {
+    arch: std.Target.Cpu.Arch,
+    os: std.Target.Os.Tag,
+    abi: std.Target.Abi,
+    yes: Features = .empty,
+    known: Features = .empty,
+    xsave: Truth = .unknown,
+    avx: Truth = .unknown,
+    avx512: Truth = .unknown,
+    scope: Scope = .unknown,
+    source: enum { baseline, cpuid_cpuinfo, hwcap, sysctl } = .baseline,
+};
+
+pub const Candidate = struct {
+    profile: Profile,
+    arch: std.Target.Cpu.Arch,
+    os: std.Target.Os.Tag,
+    abi: std.Target.Abi,
+    need: Features,
+    need_xsave: bool = false,
+    need_avx: bool = false,
+    need_avx512: bool = false,
+    scope: Scope = .process,
+    requires_len: usize = 0,
+    prefer_from: ?usize = null,
+};
+
+pub const Policy = struct {
+    pick: Pick = .planned,
+    deny: std.EnumSet(Profile) = .empty,
+    require: ?Profile = null,
+};
+
+pub fn subset(a: Features, b: Features) bool {
+    for (a.ints, b.ints) |need, have| if (need & ~have != 0) return false;
+    return true;
+}
+
+pub fn eligible(candidate: Candidate, host: Evidence, policy: Policy) Reason {
+    if (candidate.arch != host.arch or candidate.os != host.os or candidate.abi != host.abi) return .scope_mismatch;
+    if (policy.deny.contains(candidate.profile)) return .disabled;
+    if (host.scope == .unknown or (candidate.scope == .thread and host.scope != .thread)) return .scope_mismatch;
+    if (!subset(candidate.need, host.known)) return .probe_unknown;
+    if (!subset(candidate.need, host.yes)) return .isa_missing;
+    if ((candidate.need_xsave and host.xsave == .unknown) or (candidate.need_avx and host.avx == .unknown) or
+        (candidate.need_avx512 and host.avx512 == .unknown)) return .probe_unknown;
+    if ((candidate.need_xsave and host.xsave != .yes) or (candidate.need_avx and host.avx != .yes) or
+        (candidate.need_avx512 and host.avx512 != .yes)) return .os_state_missing;
+    return .eligible;
+}

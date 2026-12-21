@@ -1,5 +1,7 @@
 const std = @import("std");
 const package = @import("build.zig.zon");
+pub const addKernels = @import("src/build/kernels.zig").addKernels;
+pub const KernelOptions = @import("src/build/kernels.zig").Options;
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -10,6 +12,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    @import("src/build/tests.zig").add(b, target, optimize);
 
     const exe = b.addExecutable(.{
         .name = "zev-demo",

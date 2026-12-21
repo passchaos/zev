@@ -1,0 +1,87 @@
+const std = @import("std");
+const kernels = @import("kernels.zig");
+
+pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    const dep = b.allocator.create(std.Build.Dependency) catch @panic("OOM");
+    dep.* = .{ .builder = b };
+    const helper = b.createModule(.{ .root_source_file = b.path("tests/kernels/helper.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "zev", .module = dep.module("zev") }} });
+    const api = .{
+        .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 0, .cases = .{
+            .{ .profile = .x86_v3, .prefer_from = 64 }, .{ .profile = .arm_i8mm, .prefer_from = 64 },
+        } },
+        .satAdd = fn ([]const u8, []const u8, []u8) usize,
+        .empty = fn () usize,
+        .fill = fn ([]u16, u16) void,
+        .size = fn (usize) isize,
+        .copyNoAlias = fn (noalias []const u8, noalias []u8) usize,
+        .restrictedCount = .{ .signature = fn ([]const u8) usize, .length_arg = 0, .cases = .{
+            .{ .profile = .x86_v3, .entry = "restrictedCountSpecialized", .requires_len = 128, .prefer_from = 512 },
+            .{ .profile = .arm_i8mm, .entry = "restrictedCountSpecialized", .requires_len = 128, .prefer_from = 512 },
+        } },
+    };
+    const step = b.step("test-kernels", "Run generated kernel consumers in direct and runtime modes");
+    const package_step = b.step("test-kernels-package", "Verify independent package usage and invalid build configurations");
+    const package_check = b.addSystemCommand(&.{ "python3", "tools/check_kernel_package.py", "--zig", b.graph.zig_exe, "--repo", b.build_root.path orelse "." });
+    package_step.dependOn(&package_check.step);
+    const compile_step = b.step("test-kernels-compile", "Compile and link generated kernels without running target code");
+    const dispatch = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/dispatch/tests.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const dispatch_step = b.step("test-dispatch", "Verify pure selection boundaries and real probe snapshots");
+    dispatch_step.dependOn(&b.addRunArtifact(dispatch).step);
+    const negative_step = b.step("test-kernels-negative", "Reject unsupported ABI signatures and target-side mismatches");
+    const abi_module = b.createModule(.{ .root_source_file = b.path("src/build/abi.zig"), .target = target, .optimize = optimize });
+    const failures = [_][]const u8{
+        "zev manifest return must be void or a standard scalar",
+        "zev manifest parameters must be standard scalars or scalar slices",
+        "zev manifest return must be void or a standard scalar",
+        "zev manifest requires ordinary contiguous scalar slices with default alignment",
+        "zev manifest requires ordinary contiguous scalar slices with default alignment",
+        "zev manifest requires ordinary contiguous scalar slices with default alignment",
+        "zev manifest parameters must be standard scalars or scalar slices",
+        "zev manifest requires ordinary contiguous scalar slices with default alignment",
+        "zev manifest rejects generic and variadic functions",
+        "zev manifest rejects generic and variadic functions",
+        "zev manifest parameters must be standard scalars or scalar slices",
+        "zev manifest return must be void or a standard scalar",
+        "zev manifest parameters must be standard scalars or scalar slices",
+    };
+    for (failures, 0..) |failure, i| {
+        const config = b.addOptions();
+        config.addOption(usize, "case", i);
+        const mod = b.createModule(.{ .root_source_file = b.path("tests/kernels/negative_abi.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "abi", .module = abi_module }} });
+        mod.addOptions("config", config);
+        const obj = b.addObject(.{ .name = b.fmt("abi-negative-{d}", .{i}), .root_module = mod });
+        obj.expect_errors = .{ .contains = failure };
+        negative_step.dependOn(&obj.step);
+    }
+    const sources = [_]struct { file: []const u8, error_message: []const u8 }{
+        .{ .file = "wrong_source.zig", .error_message = "zev countStarts/base: expected fn ([]const u8) usize, found fn ([]const u16) usize" },
+        .{ .file = "missing_source.zig", .error_message = "zev countStarts/base: missing entry countStarts" },
+    };
+    for (sources, 0..) |bad, i| {
+        const module = kernels.addKernels(b, dep, .{ .name = b.fmt("source-negative-{d}", .{i}), .source = b.path(b.fmt("tests/kernels/{s}", .{bad.file})), .target = target, .optimize = optimize, .mode = .direct }, .{ .countStarts = fn ([]const u8) usize });
+        const consumer = b.createModule(.{ .root_source_file = b.path("tests/kernels/force_source.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "text", .module = module }} });
+        const obj = b.addObject(.{ .name = b.fmt("source-negative-{d}", .{i}), .root_module = consumer });
+        obj.expect_errors = .{ .contains = bad.error_message };
+        negative_step.dependOn(&obj.step);
+    }
+    var base_query = target.query;
+    base_query.cpu_model = .baseline;
+    base_query.cpu_features_add = .empty;
+    base_query.cpu_features_sub = .empty;
+    const baseline = b.resolveTargetQuery(base_query);
+    for ([_]std.Build.ResolvedTarget{ target, baseline }, 0..) |resolved, i| {
+        const generated = kernels.addKernels(b, dep, .{ .name = b.fmt("consumer-{d}", .{i}), .source = b.path("tests/kernels/source.zig"), .target = resolved, .optimize = optimize, .observe_calls = true, .imports = &.{.{ .name = "helper", .module = helper }} }, api);
+        const consumer = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/kernels/consumer.zig"),
+            .target = resolved,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "text", .module = generated }},
+        }) });
+        step.dependOn(&b.addRunArtifact(consumer).step);
+        compile_step.dependOn(&consumer.step);
+    }
+}

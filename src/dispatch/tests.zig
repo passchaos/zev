@@ -1,0 +1,116 @@
+const std = @import("std");
+const m = @import("model.zig");
+const selector = @import("selector.zig");
+const probe = @import("probe.zig");
+
+fn host(features: m.Features) m.Evidence {
+    return .{ .arch = .x86_64, .os = .linux, .abi = .musl, .yes = features, .known = features, .scope = .process, .xsave = .yes, .avx = .yes, .avx512 = .yes };
+}
+fn candidate(id: m.Profile, need: m.Features, required: usize, preferred: ?usize) m.Candidate {
+    return .{ .profile = id, .arch = .x86_64, .os = .linux, .abi = .musl, .need = need, .requires_len = required, .prefer_from = preferred };
+}
+
+test "planned selection implements priority sorted cuts and all boundaries" {
+    const a = std.Target.x86.featureSet(&.{.avx512f});
+    const b = std.Target.x86.featureSet(&.{.avx2});
+    var all = a;
+    all.addFeatureSet(b);
+    const candidates = [_]m.Candidate{ candidate(.x86_v4, a, 0, 4096), candidate(.x86_v3, b, 0, 64) };
+    const selected = try selector.select(2, candidates, host(all), .{});
+    try std.testing.expectEqual(@as(usize, 3), selected.count);
+    for ([_]usize{ 0, 1, 63 }) |len| try std.testing.expect(selected.at(len) == null);
+    for ([_]usize{ 64, 65, 4095 }) |len| try std.testing.expectEqual(@as(?usize, 1), selected.at(len));
+    for ([_]usize{ 4096, 4097, std.math.maxInt(usize) }) |len| try std.testing.expectEqual(@as(?usize, 0), selected.at(len));
+    const reduced = try selector.select(2, candidates, host(b), .{});
+    try std.testing.expectEqual(@as(usize, 2), reduced.count);
+    try std.testing.expectEqual(@as(?usize, 1), reduced.at(4096));
+}
+
+test "forced and available selection preserve algorithm minimum length" {
+    const features = std.Target.x86.featureSet(&.{.pclmul});
+    const candidates = [_]m.Candidate{candidate(.x86_pclmul, features, 128, 512)};
+    const planned = try selector.select(1, candidates, host(features), .{});
+    const available = try selector.select(1, candidates, host(features), .{ .pick = .available });
+    const forced = try selector.select(1, candidates, host(features), .{ .require = .x86_pclmul });
+    for ([_]usize{ 0, 127 }) |len| {
+        try std.testing.expect(planned.at(len) == null and available.at(len) == null and forced.at(len) == null);
+    }
+    for ([_]usize{ 128, 129, 511 }) |len| {
+        try std.testing.expect(planned.at(len) == null);
+        try std.testing.expectEqual(@as(?usize, 0), available.at(len));
+        try std.testing.expectEqual(@as(?usize, 0), forced.at(len));
+    }
+    try std.testing.expectEqual(@as(?usize, 0), planned.at(512));
+    try std.testing.expectError(error.UnavailableProfile, selector.select(1, candidates, host(.empty), .{ .require = .x86_pclmul }));
+    try std.testing.expectError(error.UnavailableProfile, selector.select(1, candidates, host(features), .{ .require = .x86_pclmul, .deny = std.EnumSet(m.Profile).initOne(.x86_pclmul) }));
+}
+
+test "missing preference and lower preference never weaken safety" {
+    const candidates = [_]m.Candidate{ candidate(.x86_v3, .empty, 128, null), candidate(.x86_v2, .empty, 256, 64) };
+    const planned = try selector.select(2, candidates, host(.empty), .{});
+    try std.testing.expectEqual(m.Reason.unplanned, planned.reasons[0]);
+    try std.testing.expect(planned.at(255) == null);
+    try std.testing.expectEqual(@as(?usize, 1), planned.at(256));
+    const available = try selector.select(2, candidates, host(.empty), .{ .pick = .available });
+    try std.testing.expectEqual(@as(?usize, 0), available.at(128));
+}
+
+test "unknown CPU bits OS state and scope remain separate rejection reasons" {
+    const features = std.Target.x86.featureSet(&.{.avx2});
+    var c = candidate(.x86_v3, features, 0, 0);
+    c.need_avx = true;
+    var h = host(features);
+    h.known = .empty;
+    try std.testing.expectEqual(m.Reason.probe_unknown, m.eligible(c, h, .{}));
+    h.known = features;
+    h.yes = .empty;
+    try std.testing.expectEqual(m.Reason.isa_missing, m.eligible(c, h, .{}));
+    h.yes = features;
+    h.avx = .no;
+    try std.testing.expectEqual(m.Reason.os_state_missing, m.eligible(c, h, .{}));
+    h.avx = .unknown;
+    try std.testing.expectEqual(m.Reason.probe_unknown, m.eligible(c, h, .{}));
+    h.avx = .yes;
+    h.scope = .unknown;
+    try std.testing.expectEqual(m.Reason.scope_mismatch, m.eligible(c, h, .{}));
+    h = host(features);
+    h.arch = .aarch64;
+    try std.testing.expectEqual(m.Reason.scope_mismatch, m.eligible(c, h, .{}));
+}
+
+test "selector never activates removed capabilities across exhaustive small feature sets" {
+    const requirements = [_]m.Features{ std.Target.x86.featureSet(&.{.avx512f}), std.Target.x86.featureSet(&.{.avx2}), std.Target.x86.featureSet(&.{.pclmul}) };
+    const candidates = [_]m.Candidate{ candidate(.x86_v4, requirements[0], 4, 12), candidate(.x86_v3, requirements[1], 2, 8), candidate(.x86_pclmul, requirements[2], 1, 4) };
+    for (0..8) |bits| {
+        var features: m.Features = .empty;
+        for (requirements, 0..) |need, i| if (bits & (@as(usize, 1) << @as(u3, @intCast(i))) != 0) {
+            features.addFeatureSet(need);
+        };
+        for ([_]m.Pick{ .planned, .available }) |pick| {
+            const selected = try selector.select(3, candidates, host(features), .{ .pick = pick });
+            for (0..32) |len| if (selected.at(len)) |index| {
+                try std.testing.expect(m.subset(candidates[index].need, features));
+                try std.testing.expect(len >= candidates[index].requires_len);
+                if (pick == .planned) try std.testing.expect(len >= candidates[index].prefer_from.?);
+            };
+        }
+    }
+}
+
+test "zero candidates and maximum usize boundary" {
+    const empty = try selector.select(0, .{}, host(.empty), .{});
+    try std.testing.expect(empty.at(std.math.maxInt(usize)) == null);
+    try std.testing.expectError(error.UnavailableProfile, selector.select(0, .{}, host(.empty), .{ .require = .x86_v3 }));
+    const selected = try selector.select(1, .{candidate(.x86_v3, .empty, 0, std.math.maxInt(usize))}, host(.empty), .{});
+    try std.testing.expect(selected.at(std.math.maxInt(usize) - 1) == null);
+    try std.testing.expectEqual(@as(?usize, 0), selected.at(std.math.maxInt(usize)));
+}
+
+test "real probe snapshots are copyable and edited seals are rejected" {
+    const real = probe.probe(std.testing.io);
+    const copy = real;
+    _ = try probe.inspect(copy);
+    var edited = real;
+    edited._seal ^= 1;
+    try std.testing.expectError(error.InvalidHost, probe.inspect(edited));
+}
