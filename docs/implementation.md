@@ -18,6 +18,8 @@ ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.j
 
 冻结文档的完整 Plan 训练/复验和拒绝决定见 [count_calibration.md](evidence/count_calibration.md)；Wasm 双模块三个优化等级的实际执行及 SIMD 整数修复见 [wasm_modules.md](evidence/wasm_modules.md)。当前门禁与历史原型已分开，见 [current_gates.md](evidence/current_gates.md)。
 
+Windows tag 参数拆分与 Linux ELF 伴随身份误判的具体修正见 [ci_platform_fixes.md](evidence/ci_platform_fixes.md)，修正后的远端执行仍待确认。词向量的 14 路径真实 Highway/Fearless 对照、54 份独立进程归档、全部 BF16 位模式和独立消费程序 ISA 审计见 [comparison_lexical.md](evidence/comparison_lexical.md)；默认继续保留基线。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -51,7 +53,7 @@ ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.j
 | §7.1 构建负例、选择器性质、逐档差分 | 构建负例、纯选择器分界与性质、本机真实可用档位差分已通过 | 扩展各平台逐档参考比较 |
 | §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
 | §7.1 基线受限环境和额外档位实际执行 | 待实现 | 真机/模拟器分别记载，交叉编译不代替执行 |
-| §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数内核 13 路径、24 规模与独立进程交错已接入真实库并归档；其余负载待扩展 | 补齐词向量/CRC 等同契约对照 |
+| §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数内核与词向量已接入真实库；词向量 14 路径、18 形状、三独立进程、逐位校验、体积与独立 ISA 审计通过 | 补齐 CRC/Huffman 对照及真实调用分布复验 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 文档行计数的真实完整 Plan 已完成独立冻结复验并拒绝默认提升，原始区间及退化验证通过 | 其他负载和部署场景复验 |
 | §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例本机语义与路径、跨平台最终指令审计通过，Huffman 来源负证据保留 | 完整工程集成、Huffman 新复验与收益验证 |
 | §8 外部包使用、CI、平台状态、可撤销优化 | 待实现 | 发布路径、外部包样例和完整 CI 证据 |
@@ -59,6 +61,6 @@ ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.j
 
 ## 参考与取舍
 
-实现已核对 [Fearless SIMD](https://github.com/linebender/fearless_simd/tree/a0fac979d4c859921e0b337496445494cc1167a6) 的核心接口、档位选择、能力 token、可选 `#[simd]` 和数值契约。它已有专用 intrinsics 后端与系统测试；其固定宽度归约确定性不意味着 native 宽度变化时结果相同。Zev 继续采用普通 Zig 内核、独立目标对象及逐入口长度策略，借鉴其明确数值契约与逐后端验证方式。尚无同负载性能对照，不宣称快于它。
+实现已核对 [Fearless SIMD](https://github.com/linebender/fearless_simd/tree/a0fac979d4c859921e0b337496445494cc1167a6) 的核心接口、档位选择、能力 token、可选 `#[simd]` 和数值契约。它已有专用 intrinsics 后端与系统测试；其固定宽度归约确定性不意味着 native 宽度变化时结果相同。Zev 继续采用普通 Zig 内核、独立目标对象及逐入口长度策略，借鉴其明确数值契约与逐后端验证方式。已有计数和词向量的同契约对照：当前普通 lexical native/Plan 在中等规模落后于 Fearless，fixed8 在部分形状有收益；不宣称 Zev 整体快于它，不据合成输入提升默认策略。
 
 原型代码移到 `bench/prototype.zig`，历史实验与负证据保留。新包不导出原型 API；原型基准只通过显式目标构建，避免进入日常核心验证。

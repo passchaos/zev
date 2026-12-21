@@ -6,4 +6,6 @@
 
 当前策略归档的结论是保留基线，门禁不把拒绝的候选提升为默认，也不把 count 场景证据当成其他内核或整个设计的完成证据。`docs/implementation.md` 的剩余要求仍然成立。
 
-CI 的实际失败现已能够通过公开注释定位：046dd33 的 Linux 失败是缺少 llvm-objdump；Windows 静态库已经通过，后续失败为标签 smoke 检查。工作流补齐 Linux 的 LLVM/Clang，并为标签检查添加错误报告。标签失败的具体原因仍需下一次公开注释，不能据此声称已修复。
+CI 的实际失败现已能够通过公开注释定位：046dd33 的 Linux 失败是缺少 llvm-objdump；36f57d7 已推进到裁剪文件审计，但 ELF 文件类型被节类型覆盖造成误判。Windows 静态库已经通过，标签 smoke 的未引用参数被 shell 拆成 `-Drelease-tag=v0 .1.0`。50888b2 修正这两项原因，具体证据与本机工具限制见 [ci_platform_fixes.md](ci_platform_fixes.md)。修正后的远端结果仍待确认。
+
+词向量真实库对照已归档，并由 `tools/check_lexical_evidence.py` 从原始记录复算。该证据覆盖正确性、独立消费程序 ISA 审计与合成形状性能；冻结真实 Hetu 分布复验仍为 not_run，因此没有进入默认策略准入，也不将它当成整个设计的完成证据。

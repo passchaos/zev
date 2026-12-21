@@ -8,6 +8,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     const step = b.step("comparison-artifact", "Install the host-only real-library workload comparison executable");
     if (highway == null or native_highway == null or fearless == null) {
         step.dependOn(&b.addSystemCommand(&.{ "python3", "-c", "raise SystemExit('Use tools/benchmark_workloads.py to supply real Highway/Fearless archives')" }).step);
+        b.step("comparison-lexical-artifact", "Install ordered BF16 lexical comparison against real Highway/Fearless").dependOn(&b.addSystemCommand(&.{ "python3", "-c", "raise SystemExit('Use tools/benchmark_workloads.py --workload lexical to supply real Highway/Fearless archives')" }).step);
         return;
     }
     if (target.result.cpu.arch != b.graph.host.result.cpu.arch or target.result.os.tag != b.graph.host.result.os.tag)
@@ -63,6 +64,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     exe.root_module.addObjectFile(.{ .cwd_relative = fearless.? });
     exe.root_module.linkSystemLibrary("c++", .{});
     step.dependOn(&b.addInstallArtifact(exe, .{}).step);
+    addLexical(b, dep, baseline, native_target, optimize, native_zev, config, highway.?, native_highway.?, fearless.?);
     const sizes = b.step("comparison-size-artifacts", "Install matching direct/runtime consumers for code-size comparison");
     for ([_]@import("../dispatch/model.zig").Mode{ .direct, .runtime }) |mode| {
         const sized = kernels.addKernels(b, dep, .{ .name = b.fmt("comparison-size-{s}", .{@tagName(mode)}), .source = b.path("bench/comparison/kernels.zig"), .target = baseline, .optimize = optimize, .mode = mode, .imports = &.{.{ .name = "counter", .module = counter }} }, .{
@@ -77,5 +79,56 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         }), .use_llvm = true });
         consumer.lto = .none;
         sizes.dependOn(&b.addInstallArtifact(consumer, .{}).step);
+    }
+}
+
+fn addLexical(b: *std.Build, dep: *std.Build.Dependency, baseline: std.Build.ResolvedTarget, native_target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, native_zev: *std.Build.Module, config: *std.Build.Step.Options, highway: []const u8, native_highway: []const u8, fearless: []const u8) void {
+    const signature = fn ([]const u16, []const u32, usize, []f32) usize;
+    const lexical = b.createModule(.{ .root_source_file = b.path("bench/workloads/lexical.zig"), .target = baseline, .optimize = optimize, .imports = &.{.{ .name = "zev", .module = dep.module("zev") }} });
+    const module = kernels.addKernels(b, dep, .{ .name = "comparison-lexical", .source = b.path("bench/comparison/lexical_kernels.zig"), .target = baseline, .optimize = optimize, .imports = &.{.{ .name = "lexical", .module = lexical }} }, .{
+        .lexicalMeans = .{ .signature = signature, .cases = .{ .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm } } },
+        .scalar = .{ .signature = signature, .cases = .{} },
+        .fixed8 = .{ .signature = signature, .cases = .{} },
+    });
+    const native_lexical = b.createModule(.{ .root_source_file = b.path("bench/workloads/lexical.zig"), .target = native_target, .optimize = optimize, .imports = &.{.{ .name = "zev", .module = native_zev }} });
+    const native_object = b.addObject(.{ .name = "zev-lexical-native", .root_module = b.createModule(.{
+        .root_source_file = b.path("bench/comparison/lexical_native.zig"),
+        .target = native_target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "lexical", .module = native_lexical }},
+    }), .use_llvm = true });
+    native_object.lto = .none;
+    const exe = b.addExecutable(.{ .name = "zev-lexical-comparison", .root_module = b.createModule(.{
+        .root_source_file = b.path("bench/comparison/lexical_main.zig"),
+        .target = baseline,
+        .optimize = optimize,
+        .strip = false,
+        .link_libc = true,
+        .imports = &.{.{ .name = "text", .module = module }},
+    }), .use_llvm = true });
+    exe.lto = .none;
+    exe.root_module.addOptions("comparison_config", config);
+    exe.root_module.addObject(native_object);
+    exe.root_module.addObjectFile(.{ .cwd_relative = highway });
+    exe.root_module.addObjectFile(.{ .cwd_relative = native_highway });
+    exe.root_module.addObjectFile(.{ .cwd_relative = fearless });
+    exe.root_module.linkSystemLibrary("c++", .{});
+    b.step("comparison-lexical-artifact", "Install ordered BF16 lexical comparison against real Highway/Fearless").dependOn(&b.addInstallArtifact(exe, .{}).step);
+    const sizes = b.step("comparison-lexical-size-artifacts", "Install matching direct/runtime lexical consumers for code-size comparison");
+    const audit = b.step("comparison-lexical-audit", "Audit isolated Zev lexical direct/runtime consumers without foreign native code");
+    for ([_]@import("../dispatch/model.zig").Mode{ .direct, .runtime }) |mode| {
+        const sized = kernels.addKernels(b, dep, .{ .name = b.fmt("comparison-lexical-size-{s}", .{@tagName(mode)}), .source = b.path("bench/comparison/lexical_kernels.zig"), .target = baseline, .optimize = optimize, .mode = mode, .imports = &.{.{ .name = "lexical", .module = lexical }} }, .{
+            .lexicalMeans = .{ .signature = signature, .cases = .{ .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm } } },
+        });
+        const consumer = b.addExecutable(.{ .name = b.fmt("zev-lexical-size-{s}", .{@tagName(mode)}), .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/comparison/lexical_size.zig"),
+            .target = baseline,
+            .optimize = optimize,
+            .strip = false,
+            .imports = &.{.{ .name = "text", .module = sized }},
+        }), .use_llvm = true });
+        consumer.lto = .none;
+        sizes.dependOn(&b.addInstallArtifact(consumer, .{}).step);
+        audit.dependOn(&kernels.auditKernels(b, consumer, sized).step);
     }
 }
