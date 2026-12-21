@@ -30,16 +30,19 @@ def summarize(rows):
         raise ValueError("exactly one metadata record is required")
     info = metadata[0]
     lexical = info.get("kernel") == "lexicalMeans"
+    huffman = info.get("kernel") == "huffman"
     if lexical and not info.get("bitwise_output_validation"):
         raise ValueError("lexical samples require bitwise output validation")
+    if huffman and not info.get("output_validation"):
+        raise ValueError("Huffman samples require output validation")
     modes, rounds = info["modes"], info["rounds"]
     samples = [row for row in rows if row["type"] == "sample"]
     if len(samples) != len(modes) * rounds:
         raise ValueError("incomplete sample matrix")
     by_mode = {mode: [None] * rounds for mode in modes}
     for index, row in enumerate(samples):
-        if lexical and not row.get("output_verified"):
-            raise ValueError("lexical sample lacks verified output")
+        if (lexical or huffman) and not row.get("output_verified"):
+            raise ValueError("sample lacks verified output")
         round_index, position = divmod(index, len(modes))
         selected = (round_index + (position if round_index % 2 == 0 else len(modes) - 1 - position)) % len(modes)
         if (row["round"], row["position"], row["mode"]) != (round_index, position, modes[selected]):

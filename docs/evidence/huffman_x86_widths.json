@@ -1,0 +1,21 @@
+{
+  "scope": "actual objects matched to passing ISA audit; cross-compile, not hardware throughput",
+  "objects": [
+    {
+      "profile": "base",
+      "sha256": "a7d8e4f6cadac6d38584f837fd57520eaae74d808d464349329f28f982138f54",
+      "xmm_mentions": 422,
+      "ymm_mentions": 0,
+      "bsf_mentions": 9,
+      "tzcnt_mentions": 0
+    },
+    {
+      "profile": "x86_v3",
+      "sha256": "2d826dd84f15ea50a3850f543be83f801189b8227b941e30c53a6db7e702957d",
+      "xmm_mentions": 25,
+      "ymm_mentions": 4905,
+      "bsf_mentions": 0,
+      "tzcnt_mentions": 8
+    }
+  ]
+}

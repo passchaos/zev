@@ -2,6 +2,7 @@ const std = @import("std");
 const kernels = @import("kernels.zig");
 
 pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, comptime preferred: ?usize) void {
+    @import("huffman_comparison.zig").add(b, target, optimize);
     const highway = b.option([]const u8, "comparison-highway-archive", "Real Highway comparison archive");
     const native_highway = b.option([]const u8, "comparison-highway-native", "Native Highway comparison object");
     const fearless = b.option([]const u8, "comparison-fearless-archive", "Real Fearless comparison archive");
