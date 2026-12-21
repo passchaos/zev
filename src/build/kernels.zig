@@ -383,6 +383,17 @@ pub fn auditKernels(b: *std.Build, artifact: *std.Build.Step.Compile, module: *s
     std.debug.panic("zev audit requires a module returned by addKernels", .{});
 }
 
+pub fn auditKernelGroups(b: *std.Build, artifact: *std.Build.Step.Compile, modules: []const *std.Build.Module) *std.Build.Step.Run {
+    var groups: std.ArrayList(audit.Group) = .empty;
+    for (modules) |module| {
+        const record = for (records.items) |entry| {
+            if (entry.b == b and entry.module == module) break entry;
+        } else std.debug.panic("zev audit requires addKernels modules", .{});
+        groups.append(b.allocator, .{ .dep = record.dep, .module = module, .description = record.audit }) catch @panic("OOM");
+    }
+    return audit.addGroups(b, artifact, groups.items);
+}
+
 /// Internal build-test hook: signature errors now occur in the identity object.
 pub fn validationArtifact(b: *std.Build, module: *std.Build.Module) *std.Build.Step.Compile {
     for (records.items) |record| if (record.b == b and record.module == module) return record.audit.baseline;

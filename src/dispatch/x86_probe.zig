@@ -79,14 +79,19 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
     var buffer: [16 * 1024]u8 = undefined;
     var reader = file.reader(io, &buffer);
     var common = host.yes;
+    const cpu_count = intersectCpuFlags(&reader.interface, &common) catch return;
+    if (cpu_count == 0) return;
+    host.yes = common;
+    host.scope = .process;
+    host.source = .cpuid_cpuinfo;
+}
+
+/// Consume each newline, including empty lines, and intersect every CPU record.
+pub fn intersectCpuFlags(reader: *std.Io.Reader, common: *m.Features) !usize {
     var cpu_count: usize = 0;
-    while (true) {
-        const line = reader.interface.takeDelimiterExclusive('\n') catch |err| switch (err) {
-            error.EndOfStream => break,
-            else => return,
-        };
+    while (try reader.takeDelimiter('\n')) |line| {
         if (!std.mem.startsWith(u8, line, "flags")) continue;
-        const colon = std.mem.indexOfScalar(u8, line, ':') orelse return;
+        const colon = std.mem.indexOfScalar(u8, line, ':') orelse return error.InvalidCpuInfo;
         var flags: m.Features = .empty;
         var tokens = std.mem.tokenizeAny(u8, line[colon + 1 ..], " \t\r");
         while (tokens.next()) |token| for (rules.x86) |rule| if (std.mem.eql(u8, token, rule.linux)) {
@@ -97,8 +102,5 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
         };
         cpu_count += 1;
     }
-    if (cpu_count == 0) return;
-    host.yes = common;
-    host.scope = .process;
-    host.source = .cpuid_cpuinfo;
+    return cpu_count;
 }

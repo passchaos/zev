@@ -2,6 +2,7 @@ const std = @import("std");
 const kernels = @import("kernels.zig");
 
 pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    @import("library_tests.zig").add(b, target, optimize);
     const dep = b.allocator.create(std.Build.Dependency) catch @panic("OOM");
     dep.* = .{ .builder = b };
     const helper = b.createModule(.{ .root_source_file = b.path("tests/kernels/helper.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "zev", .module = dep.module("zev") }} });

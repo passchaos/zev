@@ -114,3 +114,22 @@ test "real probe snapshots are copyable and edited seals are rejected" {
     edited._seal ^= 1;
     try std.testing.expectError(error.InvalidHost, probe.inspect(edited));
 }
+
+test "cpuinfo parser consumes newlines and intersects all CPU records" {
+    var reader = std.Io.Reader.fixed("processor : 0\n\nflags : avx avx2 bmi1 sse4_2\n\nprocessor : 1\nflags : avx bmi1 sse4_2");
+    var common = std.Target.x86.featureSet(&.{ .avx, .avx2, .bmi, .sse4_2, .crc32 });
+    try std.testing.expectEqual(@as(usize, 2), try @import("x86_probe.zig").intersectCpuFlags(&reader, &common));
+    try std.testing.expect(std.Target.x86.featureSetHas(common, .avx));
+    try std.testing.expect(!std.Target.x86.featureSetHas(common, .avx2));
+    try std.testing.expect(std.Target.x86.featureSetHas(common, .bmi));
+    try std.testing.expect(std.Target.x86.featureSetHas(common, .crc32));
+    try std.testing.expect((try reader.takeDelimiter('\n')) == null);
+}
+
+test "cpuinfo parser reports missing and malformed CPU flag records" {
+    var empty = std.Io.Reader.fixed("processor : 0\n\n");
+    var common: m.Features = .empty;
+    try std.testing.expectEqual(@as(usize, 0), try @import("x86_probe.zig").intersectCpuFlags(&empty, &common));
+    var malformed = std.Io.Reader.fixed("flags avx\n");
+    try std.testing.expectError(error.InvalidCpuInfo, @import("x86_probe.zig").intersectCpuFlags(&malformed, &common));
+}

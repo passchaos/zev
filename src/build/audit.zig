@@ -2,6 +2,7 @@ const std = @import("std");
 
 pub const Component = struct { profile: []const u8, object: *std.Build.Step.Compile, target: std.Target, symbols: []const []const u8 };
 pub const Description = struct { target: std.Target, runtime: bool, instance: []const u8, baseline: *std.Build.Step.Compile, components: []const Component };
+pub const Group = struct { dep: *std.Build.Dependency, module: *std.Build.Module, description: Description };
 const Config = struct { b: *std.Build, python: []const u8 };
 var configs: std.ArrayList(Config) = .empty;
 
@@ -23,26 +24,40 @@ fn featureNames(b: *std.Build, target: std.Target, llvm: bool) []const []const u
 }
 
 pub fn add(b: *std.Build, dep: *std.Build.Dependency, artifact: *std.Build.Step.Compile, module: *std.Build.Module, description: Description) *std.Build.Step.Run {
+    return addGroups(b, artifact, &.{.{ .dep = dep, .module = module, .description = description }});
+}
+
+pub fn addGroups(b: *std.Build, artifact: *std.Build.Step.Compile, groups: []const Group) *std.Build.Step.Run {
+    if (groups.len == 0) std.debug.panic("zev audit needs at least one kernel group", .{});
+    const dep = groups[0].dep;
     const target = artifact.root_module.resolved_target orelse b.graph.host;
+    const description = groups[0].description;
     if (target.result.cpu.arch != description.target.cpu.arch or target.result.os.tag != description.target.os.tag or
         target.result.abi != description.target.abi or !target.result.cpu.features.eql(description.target.cpu.features))
         std.debug.panic("zev audit requires the consumer and kernel deployment target to match", .{});
     const Info = struct { profile: []const u8, features: []const []const u8, llvm_features: []const []const u8, symbols: []const []const u8 };
-    const components = b.allocator.alloc(Info, description.components.len) catch @panic("OOM");
-    for (description.components, components) |component, *info| info.* = .{
-        .profile = component.profile,
-        .features = featureNames(b, component.target, false),
-        .llvm_features = featureNames(b, component.target, true),
-        .symbols = component.symbols,
-    };
+    const GroupInfo = struct { identity_symbol: []const u8, components: []const Info };
+    const group_info = b.allocator.alloc(GroupInfo, groups.len) catch @panic("OOM");
+    for (groups, group_info) |group, *info| {
+        if (target.result.cpu.arch != group.description.target.cpu.arch or target.result.os.tag != group.description.target.os.tag or
+            target.result.abi != group.description.target.abi or !target.result.cpu.features.eql(group.description.target.cpu.features))
+            std.debug.panic("zev group and final artifact deployment target differ", .{});
+        const components = b.allocator.alloc(Info, group.description.components.len) catch @panic("OOM");
+        for (group.description.components, components) |component, *entry| entry.* = .{
+            .profile = component.profile,
+            .features = featureNames(b, component.target, false),
+            .llvm_features = featureNames(b, component.target, true),
+            .symbols = component.symbols,
+        };
+        info.* = .{ .identity_symbol = b.fmt("zev_build_id_{s}", .{group.description.instance[0..24]}), .components = components };
+    }
     const metadata = std.json.Stringify.valueAlloc(b.allocator, .{
         .schema = "zev.audit/1",
         .arch = @tagName(target.result.cpu.arch),
         .os = @tagName(target.result.os.tag),
         .baseline_features = featureNames(b, target.result, false),
         .baseline_llvm_features = featureNames(b, target.result, true),
-        .identity_symbol = b.fmt("zev_build_id_{s}", .{description.instance[0..24]}),
-        .components = components,
+        .groups = group_info,
         .optimize = @tagName(artifact.root_module.optimize orelse .Debug),
         .pic = artifact.root_module.pic,
         .strip = artifact.root_module.strip,
@@ -56,13 +71,14 @@ pub fn add(b: *std.Build, dep: *std.Build.Dependency, artifact: *std.Build.Step.
     run.addFileArg(files.add("audit_manifest.json", metadata));
     run.addArg("--artifact");
     run.addFileArg(artifact.getEmittedBin());
-    run.addArg("--stamp");
-    run.addFileArg(module.import_table.get("build_stamp").?.root_source_file.?);
-    run.addArg("--baseline");
-    run.addFileArg(description.baseline.getEmittedBin());
-    for (description.components) |component| {
-        run.addArgs(&.{ "--object", component.profile });
-        run.addFileArg(component.object.getEmittedBin());
+    for (groups, 0..) |group, i| {
+        run.addArgs(&.{ "--group", b.fmt("{d}", .{i}) });
+        run.addFileArg(group.module.import_table.get("build_stamp").?.root_source_file.?);
+        run.addFileArg(group.description.baseline.getEmittedBin());
+        for (group.description.components) |component| {
+            run.addArgs(&.{ "--object", b.fmt("{d}", .{i}), component.profile });
+            run.addFileArg(component.object.getEmittedBin());
+        }
     }
     run.addArg("--output");
     _ = run.addOutputFileArg("instruction_audit.json");

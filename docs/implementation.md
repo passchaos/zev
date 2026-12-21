@@ -6,6 +6,8 @@
 
 内核构建、解析、外部包、缓存与负例证据见 [kernel_dispatch.md](evidence/kernel_dispatch.md)；构建身份与当前指令审计见 [identity_and_isa.md](evidence/identity_and_isa.md)。静态库、完整平台/优化矩阵与性能交付尚未完成。
 
+静态库多实例、多个优化等级、最终程序审计和 Linux CPU 解析修复见 [static_libraries_and_cpuinfo.md](evidence/static_libraries_and_cpuinfo.md)。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -24,11 +26,11 @@
 | 用户补充：参考 fearless_simd 扩充 intrinsics | 第一批可移植原语通过；UDOT/SDOT 已执行；PCLMUL 已交叉编译；三种指令均已反汇编确认 | 见 intrinsics.md；x86 执行与完整指令隔离审计待完成 |
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
 | §4.2 类型白名单、目标侧签名核对、切片 C ABI | 切片/标量/void/零参数/显式 noalias 通过，15 项负例通过 | 补充完整类型矩阵与平台 ABI |
-| §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过 | 完整依赖图与跨库实例验证 |
-| §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号与缺对象负例通过，Debug/ReleaseSafe 链接与窄 panic 转发通过 | 静态库重复嵌入与完整指令隔离 |
+| §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
+| §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库运行通过，多组最终 ISA 审计通过 | 裁剪/LTO 与剩余平台矩阵 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；稳定性、依赖变化和对象 cached 验证通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，x86 v3 调优/ISA 分类已核对；未知特性拒绝 | 其他档位与低报负例 |
-| §5 x86 CPUID、XSAVE 守卫、XCR0 | 已实现；实际 x86 二进制中独立 XGETBV 和 CPUID 三位守卫通过符号化审计 | Linux 真机执行与更多优化矩阵 |
+| §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复并加入回归 | 修复后 Linux 真机执行与更多优化矩阵 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 已交叉编译与链接 | Linux 实际执行与平台审计 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | 待实现 | 交叉编译与可运行平台行为测试，分别记录 not_run |
 | §5 作用域、亲和性、线程向量状态、失败解释 | 待实现 | 保守回退及重新解析测试 |

@@ -6,6 +6,8 @@
 
 生成模块提供基于源码、配置和实际对象的 `build_id`。`zev.auditKernels(b, exe, text)` 可将对象与最终产物的 ISA 检查加入构建；审计方法与当前范围见 [构建身份与指令审计](docs/evidence/identity_and_isa.md)。
 
+多个内核组或静态库可以使用 `zev.auditKernelGroups(b, exe, modules)` 统一审计。两个独立 runtime 静态库的真实运行、重复 namespace 拒绝与 Linux 解析修复见[本批证据](docs/evidence/static_libraries_and_cpuinfo.md)。
+
 额外原语与直接 ISA 接口见 [intrinsics 说明](docs/intrinsics.md)。可移植层包含位计数、移位/旋转、宽化、饱和、重排和显式浮点操作；直接接口目前包含 x86 PCLMULQDQ 与 AArch64 UDOT/SDOT。
 
 ## 写一个普通 Zig 内核
