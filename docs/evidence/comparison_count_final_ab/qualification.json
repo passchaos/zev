@@ -1,0 +1,4 @@
+{
+  "status": "rejected",
+  "reason": "0/1-byte primary paths have reproducible regressions above 3%; all raw samples retained"
+}

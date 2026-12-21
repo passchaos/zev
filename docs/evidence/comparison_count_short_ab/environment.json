@@ -1,0 +1,15 @@
+{
+  "recorded_at": "2026-12-21T17:31:46.057058+00:00",
+  "artifacts": {
+    "original": {
+      "path": "/private/tmp/zev-count-original",
+      "sha256": "42728c2a13d1f4bda7f2548e9512d7fdd4c7db45d408fdd6d0ab52ccbb9bdd0c"
+    },
+    "candidate": {
+      "path": "/private/tmp/zev-comparison-short/install/bin/zev-workload-comparison",
+      "sha256": "99af9125d13c6e00ee1e9813f88d2ad15bed0302eec7d7319439d80e856217a7"
+    }
+  },
+  "protocol": "separate processes, AB on even trials and BA on odd trials; each process rotates all modes",
+  "pairs": 7
+}

@@ -1,0 +1,232 @@
+{
+  "recorded_at": "2026-12-21T17:30:12.247540+00:00",
+  "system": "Darwin",
+  "release": "25.6.0",
+  "machine": "arm64",
+  "zig": {
+    "exit_code": 0,
+    "stdout": "0.16.0",
+    "stderr": ""
+  },
+  "clang": {
+    "exit_code": 0,
+    "stdout": "Apple clang version 21.0.0 (clang-2100.1.1.101)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin",
+    "stderr": ""
+  },
+  "rust": {
+    "exit_code": 0,
+    "stdout": "rustc 1.99.0 (b940084d7 2026-09-28)\nbinary: rustc\ncommit-hash: b940084d7eb6a299eb4bfeb8e34901bc051e7ac4\ncommit-date: 2026-09-28\nhost: aarch64-apple-darwin\nrelease: 1.99.0\nLLVM version: 23.1.1",
+    "stderr": ""
+  },
+  "highway_revision": {
+    "exit_code": 0,
+    "stdout": "63b07a61fa8db942df81ef573bff4400c5442986",
+    "stderr": ""
+  },
+  "fearless_revision": {
+    "exit_code": 0,
+    "stdout": "a0fac979d4c859921e0b337496445494cc1167a6",
+    "stderr": ""
+  },
+  "scope": "countStarts, synthetic raw-byte inputs; no default-policy promotion",
+  "cache": {
+    "hw.l1dcachesize": {
+      "exit_code": 0,
+      "stdout": "65536",
+      "stderr": ""
+    },
+    "hw.l2cachesize": {
+      "exit_code": 0,
+      "stdout": "8388608",
+      "stderr": ""
+    },
+    "hw.l3cachesize": {
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "hw.memsize": {
+      "exit_code": 0,
+      "stdout": "51539607552",
+      "stderr": ""
+    },
+    "machdep.cpu.brand_string": {
+      "exit_code": 0,
+      "stdout": "Apple M5 Pro",
+      "stderr": ""
+    }
+  },
+  "build": {
+    "commands": [
+      {
+        "argv": [
+          "clang++",
+          "-std=c++17",
+          "-O3",
+          "-DNDEBUG",
+          "-fno-exceptions",
+          "-fno-rtti",
+          "-fno-lto",
+          "-mcpu=generic",
+          "-I/private/tmp/zev-bench-highway",
+          "-I/Users/bytedance/project-z/zev/bench/comparison",
+          "-c",
+          "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+          "-o",
+          "/private/tmp/zev-comparison-short/highway.o"
+        ],
+        "seconds": 0.9980685003101826,
+        "exit_code": 0,
+        "output": ""
+      },
+      {
+        "argv": [
+          "clang++",
+          "-std=c++17",
+          "-O3",
+          "-DNDEBUG",
+          "-fno-exceptions",
+          "-fno-rtti",
+          "-fno-lto",
+          "-mcpu=generic",
+          "-I/private/tmp/zev-bench-highway",
+          "-I/Users/bytedance/project-z/zev/bench/comparison",
+          "-c",
+          "/private/tmp/zev-bench-highway/hwy/targets.cc",
+          "-o",
+          "/private/tmp/zev-comparison-short/targets.o"
+        ],
+        "seconds": 0.4835842093452811,
+        "exit_code": 0,
+        "output": ""
+      },
+      {
+        "argv": [
+          "clang++",
+          "-std=c++17",
+          "-O3",
+          "-DNDEBUG",
+          "-fno-exceptions",
+          "-fno-rtti",
+          "-fno-lto",
+          "-mcpu=generic",
+          "-I/private/tmp/zev-bench-highway",
+          "-I/Users/bytedance/project-z/zev/bench/comparison",
+          "-c",
+          "/private/tmp/zev-bench-highway/hwy/abort.cc",
+          "-o",
+          "/private/tmp/zev-comparison-short/abort.o"
+        ],
+        "seconds": 0.2867737924680114,
+        "exit_code": 0,
+        "output": ""
+      },
+      {
+        "argv": [
+          "ar",
+          "rcs",
+          "/private/tmp/zev-comparison-short/highway.a",
+          "/private/tmp/zev-comparison-short/highway.o",
+          "/private/tmp/zev-comparison-short/targets.o",
+          "/private/tmp/zev-comparison-short/abort.o"
+        ],
+        "seconds": 0.11054983269423246,
+        "exit_code": 0,
+        "output": ""
+      },
+      {
+        "argv": [
+          "clang++",
+          "-std=c++17",
+          "-O3",
+          "-DNDEBUG",
+          "-fno-exceptions",
+          "-fno-rtti",
+          "-fno-lto",
+          "-I/private/tmp/zev-bench-highway",
+          "-I/Users/bytedance/project-z/zev/bench/comparison",
+          "-mcpu=native",
+          "-DHWY_COMPILE_ONLY_STATIC",
+          "-DZEV_HWY_NATIVE_STATIC",
+          "-DZEV_HWY_NAMESPACE=zev_highway_native",
+          "-c",
+          "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+          "-o",
+          "/private/tmp/zev-comparison-short/highway-native.o"
+        ],
+        "seconds": 0.5255221668630838,
+        "exit_code": 0,
+        "output": ""
+      },
+      {
+        "argv": [
+          "cargo",
+          "build",
+          "--release",
+          "--manifest-path",
+          "/private/tmp/zev-comparison-short/rust/Cargo.toml"
+        ],
+        "seconds": 1.8883468750864267,
+        "exit_code": 0,
+        "output": "     Locking 1 package to highest Rust 1.99.0 compatible version\n   Compiling fearless_simd v1.4.0 (/private/tmp/zev-bench-fearless/fearless_simd)\n   Compiling zev_fearless_comparison v0.0.0 (/private/tmp/zev-comparison-short/rust)\n    Finished `release` profile [optimized] target(s) in 1.85s\n"
+      },
+      {
+        "argv": [
+          "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+          "build",
+          "comparison-artifact",
+          "comparison-size-artifacts",
+          "-Doptimize=ReleaseFast",
+          "-j1",
+          "--summary",
+          "all",
+          "-Dcomparison-highway-archive=/private/tmp/zev-comparison-short/highway.a",
+          "-Dcomparison-highway-native=/private/tmp/zev-comparison-short/highway-native.o",
+          "-Dcomparison-fearless-archive=/private/tmp/zev-comparison-short/rust/target/release/libzev_fearless_comparison.a",
+          "--prefix",
+          "/private/tmp/zev-comparison-short/install"
+        ],
+        "seconds": 12.600369417108595,
+        "exit_code": 0,
+        "output": "Build Summary: 33/33 steps succeeded\ncomparison-artifact success\n+- install zev-workload-comparison success\n   +- compile exe zev-workload-comparison ReleaseFast native-native success 5s MaxRSS:328M\n      +- WriteFile cached\n      +- compile obj zev-comparison-native ReleaseFast native success 408ms MaxRSS:107M\n      +- compile obj zev-comparison-native ReleaseFast native (reused)\n      +- WriteFile 0c4e1af0af164a5a7e4a045c/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-0c4e1af0af164a5a7e4a045c-arm_i8mm ReleaseFast native-native success 418ms MaxRSS:107M\n      |  +- WriteFile 0c4e1af0af164a5a7e4a045c/arm_i8mm.zig cached\n      +- compile obj zev-0c4e1af0af164a5a7e4a045c-arm_i8mm ReleaseFast native-native (+1 more reused dependencies)\n      +- options cached\n      +- run exe zev-build-identity success 5ms\n         +- compile exe zev-build-identity ReleaseFast native cached 296ms MaxRSS:31M\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-0c4e1af0af164a5a7e4a045c-identity-base ReleaseFast native-native success 423ms MaxRSS:108M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-0c4e1af0af164a5a7e4a045c-arm_i8mm ReleaseFast native-native (+1 more reused dependencies)\ncomparison-size-artifacts success\n+- install zev-size-direct success\n|  +- compile exe zev-size-direct ReleaseFast native-native success 4s MaxRSS:306M\n|     +- WriteFile d5ed50abe4f21f8c4cee120f/plan.zig cached\n|     +- run exe zev-build-identity success 19ms\n|        +- compile exe zev-build-identity ReleaseFast native (reused)\n|        +- WriteFile configuration.txt cached\n|        +- WriteFile configuration.txt (reused)\n|        +- compile obj zev-d5ed50abe4f21f8c4cee120f-identity-base ReleaseFast native-native success 524ms MaxRSS:107M\n|           +- WriteFile base_identity.zig cached\n+- install zev-size-runtime success\n   +- compile exe zev-size-runtime ReleaseFast native-native success 4s MaxRSS:314M\n      +- WriteFile 94db988f0986465c34e382b9/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-94db988f0986465c34e382b9-arm_i8mm ReleaseFast native-native success 429ms MaxRSS:107M\n      |  +- WriteFile 94db988f0986465c34e382b9/arm_i8mm.zig cached\n      +- compile obj zev-94db988f0986465c34e382b9-arm_i8mm ReleaseFast native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity success 6ms\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-94db988f0986465c34e382b9-identity-base ReleaseFast native-native success 434ms MaxRSS:107M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-94db988f0986465c34e382b9-arm_i8mm ReleaseFast native-native (+1 more reused dependencies)\n\n"
+      },
+      {
+        "argv": [
+          "/private/tmp/zev-comparison-short/install/bin/zev-size-direct"
+        ],
+        "seconds": 0.3705394174903631,
+        "exit_code": 0,
+        "output": "count=10 Plan=0 bytes mode=direct id=7c79d6499040b592d915efac2f266767b0bec2fe7ed83f6a80ca3d6b249e5d13\n"
+      },
+      {
+        "argv": [
+          "/private/tmp/zev-comparison-short/install/bin/zev-size-runtime"
+        ],
+        "seconds": 0.808659709058702,
+        "exit_code": 0,
+        "output": "count=10 Plan=200 bytes mode=runtime id=ccea1927d96b2f9a96d73c4b2b6988c3981411db933f41516533f50f59b69cd6\n"
+      }
+    ],
+    "artifact": "/private/tmp/zev-comparison-short/install/bin/zev-workload-comparison",
+    "artifact_sha256": "99af9125d13c6e00ee1e9813f88d2ad15bed0302eec7d7319439d80e856217a7",
+    "foreign": {
+      "highway": "001dbaa5b0af8119db05e803bcb47248f14a5b5584051fb13eda3dbcb14a7939",
+      "highway_native": "69671d7b4df2c7487da7b6de8dcd88ba468db93937e1700e832372ab3195876f",
+      "fearless": "892c752832a48cc27d52db78bf0107b382fe01608356a0ec5b4d0914b13bb21f"
+    },
+    "cache": "Zig shared caches; fresh local Cargo target unless reusing the output directory",
+    "sizes": {
+      "benchmark_text": 470316,
+      "direct_text": 237384,
+      "runtime_text": 242044,
+      "runtime_text_delta": 4660,
+      "direct_execution": "count=10 Plan=0 bytes mode=direct id=7c79d6499040b592d915efac2f266767b0bec2fe7ed83f6a80ca3d6b249e5d13\n",
+      "runtime_execution": "count=10 Plan=200 bytes mode=runtime id=ccea1927d96b2f9a96d73c4b2b6988c3981411db933f41516533f50f59b69cd6\n"
+    }
+  },
+  "text_size": {
+    "exit_code": 0,
+    "stdout": "__TEXT\t__DATA\t__OBJC\tothers\tdec\thex\n565440\t296400\t0\t4295196768\t4296058608\t10010a6f0",
+    "stderr": ""
+  }
+}

@@ -6,7 +6,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     @import("workload_tests.zig").add(b, target, optimize);
     const dep = b.allocator.create(std.Build.Dependency) catch @panic("OOM");
     dep.* = .{ .builder = b };
-    const helper = b.createModule(.{ .root_source_file = b.path("tests/kernels/helper.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "zev", .module = dep.module("zev") }} });
+    const helper = @import("fixture_graph.zig").helper(b, dep, target, optimize);
     const api = .{
         .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 0, .cases = .{
             .{ .profile = .x86_v3, .prefer_from = 64 }, .{ .profile = .arm_i8mm, .prefer_from = 64 },
@@ -49,6 +49,14 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     const dispatch_step = b.step("test-dispatch", "Verify pure selection boundaries and real probe snapshots");
     dispatch_step.dependOn(&b.addRunArtifact(dispatch).step);
     const negative_step = b.step("test-kernels-negative", "Reject unsupported ABI signatures and target-side mismatches");
+    const raw = b.addObject(.{ .name = "unsafe-transitive-import-graph", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/kernels/source.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{ .{ .name = "zev", .module = dep.module("zev") }, .{ .name = "helper", .module = helper } },
+    }) });
+    raw.expect_errors = .{ .contains = "transitive kernel dependency was compiled for another target or optimization mode" };
+    b.step("test-kernels-import-graph-negative", "Reject raw reuse of a mismatching transitive dependency").dependOn(&raw.step);
     const abi_module = b.createModule(.{ .root_source_file = b.path("src/build/abi.zig"), .target = target, .optimize = optimize });
     const failures = [_][]const u8{
         "zev manifest return must be void or a standard scalar",

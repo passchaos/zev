@@ -8,6 +8,11 @@ pub const auditKernelGroupsWithOptions = @import("src/build/kernels.zig").auditK
 pub const AuditOptions = @import("src/build/kernels.zig").AuditOptions;
 
 pub fn build(b: *std.Build) void {
+    buildWithComparisonPreference(b, null);
+}
+
+/// Developer comparison manifests remain comptime data, including thresholds.
+pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
@@ -17,6 +22,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     @import("src/build/tests.zig").add(b, target, optimize);
+    @import("src/build/comparison.zig").add(b, target, optimize, preferred);
 
     const exe = b.addExecutable(.{
         .name = "zev-demo",
@@ -88,6 +94,16 @@ pub fn build(b: *std.Build) void {
         obj.expect_errors = .{ .contains = negative.message };
         intrinsics_negative_step.dependOn(&obj.step);
     }
+    const no_neon = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .musl, .cpu_model = .baseline, .cpu_features_sub = std.Target.aarch64.featureSet(&.{.neon}) });
+    const sum_lib = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = no_neon, .optimize = optimize });
+    const sum_negative = b.addObject(.{ .name = "neon-sum-negative", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/negative_neon_sum.zig"),
+        .target = no_neon,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zev", .module = sum_lib }},
+    }) });
+    sum_negative.expect_errors = .{ .contains = "zev byte sum requires an aarch64 object compiled with neon" };
+    intrinsics_negative_step.dependOn(&sum_negative.step);
 
     const negative_step = b.step("test-core-negative", "Verify core compile-time rejection contracts");
     const expected_errors = [_][]const u8{

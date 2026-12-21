@@ -18,44 +18,48 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Unit tests
         run: zig build test --summary all
       - name: Kernel generation and dispatch contracts
         timeout-minutes: 10
-        run: zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe --summary all -j1
+        run: zig build test-kernels test-dispatch test-kernels-negative test-kernels-import-graph-negative -Doptimize=ReleaseSafe --summary all -j1
       - name: Real workload contracts and immutable plan sharing
         timeout-minutes: 10
-        run: zig build test-workloads test-workloads-paths -Doptimize=ReleaseSafe -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-workloads test-workloads-paths test-workloads-memory -Doptimize=ReleaseSafe -j1 --summary all
       - name: Independent kernel package and mode checks
         timeout-minutes: 10
         run: zig build test-kernels-package --summary all -j1
       - name: Install ISA decoder
-        run: python3 -m pip install -r tools/requirements-audit.txt
+        run: python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
       - name: Instruction audit negative evidence
         run: |
-          python3 tools/test_instruction_audit.py
-          python3 tools/test_symbol_companion.py
+          python tools/test_instruction_audit.py
+          python tools/test_symbol_companion.py
+          python tools/test_comparison_stats.py
       - name: Kernel objects and linked ISA audit
         if: runner.os != 'Windows'
-        run: zig build test-kernels-audit -Doptimize=ReleaseSafe -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-kernels-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
       - name: Real workload objects and linked ISA audit
         if: runner.os != 'Windows'
-        run: zig build test-workloads-audit -Doptimize=ReleaseSafe -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-workloads-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
       - name: Static kernel library instances
-        run: zig build test-kernels-static test-kernels-static-negative -Doptimize=ReleaseSafe -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-kernels-static test-kernels-static-negative -Doptimize=ReleaseSafe -j1 --summary all
       - name: Static kernel library ISA audit
         if: runner.os != 'Windows'
-        run: zig build test-kernels-static-audit -Doptimize=ReleaseSafe -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-kernels-static-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
       - name: Stripped static kernels
         if: runner.os != 'Windows'
         timeout-minutes: 10
-        run: zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=none -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=none -Daudit-python=python -j1 --summary all
       - name: Static kernels with consumer LTO
         if: runner.os == 'Linux'
         timeout-minutes: 10
         run: |
-          zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=full -j1 --summary all
-          zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=thin -j1 --summary all
+          python tools/report_ci.py -- zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=full -Daudit-python=python -j1 --summary all
+          python tools/report_ci.py -- zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=thin -Daudit-python=python -j1 --summary all
       - name: Cross-target compile checks
         if: runner.os == 'Linux'
         run: zig build check-cross --summary all

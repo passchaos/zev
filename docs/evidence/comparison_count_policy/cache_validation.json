@@ -1,0 +1,33 @@
+{
+  "change": "prefer_from 64 -> 128",
+  "kernel_objects_cached": true,
+  "cache": "isolated local, same source tree",
+  "records": [
+    {
+      "preferred": 64,
+      "artifact": "/tmp/zev-comparison-cache-proof/snapshots/zev-workload-comparison-273cef0f579ef89901caceca6d26c10d9d5e179932cde95b3f9ab1c6e2aeabf0",
+      "sha256": "273cef0f579ef89901caceca6d26c10d9d5e179932cde95b3f9ab1c6e2aeabf0",
+      "compile_lines": [
+        "      +- compile obj zev-comparison-native ReleaseFast native success 812ms MaxRSS:108M",
+        "      +- compile obj zev-3dd9eddeb8f9f81acfe5a0a9-arm_neon ReleaseFast native-native success 323ms MaxRSS:108M",
+        "         +- compile obj zev-3dd9eddeb8f9f81acfe5a0a9-identity-base ReleaseFast native-native success 322ms MaxRSS:107M",
+        "|        +- compile obj zev-25cf3c347862da3d04e6aac0-identity-base ReleaseFast native-native success 280ms MaxRSS:107M",
+        "      +- compile obj zev-21a57964b88b63572fa6d956-arm_neon ReleaseFast native-native success 279ms MaxRSS:108M",
+        "         +- compile obj zev-21a57964b88b63572fa6d956-identity-base ReleaseFast native-native success 255ms MaxRSS:107M"
+      ]
+    },
+    {
+      "preferred": 128,
+      "artifact": "/tmp/zev-comparison-cache-proof/snapshots/zev-workload-comparison-9f6df0a64d45a4de044dbde9a560d1fa2c1b60f7d9a97b12d91e91aa26e79a0d",
+      "sha256": "9f6df0a64d45a4de044dbde9a560d1fa2c1b60f7d9a97b12d91e91aa26e79a0d",
+      "compile_lines": [
+        "      +- compile obj zev-comparison-native ReleaseFast native cached 185ms MaxRSS:31M",
+        "      +- compile obj zev-3dd9eddeb8f9f81acfe5a0a9-arm_neon ReleaseFast native-native cached 182ms MaxRSS:31M",
+        "         +- compile obj zev-3dd9eddeb8f9f81acfe5a0a9-identity-base ReleaseFast native-native cached 177ms MaxRSS:31M",
+        "|        +- compile obj zev-25cf3c347862da3d04e6aac0-identity-base ReleaseFast native-native cached 239ms MaxRSS:31M",
+        "      +- compile obj zev-21a57964b88b63572fa6d956-arm_neon ReleaseFast native-native cached 201ms MaxRSS:31M",
+        "         +- compile obj zev-21a57964b88b63572fa6d956-identity-base ReleaseFast native-native cached 238ms MaxRSS:31M"
+      ]
+    }
+  ]
+}

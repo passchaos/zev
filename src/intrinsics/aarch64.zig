@@ -1,6 +1,18 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
+/// Exact unsigned sum of sixteen bytes (0..4080). UADDLV followed by a scalar
+/// register transfer; requires baseline NEON, with no wrapping or saturation.
+pub inline fn sumU8(value: @Vector(16, u8)) u16 {
+    if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon))
+        @compileError("zev byte sum requires an aarch64 object compiled with neon");
+    const result = asm ("uaddlv h0, %[value].16b"
+        : [result] "={v0}" (-> @Vector(8, u16)),
+        : [value] "w" (value),
+    );
+    return result[0];
+}
+
 fn requireDot() void {
     if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .dotprod))
         @compileError("zev dot product requires an aarch64 object compiled with dotprod");

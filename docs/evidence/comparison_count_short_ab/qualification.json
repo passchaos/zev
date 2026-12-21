@@ -1,0 +1,4 @@
+{
+  "status": "rejected",
+  "reason": "available Plan at 7 bytes has a reproducible >3% regression; original key set retained"
+}

@@ -12,6 +12,10 @@
 
 三类真实负载的计算契约、增量更新、BF16 逐位差分与线程共享见 [real_workloads.md](evidence/real_workloads.md)。
 
+完整导入图的目标/优化复用修正见 [transitive_imports.md](evidence/transitive_imports.md)；计数内核的真实库对照、冷启动、体积与原始负证据见 [comparison_count.md](evidence/comparison_count.md)。
+
+ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.json)：三种平台的内核/真实负载执行步骤通过，但 Linux 指令审计、macOS 解码器安装和 Windows 静态库步骤失败。当前补齐完整导入图修正、固定 Python 与公开错误/命中注释，仍需新流水线验证，不能将旧失败计为通过。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -45,7 +49,7 @@
 | §7.1 构建负例、选择器性质、逐档差分 | 构建负例、纯选择器分界与性质、本机真实可用档位差分已通过 | 扩展各平台逐档参考比较 |
 | §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
 | §7.1 基线受限环境和额外档位实际执行 | 待实现 | 真机/模拟器分别记载，交叉编译不代替执行 |
-| §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 待实现 | 同内核/ABI/契约、交错采样与归档 |
+| §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数内核 13 路径、24 规模与独立进程交错已接入真实库并归档；其余负载待扩展 | 补齐词向量/CRC 等同契约对照 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 待实现 | 独立数据复验，不放宽安全与数值规则 |
 | §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例本机语义与路径、跨平台最终指令审计通过，Huffman 来源负证据保留 | 完整工程集成、Huffman 新复验与收益验证 |
 | §8 外部包使用、CI、平台状态、可撤销优化 | 待实现 | 发布路径、外部包样例和完整 CI 证据 |

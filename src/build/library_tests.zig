@@ -12,7 +12,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     query.cpu_features_add = .empty;
     query.cpu_features_sub = .empty;
     const baseline = b.resolveTargetQuery(query);
-    const helper = b.createModule(.{ .root_source_file = b.path("tests/kernels/helper.zig"), .target = baseline, .optimize = optimize, .imports = &.{.{ .name = "zev", .module = dep.module("zev") }} });
+    const helper = @import("fixture_graph.zig").helper(b, dep, baseline, optimize);
     const executable = b.addExecutable(.{ .name = "zev-static-kernel-consumer", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/kernels/library_consumer.zig"),
         .target = baseline,
