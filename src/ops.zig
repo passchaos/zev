@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 /// Portable operations use Zig builtins or explicit combinations. A builtin does
 /// not promise one machine instruction; that depends on the compiled target.
@@ -50,6 +51,30 @@ pub fn Of(comptime D: type) type {
         /// Signed elements use arithmetic right shift; unsigned elements use logical shift.
         pub inline fn shiftRight(value: V, count: std.math.Log2Int(T)) V {
             requireInt();
+            if (comptime builtin.cpu.arch.isWasm() and @bitSizeOf(T) < 32) {
+                // Make the signedness explicit before LLVM legalizes a small
+                // vector into wasm i32 lanes. Logical shifts must zero-extend.
+                const Wide = if (@typeInfo(T).int.signedness == .signed) i32 else u32;
+                const widened: @Vector(N, Wide) = @intCast(value);
+                const padding: u5 = @intCast(32 - @bitSizeOf(T));
+                // Align the source bits first so LLVM cannot narrow a plain
+                // zext/shift/trunc back to the broken small-vector operation.
+                const aligned = widened << @as(@Vector(N, u5), @splat(padding));
+                const shifted = aligned >> @as(@Vector(N, u5), @splat(padding + @as(u5, @intCast(count))));
+                // Right shift of aligned original bits stays within T's range.
+                // Truncation avoids LLVM's invalid small-vector range-check DAG.
+                return @truncate(shifted);
+            }
+            return value >> @as(@Vector(N, std.math.Log2Int(T)), @splat(count));
+        }
+
+        inline fn logicalRight(value: @Vector(N, @Int(.unsigned, @bitSizeOf(T))), count: std.math.Log2Int(T)) @Vector(N, @Int(.unsigned, @bitSizeOf(T))) {
+            if (comptime builtin.cpu.arch.isWasm() and @bitSizeOf(T) < 32) {
+                const widened: @Vector(N, u32) = @intCast(value);
+                const padding: u5 = @intCast(32 - @bitSizeOf(T));
+                const aligned = widened << @as(@Vector(N, u5), @splat(padding));
+                return @truncate(aligned >> @as(@Vector(N, u5), @splat(padding + @as(u5, @intCast(count)))));
+            }
             return value >> @as(@Vector(N, std.math.Log2Int(T)), @splat(count));
         }
 
@@ -59,7 +84,7 @@ pub fn Of(comptime D: type) type {
             const Shift = @Vector(N, std.math.Log2Int(T));
             const bits: U = @bitCast(value);
             const shift: Shift = @splat(count);
-            return @bitCast((bits << shift) | (bits >> (@as(Shift, @splat(0)) -% shift)));
+            return @bitCast((bits << shift) | logicalRight(bits, 0 -% count));
         }
 
         pub inline fn rotateRight(value: V, count: std.math.Log2Int(T)) V {

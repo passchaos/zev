@@ -1,0 +1,3467 @@
+[
+  {
+    "threshold": null,
+    "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-fe17be80ada809af6b393c2170b626d00b739fd62b61f914ba6d71e68b5615c8",
+    "build": {
+      "commands": [
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway.o"
+          ],
+          "seconds": 1.2112364172935486,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/targets.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/targets.o"
+          ],
+          "seconds": 0.4707075832411647,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/abort.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.2800000412389636,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "ar",
+            "rcs",
+            "/private/tmp/zev-count-calibration/highway.a",
+            "/private/tmp/zev-count-calibration/highway.o",
+            "/private/tmp/zev-count-calibration/targets.o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.1132583748549223,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-mcpu=native",
+            "-DHWY_COMPILE_ONLY_STATIC",
+            "-DZEV_HWY_NATIVE_STATIC",
+            "-DZEV_HWY_NAMESPACE=zev_highway_native",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway-native.o"
+          ],
+          "seconds": 0.5101268328726292,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "cargo",
+            "build",
+            "--release",
+            "--manifest-path",
+            "/private/tmp/zev-count-calibration/rust/Cargo.toml"
+          ],
+          "seconds": 0.09270362462848425,
+          "exit_code": 0,
+          "output": "    Finished `release` profile [optimized] target(s) in 0.03s\n"
+        },
+        {
+          "argv": [
+            "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+            "build",
+            "comparison-artifact",
+            "comparison-size-artifacts",
+            "-Doptimize=ReleaseFast",
+            "-j1",
+            "--summary",
+            "all",
+            "-Dcomparison-highway-archive=/private/tmp/zev-count-calibration/highway.a",
+            "-Dcomparison-highway-native=/private/tmp/zev-count-calibration/highway-native.o",
+            "-Dcomparison-fearless-archive=/private/tmp/zev-count-calibration/rust/target/release/libzev_fearless_comparison.a",
+            "--prefix",
+            "/private/tmp/zev-count-calibration/install",
+            "--build-file",
+            "/private/tmp/zev-count-calibration/project/build.zig",
+            "--cache-dir",
+            "/private/tmp/zev-count-calibration/zig-cache"
+          ],
+          "seconds": 14.542225375771523,
+          "exit_code": 0,
+          "output": "Build Summary: 33/33 steps succeeded\ncomparison-artifact success\n+- install zev-workload-comparison success\n   +- compile exe zev-workload-comparison ReleaseFast native-native success 4s MaxRSS:337M\n      +- WriteFile cached\n      +- compile obj zev-comparison-native ReleaseFast native cached 196ms MaxRSS:31M\n      +- compile obj zev-comparison-native ReleaseFast native (reused)\n      +- WriteFile c2fc106b6f6f234be510ef80/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native cached 200ms MaxRSS:31M\n      |  +- WriteFile c2fc106b6f6f234be510ef80/arm_neon.zig cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- options cached\n      +- run exe zev-build-identity success 26ms\n         +- compile exe zev-build-identity ReleaseFast native cached 258ms MaxRSS:31M\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-c2fc106b6f6f234be510ef80-identity-base ReleaseFast native-native cached 200ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\ncomparison-size-artifacts success\n+- install zev-size-direct success\n|  +- compile exe zev-size-direct ReleaseFast native-native success 3s MaxRSS:305M\n|     +- WriteFile ff3a1c236d2d0ecbc366cb4d/plan.zig cached\n|     +- run exe zev-build-identity success 6ms\n|        +- compile exe zev-build-identity ReleaseFast native (reused)\n|        +- WriteFile configuration.txt cached\n|        +- WriteFile configuration.txt (reused)\n|        +- compile obj zev-ff3a1c236d2d0ecbc366cb4d-identity-base ReleaseFast native-native cached 199ms MaxRSS:31M\n|           +- WriteFile base_identity.zig cached\n+- install zev-size-runtime success\n   +- compile exe zev-size-runtime ReleaseFast native-native success 3s MaxRSS:313M\n      +- WriteFile da791e72f00717458a3a5305/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native cached 229ms MaxRSS:31M\n      |  +- WriteFile da791e72f00717458a3a5305/arm_neon.zig cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity success 6ms\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-da791e72f00717458a3a5305-identity-base ReleaseFast native-native cached 196ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-direct"
+          ],
+          "seconds": 0.6539633749052882,
+          "exit_code": 0,
+          "output": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-runtime"
+          ],
+          "seconds": 0.38303754199296236,
+          "exit_code": 0,
+          "output": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+        }
+      ],
+      "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-fe17be80ada809af6b393c2170b626d00b739fd62b61f914ba6d71e68b5615c8",
+      "artifact_sha256": "fe17be80ada809af6b393c2170b626d00b739fd62b61f914ba6d71e68b5615c8",
+      "foreign": {
+        "highway": "c05fa2682e612a208cb3727d394b9f492ccfb186278d404ecddeb470554f7811",
+        "highway_native": "69671d7b4df2c7487da7b6de8dcd88ba468db93937e1700e832372ab3195876f",
+        "fearless": "892c752832a48cc27d52db78bf0107b382fe01608356a0ec5b4d0914b13bb21f"
+      },
+      "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory",
+      "sizes": {
+        "benchmark_text": 486528,
+        "direct_text": 237616,
+        "runtime_text": 242320,
+        "runtime_text_delta": 4704,
+        "direct_execution": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n",
+        "runtime_execution": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+      }
+    },
+    "result": {
+      "metadata": {
+        "type": "metadata",
+        "schema": "zev.comparison/1",
+        "kernel": "countStarts",
+        "length": 43434,
+        "offset": 0,
+        "workload": "frozen_document_lines",
+        "dataset_sha256": "55ede7daf1915d1d21f83bc05d627002ee0b0bd3ce76dc4db43a5c3f3b2cc611",
+        "calls_per_iteration": 514,
+        "rounds": 28,
+        "iterations": 34,
+        "expected": 23783,
+        "verified_inputs": 514,
+        "modes": [
+          "scalar_inline",
+          "fixed32_inline",
+          "baseline_inline",
+          "baseline_object",
+          "specialized_object",
+          "plan_baseline",
+          "plan_available",
+          "plan_planned",
+          "native_inline",
+          "highway_static",
+          "highway_dynamic",
+          "highway_native",
+          "fearless_static",
+          "fearless_dynamic"
+        ],
+        "first_resolve_ns": 3834,
+        "prefer_from": null,
+        "planned_routes": {
+          "base": 514,
+          "extra": 0
+        },
+        "selected": "arm_neon",
+        "build_id": "e2d2ee9cf3bccdbf83198eac6563f967d58fe72c087cdb87caa8e4419747e37f",
+        "object_ids": [
+          {
+            "profile": "base",
+            "sha256": "8125f315b1d7609e505188ffc4e82c3ec759cbbcac59464145aeb1c7e949f6c0"
+          },
+          {
+            "profile": "arm_neon",
+            "sha256": "0136247cde900742a3512e4ccbe409d7e0aca8652d874263d25e0ef6225001d6"
+          }
+        ],
+        "baseline_cpu": "apple_m1",
+        "native_cpu": "apple_m1",
+        "probe_source": "sysctl",
+        "highway_selected": "NEON_BF16",
+        "cache": "repeated frozen corpus, four warmup scans",
+        "order": "rotating, alternating forward/reverse"
+      },
+      "timings": {
+        "scalar_inline": {
+          "median_ns": 13342.529411764706,
+          "p95_ns": 13684.204411764706,
+          "samples": 28
+        },
+        "fixed32_inline": {
+          "median_ns": 2743.8676470588234,
+          "p95_ns": 2897.4235294117643,
+          "samples": 28
+        },
+        "baseline_inline": {
+          "median_ns": 2189.9411764705883,
+          "p95_ns": 2264.573529411765,
+          "samples": 28
+        },
+        "baseline_object": {
+          "median_ns": 2450.985294117647,
+          "p95_ns": 2488.9088235294116,
+          "samples": 28
+        },
+        "specialized_object": {
+          "median_ns": 2287.3823529411766,
+          "p95_ns": 2324.1485294117647,
+          "samples": 28
+        },
+        "plan_baseline": {
+          "median_ns": 2457.720588235294,
+          "p95_ns": 2501.586764705882,
+          "samples": 28
+        },
+        "plan_available": {
+          "median_ns": 2295.9411764705883,
+          "p95_ns": 2364.7191176470587,
+          "samples": 28
+        },
+        "plan_planned": {
+          "median_ns": 2439.9411764705883,
+          "p95_ns": 2516.798529411765,
+          "samples": 28
+        },
+        "native_inline": {
+          "median_ns": 2043.514705882353,
+          "p95_ns": 2159.375,
+          "samples": 28
+        },
+        "highway_static": {
+          "median_ns": 2234.0882352941176,
+          "p95_ns": 2346.075,
+          "samples": 28
+        },
+        "highway_dynamic": {
+          "median_ns": 2287.3823529411766,
+          "p95_ns": 2352.2676470588235,
+          "samples": 28
+        },
+        "highway_native": {
+          "median_ns": 2305.1470588235293,
+          "p95_ns": 2430.5088235294115,
+          "samples": 28
+        },
+        "fearless_static": {
+          "median_ns": 2286.764705882353,
+          "p95_ns": 2378.244117647059,
+          "samples": 28
+        },
+        "fearless_dynamic": {
+          "median_ns": 2307.6029411764703,
+          "p95_ns": 2404.095588235294,
+          "samples": 28
+        }
+      },
+      "paired": {
+        "baseline_object/plan_baseline": {
+          "median_speedup": 1.0000059055583115,
+          "ci95": [
+            0.9947668086860197,
+            1.0017592630750114
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "specialized_object/plan_available": {
+          "median_speedup": 0.9968021206144437,
+          "ci95": [
+            0.9920301289138123,
+            0.9989283328430747
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_available": {
+          "median_speedup": 1.0687371142941382,
+          "ci95": [
+            1.0657633435111178,
+            1.0725454676064672
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "highway_static/highway_dynamic": {
+          "median_speedup": 0.977406300704324,
+          "ci95": [
+            0.9744571851206433,
+            0.9813850654257475
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "fearless_static/fearless_dynamic": {
+          "median_speedup": 0.9893403952174997,
+          "ci95": [
+            0.9880735444671508,
+            0.991262030229124
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/scalar_inline": {
+          "median_speedup": 0.15273403561650306,
+          "ci95": [
+            0.15163312458337141,
+            0.1547398919999197
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fixed32_inline": {
+          "median_speedup": 0.7441196256039245,
+          "ci95": [
+            0.7410197965514099,
+            0.7498918452129602
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_inline": {
+          "median_speedup": 0.9305994215336537,
+          "ci95": [
+            0.9271798319327731,
+            0.9406500872917788
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_object": {
+          "median_speedup": 0.8320058837189853,
+          "ci95": [
+            0.8282930352200053,
+            0.8455073977047067
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/specialized_object": {
+          "median_speedup": 0.8919171025965777,
+          "ci95": [
+            0.8907701288244767,
+            0.8989955869972098
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_baseline": {
+          "median_speedup": 0.830341528437492,
+          "ci95": [
+            0.8258034962182081,
+            0.8327887562472963
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_available": {
+          "median_speedup": 0.8882136819930234,
+          "ci95": [
+            0.8848393049656555,
+            0.8938387369194594
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_planned": {
+          "median_speedup": 0.8366426213747435,
+          "ci95": [
+            0.8339619072638906,
+            0.8386145641847006
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/native_inline": {
+          "median_speedup": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_static": {
+          "median_speedup": 0.9119145534595692,
+          "ci95": [
+            0.9085919295829826,
+            0.9175384859365361
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_dynamic": {
+          "median_speedup": 0.8911188,
+          "ci95": [
+            0.8888579794199136,
+            0.8945906024205419
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_native": {
+          "median_speedup": 0.8847017082563756,
+          "ci95": [
+            0.8799654203688445,
+            0.8883578274760382
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_static": {
+          "median_speedup": 0.8922412837341119,
+          "ci95": [
+            0.888241182580539,
+            0.8969134697992082
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_dynamic": {
+          "median_speedup": 0.883925983324892,
+          "ci95": [
+            0.8816118926130241,
+            0.886762360446571
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_planned": {
+          "median_speedup": 1.008822307211667,
+          "ci95": [
+            1.0050622319764186,
+            1.0104943297070301
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        }
+      },
+      "resolve": {
+        "first_ns": 3834,
+        "median_ns": 2563.0,
+        "p95_ns": 4356.799999999999
+      },
+      "policy_promotion": "not_evaluated: frozen workload validation still required",
+      "file": "train-none.ndjson.gz",
+      "raw_sha256": "1fb0f0134e963071b24a64100ee5356419884065860714fba66a9035862c5b51",
+      "archive_sha256": "f5271a26aafd6dff169fe4d747c8cebb9d7e70ed30b3aac6761d805c4cb27294"
+    }
+  },
+  {
+    "threshold": 16,
+    "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-4e4ed6a867cfc50eecd0e546d6717c1c26977668b048a25611da2d434b56f71f",
+    "build": {
+      "commands": [
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway.o"
+          ],
+          "seconds": 0.8827510001137853,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/targets.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/targets.o"
+          ],
+          "seconds": 0.4870807910338044,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/abort.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.873069167137146,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "ar",
+            "rcs",
+            "/private/tmp/zev-count-calibration/highway.a",
+            "/private/tmp/zev-count-calibration/highway.o",
+            "/private/tmp/zev-count-calibration/targets.o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.018883165903389454,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-mcpu=native",
+            "-DHWY_COMPILE_ONLY_STATIC",
+            "-DZEV_HWY_NATIVE_STATIC",
+            "-DZEV_HWY_NAMESPACE=zev_highway_native",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway-native.o"
+          ],
+          "seconds": 0.49475345853716135,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "cargo",
+            "build",
+            "--release",
+            "--manifest-path",
+            "/private/tmp/zev-count-calibration/rust/Cargo.toml"
+          ],
+          "seconds": 0.02330075018107891,
+          "exit_code": 0,
+          "output": "    Finished `release` profile [optimized] target(s) in 0.00s\n"
+        },
+        {
+          "argv": [
+            "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+            "build",
+            "comparison-artifact",
+            "comparison-size-artifacts",
+            "-Doptimize=ReleaseFast",
+            "-j1",
+            "--summary",
+            "all",
+            "-Dcomparison-highway-archive=/private/tmp/zev-count-calibration/highway.a",
+            "-Dcomparison-highway-native=/private/tmp/zev-count-calibration/highway-native.o",
+            "-Dcomparison-fearless-archive=/private/tmp/zev-count-calibration/rust/target/release/libzev_fearless_comparison.a",
+            "--prefix",
+            "/private/tmp/zev-count-calibration/install",
+            "--build-file",
+            "/private/tmp/zev-count-calibration/project/build.zig",
+            "--cache-dir",
+            "/private/tmp/zev-count-calibration/zig-cache"
+          ],
+          "seconds": 10.956927124410868,
+          "exit_code": 0,
+          "output": "Build Summary: 33/33 steps succeeded\ncomparison-artifact success\n+- install zev-workload-comparison success\n   +- compile exe zev-workload-comparison ReleaseFast native-native success 4s MaxRSS:343M\n      +- WriteFile cached\n      +- compile obj zev-comparison-native ReleaseFast native cached 179ms MaxRSS:31M\n      +- compile obj zev-comparison-native ReleaseFast native (reused)\n      +- WriteFile c2fc106b6f6f234be510ef80/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native cached 180ms MaxRSS:31M\n      |  +- WriteFile c2fc106b6f6f234be510ef80/arm_neon.zig cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- options success\n      +- run exe zev-build-identity success 5ms\n         +- compile exe zev-build-identity ReleaseFast native cached 232ms MaxRSS:31M\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-c2fc106b6f6f234be510ef80-identity-base ReleaseFast native-native cached 182ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\ncomparison-size-artifacts cached\n+- install zev-size-direct cached\n|  +- compile exe zev-size-direct ReleaseFast native-native cached 248ms MaxRSS:31M\n|     +- WriteFile ff3a1c236d2d0ecbc366cb4d/plan.zig cached\n|     +- run exe zev-build-identity cached\n|        +- compile exe zev-build-identity ReleaseFast native (reused)\n|        +- WriteFile configuration.txt cached\n|        +- WriteFile configuration.txt (reused)\n|        +- compile obj zev-ff3a1c236d2d0ecbc366cb4d-identity-base ReleaseFast native-native cached 186ms MaxRSS:31M\n|           +- WriteFile base_identity.zig cached\n+- install zev-size-runtime cached\n   +- compile exe zev-size-runtime ReleaseFast native-native cached 252ms MaxRSS:31M\n      +- WriteFile da791e72f00717458a3a5305/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native cached 182ms MaxRSS:31M\n      |  +- WriteFile da791e72f00717458a3a5305/arm_neon.zig cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity cached\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-da791e72f00717458a3a5305-identity-base ReleaseFast native-native cached 206ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-direct"
+          ],
+          "seconds": 0.0037347078323364258,
+          "exit_code": 0,
+          "output": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-runtime"
+          ],
+          "seconds": 0.003673374652862549,
+          "exit_code": 0,
+          "output": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+        }
+      ],
+      "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-4e4ed6a867cfc50eecd0e546d6717c1c26977668b048a25611da2d434b56f71f",
+      "artifact_sha256": "4e4ed6a867cfc50eecd0e546d6717c1c26977668b048a25611da2d434b56f71f",
+      "foreign": {
+        "highway": "5509fda8287d3e2ff2fa42bf3fc95ac5a41c5165e13b53c2f49b8204691ef9bb",
+        "highway_native": "69671d7b4df2c7487da7b6de8dcd88ba468db93937e1700e832372ab3195876f",
+        "fearless": "892c752832a48cc27d52db78bf0107b382fe01608356a0ec5b4d0914b13bb21f"
+      },
+      "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory",
+      "sizes": {
+        "benchmark_text": 505908,
+        "direct_text": 237616,
+        "runtime_text": 242320,
+        "runtime_text_delta": 4704,
+        "direct_execution": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n",
+        "runtime_execution": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+      }
+    },
+    "result": {
+      "metadata": {
+        "type": "metadata",
+        "schema": "zev.comparison/1",
+        "kernel": "countStarts",
+        "length": 43434,
+        "offset": 0,
+        "workload": "frozen_document_lines",
+        "dataset_sha256": "55ede7daf1915d1d21f83bc05d627002ee0b0bd3ce76dc4db43a5c3f3b2cc611",
+        "calls_per_iteration": 514,
+        "rounds": 28,
+        "iterations": 34,
+        "expected": 23783,
+        "verified_inputs": 514,
+        "modes": [
+          "scalar_inline",
+          "fixed32_inline",
+          "baseline_inline",
+          "baseline_object",
+          "specialized_object",
+          "plan_baseline",
+          "plan_available",
+          "plan_planned",
+          "native_inline",
+          "highway_static",
+          "highway_dynamic",
+          "highway_native",
+          "fearless_static",
+          "fearless_dynamic"
+        ],
+        "first_resolve_ns": 10875,
+        "prefer_from": 16,
+        "planned_routes": {
+          "base": 201,
+          "extra": 313
+        },
+        "selected": "arm_neon",
+        "build_id": "84228e5c43200b55f1ceffb8e4613ef647087690cb8e67f79f093ec9ae800526",
+        "object_ids": [
+          {
+            "profile": "base",
+            "sha256": "8125f315b1d7609e505188ffc4e82c3ec759cbbcac59464145aeb1c7e949f6c0"
+          },
+          {
+            "profile": "arm_neon",
+            "sha256": "0136247cde900742a3512e4ccbe409d7e0aca8652d874263d25e0ef6225001d6"
+          }
+        ],
+        "baseline_cpu": "apple_m1",
+        "native_cpu": "apple_m1",
+        "probe_source": "sysctl",
+        "highway_selected": "NEON_BF16",
+        "cache": "repeated frozen corpus, four warmup scans",
+        "order": "rotating, alternating forward/reverse"
+      },
+      "timings": {
+        "scalar_inline": {
+          "median_ns": 13325.970588235294,
+          "p95_ns": 13562.929411764706,
+          "samples": 28
+        },
+        "fixed32_inline": {
+          "median_ns": 2666.0441176470586,
+          "p95_ns": 2798.845588235294,
+          "samples": 28
+        },
+        "baseline_inline": {
+          "median_ns": 2182.6029411764707,
+          "p95_ns": 2338.416176470588,
+          "samples": 28
+        },
+        "baseline_object": {
+          "median_ns": 2435.0588235294117,
+          "p95_ns": 2619.7176470588233,
+          "samples": 28
+        },
+        "specialized_object": {
+          "median_ns": 2299.029411764706,
+          "p95_ns": 2393.5529411764705,
+          "samples": 28
+        },
+        "plan_baseline": {
+          "median_ns": 2444.8529411764707,
+          "p95_ns": 2548.4779411764707,
+          "samples": 28
+        },
+        "plan_available": {
+          "median_ns": 2278.779411764706,
+          "p95_ns": 2394.6014705882353,
+          "samples": 28
+        },
+        "plan_planned": {
+          "median_ns": 2306.3823529411766,
+          "p95_ns": 2451.960294117647,
+          "samples": 28
+        },
+        "native_inline": {
+          "median_ns": 2042.8823529411766,
+          "p95_ns": 2198.7161764705884,
+          "samples": 28
+        },
+        "highway_static": {
+          "median_ns": 2259.8088235294117,
+          "p95_ns": 2405.2632352941177,
+          "samples": 28
+        },
+        "highway_dynamic": {
+          "median_ns": 2277.573529411765,
+          "p95_ns": 2397.791176470588,
+          "samples": 28
+        },
+        "highway_native": {
+          "median_ns": 2283.6911764705883,
+          "p95_ns": 2429.5926470588233,
+          "samples": 28
+        },
+        "fearless_static": {
+          "median_ns": 2301.470588235294,
+          "p95_ns": 2510.9132352941174,
+          "samples": 28
+        },
+        "fearless_dynamic": {
+          "median_ns": 2289.220588235294,
+          "p95_ns": 2486.3970588235293,
+          "samples": 28
+        }
+      },
+      "paired": {
+        "baseline_object/plan_baseline": {
+          "median_speedup": 0.9947301849277512,
+          "ci95": [
+            0.9899770457522623,
+            0.9989949809226917
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "specialized_object/plan_available": {
+          "median_speedup": 1.009980168777476,
+          "ci95": [
+            1.0055469698593151,
+            1.013380722042878
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_available": {
+          "median_speedup": 1.0732148544180586,
+          "ci95": [
+            1.0700788101733645,
+            1.074777522379458
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "highway_static/highway_dynamic": {
+          "median_speedup": 0.992951493525212,
+          "ci95": [
+            0.9911223385458006,
+            0.9965013575870705
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "fearless_static/fearless_dynamic": {
+          "median_speedup": 1.0027822534493622,
+          "ci95": [
+            0.9882613742738278,
+            1.0064528593432582
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/scalar_inline": {
+          "median_speedup": 0.15306413145092457,
+          "ci95": [
+            0.15222519581738603,
+            0.1548205598895468
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fixed32_inline": {
+          "median_speedup": 0.7629935179182488,
+          "ci95": [
+            0.7597315436241611,
+            0.7747684008047935
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_inline": {
+          "median_speedup": 0.9349934705751614,
+          "ci95": [
+            0.9313842162101996,
+            0.9412513992057789
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_object": {
+          "median_speedup": 0.8367896383613477,
+          "ci95": [
+            0.8334172473401047,
+            0.8468400025243086
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/specialized_object": {
+          "median_speedup": 0.8878606773573452,
+          "ci95": [
+            0.884922055054329,
+            0.8954187433516201
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_baseline": {
+          "median_speedup": 0.8330383820435596,
+          "ci95": [
+            0.8312697139217619,
+            0.8400006119590606
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_available": {
+          "median_speedup": 0.8955421929411606,
+          "ci95": [
+            0.8930166741946408,
+            0.9013091748700237
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_planned": {
+          "median_speedup": 0.8870753180056019,
+          "ci95": [
+            0.8827618105430859,
+            0.8902624692191023
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/native_inline": {
+          "median_speedup": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_static": {
+          "median_speedup": 0.903536863294895,
+          "ci95": [
+            0.8986254070809191,
+            0.9051673934667158
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_dynamic": {
+          "median_speedup": 0.8962247063085442,
+          "ci95": [
+            0.8936303113002328,
+            0.8999984136384789
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_native": {
+          "median_speedup": 0.8968567703328156,
+          "ci95": [
+            0.8915190071818644,
+            0.9016853987410707
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_static": {
+          "median_speedup": 0.8859749959011128,
+          "ci95": [
+            0.8824569016455905,
+            0.8897349376735295
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_dynamic": {
+          "median_speedup": 0.8876090243114174,
+          "ci95": [
+            0.867262369778633,
+            0.8917222014642665
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_planned": {
+          "median_speedup": 1.06208178913738,
+          "ci95": [
+            1.058792366878981,
+            1.0657051282051284
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        }
+      },
+      "resolve": {
+        "first_ns": 10875,
+        "median_ns": 2666.5,
+        "p95_ns": 7324.899999999997
+      },
+      "policy_promotion": "not_evaluated: frozen workload validation still required",
+      "file": "train-16.ndjson.gz",
+      "raw_sha256": "04a65fd1f828868abb66c77bda11953ae46307da21d4da89c3052d94dbd3dcee",
+      "archive_sha256": "500e17199a2d2bb502fc94e64c035bb8a4a381ea7f1d857f0e0badc7c8fcb1a8"
+    }
+  },
+  {
+    "threshold": 32,
+    "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-d23c408fff0920b18ccbcd554ea9e669fe6a1ae60fce27645f1662e0ef005f4a",
+    "build": {
+      "commands": [
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway.o"
+          ],
+          "seconds": 0.8456937083974481,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/targets.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/targets.o"
+          ],
+          "seconds": 0.47191275004297495,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/abort.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.28578274976462126,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "ar",
+            "rcs",
+            "/private/tmp/zev-count-calibration/highway.a",
+            "/private/tmp/zev-count-calibration/highway.o",
+            "/private/tmp/zev-count-calibration/targets.o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.019838332198560238,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-mcpu=native",
+            "-DHWY_COMPILE_ONLY_STATIC",
+            "-DZEV_HWY_NATIVE_STATIC",
+            "-DZEV_HWY_NAMESPACE=zev_highway_native",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway-native.o"
+          ],
+          "seconds": 0.4919459577649832,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "cargo",
+            "build",
+            "--release",
+            "--manifest-path",
+            "/private/tmp/zev-count-calibration/rust/Cargo.toml"
+          ],
+          "seconds": 0.023807832971215248,
+          "exit_code": 0,
+          "output": "    Finished `release` profile [optimized] target(s) in 0.00s\n"
+        },
+        {
+          "argv": [
+            "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+            "build",
+            "comparison-artifact",
+            "comparison-size-artifacts",
+            "-Doptimize=ReleaseFast",
+            "-j1",
+            "--summary",
+            "all",
+            "-Dcomparison-highway-archive=/private/tmp/zev-count-calibration/highway.a",
+            "-Dcomparison-highway-native=/private/tmp/zev-count-calibration/highway-native.o",
+            "-Dcomparison-fearless-archive=/private/tmp/zev-count-calibration/rust/target/release/libzev_fearless_comparison.a",
+            "--prefix",
+            "/private/tmp/zev-count-calibration/install",
+            "--build-file",
+            "/private/tmp/zev-count-calibration/project/build.zig",
+            "--cache-dir",
+            "/private/tmp/zev-count-calibration/zig-cache"
+          ],
+          "seconds": 10.971055500209332,
+          "exit_code": 0,
+          "output": "Build Summary: 33/33 steps succeeded\ncomparison-artifact success\n+- install zev-workload-comparison success\n   +- compile exe zev-workload-comparison ReleaseFast native-native success 4s MaxRSS:345M\n      +- WriteFile cached\n      +- compile obj zev-comparison-native ReleaseFast native cached 189ms MaxRSS:31M\n      +- compile obj zev-comparison-native ReleaseFast native (reused)\n      +- WriteFile c2fc106b6f6f234be510ef80/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native cached 188ms MaxRSS:31M\n      |  +- WriteFile c2fc106b6f6f234be510ef80/arm_neon.zig cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- options success\n      +- run exe zev-build-identity success 5ms\n         +- compile exe zev-build-identity ReleaseFast native cached 271ms MaxRSS:31M\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-c2fc106b6f6f234be510ef80-identity-base ReleaseFast native-native cached 187ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\ncomparison-size-artifacts cached\n+- install zev-size-direct cached\n|  +- compile exe zev-size-direct ReleaseFast native-native cached 261ms MaxRSS:31M\n|     +- WriteFile ff3a1c236d2d0ecbc366cb4d/plan.zig cached\n|     +- run exe zev-build-identity cached\n|        +- compile exe zev-build-identity ReleaseFast native (reused)\n|        +- WriteFile configuration.txt cached\n|        +- WriteFile configuration.txt (reused)\n|        +- compile obj zev-ff3a1c236d2d0ecbc366cb4d-identity-base ReleaseFast native-native cached 206ms MaxRSS:31M\n|           +- WriteFile base_identity.zig cached\n+- install zev-size-runtime cached\n   +- compile exe zev-size-runtime ReleaseFast native-native cached 261ms MaxRSS:31M\n      +- WriteFile da791e72f00717458a3a5305/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native cached 205ms MaxRSS:31M\n      |  +- WriteFile da791e72f00717458a3a5305/arm_neon.zig cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity cached\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-da791e72f00717458a3a5305-identity-base ReleaseFast native-native cached 207ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-direct"
+          ],
+          "seconds": 0.0030243750661611557,
+          "exit_code": 0,
+          "output": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-runtime"
+          ],
+          "seconds": 0.0030197501182556152,
+          "exit_code": 0,
+          "output": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+        }
+      ],
+      "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-d23c408fff0920b18ccbcd554ea9e669fe6a1ae60fce27645f1662e0ef005f4a",
+      "artifact_sha256": "d23c408fff0920b18ccbcd554ea9e669fe6a1ae60fce27645f1662e0ef005f4a",
+      "foreign": {
+        "highway": "a06777930d58834de782af4d6e31c372e4243417bde798ae3c04a2345e87c2fb",
+        "highway_native": "69671d7b4df2c7487da7b6de8dcd88ba468db93937e1700e832372ab3195876f",
+        "fearless": "892c752832a48cc27d52db78bf0107b382fe01608356a0ec5b4d0914b13bb21f"
+      },
+      "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory",
+      "sizes": {
+        "benchmark_text": 505912,
+        "direct_text": 237616,
+        "runtime_text": 242320,
+        "runtime_text_delta": 4704,
+        "direct_execution": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n",
+        "runtime_execution": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+      }
+    },
+    "result": {
+      "metadata": {
+        "type": "metadata",
+        "schema": "zev.comparison/1",
+        "kernel": "countStarts",
+        "length": 43434,
+        "offset": 0,
+        "workload": "frozen_document_lines",
+        "dataset_sha256": "55ede7daf1915d1d21f83bc05d627002ee0b0bd3ce76dc4db43a5c3f3b2cc611",
+        "calls_per_iteration": 514,
+        "rounds": 28,
+        "iterations": 33,
+        "expected": 23783,
+        "verified_inputs": 514,
+        "modes": [
+          "scalar_inline",
+          "fixed32_inline",
+          "baseline_inline",
+          "baseline_object",
+          "specialized_object",
+          "plan_baseline",
+          "plan_available",
+          "plan_planned",
+          "native_inline",
+          "highway_static",
+          "highway_dynamic",
+          "highway_native",
+          "fearless_static",
+          "fearless_dynamic"
+        ],
+        "first_resolve_ns": 11250,
+        "prefer_from": 32,
+        "planned_routes": {
+          "base": 261,
+          "extra": 253
+        },
+        "selected": "arm_neon",
+        "build_id": "9cd6180a247dac47a32768663e0fa2a68cefe7bdfd8da737e0ae5d79781d0d43",
+        "object_ids": [
+          {
+            "profile": "base",
+            "sha256": "8125f315b1d7609e505188ffc4e82c3ec759cbbcac59464145aeb1c7e949f6c0"
+          },
+          {
+            "profile": "arm_neon",
+            "sha256": "0136247cde900742a3512e4ccbe409d7e0aca8652d874263d25e0ef6225001d6"
+          }
+        ],
+        "baseline_cpu": "apple_m1",
+        "native_cpu": "apple_m1",
+        "probe_source": "sysctl",
+        "highway_selected": "NEON_BF16",
+        "cache": "repeated frozen corpus, four warmup scans",
+        "order": "rotating, alternating forward/reverse"
+      },
+      "timings": {
+        "scalar_inline": {
+          "median_ns": 13302.39393939394,
+          "p95_ns": 13501.136363636364,
+          "samples": 28
+        },
+        "fixed32_inline": {
+          "median_ns": 2852.893939393939,
+          "p95_ns": 3111.6863636363637,
+          "samples": 28
+        },
+        "baseline_inline": {
+          "median_ns": 2201.378787878788,
+          "p95_ns": 2353.8545454545456,
+          "samples": 28
+        },
+        "baseline_object": {
+          "median_ns": 2425.5,
+          "p95_ns": 2575.378787878788,
+          "samples": 28
+        },
+        "specialized_object": {
+          "median_ns": 2262.0,
+          "p95_ns": 2416.7863636363636,
+          "samples": 28
+        },
+        "plan_baseline": {
+          "median_ns": 2441.909090909091,
+          "p95_ns": 2581.2,
+          "samples": 28
+        },
+        "plan_available": {
+          "median_ns": 2290.409090909091,
+          "p95_ns": 2464.510606060606,
+          "samples": 28
+        },
+        "plan_planned": {
+          "median_ns": 2284.727272727273,
+          "p95_ns": 2467.8757575757577,
+          "samples": 28
+        },
+        "native_inline": {
+          "median_ns": 2046.090909090909,
+          "p95_ns": 2210.878787878788,
+          "samples": 28
+        },
+        "highway_static": {
+          "median_ns": 2262.0,
+          "p95_ns": 2418.368181818182,
+          "samples": 28
+        },
+        "highway_dynamic": {
+          "median_ns": 2280.939393939394,
+          "p95_ns": 2418.237878787879,
+          "samples": 28
+        },
+        "highway_native": {
+          "median_ns": 2328.909090909091,
+          "p95_ns": 2524.481818181818,
+          "samples": 28
+        },
+        "fearless_static": {
+          "median_ns": 2302.3939393939395,
+          "p95_ns": 2484.862121212121,
+          "samples": 28
+        },
+        "fearless_dynamic": {
+          "median_ns": 2351.0151515151515,
+          "p95_ns": 2565.9757575757576,
+          "samples": 28
+        }
+      },
+      "paired": {
+        "baseline_object/plan_baseline": {
+          "median_speedup": 0.9917420404553301,
+          "ci95": [
+            0.985616552404373,
+            0.9966414813819707
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "specialized_object/plan_available": {
+          "median_speedup": 0.9750801547087009,
+          "ci95": [
+            0.9489378024814522,
+            0.9966638901261324
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_available": {
+          "median_speedup": 1.0685268593916115,
+          "ci95": [
+            1.064209867411705,
+            1.072820806236318
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "highway_static/highway_dynamic": {
+          "median_speedup": 0.9892421272409342,
+          "ci95": [
+            0.9870749372468417,
+            0.9921858833066745
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "fearless_static/fearless_dynamic": {
+          "median_speedup": 0.9816936516404862,
+          "ci95": [
+            0.9733525760408472,
+            0.9846866470711736
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/scalar_inline": {
+          "median_speedup": 0.15407382662316227,
+          "ci95": [
+            0.15343916540747912,
+            0.1549140030610841
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fixed32_inline": {
+          "median_speedup": 0.7215251555898513,
+          "ci95": [
+            0.7152401927789824,
+            0.7272451101452412
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_inline": {
+          "median_speedup": 0.932740364605344,
+          "ci95": [
+            0.9254173843232403,
+            0.9354993540533173
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_object": {
+          "median_speedup": 0.8436906858690312,
+          "ci95": [
+            0.8416891415502035,
+            0.8467028615559364
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/specialized_object": {
+          "median_speedup": 0.9241234746061253,
+          "ci95": [
+            0.9014273147568219,
+            0.9376307360474163
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_baseline": {
+          "median_speedup": 0.8385983783225892,
+          "ci95": [
+            0.832732605831614,
+            0.8442590565696928
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_available": {
+          "median_speedup": 0.8945666925103197,
+          "ci95": [
+            0.8926933051105066,
+            0.8980918965958988
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_planned": {
+          "median_speedup": 0.8979238342085161,
+          "ci95": [
+            0.8948755190768416,
+            0.9012618459544715
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/native_inline": {
+          "median_speedup": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_static": {
+          "median_speedup": 0.9071834145506091,
+          "ci95": [
+            0.9028768854976209,
+            0.9107006048509598
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_dynamic": {
+          "median_speedup": 0.8982073030083362,
+          "ci95": [
+            0.8953200182084652,
+            0.9000692985814175
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_native": {
+          "median_speedup": 0.8801821881517573,
+          "ci95": [
+            0.874872195953148,
+            0.8826045621897801
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_static": {
+          "median_speedup": 0.8969529492866607,
+          "ci95": [
+            0.8865837258473042,
+            0.9003948371357563
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_dynamic": {
+          "median_speedup": 0.8813870714218561,
+          "ci95": [
+            0.8687142633800615,
+            0.884607044842741
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_planned": {
+          "median_speedup": 1.0725623599717897,
+          "ci95": [
+            1.0577396833513062,
+            1.0792903380248087
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        }
+      },
+      "resolve": {
+        "first_ns": 11250,
+        "median_ns": 2853.5,
+        "p95_ns": 7378.949999999999
+      },
+      "policy_promotion": "not_evaluated: frozen workload validation still required",
+      "file": "train-32.ndjson.gz",
+      "raw_sha256": "c8efb7057733eefd90e4cfb8cfccc5f6eeb04103dbc67c79d9835c09fc6c8187",
+      "archive_sha256": "250ac2c88fd5a2b4212ee8b66c2a5ad491221e914dea96d389125381442b1f5c"
+    }
+  },
+  {
+    "threshold": 64,
+    "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-39bde7386957b40ee62d1e78ddfc230f8c04be95d885bad5d08578be6f930313",
+    "build": {
+      "commands": [
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway.o"
+          ],
+          "seconds": 0.8307757498696446,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/targets.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/targets.o"
+          ],
+          "seconds": 0.4607252497226,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/abort.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.2940558334812522,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "ar",
+            "rcs",
+            "/private/tmp/zev-count-calibration/highway.a",
+            "/private/tmp/zev-count-calibration/highway.o",
+            "/private/tmp/zev-count-calibration/targets.o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.01853050012141466,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-mcpu=native",
+            "-DHWY_COMPILE_ONLY_STATIC",
+            "-DZEV_HWY_NATIVE_STATIC",
+            "-DZEV_HWY_NAMESPACE=zev_highway_native",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway-native.o"
+          ],
+          "seconds": 0.5087974173948169,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "cargo",
+            "build",
+            "--release",
+            "--manifest-path",
+            "/private/tmp/zev-count-calibration/rust/Cargo.toml"
+          ],
+          "seconds": 0.5400163326412439,
+          "exit_code": 0,
+          "output": "    Finished `release` profile [optimized] target(s) in 0.00s\n"
+        },
+        {
+          "argv": [
+            "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+            "build",
+            "comparison-artifact",
+            "comparison-size-artifacts",
+            "-Doptimize=ReleaseFast",
+            "-j1",
+            "--summary",
+            "all",
+            "-Dcomparison-highway-archive=/private/tmp/zev-count-calibration/highway.a",
+            "-Dcomparison-highway-native=/private/tmp/zev-count-calibration/highway-native.o",
+            "-Dcomparison-fearless-archive=/private/tmp/zev-count-calibration/rust/target/release/libzev_fearless_comparison.a",
+            "--prefix",
+            "/private/tmp/zev-count-calibration/install",
+            "--build-file",
+            "/private/tmp/zev-count-calibration/project/build.zig",
+            "--cache-dir",
+            "/private/tmp/zev-count-calibration/zig-cache"
+          ],
+          "seconds": 10.84075012523681,
+          "exit_code": 0,
+          "output": "Build Summary: 33/33 steps succeeded\ncomparison-artifact success\n+- install zev-workload-comparison success\n   +- compile exe zev-workload-comparison ReleaseFast native-native success 5s MaxRSS:347M\n      +- WriteFile cached\n      +- compile obj zev-comparison-native ReleaseFast native cached 186ms MaxRSS:31M\n      +- compile obj zev-comparison-native ReleaseFast native (reused)\n      +- WriteFile c2fc106b6f6f234be510ef80/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native cached 195ms MaxRSS:31M\n      |  +- WriteFile c2fc106b6f6f234be510ef80/arm_neon.zig cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- options success\n      +- run exe zev-build-identity success 5ms\n         +- compile exe zev-build-identity ReleaseFast native cached 246ms MaxRSS:31M\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-c2fc106b6f6f234be510ef80-identity-base ReleaseFast native-native cached 185ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\ncomparison-size-artifacts cached\n+- install zev-size-direct cached\n|  +- compile exe zev-size-direct ReleaseFast native-native cached 314ms MaxRSS:31M\n|     +- WriteFile ff3a1c236d2d0ecbc366cb4d/plan.zig cached\n|     +- run exe zev-build-identity cached\n|        +- compile exe zev-build-identity ReleaseFast native (reused)\n|        +- WriteFile configuration.txt cached\n|        +- WriteFile configuration.txt (reused)\n|        +- compile obj zev-ff3a1c236d2d0ecbc366cb4d-identity-base ReleaseFast native-native cached 195ms MaxRSS:31M\n|           +- WriteFile base_identity.zig cached\n+- install zev-size-runtime cached\n   +- compile exe zev-size-runtime ReleaseFast native-native cached 252ms MaxRSS:31M\n      +- WriteFile da791e72f00717458a3a5305/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native cached 209ms MaxRSS:31M\n      |  +- WriteFile da791e72f00717458a3a5305/arm_neon.zig cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity cached\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-da791e72f00717458a3a5305-identity-base ReleaseFast native-native cached 215ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-direct"
+          ],
+          "seconds": 0.00425195787101984,
+          "exit_code": 0,
+          "output": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-runtime"
+          ],
+          "seconds": 0.004113209433853626,
+          "exit_code": 0,
+          "output": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+        }
+      ],
+      "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-39bde7386957b40ee62d1e78ddfc230f8c04be95d885bad5d08578be6f930313",
+      "artifact_sha256": "39bde7386957b40ee62d1e78ddfc230f8c04be95d885bad5d08578be6f930313",
+      "foreign": {
+        "highway": "90ee7e9b1ab1ab95788999a680fa513e3f2e19ab4b7d1097528828a123292c42",
+        "highway_native": "69671d7b4df2c7487da7b6de8dcd88ba468db93937e1700e832372ab3195876f",
+        "fearless": "892c752832a48cc27d52db78bf0107b382fe01608356a0ec5b4d0914b13bb21f"
+      },
+      "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory",
+      "sizes": {
+        "benchmark_text": 505912,
+        "direct_text": 237616,
+        "runtime_text": 242320,
+        "runtime_text_delta": 4704,
+        "direct_execution": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n",
+        "runtime_execution": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+      }
+    },
+    "result": {
+      "metadata": {
+        "type": "metadata",
+        "schema": "zev.comparison/1",
+        "kernel": "countStarts",
+        "length": 43434,
+        "offset": 0,
+        "workload": "frozen_document_lines",
+        "dataset_sha256": "55ede7daf1915d1d21f83bc05d627002ee0b0bd3ce76dc4db43a5c3f3b2cc611",
+        "calls_per_iteration": 514,
+        "rounds": 28,
+        "iterations": 33,
+        "expected": 23783,
+        "verified_inputs": 514,
+        "modes": [
+          "scalar_inline",
+          "fixed32_inline",
+          "baseline_inline",
+          "baseline_object",
+          "specialized_object",
+          "plan_baseline",
+          "plan_available",
+          "plan_planned",
+          "native_inline",
+          "highway_static",
+          "highway_dynamic",
+          "highway_native",
+          "fearless_static",
+          "fearless_dynamic"
+        ],
+        "first_resolve_ns": 12125,
+        "prefer_from": 64,
+        "planned_routes": {
+          "base": 359,
+          "extra": 155
+        },
+        "selected": "arm_neon",
+        "build_id": "882f205f0eb22925e022c502a9022cb783f2bc7d0c67917cf1272ee20c3cc38a",
+        "object_ids": [
+          {
+            "profile": "base",
+            "sha256": "8125f315b1d7609e505188ffc4e82c3ec759cbbcac59464145aeb1c7e949f6c0"
+          },
+          {
+            "profile": "arm_neon",
+            "sha256": "0136247cde900742a3512e4ccbe409d7e0aca8652d874263d25e0ef6225001d6"
+          }
+        ],
+        "baseline_cpu": "apple_m1",
+        "native_cpu": "apple_m1",
+        "probe_source": "sysctl",
+        "highway_selected": "NEON_BF16",
+        "cache": "repeated frozen corpus, four warmup scans",
+        "order": "rotating, alternating forward/reverse"
+      },
+      "timings": {
+        "scalar_inline": {
+          "median_ns": 13399.0,
+          "p95_ns": 13583.024242424242,
+          "samples": 28
+        },
+        "fixed32_inline": {
+          "median_ns": 2892.6666666666665,
+          "p95_ns": 3173.8636363636365,
+          "samples": 28
+        },
+        "baseline_inline": {
+          "median_ns": 2239.909090909091,
+          "p95_ns": 2351.8939393939395,
+          "samples": 28
+        },
+        "baseline_object": {
+          "median_ns": 2474.121212121212,
+          "p95_ns": 2591.421212121212,
+          "samples": 28
+        },
+        "specialized_object": {
+          "median_ns": 2308.712121212121,
+          "p95_ns": 2462.171212121212,
+          "samples": 28
+        },
+        "plan_baseline": {
+          "median_ns": 2476.636363636364,
+          "p95_ns": 2613.310606060606,
+          "samples": 28
+        },
+        "plan_available": {
+          "median_ns": 2322.6060606060605,
+          "p95_ns": 2446.660606060606,
+          "samples": 28
+        },
+        "plan_planned": {
+          "median_ns": 2366.1666666666665,
+          "p95_ns": 2536.8757575757572,
+          "samples": 28
+        },
+        "native_inline": {
+          "median_ns": 2076.3939393939395,
+          "p95_ns": 2198.793939393939,
+          "samples": 28
+        },
+        "highway_static": {
+          "median_ns": 2294.833333333333,
+          "p95_ns": 2396.7833333333333,
+          "samples": 28
+        },
+        "highway_dynamic": {
+          "median_ns": 2323.2272727272725,
+          "p95_ns": 2433.7090909090907,
+          "samples": 28
+        },
+        "highway_native": {
+          "median_ns": 2365.5151515151515,
+          "p95_ns": 2485.177272727273,
+          "samples": 28
+        },
+        "fearless_static": {
+          "median_ns": 2325.757575757576,
+          "p95_ns": 2435.8454545454542,
+          "samples": 28
+        },
+        "fearless_dynamic": {
+          "median_ns": 2470.9545454545455,
+          "p95_ns": 2577.5848484848484,
+          "samples": 28
+        }
+      },
+      "paired": {
+        "baseline_object/plan_baseline": {
+          "median_speedup": 0.99770266637339,
+          "ci95": [
+            0.99087901617451,
+            1.0002631227817282
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "specialized_object/plan_available": {
+          "median_speedup": 0.9934889031465863,
+          "ci95": [
+            0.9907998455254066,
+            0.9980760072886965
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_available": {
+          "median_speedup": 1.0661468662658484,
+          "ci95": [
+            1.0639540707098218,
+            1.0679633355689693
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "highway_static/highway_dynamic": {
+          "median_speedup": 0.9871746164830415,
+          "ci95": [
+            0.9856014752917022,
+            0.9899427758348711
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "fearless_static/fearless_dynamic": {
+          "median_speedup": 0.9409871063027766,
+          "ci95": [
+            0.939988138004977,
+            0.9429796866046862
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/scalar_inline": {
+          "median_speedup": 0.15495913380858403,
+          "ci95": [
+            0.15437612422322766,
+            0.15512977660101945
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fixed32_inline": {
+          "median_speedup": 0.7175892180320056,
+          "ci95": [
+            0.7155617559816538,
+            0.7188775927908775
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_inline": {
+          "median_speedup": 0.9270466509489381,
+          "ci95": [
+            0.9254083950914713,
+            0.9288770563821597
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_object": {
+          "median_speedup": 0.8431181373390217,
+          "ci95": [
+            0.8392447613286923,
+            0.8479035522280578
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/specialized_object": {
+          "median_speedup": 0.9011814321129179,
+          "ci95": [
+            0.8983834368534498,
+            0.9047017703480205
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_baseline": {
+          "median_speedup": 0.840409365998791,
+          "ci95": [
+            0.8369750598628304,
+            0.8422268280241119
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_available": {
+          "median_speedup": 0.8958128490062136,
+          "ci95": [
+            0.8935157935513544,
+            0.8972267536704731
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_planned": {
+          "median_speedup": 0.8764983438752795,
+          "ci95": [
+            0.8750361126457086,
+            0.8789205262729826
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/native_inline": {
+          "median_speedup": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_static": {
+          "median_speedup": 0.905557781513292,
+          "ci95": [
+            0.9027278688524591,
+            0.9074777200954448
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_dynamic": {
+          "median_speedup": 0.8941951612508342,
+          "ci95": [
+            0.8915107212143483,
+            0.8970660330004805
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_native": {
+          "median_speedup": 0.87962100400049,
+          "ci95": [
+            0.876706018155424,
+            0.8816913604312557
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_static": {
+          "median_speedup": 0.8911176531801985,
+          "ci95": [
+            0.8901781846295252,
+            0.8942534900345871
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_dynamic": {
+          "median_speedup": 0.8403144433438069,
+          "ci95": [
+            0.8376783633196978,
+            0.8412086790946083
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_planned": {
+          "median_speedup": 1.0449474938217338,
+          "ci95": [
+            1.0423970199050707,
+            1.046656372236582
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        }
+      },
+      "resolve": {
+        "first_ns": 12125,
+        "median_ns": 2895.5,
+        "p95_ns": 6783.449999999998
+      },
+      "policy_promotion": "not_evaluated: frozen workload validation still required",
+      "file": "train-64.ndjson.gz",
+      "raw_sha256": "9ec95fe2d3921a79681e953d110949bf4f759c5dd64c5e485092a0ce4fc963ff",
+      "archive_sha256": "0bcab85f4fa37766e1e8914c0ee48c22042bebb9c7778bdcfba5469db8237738"
+    }
+  },
+  {
+    "threshold": 128,
+    "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-896b108b2e764857ba4621f30e38b603f5a849b7d9dd408b9a205ce6f7fd651e",
+    "build": {
+      "commands": [
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway.o"
+          ],
+          "seconds": 0.9661568747833371,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/targets.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/targets.o"
+          ],
+          "seconds": 0.5443732924759388,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/abort.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.3083770424127579,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "ar",
+            "rcs",
+            "/private/tmp/zev-count-calibration/highway.a",
+            "/private/tmp/zev-count-calibration/highway.o",
+            "/private/tmp/zev-count-calibration/targets.o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.19270729180425406,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-mcpu=native",
+            "-DHWY_COMPILE_ONLY_STATIC",
+            "-DZEV_HWY_NATIVE_STATIC",
+            "-DZEV_HWY_NAMESPACE=zev_highway_native",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway-native.o"
+          ],
+          "seconds": 0.5799204157665372,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "cargo",
+            "build",
+            "--release",
+            "--manifest-path",
+            "/private/tmp/zev-count-calibration/rust/Cargo.toml"
+          ],
+          "seconds": 0.0272641247138381,
+          "exit_code": 0,
+          "output": "    Finished `release` profile [optimized] target(s) in 0.00s\n"
+        },
+        {
+          "argv": [
+            "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+            "build",
+            "comparison-artifact",
+            "comparison-size-artifacts",
+            "-Doptimize=ReleaseFast",
+            "-j1",
+            "--summary",
+            "all",
+            "-Dcomparison-highway-archive=/private/tmp/zev-count-calibration/highway.a",
+            "-Dcomparison-highway-native=/private/tmp/zev-count-calibration/highway-native.o",
+            "-Dcomparison-fearless-archive=/private/tmp/zev-count-calibration/rust/target/release/libzev_fearless_comparison.a",
+            "--prefix",
+            "/private/tmp/zev-count-calibration/install",
+            "--build-file",
+            "/private/tmp/zev-count-calibration/project/build.zig",
+            "--cache-dir",
+            "/private/tmp/zev-count-calibration/zig-cache"
+          ],
+          "seconds": 17.292776999995112,
+          "exit_code": 0,
+          "output": "Build Summary: 33/33 steps succeeded\ncomparison-artifact success\n+- install zev-workload-comparison success\n   +- compile exe zev-workload-comparison ReleaseFast native-native success 5s MaxRSS:344M\n      +- WriteFile cached\n      +- compile obj zev-comparison-native ReleaseFast native cached 247ms MaxRSS:31M\n      +- compile obj zev-comparison-native ReleaseFast native (reused)\n      +- WriteFile c2fc106b6f6f234be510ef80/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native cached 277ms MaxRSS:31M\n      |  +- WriteFile c2fc106b6f6f234be510ef80/arm_neon.zig cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- options success\n      +- run exe zev-build-identity success 5ms\n         +- compile exe zev-build-identity ReleaseFast native cached 810ms MaxRSS:31M\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-c2fc106b6f6f234be510ef80-identity-base ReleaseFast native-native cached 251ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\ncomparison-size-artifacts cached\n+- install zev-size-direct cached\n|  +- compile exe zev-size-direct ReleaseFast native-native cached 506ms MaxRSS:31M\n|     +- WriteFile ff3a1c236d2d0ecbc366cb4d/plan.zig cached\n|     +- run exe zev-build-identity cached\n|        +- compile exe zev-build-identity ReleaseFast native (reused)\n|        +- WriteFile configuration.txt cached\n|        +- WriteFile configuration.txt (reused)\n|        +- compile obj zev-ff3a1c236d2d0ecbc366cb4d-identity-base ReleaseFast native-native cached 495ms MaxRSS:31M\n|           +- WriteFile base_identity.zig cached\n+- install zev-size-runtime cached\n   +- compile exe zev-size-runtime ReleaseFast native-native cached 711ms MaxRSS:31M\n      +- WriteFile da791e72f00717458a3a5305/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native cached 495ms MaxRSS:31M\n      |  +- WriteFile da791e72f00717458a3a5305/arm_neon.zig cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity cached\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-da791e72f00717458a3a5305-identity-base ReleaseFast native-native cached 473ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-direct"
+          ],
+          "seconds": 0.0036257095634937286,
+          "exit_code": 0,
+          "output": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-runtime"
+          ],
+          "seconds": 0.0036586662754416466,
+          "exit_code": 0,
+          "output": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+        }
+      ],
+      "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-896b108b2e764857ba4621f30e38b603f5a849b7d9dd408b9a205ce6f7fd651e",
+      "artifact_sha256": "896b108b2e764857ba4621f30e38b603f5a849b7d9dd408b9a205ce6f7fd651e",
+      "foreign": {
+        "highway": "e83fb61c8c94dc9c813f31e3ac50584c4d1ca48c064abb3b9405d20718013740",
+        "highway_native": "69671d7b4df2c7487da7b6de8dcd88ba468db93937e1700e832372ab3195876f",
+        "fearless": "892c752832a48cc27d52db78bf0107b382fe01608356a0ec5b4d0914b13bb21f"
+      },
+      "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory",
+      "sizes": {
+        "benchmark_text": 505944,
+        "direct_text": 237616,
+        "runtime_text": 242320,
+        "runtime_text_delta": 4704,
+        "direct_execution": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n",
+        "runtime_execution": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+      }
+    },
+    "result": {
+      "metadata": {
+        "type": "metadata",
+        "schema": "zev.comparison/1",
+        "kernel": "countStarts",
+        "length": 43434,
+        "offset": 0,
+        "workload": "frozen_document_lines",
+        "dataset_sha256": "55ede7daf1915d1d21f83bc05d627002ee0b0bd3ce76dc4db43a5c3f3b2cc611",
+        "calls_per_iteration": 514,
+        "rounds": 28,
+        "iterations": 33,
+        "expected": 23783,
+        "verified_inputs": 514,
+        "modes": [
+          "scalar_inline",
+          "fixed32_inline",
+          "baseline_inline",
+          "baseline_object",
+          "specialized_object",
+          "plan_baseline",
+          "plan_available",
+          "plan_planned",
+          "native_inline",
+          "highway_static",
+          "highway_dynamic",
+          "highway_native",
+          "fearless_static",
+          "fearless_dynamic"
+        ],
+        "first_resolve_ns": 13375,
+        "prefer_from": 128,
+        "planned_routes": {
+          "base": 404,
+          "extra": 110
+        },
+        "selected": "arm_neon",
+        "build_id": "0391ce9e44666dda5df317d8de62ea1b0f30b3371214225dc501b321dcf7f973",
+        "object_ids": [
+          {
+            "profile": "base",
+            "sha256": "8125f315b1d7609e505188ffc4e82c3ec759cbbcac59464145aeb1c7e949f6c0"
+          },
+          {
+            "profile": "arm_neon",
+            "sha256": "0136247cde900742a3512e4ccbe409d7e0aca8652d874263d25e0ef6225001d6"
+          }
+        ],
+        "baseline_cpu": "apple_m1",
+        "native_cpu": "apple_m1",
+        "probe_source": "sysctl",
+        "highway_selected": "NEON_BF16",
+        "cache": "repeated frozen corpus, four warmup scans",
+        "order": "rotating, alternating forward/reverse"
+      },
+      "timings": {
+        "scalar_inline": {
+          "median_ns": 13433.075757575758,
+          "p95_ns": 13625.378787878788,
+          "samples": 28
+        },
+        "fixed32_inline": {
+          "median_ns": 2866.1666666666665,
+          "p95_ns": 3078.289393939394,
+          "samples": 28
+        },
+        "baseline_inline": {
+          "median_ns": 2227.257575757576,
+          "p95_ns": 2324.8136363636363,
+          "samples": 28
+        },
+        "baseline_object": {
+          "median_ns": 2440.030303030303,
+          "p95_ns": 2553.960606060606,
+          "samples": 28
+        },
+        "specialized_object": {
+          "median_ns": 2294.818181818182,
+          "p95_ns": 2409.918181818182,
+          "samples": 28
+        },
+        "plan_baseline": {
+          "median_ns": 2472.863636363636,
+          "p95_ns": 2608.1272727272726,
+          "samples": 28
+        },
+        "plan_available": {
+          "median_ns": 2312.5,
+          "p95_ns": 2464.012121212121,
+          "samples": 28
+        },
+        "plan_planned": {
+          "median_ns": 2318.166666666667,
+          "p95_ns": 2419.1227272727274,
+          "samples": 28
+        },
+        "native_inline": {
+          "median_ns": 2063.772727272727,
+          "p95_ns": 2182.960606060606,
+          "samples": 28
+        },
+        "highway_static": {
+          "median_ns": 2284.075757575758,
+          "p95_ns": 2394.763636363636,
+          "samples": 28
+        },
+        "highway_dynamic": {
+          "median_ns": 2311.878787878788,
+          "p95_ns": 2419.830303030303,
+          "samples": 28
+        },
+        "highway_native": {
+          "median_ns": 2335.227272727273,
+          "p95_ns": 2476.7772727272727,
+          "samples": 28
+        },
+        "fearless_static": {
+          "median_ns": 2330.818181818182,
+          "p95_ns": 2454.4727272727273,
+          "samples": 28
+        },
+        "fearless_dynamic": {
+          "median_ns": 2419.818181818182,
+          "p95_ns": 2549.4954545454543,
+          "samples": 28
+        }
+      },
+      "paired": {
+        "baseline_object/plan_baseline": {
+          "median_speedup": 0.982608943138469,
+          "ci95": [
+            0.977631945746125,
+            0.9943702261396044
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "specialized_object/plan_available": {
+          "median_speedup": 0.989888524590164,
+          "ci95": [
+            0.9627517350586448,
+            1.0024666722953164
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_available": {
+          "median_speedup": 1.0687959051433253,
+          "ci95": [
+            1.0650229508196722,
+            1.0714225517361244
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "highway_static/highway_dynamic": {
+          "median_speedup": 0.9833524467879042,
+          "ci95": [
+            0.978606598383317,
+            0.9879737704918033
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "fearless_static/fearless_dynamic": {
+          "median_speedup": 0.9680236072667519,
+          "ci95": [
+            0.9597313773107994,
+            0.9909600140790547
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/scalar_inline": {
+          "median_speedup": 0.15358356963796332,
+          "ci95": [
+            0.1528456671079807,
+            0.15463080855284184
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fixed32_inline": {
+          "median_speedup": 0.7194002887641315,
+          "ci95": [
+            0.7126824149945538,
+            0.7226339445820901
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_inline": {
+          "median_speedup": 0.9241755398503824,
+          "ci95": [
+            0.9176578735278578,
+            0.9306336298641052
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_object": {
+          "median_speedup": 0.8471360882937085,
+          "ci95": [
+            0.840487715831569,
+            0.8511516613924051
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/specialized_object": {
+          "median_speedup": 0.8973893302695612,
+          "ci95": [
+            0.8904504495080596,
+            0.9094431572530415
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_baseline": {
+          "median_speedup": 0.8346032684567558,
+          "ci95": [
+            0.8281203822283519,
+            0.836832011904365
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_available": {
+          "median_speedup": 0.8908677169239259,
+          "ci95": [
+            0.8889730515160529,
+            0.8982522847388414
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_planned": {
+          "median_speedup": 0.8915883911045623,
+          "ci95": [
+            0.8889555182431172,
+            0.8920393710665884
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/native_inline": {
+          "median_speedup": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_static": {
+          "median_speedup": 0.9070373224032613,
+          "ci95": [
+            0.9028478106793967,
+            0.9114438667853664
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_dynamic": {
+          "median_speedup": 0.8935298221137077,
+          "ci95": [
+            0.8861499393046043,
+            0.897591974316486
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_native": {
+          "median_speedup": 0.8828298509798934,
+          "ci95": [
+            0.877310277797507,
+            0.89158770969711
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_static": {
+          "median_speedup": 0.8826160091746065,
+          "ci95": [
+            0.880456362527055,
+            0.8887050080499846
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_dynamic": {
+          "median_speedup": 0.8626425751621709,
+          "ci95": [
+            0.8429299559631693,
+            0.883184415228514
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_planned": {
+          "median_speedup": 1.0668749467773095,
+          "ci95": [
+            1.0610543026240211,
+            1.0711791178319885
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        }
+      },
+      "resolve": {
+        "first_ns": 13375,
+        "median_ns": 2833.0,
+        "p95_ns": 7976.749999999998
+      },
+      "policy_promotion": "not_evaluated: frozen workload validation still required",
+      "file": "train-128.ndjson.gz",
+      "raw_sha256": "265775c755f51387da27693b904830555c964d783f64d4d60c7ab720bffd39c4",
+      "archive_sha256": "94c67e12627c4e7a91ed09a9ba1ac325490a30c408f57cfb7bf7a9f7d7e3637a"
+    }
+  },
+  {
+    "threshold": 256,
+    "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-1b6f35590e8d7fa32c75ab5a138946a24dd5bd09732e7f26760d97c574be33d8",
+    "build": {
+      "commands": [
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway.o"
+          ],
+          "seconds": 0.8564806655049324,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/targets.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/targets.o"
+          ],
+          "seconds": 0.4896384160965681,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/abort.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.2718261247500777,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "ar",
+            "rcs",
+            "/private/tmp/zev-count-calibration/highway.a",
+            "/private/tmp/zev-count-calibration/highway.o",
+            "/private/tmp/zev-count-calibration/targets.o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.019015666097402573,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-mcpu=native",
+            "-DHWY_COMPILE_ONLY_STATIC",
+            "-DZEV_HWY_NATIVE_STATIC",
+            "-DZEV_HWY_NAMESPACE=zev_highway_native",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway-native.o"
+          ],
+          "seconds": 0.5044700000435114,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "cargo",
+            "build",
+            "--release",
+            "--manifest-path",
+            "/private/tmp/zev-count-calibration/rust/Cargo.toml"
+          ],
+          "seconds": 0.022795249707996845,
+          "exit_code": 0,
+          "output": "    Finished `release` profile [optimized] target(s) in 0.00s\n"
+        },
+        {
+          "argv": [
+            "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+            "build",
+            "comparison-artifact",
+            "comparison-size-artifacts",
+            "-Doptimize=ReleaseFast",
+            "-j1",
+            "--summary",
+            "all",
+            "-Dcomparison-highway-archive=/private/tmp/zev-count-calibration/highway.a",
+            "-Dcomparison-highway-native=/private/tmp/zev-count-calibration/highway-native.o",
+            "-Dcomparison-fearless-archive=/private/tmp/zev-count-calibration/rust/target/release/libzev_fearless_comparison.a",
+            "--prefix",
+            "/private/tmp/zev-count-calibration/install",
+            "--build-file",
+            "/private/tmp/zev-count-calibration/project/build.zig",
+            "--cache-dir",
+            "/private/tmp/zev-count-calibration/zig-cache"
+          ],
+          "seconds": 10.503450208343565,
+          "exit_code": 0,
+          "output": "Build Summary: 33/33 steps succeeded\ncomparison-artifact success\n+- install zev-workload-comparison success\n   +- compile exe zev-workload-comparison ReleaseFast native-native success 4s MaxRSS:348M\n      +- WriteFile cached\n      +- compile obj zev-comparison-native ReleaseFast native cached 199ms MaxRSS:31M\n      +- compile obj zev-comparison-native ReleaseFast native (reused)\n      +- WriteFile c2fc106b6f6f234be510ef80/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native cached 188ms MaxRSS:31M\n      |  +- WriteFile c2fc106b6f6f234be510ef80/arm_neon.zig cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- options success\n      +- run exe zev-build-identity success 5ms\n         +- compile exe zev-build-identity ReleaseFast native cached 250ms MaxRSS:31M\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-c2fc106b6f6f234be510ef80-identity-base ReleaseFast native-native cached 188ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\ncomparison-size-artifacts cached\n+- install zev-size-direct cached\n|  +- compile exe zev-size-direct ReleaseFast native-native cached 267ms MaxRSS:31M\n|     +- WriteFile ff3a1c236d2d0ecbc366cb4d/plan.zig cached\n|     +- run exe zev-build-identity cached\n|        +- compile exe zev-build-identity ReleaseFast native (reused)\n|        +- WriteFile configuration.txt cached\n|        +- WriteFile configuration.txt (reused)\n|        +- compile obj zev-ff3a1c236d2d0ecbc366cb4d-identity-base ReleaseFast native-native cached 225ms MaxRSS:31M\n|           +- WriteFile base_identity.zig cached\n+- install zev-size-runtime cached\n   +- compile exe zev-size-runtime ReleaseFast native-native cached 251ms MaxRSS:32M\n      +- WriteFile da791e72f00717458a3a5305/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native cached 189ms MaxRSS:31M\n      |  +- WriteFile da791e72f00717458a3a5305/arm_neon.zig cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity cached\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-da791e72f00717458a3a5305-identity-base ReleaseFast native-native cached 188ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-direct"
+          ],
+          "seconds": 0.006935584358870983,
+          "exit_code": 0,
+          "output": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-runtime"
+          ],
+          "seconds": 0.005359041504561901,
+          "exit_code": 0,
+          "output": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+        }
+      ],
+      "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-1b6f35590e8d7fa32c75ab5a138946a24dd5bd09732e7f26760d97c574be33d8",
+      "artifact_sha256": "1b6f35590e8d7fa32c75ab5a138946a24dd5bd09732e7f26760d97c574be33d8",
+      "foreign": {
+        "highway": "e0a81926b64b34c115267333db85c1ce6f9272d940e6b0f73d573a7fa47fdd5d",
+        "highway_native": "69671d7b4df2c7487da7b6de8dcd88ba468db93937e1700e832372ab3195876f",
+        "fearless": "892c752832a48cc27d52db78bf0107b382fe01608356a0ec5b4d0914b13bb21f"
+      },
+      "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory",
+      "sizes": {
+        "benchmark_text": 505944,
+        "direct_text": 237616,
+        "runtime_text": 242320,
+        "runtime_text_delta": 4704,
+        "direct_execution": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n",
+        "runtime_execution": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+      }
+    },
+    "result": {
+      "metadata": {
+        "type": "metadata",
+        "schema": "zev.comparison/1",
+        "kernel": "countStarts",
+        "length": 43434,
+        "offset": 0,
+        "workload": "frozen_document_lines",
+        "dataset_sha256": "55ede7daf1915d1d21f83bc05d627002ee0b0bd3ce76dc4db43a5c3f3b2cc611",
+        "calls_per_iteration": 514,
+        "rounds": 28,
+        "iterations": 34,
+        "expected": 23783,
+        "verified_inputs": 514,
+        "modes": [
+          "scalar_inline",
+          "fixed32_inline",
+          "baseline_inline",
+          "baseline_object",
+          "specialized_object",
+          "plan_baseline",
+          "plan_available",
+          "plan_planned",
+          "native_inline",
+          "highway_static",
+          "highway_dynamic",
+          "highway_native",
+          "fearless_static",
+          "fearless_dynamic"
+        ],
+        "first_resolve_ns": 11375,
+        "prefer_from": 256,
+        "planned_routes": {
+          "base": 444,
+          "extra": 70
+        },
+        "selected": "arm_neon",
+        "build_id": "630ee690dfe0652ecc00d575af5f6532f6637b2f5563203cff6834b825735777",
+        "object_ids": [
+          {
+            "profile": "base",
+            "sha256": "8125f315b1d7609e505188ffc4e82c3ec759cbbcac59464145aeb1c7e949f6c0"
+          },
+          {
+            "profile": "arm_neon",
+            "sha256": "0136247cde900742a3512e4ccbe409d7e0aca8652d874263d25e0ef6225001d6"
+          }
+        ],
+        "baseline_cpu": "apple_m1",
+        "native_cpu": "apple_m1",
+        "probe_source": "sysctl",
+        "highway_selected": "NEON_BF16",
+        "cache": "repeated frozen corpus, four warmup scans",
+        "order": "rotating, alternating forward/reverse"
+      },
+      "timings": {
+        "scalar_inline": {
+          "median_ns": 13941.779411764706,
+          "p95_ns": 15170.220588235294,
+          "samples": 28
+        },
+        "fixed32_inline": {
+          "median_ns": 2955.264705882353,
+          "p95_ns": 3088.835294117647,
+          "samples": 28
+        },
+        "baseline_inline": {
+          "median_ns": 2300.235294117647,
+          "p95_ns": 2706.7499999999995,
+          "samples": 28
+        },
+        "baseline_object": {
+          "median_ns": 2512.8823529411766,
+          "p95_ns": 2675.916176470588,
+          "samples": 28
+        },
+        "specialized_object": {
+          "median_ns": 2381.75,
+          "p95_ns": 2500.119117647059,
+          "samples": 28
+        },
+        "plan_baseline": {
+          "median_ns": 2547.176470588235,
+          "p95_ns": 2694.5470588235294,
+          "samples": 28
+        },
+        "plan_available": {
+          "median_ns": 2384.176470588235,
+          "p95_ns": 2444.1720588235294,
+          "samples": 28
+        },
+        "plan_planned": {
+          "median_ns": 2416.661764705882,
+          "p95_ns": 2594.9882352941177,
+          "samples": 28
+        },
+        "native_inline": {
+          "median_ns": 2126.8382352941176,
+          "p95_ns": 2175.864705882353,
+          "samples": 28
+        },
+        "highway_static": {
+          "median_ns": 2350.485294117647,
+          "p95_ns": 2369.120588235294,
+          "samples": 28
+        },
+        "highway_dynamic": {
+          "median_ns": 2401.3382352941176,
+          "p95_ns": 2507.1823529411763,
+          "samples": 28
+        },
+        "highway_native": {
+          "median_ns": 2409.9117647058824,
+          "p95_ns": 2608.320588235294,
+          "samples": 28
+        },
+        "fearless_static": {
+          "median_ns": 2416.676470588235,
+          "p95_ns": 2505.8823529411766,
+          "samples": 28
+        },
+        "fearless_dynamic": {
+          "median_ns": 2418.514705882353,
+          "p95_ns": 2518.2632352941177,
+          "samples": 28
+        }
+      },
+      "paired": {
+        "baseline_object/plan_baseline": {
+          "median_speedup": 0.9862850260496259,
+          "ci95": [
+            0.9602911750955642,
+            0.9906173325351417
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "specialized_object/plan_available": {
+          "median_speedup": 0.9970612402303578,
+          "ci95": [
+            0.9933754145325585,
+            0.9997419354838709
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_available": {
+          "median_speedup": 1.0684023145729773,
+          "ci95": [
+            1.064966657754011,
+            1.0986581101201895
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "highway_static/highway_dynamic": {
+          "median_speedup": 0.978365421201122,
+          "ci95": [
+            0.9770641665595081,
+            0.9800712732321498
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "fearless_static/fearless_dynamic": {
+          "median_speedup": 1.0002488619119878,
+          "ci95": [
+            0.997978758259767,
+            1.002833677205179
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/scalar_inline": {
+          "median_speedup": 0.15267846505711627,
+          "ci95": [
+            0.15211221373325298,
+            0.15312639841093756
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fixed32_inline": {
+          "median_speedup": 0.7207659970761817,
+          "ci95": [
+            0.7198177834719546,
+            0.7214478127497229
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_inline": {
+          "median_speedup": 0.9255084345047924,
+          "ci95": [
+            0.9232351395398459,
+            0.9270479057354888
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_object": {
+          "median_speedup": 0.8458830413597638,
+          "ci95": [
+            0.843305290940601,
+            0.8480392237614067
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/specialized_object": {
+          "median_speedup": 0.8939050875861467,
+          "ci95": [
+            0.8921906840672174,
+            0.894883714736822
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_baseline": {
+          "median_speedup": 0.8356318850434516,
+          "ci95": [
+            0.8130418515871118,
+            0.8378989898989899
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_available": {
+          "median_speedup": 0.8914794157742743,
+          "ci95": [
+            0.8885798181442881,
+            0.8938366231216384
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_planned": {
+          "median_speedup": 0.8813688139121181,
+          "ci95": [
+            0.8786082635617403,
+            0.8828950989742239
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/native_inline": {
+          "median_speedup": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_static": {
+          "median_speedup": 0.9057807274627645,
+          "ci95": [
+            0.9035865630906996,
+            0.9084925610320709
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_dynamic": {
+          "median_speedup": 0.8861976369912967,
+          "ci95": [
+            0.884998292570985,
+            0.8886941742866401
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_native": {
+          "median_speedup": 0.880553584099333,
+          "ci95": [
+            0.8666498096300416,
+            0.8855828183138958
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_static": {
+          "median_speedup": 0.880292868589268,
+          "ci95": [
+            0.8779387572247299,
+            0.8819936489780553
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_dynamic": {
+          "median_speedup": 0.8792824147528391,
+          "ci95": [
+            0.8644624900969962,
+            0.8824381920691055
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_planned": {
+          "median_speedup": 1.0535283030683062,
+          "ci95": [
+            1.0515345577874569,
+            1.0820709617577562
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        }
+      },
+      "resolve": {
+        "first_ns": 11375,
+        "median_ns": 2520.5,
+        "p95_ns": 5782.999999999999
+      },
+      "policy_promotion": "not_evaluated: frozen workload validation still required",
+      "file": "train-256.ndjson.gz",
+      "raw_sha256": "7685a6fb61c7894303922db77c8c6468f315cbdbf0d175763b4baf7fcb5cf581",
+      "archive_sha256": "6df50bbba3c2e7c4b0bc67cb7bb26cc846c1cd1e818edc3dee1108e364c1f9ce"
+    }
+  },
+  {
+    "threshold": 512,
+    "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-c8b21ba99d4b4ab9bb925d10ae470c3907602013f7dc6adfb82bcaf4e5fa9a2c",
+    "build": {
+      "commands": [
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway.o"
+          ],
+          "seconds": 0.8786837095394731,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/targets.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/targets.o"
+          ],
+          "seconds": 0.49283983279019594,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-mcpu=generic",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-c",
+            "/private/tmp/zev-bench-highway/hwy/abort.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.2935594171285629,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "ar",
+            "rcs",
+            "/private/tmp/zev-count-calibration/highway.a",
+            "/private/tmp/zev-count-calibration/highway.o",
+            "/private/tmp/zev-count-calibration/targets.o",
+            "/private/tmp/zev-count-calibration/abort.o"
+          ],
+          "seconds": 0.02018400002270937,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "clang++",
+            "-std=c++17",
+            "-O3",
+            "-DNDEBUG",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-lto",
+            "-I/private/tmp/zev-bench-highway",
+            "-I/Users/bytedance/project-z/zev/bench/comparison",
+            "-mcpu=native",
+            "-DHWY_COMPILE_ONLY_STATIC",
+            "-DZEV_HWY_NATIVE_STATIC",
+            "-DZEV_HWY_NAMESPACE=zev_highway_native",
+            "-c",
+            "/Users/bytedance/project-z/zev/bench/comparison/highway.cc",
+            "-o",
+            "/private/tmp/zev-count-calibration/highway-native.o"
+          ],
+          "seconds": 0.5281607499346137,
+          "exit_code": 0,
+          "output": ""
+        },
+        {
+          "argv": [
+            "cargo",
+            "build",
+            "--release",
+            "--manifest-path",
+            "/private/tmp/zev-count-calibration/rust/Cargo.toml"
+          ],
+          "seconds": 0.02403266541659832,
+          "exit_code": 0,
+          "output": "    Finished `release` profile [optimized] target(s) in 0.00s\n"
+        },
+        {
+          "argv": [
+            "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+            "build",
+            "comparison-artifact",
+            "comparison-size-artifacts",
+            "-Doptimize=ReleaseFast",
+            "-j1",
+            "--summary",
+            "all",
+            "-Dcomparison-highway-archive=/private/tmp/zev-count-calibration/highway.a",
+            "-Dcomparison-highway-native=/private/tmp/zev-count-calibration/highway-native.o",
+            "-Dcomparison-fearless-archive=/private/tmp/zev-count-calibration/rust/target/release/libzev_fearless_comparison.a",
+            "--prefix",
+            "/private/tmp/zev-count-calibration/install",
+            "--build-file",
+            "/private/tmp/zev-count-calibration/project/build.zig",
+            "--cache-dir",
+            "/private/tmp/zev-count-calibration/zig-cache"
+          ],
+          "seconds": 13.316302250139415,
+          "exit_code": 0,
+          "output": "Build Summary: 33/33 steps succeeded\ncomparison-artifact success\n+- install zev-workload-comparison success\n   +- compile exe zev-workload-comparison ReleaseFast native-native success 5s MaxRSS:350M\n      +- WriteFile cached\n      +- compile obj zev-comparison-native ReleaseFast native cached 247ms MaxRSS:31M\n      +- compile obj zev-comparison-native ReleaseFast native (reused)\n      +- WriteFile c2fc106b6f6f234be510ef80/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native cached 963ms MaxRSS:31M\n      |  +- WriteFile c2fc106b6f6f234be510ef80/arm_neon.zig cached\n      +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- options success\n      +- run exe zev-build-identity success 6ms\n         +- compile exe zev-build-identity ReleaseFast native cached 1s MaxRSS:31M\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-c2fc106b6f6f234be510ef80-identity-base ReleaseFast native-native cached 333ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-c2fc106b6f6f234be510ef80-arm_neon ReleaseFast native-native (+1 more reused dependencies)\ncomparison-size-artifacts cached\n+- install zev-size-direct cached\n|  +- compile exe zev-size-direct ReleaseFast native-native cached 466ms MaxRSS:31M\n|     +- WriteFile ff3a1c236d2d0ecbc366cb4d/plan.zig cached\n|     +- run exe zev-build-identity cached\n|        +- compile exe zev-build-identity ReleaseFast native (reused)\n|        +- WriteFile configuration.txt cached\n|        +- WriteFile configuration.txt (reused)\n|        +- compile obj zev-ff3a1c236d2d0ecbc366cb4d-identity-base ReleaseFast native-native cached 593ms MaxRSS:31M\n|           +- WriteFile base_identity.zig cached\n+- install zev-size-runtime cached\n   +- compile exe zev-size-runtime ReleaseFast native-native cached 614ms MaxRSS:32M\n      +- WriteFile da791e72f00717458a3a5305/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native cached 431ms MaxRSS:31M\n      |  +- WriteFile da791e72f00717458a3a5305/arm_neon.zig cached\n      +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity cached\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt cached\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-da791e72f00717458a3a5305-identity-base ReleaseFast native-native cached 683ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-da791e72f00717458a3a5305-arm_neon ReleaseFast native-native (+1 more reused dependencies)\n\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-direct"
+          ],
+          "seconds": 0.0034780409187078476,
+          "exit_code": 0,
+          "output": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n"
+        },
+        {
+          "argv": [
+            "/private/tmp/zev-count-calibration/install/bin/zev-size-runtime"
+          ],
+          "seconds": 0.0036491258069872856,
+          "exit_code": 0,
+          "output": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+        }
+      ],
+      "artifact": "/private/tmp/zev-count-calibration/snapshots/zev-workload-comparison-c8b21ba99d4b4ab9bb925d10ae470c3907602013f7dc6adfb82bcaf4e5fa9a2c",
+      "artifact_sha256": "c8b21ba99d4b4ab9bb925d10ae470c3907602013f7dc6adfb82bcaf4e5fa9a2c",
+      "foreign": {
+        "highway": "ab72ffafde41c0083c377f5cc2deba6585479561354d63f020106ba5e5e4bd75",
+        "highway_native": "69671d7b4df2c7487da7b6de8dcd88ba468db93937e1700e832372ab3195876f",
+        "fearless": "892c752832a48cc27d52db78bf0107b382fe01608356a0ec5b4d0914b13bb21f"
+      },
+      "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory",
+      "sizes": {
+        "benchmark_text": 505944,
+        "direct_text": 237616,
+        "runtime_text": 242320,
+        "runtime_text_delta": 4704,
+        "direct_execution": "count=10 Plan=0 bytes mode=direct id=dd1de57a38f1ddd49918ebd93018a2ad0897c4173fa519e423cf89f6602a591e\n",
+        "runtime_execution": "count=10 Plan=200 bytes mode=runtime id=0d27cfef9cfdd52addb512af7af8bdfd5cc0cd33a50f7f8bfc20146972c30668\n"
+      }
+    },
+    "result": {
+      "metadata": {
+        "type": "metadata",
+        "schema": "zev.comparison/1",
+        "kernel": "countStarts",
+        "length": 43434,
+        "offset": 0,
+        "workload": "frozen_document_lines",
+        "dataset_sha256": "55ede7daf1915d1d21f83bc05d627002ee0b0bd3ce76dc4db43a5c3f3b2cc611",
+        "calls_per_iteration": 514,
+        "rounds": 28,
+        "iterations": 35,
+        "expected": 23783,
+        "verified_inputs": 514,
+        "modes": [
+          "scalar_inline",
+          "fixed32_inline",
+          "baseline_inline",
+          "baseline_object",
+          "specialized_object",
+          "plan_baseline",
+          "plan_available",
+          "plan_planned",
+          "native_inline",
+          "highway_static",
+          "highway_dynamic",
+          "highway_native",
+          "fearless_static",
+          "fearless_dynamic"
+        ],
+        "first_resolve_ns": 12584,
+        "prefer_from": 512,
+        "planned_routes": {
+          "base": 510,
+          "extra": 4
+        },
+        "selected": "arm_neon",
+        "build_id": "3ec7863092e04493726c59bee154f40add39ffa22d2a4bb3900ac6f158c7a2de",
+        "object_ids": [
+          {
+            "profile": "base",
+            "sha256": "8125f315b1d7609e505188ffc4e82c3ec759cbbcac59464145aeb1c7e949f6c0"
+          },
+          {
+            "profile": "arm_neon",
+            "sha256": "0136247cde900742a3512e4ccbe409d7e0aca8652d874263d25e0ef6225001d6"
+          }
+        ],
+        "baseline_cpu": "apple_m1",
+        "native_cpu": "apple_m1",
+        "probe_source": "sysctl",
+        "highway_selected": "NEON_BF16",
+        "cache": "repeated frozen corpus, four warmup scans",
+        "order": "rotating, alternating forward/reverse"
+      },
+      "timings": {
+        "scalar_inline": {
+          "median_ns": 13344.642857142859,
+          "p95_ns": 13599.11,
+          "samples": 28
+        },
+        "fixed32_inline": {
+          "median_ns": 2870.828571428571,
+          "p95_ns": 3141.7799999999997,
+          "samples": 28
+        },
+        "baseline_inline": {
+          "median_ns": 2214.285714285714,
+          "p95_ns": 2356.8357142857144,
+          "samples": 28
+        },
+        "baseline_object": {
+          "median_ns": 2425.585714285714,
+          "p95_ns": 2635.7799999999997,
+          "samples": 28
+        },
+        "specialized_object": {
+          "median_ns": 2297.0285714285715,
+          "p95_ns": 2530.3042857142855,
+          "samples": 28
+        },
+        "plan_baseline": {
+          "median_ns": 2451.2,
+          "p95_ns": 2577.7314285714283,
+          "samples": 28
+        },
+        "plan_available": {
+          "median_ns": 2288.7,
+          "p95_ns": 2409.0942857142854,
+          "samples": 28
+        },
+        "plan_planned": {
+          "median_ns": 2439.2714285714283,
+          "p95_ns": 2604.6428571428573,
+          "samples": 28
+        },
+        "native_inline": {
+          "median_ns": 2058.342857142857,
+          "p95_ns": 2196.1242857142856,
+          "samples": 28
+        },
+        "highway_static": {
+          "median_ns": 2272.614285714286,
+          "p95_ns": 2423.747142857143,
+          "samples": 28
+        },
+        "highway_dynamic": {
+          "median_ns": 2314.285714285714,
+          "p95_ns": 2404.3514285714286,
+          "samples": 28
+        },
+        "highway_native": {
+          "median_ns": 2335.714285714286,
+          "p95_ns": 2456.3757142857144,
+          "samples": 28
+        },
+        "fearless_static": {
+          "median_ns": 2336.3142857142857,
+          "p95_ns": 2462.095714285714,
+          "samples": 28
+        },
+        "fearless_dynamic": {
+          "median_ns": 2347.0142857142855,
+          "p95_ns": 2528.8757142857144,
+          "samples": 28
+        }
+      },
+      "paired": {
+        "baseline_object/plan_baseline": {
+          "median_speedup": 0.9868489563805678,
+          "ci95": [
+            0.9834766384508443,
+            0.997604597330508
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "specialized_object/plan_available": {
+          "median_speedup": 1.0041399145883454,
+          "ci95": [
+            1.0010405019882098,
+            1.0052211976845127
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_available": {
+          "median_speedup": 1.0702509338658341,
+          "ci95": [
+            1.0679490471065876,
+            1.0727889328596851
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "highway_static/highway_dynamic": {
+          "median_speedup": 0.9804994066918022,
+          "ci95": [
+            0.9771161936354722,
+            0.9845201238390092
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "fearless_static/fearless_dynamic": {
+          "median_speedup": 0.9951799573844572,
+          "ci95": [
+            0.9899638554216866,
+            1.0028197704447903
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/scalar_inline": {
+          "median_speedup": 0.15445281463611107,
+          "ci95": [
+            0.1541152229449824,
+            0.15552016466082558
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fixed32_inline": {
+          "median_speedup": 0.7176402255041214,
+          "ci95": [
+            0.7137894751271323,
+            0.7193542575763641
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_inline": {
+          "median_speedup": 0.9300467663765699,
+          "ci95": [
+            0.9262764996533178,
+            0.932334849625255
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/baseline_object": {
+          "median_speedup": 0.8523854857776655,
+          "ci95": [
+            0.8450969104651888,
+            0.8544168875764576
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/specialized_object": {
+          "median_speedup": 0.8970684091179443,
+          "ci95": [
+            0.8960086217963841,
+            0.9012419929688757
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_baseline": {
+          "median_speedup": 0.8398734893970197,
+          "ci95": [
+            0.8372588613617105,
+            0.8420704767259832
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_available": {
+          "median_speedup": 0.9005744932153944,
+          "ci95": [
+            0.8979176687778054,
+            0.9034334360774134
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/plan_planned": {
+          "median_speedup": 0.8442365209984342,
+          "ci95": [
+            0.8436061937658164,
+            0.8469321626162332
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/native_inline": {
+          "median_speedup": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_static": {
+          "median_speedup": 0.9093060694121865,
+          "ci95": [
+            0.9038804726397351,
+            0.9133523545985294
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_dynamic": {
+          "median_speedup": 0.8905846762345195,
+          "ci95": [
+            0.8883765432098765,
+            0.896203827847796
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/highway_native": {
+          "median_speedup": 0.8865487205391354,
+          "ci95": [
+            0.8846078334763449,
+            0.8881401714885834
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_static": {
+          "median_speedup": 0.8822795144781457,
+          "ci95": [
+            0.8773836413103677,
+            0.8841137089706257
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "native_inline/fearless_dynamic": {
+          "median_speedup": 0.8853376514629101,
+          "ci95": [
+            0.8715929618768328,
+            0.8874733297978614
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        },
+        "plan_baseline/plan_planned": {
+          "median_speedup": 1.006841259065045,
+          "ci95": [
+            1.0036498630679702,
+            1.0085546162548735
+          ],
+          "pairs": 28,
+          "bootstrap_resamples": 2000
+        }
+      },
+      "resolve": {
+        "first_ns": 12584,
+        "median_ns": 2667.0,
+        "p95_ns": 6796.149999999997
+      },
+      "policy_promotion": "not_evaluated: frozen workload validation still required",
+      "file": "train-512.ndjson.gz",
+      "raw_sha256": "411701020dccbefdcbdf72254799f07459fdbe336eb1646942b49addbe32fdd6",
+      "archive_sha256": "d5ad7ee1e881c2f1e4d8cbf95de7df0f4673965e26820263034bebedcdae8bf9"
+    }
+  }
+]

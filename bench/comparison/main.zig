@@ -2,55 +2,10 @@ const std = @import("std");
 const text = @import("text");
 const config = @import("comparison_config");
 
-extern fn zev_hwy_static([*]const u8, usize) usize;
-extern fn zev_hwy_dynamic([*]const u8, usize) usize;
-extern fn zev_hwy_native([*]const u8, usize) usize;
-extern fn zev_hwy_target() [*:0]const u8;
-extern fn zev_fs_prepare() void;
-extern fn zev_fs_static([*]const u8, usize) usize;
-extern fn zev_fs_dynamic([*]const u8, usize) usize;
-extern fn zev_native_batch([*]const u8, usize, usize) usize;
-
-const Mode = enum { scalar_inline, fixed32_inline, baseline_inline, baseline_object, specialized_object, plan_baseline, plan_available, plan_planned, native_inline, highway_static, highway_dynamic, highway_native, fearless_static, fearless_dynamic };
-const modes = std.enums.values(Mode);
-const Entry = *const fn ([*]const u8, usize) callconv(.c) usize;
-
-const Calls = struct {
-    baseline: text.Plan,
-    available: text.Plan,
-    planned: text.Plan,
-    base_entry: Entry,
-    extra_entry: Entry,
-
-    fn batch(self: *const Calls, mode: Mode, bytes: []const u8, iterations: usize) usize {
-        if (mode == .native_inline) return zev_native_batch(bytes.ptr, bytes.len, iterations);
-        var result: usize = 0;
-        switch (mode) {
-            inline else => |selected| for (0..iterations) |_| {
-                // The pointer barrier includes a memory clobber. Inline kernels
-                // must read the data on every iteration, just like foreign calls.
-                std.mem.doNotOptimizeAway(bytes.ptr);
-                result +%= switch (selected) {
-                    .scalar_inline => text.direct.scalarCount(bytes),
-                    .fixed32_inline => text.direct.fixed32(bytes),
-                    .baseline_inline => text.direct.countStarts(bytes),
-                    .baseline_object => self.base_entry(bytes.ptr, bytes.len),
-                    .specialized_object => self.extra_entry(bytes.ptr, bytes.len),
-                    .plan_baseline => self.baseline.countStarts(bytes),
-                    .plan_available => self.available.countStarts(bytes),
-                    .plan_planned => self.planned.countStarts(bytes),
-                    .highway_static => zev_hwy_static(bytes.ptr, bytes.len),
-                    .highway_dynamic => zev_hwy_dynamic(bytes.ptr, bytes.len),
-                    .highway_native => zev_hwy_native(bytes.ptr, bytes.len),
-                    .fearless_static => zev_fs_static(bytes.ptr, bytes.len),
-                    .fearless_dynamic => zev_fs_dynamic(bytes.ptr, bytes.len),
-                    .native_inline => unreachable,
-                };
-            },
-        }
-        return result;
-    }
-};
+const shared = @import("calls.zig");
+const Mode = shared.Mode;
+const modes = shared.modes;
+const Calls = shared.Calls;
 
 fn now(io: std.Io) i96 {
     return std.Io.Clock.now(.awake, io).nanoseconds;
@@ -89,7 +44,14 @@ pub fn main(init: std.process.Init) !void {
     var args = init.minimal.args.iterate();
     defer args.deinit();
     _ = args.skip();
-    const len = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 4096;
+    const first_arg = args.next() orelse "4096";
+    if (std.mem.eql(u8, first_arg, "trace")) {
+        const path = args.next() orelse return error.InvalidArguments;
+        const rounds = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 28;
+        const target_ns = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 200_000;
+        return @import("trace.zig").run(init, path, rounds, target_ns);
+    }
+    const len = try std.fmt.parseUnsigned(usize, first_arg, 10);
     const rounds = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 28;
     const target_ns = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 200_000;
     const offset = if (args.next()) |arg| try std.fmt.parseUnsigned(usize, arg, 10) else 1;
@@ -103,7 +65,7 @@ pub fn main(init: std.process.Init) !void {
     const first_resolve_ns = now(io) - cold_start;
     const available = try text.resolve(io, .{ .pick = .available });
     const planned = try text.resolve(io, .{});
-    zev_fs_prepare();
+    shared.zev_fs_prepare();
     // These addresses came from the same real, sealed resolver as the Plan.
     // No synthetic feature set or independently recompiled direct-call body.
     const calls = Calls{ .baseline = baseline, .available = available, .planned = planned, .base_entry = baseline.route_0.function(len), .extra_entry = available.route_0.function(len) };
@@ -148,7 +110,7 @@ pub fn main(init: std.process.Init) !void {
         .planned_selected = planned.explain(.countStarts, len).selected,
         .prefer_from = config.prefer_from,
         .probe_source = report.probe_source,
-        .highway_selected = std.mem.span(zev_hwy_target()),
+        .highway_selected = std.mem.span(shared.zev_hwy_target()),
         .first_resolve_ns = first_resolve_ns,
         .expected = expected,
         .verified_inputs = verified_inputs,

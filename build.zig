@@ -166,33 +166,8 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     test_step.dependOn(intrinsics_step);
     test_step.dependOn(intrinsics_negative_step);
 
-    const wasm_test_query: std.Target.Query = .{
-        .cpu_arch = .wasm32,
-        .os_tag = .wasi,
-        .abi = .musl,
-        .cpu_features_add = std.Target.wasm.featureSet(&.{.simd128}),
-    };
-    const wasm_test_mod = b.createModule(.{
-        .root_source_file = b.path("src/root.zig"),
-        .target = b.resolveTargetQuery(wasm_test_query),
-        .optimize = optimize,
-    });
-    const wasm_tests = b.addTest(.{
-        .name = "zev-wasm32-wasi-simd128-tests",
-        .root_module = wasm_test_mod,
-    });
-    const wasm_compile_step = b.step("test-wasm-compile", "Compile zev tests for wasm32-wasi+simd128");
-    wasm_compile_step.dependOn(&wasm_tests.step);
-
-    const wasm_runner = b.option(
-        []const u8,
-        "wasm-runner",
-        "Command used by test-wasm to execute the wasm32-wasi test artifact, e.g. wasmtime",
-    ) orelse "wasmtime";
-    const run_wasm_tests = b.addSystemCommand(&.{wasm_runner});
-    run_wasm_tests.addArtifactArg(wasm_tests);
-    const wasm_run_step = b.step("test-wasm", "Run zev tests on wasm32-wasi+simd128 via -Dwasm-runner");
-    wasm_run_step.dependOn(&run_wasm_tests.step);
+    const wasm = @import("src/build/wasm_tests.zig").add(b, optimize);
+    const wasm_compile_step = wasm.compile;
 
     const aarch64_test_query: std.Target.Query = .{
         .cpu_arch = .aarch64,
@@ -390,7 +365,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     const bench_min_ratio = b.option(
         []const u8,
         "bench-min-ratio",
-        "Minimum acceptable Highway-time / zev-time ratio for bench-gate",
+        "Minimum acceptable Highway-time / zev-time ratio for prototype-bench-gate",
     ) orelse "0.90";
     const release_tag = b.option(
         []const u8,
@@ -434,12 +409,12 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     const install_bench_step = b.step("install-prototype-bench", "Build and install the historical prototype benchmark");
     install_bench_step.dependOn(&b.addInstallArtifact(bench_exe, .{}).step);
 
-    const bench_step = b.step("bench", "Run zev-vs-Highway comparison benchmarks");
+    const bench_step = b.step("prototype-bench", "Run the historical prototype comparison benchmarks");
     const bench_cmd = b.addRunArtifact(bench_exe);
     if (b.args) |args| bench_cmd.addArgs(args);
     bench_step.dependOn(&bench_cmd.step);
 
-    const bench_matrix_step = b.step("bench-matrix", "Run zev-vs-Highway benchmarks across several input sizes");
+    const bench_matrix_step = b.step("prototype-bench-matrix", "Run historical prototype benchmarks across input sizes");
     const bench_small = b.addRunArtifact(bench_exe);
     bench_small.addArgs(&.{ "1024", "100", "3" });
     const bench_medium = b.addRunArtifact(bench_exe);
@@ -450,7 +425,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     bench_large.step.dependOn(&bench_medium.step);
     bench_matrix_step.dependOn(&bench_large.step);
 
-    const bench_gate_step = b.step("bench-gate", "Run benchmark matrix and fail when any ratio is below -Dbench-min-ratio");
+    const bench_gate_step = b.step("prototype-bench-gate", "Run the historical prototype performance gate");
     const gate_small = b.addRunArtifact(bench_exe);
     gate_small.addArgs(&.{ "1024", "2000", "11", bench_min_ratio });
     const gate_medium = b.addRunArtifact(bench_exe);
@@ -494,12 +469,32 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     signed_tag_check_cmd.addArg(b.fmt("--mode={s}", .{signed_tag_mode}));
     signed_tag_check_step.dependOn(&signed_tag_check_cmd.step);
 
-    const release_gate_step = b.step("release-gate", "Run tests, cross-target checks, wasm test compile, and benchmark gate");
+    const prototype_release_gate = b.step("prototype-release-gate", "Run the historical prototype comparison and package checks");
+    prototype_release_gate.dependOn(test_step);
+    prototype_release_gate.dependOn(check_cross_step);
+    prototype_release_gate.dependOn(cross_test_compile_step);
+    prototype_release_gate.dependOn(tag_check_step);
+    prototype_release_gate.dependOn(bench_gate_step);
+
+    const current_performance_gate = b.step("bench-gate", "Validate archived count-policy evidence and its conservative default decision");
+    const performance_check = b.addSystemCommand(&.{"python3"});
+    performance_check.addFileArg(b.path("tools/check_performance_evidence.py"));
+    for ([_][]const u8{ "tools/comparison/stats.py", "tools/comparison/__init__.py", "docs/evidence/count_calibration/summary.json", "docs/evidence/count_calibration/samples.tar.gz", "docs/evidence/count_corpus/training.bank", "docs/evidence/count_corpus/training.json", "docs/evidence/count_corpus/validation.bank", "docs/evidence/count_corpus/validation.json" }) |path|
+        performance_check.addFileInput(b.path(path));
+    current_performance_gate.dependOn(&performance_check.step);
+    const release_gate_step = b.step("release-gate", "Validate current kernels, packages, Wasm execution and archived count-policy decisions");
     release_gate_step.dependOn(test_step);
     release_gate_step.dependOn(check_cross_step);
     release_gate_step.dependOn(cross_test_compile_step);
     release_gate_step.dependOn(tag_check_step);
-    release_gate_step.dependOn(bench_gate_step);
+    release_gate_step.dependOn(current_performance_gate);
+    release_gate_step.dependOn(wasm.run);
+    for ([_][]const u8{ "test-kernels", "test-dispatch", "test-kernels-negative", "test-kernels-import-graph-negative", "test-kernels-package", "test-kernels-static", "test-kernels-static-negative", "test-workloads", "test-workloads-memory" }) |name|
+        release_gate_step.dependOn(&b.top_level_steps.get(name).?.step);
+    if ((target.result.cpu.arch == .x86_64 or target.result.cpu.arch == .aarch64) and (target.result.os.tag == .linux or target.result.os.tag == .macos)) {
+        for ([_][]const u8{ "test-kernels-audit", "test-kernels-static-audit", "test-workloads-audit" }) |name|
+            release_gate_step.dependOn(&b.top_level_steps.get(name).?.step);
+    }
 
     const publish_gate_step = b.step("publish-gate", "Run release gate and require a cryptographically signed release tag");
     publish_gate_step.dependOn(release_gate_step);
