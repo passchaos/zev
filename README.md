@@ -1,5 +1,7 @@
 # zev
 
+> [Zev 目标设计：可移植 SIMD 与函数多版本编译](docs/design.md) | 从普通 Zig 切片函数到按 CPU 选择的机器码，附 Zig 0.16 独立验证程序。设计中的 API 是提案，下文描述当前原型。
+
 `zev` 是一个 Zig 0.16 SIMD 封装库原型：目标是用 Zig 的 comptime、`@Vector`、显式 mask 和零成本泛型，提供一个比 C++ Highway 更直接、更少宏、更容易组合的 SIMD API。
 
 ## 设计目标
