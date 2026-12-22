@@ -1,0 +1,153 @@
+{
+  "cpu": 8,
+  "pairs_per_row": 31,
+  "worker_sha256": {
+    "ReleaseSafe": "876d5df6c8aad9b486115e384abf8e5bbec5944907689ba0397c2d52f128e250",
+    "ReleaseFast": "c020ae0e148a884328cda1728ab453b8a8c34a69ad6f31b808b78cb5e4734cc2"
+  },
+  "fixture_sha256": "4d31380b6fc2886d3fb379708bdd078984e48a64aca1f0628458d37840cc76d8",
+  "archive": {
+    "file": "avif_samples.ndjson.gz",
+    "raw_sha256": "a5776f8108779252590202071e43b38f78d16bba9a3ec381a3178187b6f04a6f",
+    "archive_sha256": "44336594ef1e395a1ce1b19e625075d8fed89b1f4a53b643b2d6292949f0579b"
+  },
+  "rows": [
+    {
+      "case": "ducky",
+      "kind": "aa",
+      "scalar_ns": 14390211.0,
+      "candidate_ns": 14627554.0,
+      "speedup": {
+        "median_speedup": 0.9897481834825116,
+        "ci95": [
+          0.9686701806383764,
+          1.0049601914136739
+        ],
+        "pairs": 31,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9990684676292502,
+      "rss_ratio_max": 1.0009319664492078
+    },
+    {
+      "case": "ducky",
+      "kind": "ab",
+      "scalar_ns": 14609383.0,
+      "candidate_ns": 14041886.0,
+      "speedup": {
+        "median_speedup": 1.0372789897655426,
+        "ci95": [
+          1.0252389343944899,
+          1.0495606712261158
+        ],
+        "pairs": 31,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9990684676292502,
+      "rss_ratio_max": 1.0011655011655012
+    },
+    {
+      "case": "kodim03",
+      "kind": "aa",
+      "scalar_ns": 29974652.0,
+      "candidate_ns": 29911018.0,
+      "speedup": {
+        "median_speedup": 1.000848307026407,
+        "ci95": [
+          0.9959915111156352,
+          1.0055139453610376
+        ],
+        "pairs": 31,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9945790276130781,
+      "rss_ratio_max": 1.0057921635434413
+    },
+    {
+      "case": "kodim03",
+      "kind": "ab",
+      "scalar_ns": 29987305.0,
+      "candidate_ns": 28636988.0,
+      "speedup": {
+        "median_speedup": 1.0325694887598829,
+        "ci95": [
+          1.0219308815479877,
+          1.0510609813824838
+        ],
+        "pairs": 31,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9945790276130781,
+      "rss_ratio_max": 1.005452376895553
+    },
+    {
+      "case": "kodim23",
+      "kind": "aa",
+      "scalar_ns": 27904845.0,
+      "candidate_ns": 27920186.0,
+      "speedup": {
+        "median_speedup": 0.9950016933692232,
+        "ci95": [
+          0.9858735929938891,
+          1.0073509157690574
+        ],
+        "pairs": 31,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.99386816555953,
+      "rss_ratio_max": 1.0059993143640726
+    },
+    {
+      "case": "kodim23",
+      "kind": "ab",
+      "scalar_ns": 29277556.0,
+      "candidate_ns": 28276151.0,
+      "speedup": {
+        "median_speedup": 1.0372687208106908,
+        "ci95": [
+          1.0306121778311381,
+          1.0480310839277112
+        ],
+        "pairs": 31,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.99386816555953,
+      "rss_ratio_max": 1.0061686086360522
+    },
+    {
+      "case": "dog",
+      "kind": "aa",
+      "scalar_ns": 6560213.0,
+      "candidate_ns": 6501499.25,
+      "speedup": {
+        "median_speedup": 1.006542362789063,
+        "ci95": [
+          0.9912806952905827,
+          1.0166545404313119
+        ],
+        "pairs": 31,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9984218832193582,
+      "rss_ratio_max": 1.0015806111696524
+    },
+    {
+      "case": "dog",
+      "kind": "ab",
+      "scalar_ns": 6529316.75,
+      "candidate_ns": 6170096.75,
+      "speedup": {
+        "median_speedup": 1.0544535094834409,
+        "ci95": [
+          1.0455509092581883,
+          1.075899545879703
+        ],
+        "pairs": 31,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9978969505783386,
+      "rss_ratio_max": 1.0010537407797682
+    }
+  ],
+  "ab_geomean": 1.0403594033438246
+}

@@ -12,6 +12,7 @@ pub const sumOrdered = @import("reduce.zig").sumOrdered;
 pub const sumTree = @import("reduce.zig").sumTree;
 pub const sumOrderedAs = @import("reduce.zig").sumOrderedAs;
 pub const sumTreeAs = @import("reduce.zig").sumTreeAs;
+pub const minMaxInt = @import("reduce.zig").minMaxInt;
 pub const Overflow = @import("reduce.zig").Overflow;
 pub const intrinsics = @import("intrinsics/root.zig");
 

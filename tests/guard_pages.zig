@@ -9,6 +9,33 @@ fn identity(comptime D: type, x: D.V) D.V {
     return x;
 }
 
+test "integer extrema read only the declared slice at protected pages" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 3, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const middle = mapping[page..][0..page];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(middle.ptr)), page, .{ .READ = true, .WRITE = true }));
+    inline for (.{ i32, u16 }) |T| {
+        const live: []T = @ptrCast(@alignCast(middle));
+        for (0..131) |len| {
+            for ([_][]T{ live[0..len], live[live.len - len ..] }) |src| {
+                if (len == 0) {
+                    try std.testing.expect(z.minMaxInt(T, src) == null);
+                    continue;
+                }
+                @memset(src, 1);
+                src[0] = std.math.minInt(T);
+                src[src.len - 1] = std.math.maxInt(T);
+                std.mem.doNotOptimizeAway(src.ptr);
+                const value = z.minMaxInt(T, src).?;
+                try std.testing.expectEqual(src[0], value.minimum);
+                try std.testing.expectEqual(src[src.len - 1], value.maximum);
+            }
+        }
+    }
+}
+
 test "SIMD tails never read or write a neighboring protected page" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const page = std.heap.pageSize();

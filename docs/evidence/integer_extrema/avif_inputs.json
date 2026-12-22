@@ -1,0 +1,102 @@
+[
+  {
+    "name": "ducky",
+    "repo": "skia",
+    "path": "resources/images/ducky.avif",
+    "bytes": 6943,
+    "sha256": "8c03a19596fd4b51bce0af703deb89ad929d19d68f2f78d630d6bea1dec9f829",
+    "output_sha256": "f6408321aa2d0fef8ef40d546925696a9ba3a87c3c7824226d18499b7d984982",
+    "i420_vector_blocks": 32757,
+    "iterations": 1
+  },
+  {
+    "name": "kodim03",
+    "repo": "libavif",
+    "path": "tests/data/io/kodim03_yuv420_8bpc.avif",
+    "bytes": 25430,
+    "sha256": "e69c973a3ddf635412c9a0c6cda66798102d0030303614873b337f658983ef5d",
+    "output_sha256": "b6bc5746fffe31050f421cc1298a969447f8b2bf5b785dccc7d685de43fd505a",
+    "i420_vector_blocks": 48640,
+    "iterations": 1
+  },
+  {
+    "name": "kodim23",
+    "repo": "libavif",
+    "path": "tests/data/io/kodim23_yuv420_8bpc.avif",
+    "bytes": 21032,
+    "sha256": "fa97744b1bad2137cac0f81fb653175362e16c6d8d20613d0769a847f2769bd1",
+    "output_sha256": "c0b59bfe8e9eb15e01358021c70c0caaa185bf8b1830b9724951fbd7364c7066",
+    "i420_vector_blocks": 48640,
+    "iterations": 1
+  },
+  {
+    "name": "dog",
+    "repo": "skia",
+    "path": "resources/images/dog.avif",
+    "bytes": 6135,
+    "sha256": "36bb0422e9d4fa734f17f52c3d8160bd22075be18f5ac2027dad01306c1e8e96",
+    "output_sha256": "16e97f32174e0be5fa7caa5dcf4b6509fe8577baa0f4ae4b69f564a86dbc70e9",
+    "i420_vector_blocks": 0,
+    "iterations": 4
+  },
+  {
+    "name": "grid-sofa",
+    "repo": "imx",
+    "path": "src/codecs/avif/testdata/grid-sofa-1x5-8bit.avif",
+    "bytes": 25409,
+    "sha256": "c9e04ff9d90d7093454750fa33b7543ee5479e0cfb151e2c3d2ce6a16c1651c1",
+    "output_sha256": "a42c786621c3074308068b368f14379992271e19f7985d6b7fa8f830695dcca9",
+    "i420_vector_blocks": 0,
+    "iterations": 0
+  },
+  {
+    "name": "skia-10bit",
+    "repo": "skia",
+    "path": "resources/images/example_3_10bit.avif",
+    "bytes": 67877,
+    "sha256": "c8170bb2231c2b7469b44fa81748de3360f25e30f7afa9a0c1feaa6e1fa1bcb3",
+    "output_sha256": "6b42caf496592a14f9c5e9dfd8c51ee71b820d9e578d42556519eaa72522041c",
+    "i420_vector_blocks": 0,
+    "iterations": 0
+  },
+  {
+    "name": "skia-12bit",
+    "repo": "skia",
+    "path": "resources/images/example_3_12bit.avif",
+    "bytes": 68151,
+    "sha256": "017aa47c9f35b86f1fb558b79b5cc45f37d5be04f12cf63a6b33c4f97b2be24f",
+    "output_sha256": "1b354c5c2d05b04de8a69063ac6a74fb8681d0b6bb990c44bcef0fc4bedbf3df",
+    "i420_vector_blocks": 0,
+    "iterations": 0
+  },
+  {
+    "name": "csp0",
+    "repo": "imx",
+    "path": "src/codecs/avif/testdata/chroma-siting/8bit-csp0.avif",
+    "bytes": 333,
+    "sha256": "278a10ed6c1216fe722cf135f0b777216683da739727b6af5f830a81c716e1ff",
+    "output_sha256": "9a1e9ddb84fab50e1e7a746112fe75aad1d975ad677a9d03cdcaa27c46830964",
+    "i420_vector_blocks": 7,
+    "iterations": 0
+  },
+  {
+    "name": "csp1",
+    "repo": "imx",
+    "path": "src/codecs/avif/testdata/chroma-siting/8bit-csp1.avif",
+    "bytes": 333,
+    "sha256": "c7eccdad0e9cec3ba6d0db1b49e353d21792272d0866358d14a0260d4dedab21",
+    "output_sha256": "4ef2b889fde70f77f9c2011bf11f216c8543ffe5aed51877bdd7e7c9092a2b14",
+    "i420_vector_blocks": 0,
+    "iterations": 0
+  },
+  {
+    "name": "csp2",
+    "repo": "imx",
+    "path": "src/codecs/avif/testdata/chroma-siting/8bit-csp2.avif",
+    "bytes": 333,
+    "sha256": "205009645784abee1b82d105f864dde9337f906a3017494a8de71a421d71dba3",
+    "output_sha256": "9cdd7f59f5f51b189eb61c59f29534ac8225d9ddc690e3e824ee811ac770ec61",
+    "i420_vector_blocks": 0,
+    "iterations": 0
+  }
+]
