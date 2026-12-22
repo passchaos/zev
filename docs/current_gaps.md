@@ -20,7 +20,7 @@
 
 ## 原语成本与后续平台扩展
 
-参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。AArch64 LLVM 的 32/64-byte 全宽查表已有多寄存器 TBL 和真实 PNG 索引展开对照。AVX2 的全宽查表和三通道写入在两份缓存内重放达到最快 Highway 对照的 1.27–1.34×。显式 32 位 AVX2 掩码 gather 已在预制词表上验证短行 RGB 展开，整次 PNG 解码及其他 CPU 仍需验证。VBMI 已完成 VL 两种配置的最终 ISA 审计，目标执行和硬件吞吐待测。16 字节压缩可显式选择 NEON 路径，通用筛选保留现有实现。通用 compress/expand、gather/scatter、部分 64-bit 高位乘法仍有逐 lane 路径。[NEON 调色板](evidence/palette_lookup.md) · [AVX2 查表](evidence/palette_lookup_x86.md) · [AVX2 RGB 展开](evidence/avx2_rgb_store.md) · [AVX2 短行](evidence/avx2_rgb_gather.md) · [字节压缩](evidence/byte_filter.md)
+参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。AArch64 LLVM 的 32/64-byte 全宽查表已有多寄存器 TBL 和真实 PNG 索引展开对照。AVX2 的全宽查表和三通道写入在两份缓存内重放达到最快 Highway 对照的 1.27–1.34×。显式 32 位 AVX2 掩码 gather 已在预制词表上验证短行 RGB 展开，并在 i9-13900K 上测量整次 PNG 解码。其他微架构待测。VBMI 已完成 VL 两种配置的最终 ISA 审计，目标执行和硬件吞吐待测。16 字节压缩可显式选择 NEON 路径，通用筛选保留现有实现。通用 compress/expand、gather/scatter、部分 64-bit 高位乘法仍有逐 lane 路径。[NEON 调色板](evidence/palette_lookup.md) · [AVX2 查表](evidence/palette_lookup_x86.md) · [AVX2 RGB 展开](evidence/avx2_rgb_store.md) · [AVX2 短行](evidence/avx2_rgb_gather.md) · [字节压缩](evidence/byte_filter.md)
 
 本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据，RGB/立体声吞吐和完整工程集成待测。Linux 的新增交错步骤已通过；起初 Wasm Debug 超出校验器的局部变量限制，修正后两种模块各 33 项本机实际执行通过，远端需按同版本复核。
 
@@ -32,7 +32,7 @@ imx 的隔离实验已在完整 PNG 解码中验证 `9357c77` 与 `c9b59bc`。�
 
 imx 的短行 PNG gather 复验记录了十个目标的 1.854417× 行展开与 1.013111× 整次解码几何平均。8×383 整解为 0.965569×，需区分编译后的解码调度、调用边界与窄行查表成本。[gather 正负证据](evidence/imx_png_gather.md)
 
-共享同一 ELF、解码调度和回调 ABI 后，同一 8×383 输入在原 CPU 6 的通用 gather 整解为 1.04111×，固定 8 gather 为 1.06571×。仍需通过 imx 实际接入路径的完整矩阵验证。[同制品对照](evidence/imx_png_gather_same_elf.md)
+共享同一 ELF、解码调度和回调 ABI 后，同一 8×383 输入在原 CPU 6 的通用 gather 整解为 1.04111×，固定 8 gather 为 1.06571×。后续在 imx `83cc6291f` 的生产路径中，替换公共 U24 写入的四个目标整解几何平均为 0.999390×。同一生产上下文的隔离对照中，固定 8 相对通用 U24 的两个核的整解为 1.008752× 和 1.014435×。相对 `word` 的整解分别为 0.945591× 和 1.083289×。 [早期同制品对照](evidence/imx_png_gather_same_elf.md) · [生产 U24 复验](evidence/imx_png_u24.md)
 
 x86 LLVM AVX2+POPCNT 的 `compressStore` 和字节 `filterInto` 已在 8/16/32 lane 实际验证。固定 Vort 输入的 ASCII 空白筛选相对最快 Highway 对照达到 1.46–2.27×，最短前缀与全满、全空输入仍有差距。[字节筛选对照](evidence/byte_filter_x86.md)
 
