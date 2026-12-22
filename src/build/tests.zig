@@ -112,6 +112,8 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     base_query.cpu_features_add = .empty;
     base_query.cpu_features_sub = .empty;
     const baseline = b.resolveTargetQuery(base_query);
+    if (baseline.result.cpu.arch == .x86_64 and (baseline.result.os.tag == .freebsd or baseline.result.os.tag == .linux))
+        @import("direct_tests.zig").add(b, dep, baseline, optimize);
     for ([_]std.Build.ResolvedTarget{ target, baseline }, 0..) |resolved, i| {
         const generated = kernels.addKernels(b, dep, .{ .name = b.fmt("consumer-{d}", .{i}), .source = b.path("tests/kernels/source.zig"), .target = resolved, .optimize = optimize, .observe_calls = true, .imports = &.{.{ .name = "helper", .module = helper }} }, api);
         const consumer = b.addTest(.{ .root_module = b.createModule(.{

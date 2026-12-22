@@ -1,0 +1,57 @@
+{
+  "schema": "zev.freebsd-direct-summary/1",
+  "status": "passed",
+  "zig": "0.16.0",
+  "guest": "FreeBSD 14.4-RELEASE amd64",
+  "runner": "QEMU emulator version 11.2.0",
+  "iso_sha256": "5a262316dd17badd83dba6355a259341479a5133cb29d54b2585cf20d46292c7",
+  "guest_iso_sha256": "e7d58aabbb2bd32400ecee8323073f313e1067ffd06908e48719108e403318e8",
+  "fixture_sources": {
+    "src/build/direct_tests.zig": "5b336d27b3fdb58bc20a8aa3fa3718946747fae07b79c7721846644cbc3f9850",
+    "tests/kernels/direct_c_main.zig": "0cd6787ec3c38c299422d74ff067f9e4acd38602626eaa99d1b6378908320212",
+    "tools/check_freebsd_direct.py": "14f19f9d74e8d6da101b2827cba09f802c6b467ad8dbaeefb6a5ea7eb1aac20b"
+  },
+  "cases": {
+    "ReleaseSafe": {
+      "inputs": 8320,
+      "observed_calls": 16640,
+      "single_lane_inputs": 193,
+      "bmi": "no",
+      "run_exit": 0,
+      "panic_exit": 70,
+      "artifact_sha256": "5e85b0d70642fe8893e7918aca8e6fd5d05568995c76d8fedd47fbcdb91b6aee",
+      "build_id": "37857ce1ebf319edff662cba6379ebede8fdad7e696178200a1643956ca0ef8b"
+    },
+    "Debug": {
+      "inputs": 8320,
+      "observed_calls": 16640,
+      "single_lane_inputs": 193,
+      "bmi": "no",
+      "run_exit": 0,
+      "panic_exit": 70,
+      "artifact_sha256": "49e468474e2c5595fa7a7e0d353f6b7895609a423e4fb80fc7d36856460bf116",
+      "build_id": "5649f7c425fee935246e0ec0642a7dc00f4f042d43cbcf544cba83c82e0b3a36"
+    }
+  },
+  "raw_sha256": "0ede106a85f8db665bbb2778962288bb35465bb936c030ef25b4baca672a8adf",
+  "archive_sha256": "bb1dab8236212415d685eb5db2c29a86e4d6961207b12598c33fedfdd334a94f",
+  "controls": {
+    "freebsd_default_startup": {
+      "compile": "18/18",
+      "isa": "rejected",
+      "diagnostics": [
+        "base: undeclared x86 ISA requirements: [{'function': ['Thread.spawn__anon_23820'], 'address': '0x1065893', 'instruction': 'tzcntq\\t%r14, %rcx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.alloc'], 'address': '0x106f96b', 'instruction': 'tzcntq\\t%rax, %rdx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.alloc'], 'address': '0x106f9c2', 'instruction': 'tzcntq\\t%rax, %rcx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.remap'], 'address': '0x106fa57', 'instruction': 'tzcntq\\t%rbx, %rcx', 'missing': ['bmi']}]",
+        "base: undeclared x86 ISA requirements: [{'function': ['Thread.spawn__anon_23820'], 'address': '0x1065893', 'instruction': 'tzcntq\\t%r14, %rcx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.alloc'], 'address': '0x106f96b', 'instruction': 'tzcntq\\t%rax, %rdx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.alloc'], 'address': '0x106f9c2', 'instruction': 'tzcntq\\t%rax, %rcx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.remap'], 'address': '0x106fa57', 'instruction': 'tzcntq\\t%rbx, %rcx', 'missing': ['bmi']}]"
+      ]
+    },
+    "linux_musl_c_ReleaseSafe": {
+      "isa": "passed",
+      "execution": "not_run"
+    },
+    "linux_musl_c_Debug": {
+      "isa": "unverified",
+      "execution": "not_run",
+      "error": "baseline identity object unverified x86 encoding at 4044"
+    }
+  }
+}
