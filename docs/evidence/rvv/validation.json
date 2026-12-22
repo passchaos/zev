@@ -1,0 +1,58 @@
+{
+  "schema": "zev.rvv-foundation/1",
+  "toolchain": "stock Zig 0.16.0",
+  "host": "aarch64-macos",
+  "checks": [
+    {
+      "name": "RVV artifact, whole-object ISA, low report, three compile rejections, state fixture",
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "status": "passed",
+      "steps_per_optimize": 13
+    },
+    {
+      "name": "dispatch and strict current/next/inherit independence",
+      "status": "passed",
+      "tests": 28
+    },
+    {
+      "name": "RVV encoding and compressed instruction audit",
+      "status": "passed",
+      "tests": 6
+    },
+    {
+      "name": "existing disassembly bounds and instruction checks",
+      "status": "passed",
+      "tests": 27
+    },
+    {
+      "name": "shared auxv parser and SVE artifact/final ISA regression",
+      "status": "passed",
+      "steps": 20,
+      "tests": 26
+    },
+    {
+      "name": "final independent HWPROBE and shared auxv RVV/SVE regression",
+      "status": "passed",
+      "steps": 33,
+      "tests": 28
+    },
+    {
+      "name": "independent hardware and current-thread fixture final ReleaseFast",
+      "status": "passed",
+      "steps": 13
+    }
+  ],
+  "state_execution": {
+    "status": "pending_ci",
+    "scope": "real HWCAP and current-thread control only"
+  },
+  "kernel_execution": "not_run",
+  "final_isa_isolation": "not_run",
+  "thread_bound_plan": "not_implemented",
+  "runtime_profile": "not_open",
+  "hardware_performance": "not_measured",
+  "goal": "Full design remains active; this is the RVV primitive and state foundation."
+}

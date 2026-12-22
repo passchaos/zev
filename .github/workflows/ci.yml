@@ -212,6 +212,47 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
+  rvv-foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        optimize: [ReleaseSafe, ReleaseFast]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install RISC-V state and instruction tools
+        run: |
+          python tools/report_ci.py -- sudo apt-get update
+          python tools/report_ci.py -- sudo apt-get install -y qemu-user llvm
+          python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
+      - name: RVV opcode CSR and compressed instruction rejection
+        run: |
+          python tools/report_ci.py -- python tools/test_rvv_audit.py
+          python tools/report_ci.py -- python tools/test_disassembly_bounds.py
+      - name: Compile RVV object and real thread state fixture
+        run: python tools/report_ci.py -- zig build rvv-intrinsics-artifact rvv-intrinsics-audit test-rvv-negative rvv-state-artifact -Doptimize=${{ matrix.optimize }} -Drvv-objdump=llvm-objdump -j1 --summary all
+      - name: RISC-V actual HWCAP and thread control observations
+        run: python tools/report_ci.py -- python tools/check_rvv_state_execution.py --artifact zig-out/bin/zev-rvv-state --output zig-out/rvv-evidence/state.json
+      - name: Archive RVV foundation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rvv-foundation-${{ matrix.optimize }}
+          path: |
+            zig-out/rvv-evidence/
+            zig-out/lib/zev-rvv-intrinsics.o
+            zig-out/bin/zev-rvv-state
+            .zig-cache/o/*/rvv_object_audit.json
+          include-hidden-files: true
+          if-no-files-found: warn
+
   benchmark-gate:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')

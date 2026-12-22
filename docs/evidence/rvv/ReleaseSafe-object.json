@@ -1,0 +1,73 @@
+{
+  "schema": "zev.rvv-object/1",
+  "status": "passed",
+  "configuration": {
+    "arch": "riscv64",
+    "optimize": "ReleaseSafe",
+    "backend": "stage2_llvm",
+    "llvm_features": [
+      "64bit",
+      "a",
+      "c",
+      "d",
+      "f",
+      "i",
+      "m",
+      "v",
+      "zaamo",
+      "zalrsc",
+      "zca",
+      "zicsr",
+      "zmmul",
+      "zve32f",
+      "zve32x",
+      "zve64d",
+      "zve64f",
+      "zve64x",
+      "zvl128b",
+      "zvl32b",
+      "zvl64b"
+    ],
+    "baseline_llvm_features": [
+      "64bit",
+      "a",
+      "c",
+      "d",
+      "f",
+      "i",
+      "m",
+      "zaamo",
+      "zalrsc",
+      "zca",
+      "zicsr",
+      "zmmul"
+    ],
+    "symbols": [
+      "zev_rvv_count_starts",
+      "zev_rvv_vector_bytes"
+    ]
+  },
+  "object_sha256": "04c32eaad5b52da709fbf1ba776236bbd07ceb1359c383bfc6d3339cb6dc2679",
+  "instructions": 37,
+  "inventory": {
+    "addi": 8,
+    "sd": 4,
+    "csrr": 1,
+    "ld": 4,
+    "ret": 3,
+    "beqz": 1,
+    "li": 5,
+    "sub": 1,
+    "add": 3,
+    "vsetvli": 1,
+    "vle8.v": 1,
+    "vand.vx": 1,
+    "vmsne.vx": 1,
+    "vcpop.m": 1,
+    "bltu": 1,
+    "mv": 1
+  },
+  "low_report_rejected": true,
+  "low_report_error": "encoded RVV CSR requires vector state",
+  "scope": "raw object and scalar ABI only; target execution, final ISA isolation and thread-bound Plan remain unverified"
+}
