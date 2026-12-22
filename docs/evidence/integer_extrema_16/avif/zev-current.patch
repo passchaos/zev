@@ -1,0 +1,15 @@
+diff --git a/src/reduce.zig b/src/reduce.zig
+index f0d2ebf112eb64bbc014c4000be529ca60b16b86..490bfe706b3d089a11250915acb6b98304e9cbf0 100644
+--- a/src/reduce.zig
++++ b/src/reduce.zig
+@@ -78,7 +78,9 @@ pub fn minMaxInt(comptime T: type, src: []const T) ?IntExtrema(T) {
+             @branchHint(.unlikely);
+             return tinyExtrema(T, src);
+         }
+-        if (src.len >= D.N) return vectorExtrema(D, src);
++        // A single 256-bit word block reduces faster as two 128-bit loads.
++        const native_start = if (@bitSizeOf(T) == 16 and D.N == 2 * Short.N) D.N + 1 else D.N;
++        if (src.len >= native_start) return vectorExtrema(D, src);
+         if (src.len >= Short.N) {
+             if (D.N > 2 * Short.N) return vectorExtrema(Short, src);
+             // Two in-bounds loads cover the entire slice at this width.

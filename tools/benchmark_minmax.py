@@ -15,6 +15,7 @@ from comparison.stats import paired
 HIGHWAY = "cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66"
 MODES = ("scalar", "highway", "highway2", "highway4", "zev_native")
 PREVIOUS_MODES = ("previous_a", "previous_b")
+ELEMENT_BYTES = {"i32": 4, "u8": 1, "u16": 2}
 SIZES = (1, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 128, 256, 512, 1024, 4096, 65536)
 
 
@@ -64,17 +65,17 @@ def compare(args, directory, repo):
     result = {"schema": "zev.integer-extrema/1", "cpu": args.cpu, "highway": HIGHWAY, "modes": modes,
               "zig": run(args.zig, "version").strip(), "cxx": run(args.cxx, "--version").splitlines()[0],
               "executable_sha256": sha(exe), "builds": builds, "rounds": args.rounds,
-              "processes_per_case": args.processes, "cases": []}
+              "processes_per_case": args.processes, "element_offset": args.element_offset, "cases": []}
     if revision:
         result["baseline_commit"] = revision
     raw_path = args.output / "samples.ndjson.gz"
     with raw_path.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as archive:
-        for dtype in ("i32", "u8", "u16"):
+        for dtype, element_bytes in ELEMENT_BYTES.items():
             for length in lengths:
                 processes = []
                 expected = None
                 for process in range(args.processes):
-                    samples = list(map(json.loads, run(exe, dtype, str(length), str(args.rounds)).splitlines()))
+                    samples = list(map(json.loads, run(exe, dtype, str(length), str(args.rounds), str(args.element_offset)).splitlines()))
                     if len(samples) != len(modes) * args.rounds:
                         raise ValueError("incomplete sample matrix")
                     times = {name: [] for name in modes}
@@ -83,6 +84,8 @@ def compare(args, directory, repo):
                         mode = modes[(round_no // 2 + (pos if round_no % 2 == 0 else len(modes) - 1 - pos)) % len(modes)]
                         if (sample["round"], sample["mode"]) != (round_no, mode) or min(sample["iterations"], sample["ns"]) <= 0:
                             raise ValueError("invalid sample ordering or duration")
+                        if sample["line_offset"] != args.element_offset * element_bytes % 64:
+                            raise ValueError("input alignment drift")
                         extrema = (sample["minimum"], sample["maximum"])
                         if expected is None:
                             expected = extrema
@@ -113,6 +116,7 @@ def main():
     p.add_argument("--baseline-ref", help="pair against an earlier Git revision and measure duplicate baseline noise")
     p.add_argument("--rounds", type=int)
     p.add_argument("--processes", default=5, type=int)
+    p.add_argument("--element-offset", default=1, type=int, help="offset from a 64-byte boundary in elements")
     p.add_argument("--zig", default="zig")
     p.add_argument("--cxx", default="g++")
     args = p.parse_args()
@@ -121,6 +125,8 @@ def main():
         args.rounds = 2 * cycle
     if args.cpu not in os.sched_getaffinity(0) or args.rounds < cycle or args.rounds % cycle or args.processes < 1:
         p.error(f"use a CPU in the affinity mask, positive processes and a positive multiple of {cycle} rounds")
+    if args.element_offset < 0:
+        p.error("element offset must be nonnegative")
     with tempfile.TemporaryDirectory(prefix="zev-extrema-") as directory:
         compare(args, Path(directory), Path(__file__).resolve().parents[1])
 

@@ -78,7 +78,9 @@ pub fn minMaxInt(comptime T: type, src: []const T) ?IntExtrema(T) {
             @branchHint(.unlikely);
             return tinyExtrema(T, src);
         }
-        if (src.len >= D.N) return vectorExtrema(D, src);
+        // A single 256-bit word block reduces faster as two 128-bit loads.
+        const native_start = if (@bitSizeOf(T) == 16 and D.N == 2 * Short.N) D.N + 1 else D.N;
+        if (src.len >= native_start) return vectorExtrema(D, src);
         if (src.len >= Short.N) {
             if (D.N > 2 * Short.N) return vectorExtrema(Short, src);
             // Two in-bounds loads cover the entire slice at this width.

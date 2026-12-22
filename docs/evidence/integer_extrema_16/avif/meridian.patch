@@ -1,0 +1,211 @@
+diff --git a/build.zig b/build.zig
+index e7c72bfaf72ea93f4383aea2ee07e9eddb36343e..2eefd1f808918784940ea38f94659067a1978da5 100644
+--- a/build.zig
++++ b/build.zig
+@@ -97,0 +98,10 @@ pub fn build(b: *std.Build) void {
++        .imports = &.{
++            .{ .name = "zev", .module = b.dependency("zev", .{
++                .target = target,
++                .optimize = optimize,
++            }).module("zev") },
++            .{ .name = "zev_previous", .module = b.dependency("zev_previous", .{
++                .target = target,
++                .optimize = optimize,
++            }).module("zev") },
++        },
+diff --git a/build.zig.zon b/build.zig.zon
+index 76c1747f2ebc670ab69400900d1eabad1d91b51e..ba0a8762d8b78eec60d4dc2da1e0725a939d51e1 100644
+--- a/build.zig.zon
++++ b/build.zig.zon
+@@ -7,0 +8,2 @@
++        .zev = .{ .path = "../zev" },
++        .zev_previous = .{ .path = "../zev-previous" },
+diff --git a/src/av1/intra_prediction.zig b/src/av1/intra_prediction.zig
+index 6d736df0c8083765bfac80091f11c6a2b210927c..b3a088c8c5dc0d4a2c0b72faa29934cacf3e1f33 100644
+--- a/src/av1/intra_prediction.zig
++++ b/src/av1/intra_prediction.zig
+@@ -8,0 +9,3 @@ const Av1Error = @import("errors.zig").Error;
++const extrema_trial = @import("extrema_trial.zig");
++const zev = @import("zev");
++const zev_previous = @import("zev_previous");
+@@ -691,0 +695,5 @@ fn summarize(
++    const count = width * height;
++    const contiguous = stride == width;
++    const is_u16_len16 = Sample == u16 and contiguous and count == 16;
++    const mode = if (contiguous) extrema_trial.selectedMode() else .scalar;
++    const scan = if (mode == .previous and !is_u16_len16) .zev else mode;
+@@ -694,6 +702,28 @@ fn summarize(
+-    for (0..height) |y| {
+-        for (destination[y * stride ..][0..width]) |value| {
+-            const wide: u16 = value;
+-            minimum = @min(minimum, wide);
+-            maximum = @max(maximum, wide);
+-        }
++    switch (scan) {
++        .zev => {
++            const range = zev.minMaxInt(Sample, destination[0..count]).?;
++            minimum = range.minimum;
++            maximum = range.maximum;
++        },
++        .previous => {
++            const range = zev_previous.minMaxInt(Sample, destination[0..count]).?;
++            minimum = range.minimum;
++            maximum = range.maximum;
++        },
++        .scalar => {
++            for (0..height) |y| {
++                for (destination[y * stride ..][0..width]) |value| {
++                    const wide: u16 = value;
++                    minimum = @min(minimum, wide);
++                    maximum = @max(maximum, wide);
++                }
++            }
++        },
++    }
++    if (extrema_trial.audit_enabled) {
++        const route: extrema_trial.Route = if (Sample == u8)
++            (if (contiguous) .prediction_u8 else .prediction_strided_u8)
++        else
++            (if (contiguous) .prediction_u16 else .prediction_strided_u16);
++        extrema_trial.record(route, scan, count, minimum, maximum);
++        if (is_u16_len16) extrema_trial.record(.prediction_u16_len16, scan, count, minimum, maximum);
+@@ -702 +732 @@ fn summarize(
+-        .sample_count = @intCast(width * height),
++        .sample_count = @intCast(count),
+diff --git a/src/av1/inverse_transform.zig b/src/av1/inverse_transform.zig
+index efafe5c3b0a34a4a1e7fbb7ecf5dc72dd0a11174..61d9a9a99d1e050b8b28d28575ecda89fbb07f13 100644
+--- a/src/av1/inverse_transform.zig
++++ b/src/av1/inverse_transform.zig
+@@ -5,0 +6,2 @@ const Av1Error = @import("errors.zig").Error;
++const extrema_trial = @import("extrema_trial.zig");
++const zev = @import("zev");
+@@ -107,5 +109,14 @@ pub fn inverseResidual(
+-    var minimum = output[0];
+-    var maximum = output[0];
+-    for (output[1..residual_count]) |value| {
+-        minimum = @min(minimum, value);
+-        maximum = @max(maximum, value);
++    const use_zev = extrema_trial.selectedMode() != .scalar;
++    var minimum: i32 = undefined;
++    var maximum: i32 = undefined;
++    if (use_zev) {
++        const range = zev.minMaxInt(i32, output[0..residual_count]).?;
++        minimum = range.minimum;
++        maximum = range.maximum;
++    } else {
++        minimum = output[0];
++        maximum = output[0];
++        for (output[1..residual_count]) |value| {
++            minimum = @min(minimum, value);
++            maximum = @max(maximum, value);
++        }
+@@ -112,0 +124 @@ pub fn inverseResidual(
++    extrema_trial.record(.residual_i32, if (use_zev) .zev else .scalar, residual_count, minimum, maximum);
+diff --git a/src/av1/root.zig b/src/av1/root.zig
+index b778bf07eeae7a53bb319b40704d30cea07527cc..0690653dd52f3c44d75f43e108ccc965a8148b5b 100644
+--- a/src/av1/root.zig
++++ b/src/av1/root.zig
+@@ -1,0 +2 @@ pub const Error = @import("errors.zig").Error;
++pub const extrema_trial = @import("extrema_trial.zig");
+diff --git a/src/av1/extrema_trial.zig b/src/av1/extrema_trial.zig
+new file mode 100644
+index 0000000000000000000000000000000000000000..47396300bc0e6677344846968b883711c40b1cd7
+--- /dev/null
++++ b/src/av1/extrema_trial.zig
+@@ -0,0 +1,96 @@
++//! Process-wide mode and ReleaseSafe telemetry for the isolated AVIF worker.
++const std = @import("std");
++const builtin = @import("builtin");
++
++pub const Mode = enum(u8) { scalar, zev, previous };
++pub const Route = enum {
++    residual_i32,
++    prediction_u8,
++    prediction_u16,
++    prediction_u16_len16,
++    prediction_strided_u8,
++    prediction_strided_u16,
++};
++pub const audit_enabled = builtin.mode == .ReleaseSafe;
++
++const Totals = struct {
++    calls: u64,
++    zev_calls: u64,
++    previous_calls: u64,
++    samples: u64,
++    minimum_sum: i64,
++    maximum_sum: i64,
++};
++
++pub const Report = struct {
++    residual_i32: Totals,
++    prediction_u8: Totals,
++    prediction_u16: Totals,
++    prediction_u16_len16: Totals,
++    prediction_strided_u8: Totals,
++    prediction_strided_u16: Totals,
++};
++
++const Counter = struct {
++    calls: std.atomic.Value(u64) = .init(0),
++    zev_calls: std.atomic.Value(u64) = .init(0),
++    previous_calls: std.atomic.Value(u64) = .init(0),
++    samples: std.atomic.Value(u64) = .init(0),
++    minimum_sum: std.atomic.Value(i64) = .init(0),
++    maximum_sum: std.atomic.Value(i64) = .init(0),
++
++    fn totals(self: *const Counter) Totals {
++        return .{
++            .calls = self.calls.load(.monotonic),
++            .zev_calls = self.zev_calls.load(.monotonic),
++            .previous_calls = self.previous_calls.load(.monotonic),
++            .samples = self.samples.load(.monotonic),
++            .minimum_sum = self.minimum_sum.load(.monotonic),
++            .maximum_sum = self.maximum_sum.load(.monotonic),
++        };
++    }
++};
++
++var mode: std.atomic.Value(Mode) = .init(.scalar);
++var auditing: std.atomic.Value(bool) = .init(false);
++var counters: [@typeInfo(Route).@"enum".fields.len]Counter = @splat(.{});
++
++/// Set once before the worker starts decoding.
++pub fn setMode(selected: Mode) void {
++    mode.store(selected, .monotonic);
++}
++
++pub inline fn selectedMode() Mode {
++    return mode.load(.monotonic);
++}
++
++/// Begin and end each audit outside the synchronous decode it measures.
++pub fn beginAudit() void {
++    if (!audit_enabled) return;
++    counters = @splat(.{});
++    auditing.store(true, .release);
++}
++
++pub fn endAudit() ?Report {
++    if (!audit_enabled) return null;
++    auditing.store(false, .release);
++    return .{
++        .residual_i32 = counters[@intFromEnum(Route.residual_i32)].totals(),
++        .prediction_u8 = counters[@intFromEnum(Route.prediction_u8)].totals(),
++        .prediction_u16 = counters[@intFromEnum(Route.prediction_u16)].totals(),
++        .prediction_u16_len16 = counters[@intFromEnum(Route.prediction_u16_len16)].totals(),
++        .prediction_strided_u8 = counters[@intFromEnum(Route.prediction_strided_u8)].totals(),
++        .prediction_strided_u16 = counters[@intFromEnum(Route.prediction_strided_u16)].totals(),
++    };
++}
++
++pub inline fn record(route: Route, scan: Mode, samples: usize, minimum: i32, maximum: i32) void {
++    if (!audit_enabled or !auditing.load(.acquire)) return;
++    const counter = &counters[@intFromEnum(route)];
++    _ = counter.calls.fetchAdd(1, .monotonic);
++    if (scan != .scalar) _ = counter.zev_calls.fetchAdd(1, .monotonic);
++    if (scan == .previous) _ = counter.previous_calls.fetchAdd(1, .monotonic);
++    _ = counter.samples.fetchAdd(@intCast(samples), .monotonic);
++    _ = counter.minimum_sum.fetchAdd(minimum, .monotonic);
++    _ = counter.maximum_sum.fetchAdd(maximum, .monotonic);
++}

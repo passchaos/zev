@@ -1,0 +1,153 @@
+{
+  "cpu": 8,
+  "pairs_per_row": 21,
+  "worker_sha256": {
+    "ReleaseSafe": "23206cad3a9370128602a59040d18dfd3891b09ec00cdc52ce25851825b068a9",
+    "ReleaseFast": "7a8c584b22dcf2b507eaee7258be07671d745066cb63785e640a8578e05b8e49"
+  },
+  "fixture_sha256": "4d31380b6fc2886d3fb379708bdd078984e48a64aca1f0628458d37840cc76d8",
+  "archive": {
+    "file": "avif_samples.ndjson.gz",
+    "raw_sha256": "3d7ab2f0a3d0df431cd7140d1f341ff80512d84f6b38ee7436e95afadc09664c",
+    "archive_sha256": "fcb78f02aafdff2003ff7c7478871c89c7861376d3e6c0fdcb4d29ef40ea454d"
+  },
+  "rows": [
+    {
+      "case": "ducky",
+      "kind": "aa",
+      "candidate_ns": 20567921.0,
+      "speedup": {
+        "median_speedup": 1.0032100689975858,
+        "ci95": [
+          0.9822989123770774,
+          1.0178373484812122
+        ],
+        "pairs": 21,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9990689013035382,
+      "rss_ratio_max": 1.0011655011655012,
+      "previous_ns": 20509979.0
+    },
+    {
+      "case": "ducky",
+      "kind": "ab",
+      "candidate_ns": 17976242.0,
+      "speedup": {
+        "median_speedup": 1.0034182738963027,
+        "ci95": [
+          0.9901472223098664,
+          1.0343096182172002
+        ],
+        "pairs": 21,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9986036769839423,
+      "rss_ratio_max": 1.0011655011655012,
+      "previous_ns": 19255604.0
+    },
+    {
+      "case": "kodim03",
+      "kind": "aa",
+      "candidate_ns": 46307656.0,
+      "speedup": {
+        "median_speedup": 1.0020546286763725,
+        "ci95": [
+          0.989515485392517,
+          1.021261220413271
+        ],
+        "pairs": 21,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9947466531096424,
+      "rss_ratio_max": 1.0052801907681825,
+      "previous_ns": 46002309.0
+    },
+    {
+      "case": "kodim03",
+      "kind": "ab",
+      "candidate_ns": 45010990.0,
+      "speedup": {
+        "median_speedup": 0.9956230119803171,
+        "ci95": [
+          0.9817680256795425,
+          1.024621611360084
+        ],
+        "pairs": 21,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9944096222259868,
+      "rss_ratio_max": 1.0056218057921635,
+      "previous_ns": 44927851.0
+    },
+    {
+      "case": "kodim23",
+      "kind": "aa",
+      "candidate_ns": 26774979.0,
+      "speedup": {
+        "median_speedup": 1.0089849949511358,
+        "ci95": [
+          0.999634266864609,
+          1.0181506380892853
+        ],
+        "pairs": 21,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9942078364565587,
+      "rss_ratio_max": 1.0053100376841384,
+      "previous_ns": 26715614.0
+    },
+    {
+      "case": "kodim23",
+      "kind": "ab",
+      "candidate_ns": 26281580.0,
+      "speedup": {
+        "median_speedup": 1.0253883898913232,
+        "ci95": [
+          1.001905735337118,
+          1.040275014666651
+        ],
+        "pairs": 21,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9942078364565587,
+      "rss_ratio_max": 1.005826906598115,
+      "previous_ns": 26789690.0
+    },
+    {
+      "case": "dog",
+      "kind": "aa",
+      "candidate_ns": 4047921.5,
+      "speedup": {
+        "median_speedup": 1.0068794232265474,
+        "ci95": [
+          1.0026804599206145,
+          1.0099229473229594
+        ],
+        "pairs": 21,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9978969505783386,
+      "rss_ratio_max": 1.0015797788309637,
+      "previous_ns": 4048934.25
+    },
+    {
+      "case": "dog",
+      "kind": "ab",
+      "candidate_ns": 4144599.25,
+      "speedup": {
+        "median_speedup": 0.9938199709413594,
+        "ci95": [
+          0.9811694786487298,
+          1.0067885032281525
+        ],
+        "pairs": 21,
+        "bootstrap_resamples": 2000
+      },
+      "rss_ratio_min": 0.9984218832193582,
+      "rss_ratio_max": 1.0015797788309637,
+      "previous_ns": 4057505.75
+    }
+  ],
+  "ab_geomean": 1.004484551414939
+}
