@@ -20,7 +20,7 @@
 
 ## 原语成本与后续平台扩展
 
-参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。AArch64 LLVM 的 32/64-byte 全宽查表已有多寄存器 TBL 和真实 PNG 索引展开对照。16 字节压缩可显式选择 NEON 路径，通用筛选保留现有实现。x86 宽字节查表、通用 compress/expand、gather/scatter、部分 64-bit 高位乘法仍有逐 lane 路径。[调色板与 ISA](evidence/palette_lookup.md) · [字节压缩](evidence/byte_filter.md)
+参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。AArch64 LLVM 的 32/64-byte 全宽查表已有多寄存器 TBL 和真实 PNG 索引展开对照。x86 LLVM 已有 AVX2 和 AVX-512 VBMI 全宽查表，硬件性能待测。16 字节压缩可显式选择 NEON 路径，通用筛选保留现有实现。通用 compress/expand、gather/scatter、部分 64-bit 高位乘法仍有逐 lane 路径。[调色板与 ISA](evidence/palette_lookup.md) · [字节压缩](evidence/byte_filter.md)
 
 本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据，RGB/立体声吞吐和完整工程集成待测。Linux 的新增交错步骤已通过；起初 Wasm Debug 超出校验器的局部变量限制，修正后两种模块各 33 项本机实际执行通过，远端需按同版本复核。
 
