@@ -231,6 +231,13 @@ jobs:
         run: |
           zig test -fllvm -lc -OReleaseSafe -target aarch64-linux-musl -mcpu=baseline --test-no-exec --test-filter compressStore --dep zev -Mroot=tests/guard_pages.zig -OReleaseSafe -target aarch64-linux-musl -mcpu=baseline -Mzev=src/root.zig -femit-bin=zig-out/zev-neon-compress-test
           python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/zev-neon-compress-test
+      - name: AVX2 byte compaction and resumable filtering at protected pages
+        if: runner.os == 'Linux'
+        run: |
+          for optimize in ReleaseSafe Debug; do
+            zig test -fllvm -lc -O"$optimize" -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --dep zev -Mroot=tests/guard_pages.zig -O"$optimize" -target x86_64-linux-musl -mcpu=x86_64_v3 -Mzev=src/root.zig -femit-bin=zig-out/zev-avx2-memory-test
+            python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-avx2-memory-test
+          done
       - name: AVX2 gather at protected page boundaries
         if: runner.os == 'Linux'
         run: |

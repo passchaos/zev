@@ -28,7 +28,7 @@
 | storeU24Le | `Block(u32, width)` 将每个词的低 24 位按小端顺序写出，恰好写入 `3 * N` 字节 | 通用路径复用三通道字节交错写入。x86-64 LLVM SSSE3 的 4-lane 路径精确写入 8+4 字节，AVX2 的 8-lane 路径写入 16+8 字节。[4-lane 对照](evidence/imx_png_xmm4.md) |
 | tableLookup、tableLookup2 | `u8` 向量的运行时全宽查表；分别从一个表或 a 后接 b 的表取值，越界一律为零；索引类型与值向量相同 | NEON 用 TBL。x86 LLVM 用 SSSE3 PSHUFB、AVX2 跨块查找或 AVX-512 VBMI 全宽排列。未覆盖的目标、宽度和编译期求值用逐 lane 实现 |
 | compress、expand | 稳定压缩到低 lane，再按 mask 展开；保留 NaN payload 与符号零 | 逐 lane 可移植实现 |
-| compressStore、gather、scatter | 精确写入、失活 lane 不访问地址、重复下标按 lane 升序提交 | 逐 lane 可移植实现 |
+| compressStore、gather、scatter | 精确写入、失活 lane 不访问地址、重复下标按 lane 升序提交 | `compressStore` 在 x86-64 LLVM AVX2+POPCNT 使用 8/16/32 lane 字节排列。其它配置及通用 gather/scatter 使用逐 lane 实现。[AVX2 对照](evidence/byte_filter_x86.md) |
 | compressStoreNeon | 16 个 `u8` 或 `i8` lane 的稳定压缩，目标至少有 `mask.count()` 个元素，无需 padding | 小端 AArch64 LLVM + NEON；全选整块写，全空不访问目标，混合 mask 用 TBL 和精确子块写入。[实测与指令](evidence/byte_filter.md) |
 | gatherAvx2 | 4/8 个 `u32`、`i32` 或 `f32` lane；活跃 `u32` 元素下标须小于切片长度并落入非负 `i32` 范围。失活 lane 逐位保留 `fill` | x86-64 LLVM AVX2 的带掩码 `VPGATHERDD`。安全检查模式验证活跃下标。[短 RGB 展开与保护页](evidence/avx2_rgb_gather.md) |
 

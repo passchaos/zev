@@ -55,12 +55,41 @@ pub fn findFirst(comptime T: type, src: []const T, comptime predicate: anytype) 
 
 pub const FilterResult = struct { consumed: usize, written: usize };
 
+inline fn filterBytesX86(comptime T: type, comptime lanes: usize, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
+    const x86 = @import("ops/compact_x86.zig");
+    var consumed: usize = 0;
+    var written: usize = 0;
+    inline for (.{ 32, 16, 8 }) |width| {
+        if (comptime width <= lanes) {
+            const D = blocks.Block(T, .{ .fixed = width });
+            while (src.len - consumed >= width) : (consumed += width) {
+                const values = D.load(src[consumed..]);
+                const mask = predicate(D, values);
+                // If the block does not fit, try its prefix at the next width.
+                written += x86.tryStore(T, width, dst[written..], mask.lanes, values) orelse break;
+            }
+        }
+    }
+    const S = blocks.Block(T, .{ .fixed = 1 });
+    while (consumed < src.len) : (consumed += 1) {
+        if (predicate(S, S.splat(src[consumed])).any()) {
+            if (written == dst.len) break;
+            dst[written] = src[consumed];
+            written += 1;
+        }
+    }
+    return .{ .consumed = consumed, .written = written };
+}
+
 /// Stable resumable filtering. src and dst must not overlap.
 /// Stops before the first matching element which cannot fit, including with empty dst.
 pub fn filterInto(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
     const std = @import("std");
+    const x86 = @import("ops/compact_x86.zig");
     std.debug.assert(memory.disjoint(T, src, dst));
     const D = blocks.Block(T, .native);
+    if (!@inComptime() and comptime x86.supported(T, D.N))
+        return filterBytesX86(T, D.N, src, dst, predicate);
     const S = blocks.Block(T, .{ .fixed = 1 });
     var written: usize = 0;
     var chunks = D.chunks(src.len);
