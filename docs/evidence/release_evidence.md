@@ -20,3 +20,5 @@ macOS 原生和两档线程验证在同一个托管任务内完成，一个工�
 `python3 tools/test_release_evidence.py` 覆盖其他提交或工作流、检查跳过、缺行、额外配置、错误 ELF 和优化等级、缺失 guest 运行、错误的 LTO 档位或伴随文件，以及 Wasm SIMD 模块未被拒绝等负例。其中 x86 guest 和 Wasm 回归使用真实归档作为通过样本。
 
 `1128d38` 的首轮矩阵中，macOS 原生任务因未取得托管 runner 而取消。汇总任务运行了验证器测试和同运行产物下载，随后在 `Verify same-commit execution and ISA evidence` 步骤报告 `required matrix jobs did not succeed: test`。通过报告上传步骤被跳过。这次运行验证了拒绝路径，19 项完整矩阵仍需成功执行。[macOS 任务](https://github.com/passchaos/zev/actions/runs/51026649420/job/157539877559) · [汇总任务](https://github.com/passchaos/zev/actions/runs/51026649420/job/157554922252)
+
+`c8cdb8d` 的同提交工作流成功，公开归档中包含 **19 份配置收据**和 `verified-release-evidence`。合并后的 macOS 原生任务成功，归档分别包含原生、ReleaseSafe 线程和 ReleaseFast 线程收据。记录来自 GitHub 的公开任务结论与 ZIP 摘要。该次推送工作流跳过仅用于标签或手动运行的 benchmark gate。[成功汇总任务](https://github.com/passchaos/zev/actions/runs/51045354939/job/157614428540) · [公开归档摘要](release_evidence/c8cdb8d_ci.json)

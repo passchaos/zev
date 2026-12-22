@@ -11,6 +11,7 @@ class Instruction:
     raw: bytes
     text: str
     relocated: bool = False
+    branch_relocation: str | None = None
 
 
 @dataclass
@@ -78,12 +79,18 @@ def parse_disassembly(output, table, relocatable=False, images=None):
             current.section = section
             current.names.add(label[2].lstrip("_"))
             continue
-        relocation = re.match(r"^\s*([0-9a-fA-F]+):\s+R_[A-Z0-9_]+\b", line)
+        relocation = re.match(r"^\s*([0-9a-fA-F]+):\s+(R_[A-Z0-9_]+)\b(?:\s+(.+))?$", line)
         if relocation and current is not None:
             address = int(relocation[1], 16)
             for instruction in reversed(current.instructions):
                 if instruction.address <= address < instruction.address + len(instruction.raw):
                     instruction.relocated = True
+                    code = instruction.raw
+                    rel32 = (len(code) == 5 and code[0] in (0xe8, 0xe9) or
+                             len(code) == 6 and code[0] == 0x0f and code[1] & 0xf0 == 0x80)
+                    if (relocatable and rel32 and relocation[2] in {"R_X86_64_PC32", "R_X86_64_PLT32"} and
+                            address == instruction.address + len(code) - 4):
+                        instruction.branch_relocation = relocation[3]
                     break
             continue
         instruction = re.match(r"^\s*([0-9a-fA-F]+):\s+((?:[0-9a-fA-F]{2}\s+){1,15})(\S.*)$", line)
@@ -135,6 +142,11 @@ def parse_disassembly(output, table, relocatable=False, images=None):
     if images and not relocatable:
         from .elf_tables import remove_tables
         remove_tables(functions, images)
+    local_traps = set()
+    relocated_targets = {}
+    if relocatable and any(line.branch_relocation for f in functions.values() for line in f.instructions):
+        from .elf_tables import relocated_branches
+        relocated_targets, local_traps = relocated_branches(functions, table)
     gaps = [(function.section, *span) for function in functions.values() for span in function.data_ranges]
     ordered = sorted(functions.values(), key=lambda f: (f.section, f.address))
     for i, function in enumerate(ordered):
@@ -150,7 +162,9 @@ def parse_disassembly(output, table, relocatable=False, images=None):
         # A sized ELF function may be followed by linker allocation bytes rather
         # than NOPs. Exclude them only after an explicit non-fallthrough exit.
         # Otherwise retain the old conservative instruction checks.
-        if not (function.nonreturning or terminal.startswith("ret") or terminal in {"jmp", "jmpq", "ud2", "int3", "hlt"}):
+        trapped_call = kept[-1].raw[:1] == b"\xe8" and kept[-1].branch_relocation in local_traps
+        if not (function.nonreturning or trapped_call or
+                terminal.startswith("ret") or terminal in {"jmp", "jmpq", "ud2", "int3", "hlt"}):
             function.end = None
             continue
         function.instructions = kept
@@ -160,12 +174,19 @@ def parse_disassembly(output, table, relocatable=False, images=None):
         gaps.append((function.section, function.end, gap_end))
     for function in functions.values():
         for line in function.instructions:
-            mnemonic = line.text.split()[0]
-            if (line.relocated and relocatable) or not (mnemonic.startswith("j") or mnemonic.startswith("call")):
+            if relocatable and line.relocated:
+                destination = relocated_targets.get(line.branch_relocation)
+            else:
+                mnemonic = line.text.split()[0]
+                if not mnemonic.startswith(("j", "call")):
+                    continue
+                target = re.search(r"(?:0x)?([0-9a-fA-F]+)\s+<", line.text)
+                destination = (function.section, int(target[1], 16)) if target else None
+            if destination is None:
                 continue
-            target = re.search(r"(?:0x)?([0-9a-fA-F]+)\s+<", line.text)
-            if target and any(section == function.section and start <= int(target[1], 16) < end for section, start, end in gaps):
-                raise RuntimeError(f"direct control flow enters non-function bytes: {sorted(function.names)} at {line.address:x} target {target[1]}")
+            segment, address = destination
+            if any(section == segment and start <= address < end for section, start, end in gaps):
+                raise RuntimeError(f"direct control flow enters non-function bytes: {sorted(function.names)} at {line.address:x} target {address:x}")
     return functions
 
 

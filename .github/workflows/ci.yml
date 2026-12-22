@@ -169,6 +169,18 @@ jobs:
         id: qemu
         if: runner.os == 'Linux'
         run: python tools/report_ci.py -- zig build test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 -j1 --summary all
+      - name: Linux x86 Debug strict-baseline direct consumption
+        if: runner.os == 'Linux'
+        run: |
+          python tools/report_ci.py -- zig build direct-c-consumer-artifact direct-c-consumer-audit -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=Debug -Daudit-python=python -j1 --summary all
+          output="$(qemu-x86_64 -cpu qemu64 zig-out/bin/zev-direct-consumer)"
+          printf '%s\n' "$output"
+          [[ "$output" =~ ^zev\ direct\ status=passed\ target=linux\ mode=direct\ reason=explicit_direct\ inputs=8320\ calls=16640\ single_lane=193\ bmi=no\ build_id=[0-9a-f]{64}$ ]]
+          status=0
+          output="$(qemu-x86_64 -cpu qemu64 zig-out/bin/zev-direct-consumer panic-check 2>&1)" || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 70
+          test "$output" = "direct C consumer panic check"
       - name: Baseline-limited and native x86 execution
         id: restricted
         if: runner.os == 'Linux'

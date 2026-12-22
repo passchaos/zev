@@ -1,0 +1,93 @@
+{
+  "schema": "zev.public-release-ci/1",
+  "commit": "c8cdb8d375fed5a4b3a642f8958fbdc0dcefc796",
+  "run_id": "51045354939",
+  "attempt": 1,
+  "conclusion": "success",
+  "run_url": "https://github.com/passchaos/zev/actions/runs/51045354939",
+  "release_job_url": "https://github.com/passchaos/zev/actions/runs/51045354939/job/157614428540",
+  "required_configurations": 19,
+  "scope": "public GitHub job conclusion and artifact archive digests; receipt ZIP contents were not read locally",
+  "artifacts": {
+    "release-evidence-native-macos-latest": {
+      "artifact_id": "17542855360",
+      "archive_sha256": "650f42ffcb8ef8786e3df976e5442807dd33603eab77209547b998a20397a9ea"
+    },
+    "release-evidence-native-ubuntu-latest": {
+      "artifact_id": "17543515174",
+      "archive_sha256": "605835afecb467bf58371225e6a0f70bc2e1b780d04987602939a99100e82ee0"
+    },
+    "release-evidence-native-windows-latest": {
+      "artifact_id": "17542413705",
+      "archive_sha256": "a2ec33d19a5aa187822e23b5e8c0589e59da847045dcc578777c577dc41b1f63"
+    },
+    "release-evidence-rvv-foundation-ReleaseFast": {
+      "artifact_id": "17539699622",
+      "archive_sha256": "3cf89fbe13f515d1a484c515bf76d91e20a25732853470bdb15d4c962172a163"
+    },
+    "release-evidence-rvv-foundation-ReleaseSafe": {
+      "artifact_id": "17539904241",
+      "archive_sha256": "722ee8132da804fb92894fc64d5d474142ac2d5f90d7a1536acae3e2ec765331"
+    },
+    "release-evidence-rvv-guest-ReleaseFast": {
+      "artifact_id": "17541238900",
+      "archive_sha256": "b2b7cc445735f74b8cf94e915fe1a63c77f968b4edb8e46729ad9729760411c9"
+    },
+    "release-evidence-rvv-guest-ReleaseSafe": {
+      "artifact_id": "17540903119",
+      "archive_sha256": "810e20e35a9c152ab580e65511eb25d04903f111e6a36fcc20927a860b353051"
+    },
+    "release-evidence-sve-ReleaseFast": {
+      "artifact_id": "17540812555",
+      "archive_sha256": "cfd623979dd1423cadc1a2a7751afcc71101f3f0a5dee727b51563a752fb2fa3"
+    },
+    "release-evidence-sve-ReleaseSafe": {
+      "artifact_id": "17540797859",
+      "archive_sha256": "2fd38f349259ca3f67a71ccc451bf7ca6de8e0357d2f25763f6adc41f064382e"
+    },
+    "release-evidence-thread-macos-latest-ReleaseFast": {
+      "artifact_id": "17540933838",
+      "archive_sha256": "38abfa57ebf70d79b71874dac116b0cd1ebf7e8d4ff11a5fb289e327d610ee20"
+    },
+    "release-evidence-thread-macos-latest-ReleaseSafe": {
+      "artifact_id": "17542561061",
+      "archive_sha256": "e2015dad4a3051455a0cef6befc3cfafd2585901031d83e76b087247a8cfcdca"
+    },
+    "release-evidence-thread-ubuntu-24.04-arm-ReleaseFast": {
+      "artifact_id": "17540804134",
+      "archive_sha256": "d909140f488ef2c61b5de46c88d81391aefa981678a2ca61b731af3137d93bad"
+    },
+    "release-evidence-thread-ubuntu-24.04-arm-ReleaseSafe": {
+      "artifact_id": "17541541344",
+      "archive_sha256": "3212adca20c4ccc242eb108edf7f0f4a830a92d7914e452dd5c80f5ddb3e7098"
+    },
+    "release-evidence-thread-ubuntu-latest-ReleaseFast": {
+      "artifact_id": "17541991201",
+      "archive_sha256": "8e53e33c5e4d3de466456c56ed7e2edf9ed575ed5087dd46e432c5bd42d62ed5"
+    },
+    "release-evidence-thread-ubuntu-latest-ReleaseSafe": {
+      "artifact_id": "17540774186",
+      "archive_sha256": "8362aeedf70a4d88164154496fd8112f4f5093d6a7bc5089d9b5f7b2162cce4b"
+    },
+    "release-evidence-thread-windows-latest-ReleaseFast": {
+      "artifact_id": "17542125233",
+      "archive_sha256": "072720751e51af61fb322825d05bb60706abb1e5ca6614b63ec1333cdd1ab93b"
+    },
+    "release-evidence-thread-windows-latest-ReleaseSafe": {
+      "artifact_id": "17541326923",
+      "archive_sha256": "23c85ddbbcf1af6c9af546b36b8bf0602ddb49173811b13d18a9eaf933366175"
+    },
+    "release-evidence-x86-hotplug-ReleaseFast": {
+      "artifact_id": "17540169450",
+      "archive_sha256": "a342b064bee39e41bbcc8b1fbbc78f6f84f94b3e550a8529ce582d57540b9d44"
+    },
+    "release-evidence-x86-hotplug-ReleaseSafe": {
+      "artifact_id": "17541531218",
+      "archive_sha256": "ee48c457167e53916aad3cd871256fa34aa0d7de8fdb5fb3006d217448478bc6"
+    },
+    "verified-release-evidence": {
+      "artifact_id": "17541663202",
+      "archive_sha256": "89963a68a654755b4524cf5c363d19124755e3e906999140f2178876086cf987"
+    }
+  }
+}

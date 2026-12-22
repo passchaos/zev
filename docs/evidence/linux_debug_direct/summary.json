@@ -1,0 +1,54 @@
+{
+  "schema": "zev.linux-debug-direct-summary/1",
+  "status": "passed",
+  "zig": "0.16.0",
+  "target": "x86_64-linux-musl",
+  "optimize": "Debug",
+  "cpu": "baseline",
+  "guest": "6.18.7-0-virt",
+  "bmi": "no",
+  "inputs": 8320,
+  "observed_calls": 16640,
+  "single_lane_inputs": 193,
+  "exit_codes": {
+    "normal": 0,
+    "panic": 70
+  },
+  "artifact_sha256": "b40dc56c10d1387ba2690427b4ee905504a6996d079d4ae5f880d880a2da17cd",
+  "build_id": "f3505699310e1504ee3f790fb65646e1f6c92f62b3894250a2d618a9be764d99",
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "8c9968d431931354d8010e424faffd4131f08eaa9707576efed0f8e9d75973cf",
+      "instructions": 3781
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 1908,
+      "instructions": 231926
+    }
+  ],
+  "raw_sha256": "b3f200a1d2b558a3aa6fe966cd435b2e1a564ba1bc949cfb6f283b68fc9d0b41",
+  "archive_sha256": "35ac573775db6c83f81636ecb7e6785a16c3023b80e8756f078c9c6f4285c8f8",
+  "default_debug_startup_rejected": "base: undeclared x86 ISA requirements: [{'function': ['mem.Alignment.fromByteUnits'], 'address': '0x105390e', 'instruction': 'tzcntq\\t%rsi, %rax', 'missing': ['bmi']}]",
+  "cross_target_audit_steps": {
+    "linux_runtime_ReleaseSafe": "28/28",
+    "arm_ReleaseSafe": "18/18",
+    "rvv_ReleaseSafe": "15/15"
+  },
+  "freebsd_regression": {
+    "ReleaseSafe": {
+      "status": "passed",
+      "artifact_sha256": "dd3e40d8c3f08898e9938ae01b2addab5cd0ccf4621014c59dadd782f95f2f5e",
+      "build_id": "c342bc94e5aebededcda6dc4815de64e3dfd9a58e9c1c25100524153735679fc"
+    },
+    "Debug": {
+      "status": "passed",
+      "artifact_sha256": "901d6d7d3f64eaf8209ab7d427ebf380c14d234cf86334a0d4530c860406cfba",
+      "build_id": "8a1390fd6fef2b5606375614361bdd916f768268be3869f360b1cb7790e5091e"
+    }
+  }
+}
