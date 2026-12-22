@@ -1,0 +1,65 @@
+name: Run thread Plan verification
+description: Execute one optimization mode and capture its release evidence
+inputs:
+  platform:
+    description: Runner label in the release matrix
+    required: true
+  optimize:
+    description: Zig optimization mode
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Real thread ownership and zero-entry rejection
+      id: ownership
+      shell: bash
+      run: |
+        python tools/report_ci.py -- zig build test-thread-plan-negative test-dispatch thread-plan-artifact -Doptimize=${{ inputs.optimize }} --prefix "zig-out/thread-ci/${{ inputs.optimize }}/zig-out" --cache-dir .zig-cache -j1 --summary all
+        python tools/report_ci.py -- python tools/check_thread_plan.py --artifact "zig-out/thread-ci/${{ inputs.optimize }}/zig-out/bin/zev-thread-plan${{ runner.os == 'Windows' && '.exe' || '' }}" --output "zig-out/thread-ci/${{ inputs.optimize }}/zig-out/thread-plan/execution.json"
+    - name: Fork execution domain and stale Plan rejection
+      id: fork
+      if: runner.os != 'Windows'
+      shell: bash
+      run: python tools/report_ci.py -- python tools/check_thread_fork.py --artifact "zig-out/thread-ci/${{ inputs.optimize }}/zig-out/bin/zev-thread-plan" --output "zig-out/thread-ci/${{ inputs.optimize }}/zig-out/thread-fork/execution.json"
+    - name: Real Linux affinity transitions and changed topology rejection
+      id: affinity
+      if: runner.os == 'Linux' && runner.arch == 'X64'
+      shell: bash
+      run: python tools/report_ci.py -- python tools/check_thread_affinity.py --artifact "zig-out/thread-ci/${{ inputs.optimize }}/zig-out/bin/zev-thread-plan" --output "zig-out/thread-ci/${{ inputs.optimize }}/zig-out/thread-affinity/execution.json"
+    - name: Native thread migration during real probe I/O
+      id: migration
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        python tools/report_ci.py -- zig build thread-migration-artifact -Doptimize=${{ inputs.optimize }} --prefix "zig-out/thread-ci/${{ inputs.optimize }}/zig-out" --cache-dir .zig-cache -j1 --summary all
+        python tools/report_ci.py -- python tools/check_thread_migration.py --artifact "zig-out/thread-ci/${{ inputs.optimize }}/zig-out/bin/zev-thread-migration" --expect-mode=${{ runner.os == 'Linux' && 'probe' || 'driver' }} --output "zig-out/thread-ci/${{ inputs.optimize }}/zig-out/thread-migration/execution.json"
+    - name: Install thread Plan ISA decoder
+      if: runner.os != 'Windows'
+      shell: bash
+      run: python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
+    - name: Install LLVM instruction tools
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y llvm clang
+    - name: Thread Plan final ISA isolation
+      id: thread_isa
+      if: runner.os != 'Windows'
+      shell: bash
+      run: python tools/report_ci.py -- zig build test-thread-plan-audit test-thread-migration-audit -Doptimize=${{ inputs.optimize }} --cache-dir .zig-cache -Daudit-python=python -j1 --summary all
+    - name: Archive thread Plan evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: thread-plan-${{ inputs.platform }}-${{ inputs.optimize }}
+        path: |
+          zig-out/thread-ci/${{ inputs.optimize }}/zig-out/
+          .zig-cache/o/*/instruction_audit.json
+        include-hidden-files: true
+        if-no-files-found: warn
+    - uses: ./.github/actions/release-evidence
+      env:
+        ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
+      with:
+        configuration: thread-${{ inputs.platform }}-${{ inputs.optimize }}
+        steps: ${{ toJSON(steps) }}
+        root: zig-out/thread-ci/${{ inputs.optimize }}

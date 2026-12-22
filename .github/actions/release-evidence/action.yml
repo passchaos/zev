@@ -7,6 +7,9 @@ inputs:
   steps:
     description: Caller step outcomes as JSON
     required: true
+  root:
+    description: Directory containing this configuration's zig-out
+    default: .
 runs:
   using: composite
   steps:
@@ -14,10 +17,11 @@ runs:
       env:
         ZEV_RELEASE_CONFIG: ${{ inputs.configuration }}
         ZEV_RELEASE_STEPS: ${{ inputs.steps }}
-      run: python tools/release_evidence.py capture --configuration "$ZEV_RELEASE_CONFIG" --output zig-out/release-evidence/receipt.json
+        ZEV_RELEASE_ROOT: ${{ inputs.root }}
+      run: python tools/release_evidence.py capture --configuration "$ZEV_RELEASE_CONFIG" --root "$ZEV_RELEASE_ROOT" --output "$ZEV_RELEASE_ROOT/zig-out/release-evidence/receipt.json"
     - uses: actions/upload-artifact@v4
       with:
         name: release-evidence-${{ inputs.configuration }}
-        path: zig-out/release-evidence/receipt.json
+        path: ${{ inputs.root }}/zig-out/release-evidence/receipt.json
         if-no-files-found: error
         overwrite: true

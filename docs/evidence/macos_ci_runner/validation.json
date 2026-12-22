@@ -1,0 +1,22 @@
+{
+  "schema": "zev.macos-thread-runner-validation/1",
+  "status": "passed",
+  "scope": "native macOS execution of the two composite action variants and release report verification",
+  "host": "macOS-26.6.2-arm64-arm-64bit",
+  "base_commit": "8c7b5c880f3440b32baebdf8b610392405f474c4",
+  "zig": "0.16.0",
+  "release_configurations": 19,
+  "wrong_optimization_rejected": true,
+  "configurations": {
+    "ReleaseSafe": {
+      "zig-out/bin/zev-thread-plan": "29bd0780c1f815cbedc0f8d1b800b70c3cc35dfe82c299c455239fb67debd878",
+      "zig-out/bin/zev-thread-migration": "90aee2174094f9c87093506769ef5a32c501ee683119e9e63004b6800e9778c8"
+    },
+    "ReleaseFast": {
+      "zig-out/bin/zev-thread-plan": "d8bf5211d7ed5a5f2b40ad316c318f238da2c2f6c102a87001842eae74da44a4",
+      "zig-out/bin/zev-thread-migration": "3f912b2ca3b28f4bbd821011832ec335d151e2c04479471104081a49fa7a46fe"
+    }
+  },
+  "raw_sha256": "225c23fe548ff26925103ba8dff0c1c2316d98c11666e207288afe14f2c5e0f3",
+  "archive_sha256": "b21da7a5c318f9ae3009199153c8f63c719a05d6d97774f54051ac22b3cb3692"
+}
