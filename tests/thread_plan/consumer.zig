@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const scoped = @import("scoped");
 const shared = @import("shared");
 const direct = @import("thread_direct");
@@ -23,6 +24,9 @@ pub fn main(init: std.process.Init) !void {
     defer args.deinit();
     _ = args.next();
     const mode = args.next() orelse "good";
+    if (comptime builtin.os.tag == .linux and builtin.cpu.arch == .x86_64) {
+        if (std.mem.eql(u8, mode, "affinity")) return @import("affinity.zig").run(init.io);
+    }
     if (std.mem.endsWith(u8, mode, "direct")) rejected_build_id = direct.build_id;
     const host = scoped.probe(init.io);
     const plan = try scoped.resolveWith(host, .{ .pick = .available });

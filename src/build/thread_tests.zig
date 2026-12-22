@@ -34,6 +34,16 @@ fn addFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin
     run.addArg("--artifact");
     run.addFileArg(exe.getEmittedBin());
     b.step("test-thread-plan", "Verify real thread ownership and rejection before entering a kernel").dependOn(&run.step);
+    if (target.result.os.tag == .linux and target.result.cpu.arch == .x86_64) {
+        const affinity = b.addSystemCommand(&.{"python3"});
+        affinity.addFileArg(b.path("tools/check_thread_affinity.py"));
+        affinity.addArg("--artifact");
+        affinity.addFileArg(exe.getEmittedBin());
+        affinity.addArg("--output");
+        const report = affinity.addOutputFileArg("thread_affinity.json");
+        b.step("test-thread-affinity", "Verify Linux affinity transitions and discard an incomplete online topology").dependOn(&affinity.step);
+        b.step("thread-affinity-report", "Execute Linux affinity transitions and install their evidence").dependOn(&b.addInstallFile(report, "thread-affinity/execution.json").step);
+    }
     if (target.result.os.tag == .linux or target.result.os.tag == .macos) {
         const lifecycle = b.addSystemCommand(&.{"python3"});
         lifecycle.addFileArg(b.path("tools/check_thread_fork.py"));

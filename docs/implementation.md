@@ -66,6 +66,8 @@ Linux 线程冷绑定已修正原版 Zig 0.16 的缓存 TID 在 fork 后被继�
 
 真实 probe I/O 的双线程 fiber 迁移实验已实现；e958d80 的 Linux native ReleaseSafe/ReleaseFast 以及 RISC-V ReleaseFast 完整 guest 有 V/无 V 的 mode=probe 均实际通过，macOS driver 单独记录。独立 C ABI 切换边界、原线程 Plan 有效、恢复线程仅基线、强选/错误线程零入口拒绝和最终 ISA 的证据见 [thread_migration.md](evidence/thread_migration.md)。ARM Linux 迁移和 RISC-V ReleaseSafe 尚未取得执行报告。1c11ff8 的 Linux/RVV 完整公开 fork 报告已通过并独立归档。
 
+Linux x86 探测改为完整在线集合验证成功才发布 CPUID/CPU flags 交集，迁移失败的 ThreadHost 只携带编译基线。生成 Plan 的绑核、恢复和读取中集合变化回归，以及本机和双架构交叉 ISA 检查见 [thread_affinity.md](evidence/thread_affinity.md)。
+
 | 设计要求 | 当前状态 | 完成所需证据 |
 |---|---|---|
 | §1 普通切片函数、countStarts、satAdd | countStarts 外部包 direct/runtime 运行；satAdd 生成方法与原地调用通过 | 继续验证真实应用 |

@@ -56,6 +56,9 @@ const Records = struct {
                 return error.MigratedProbeAccepted;
             if (facts.sve != .unknown or facts.sve_vector_bytes != null or facts.rvv != .unknown or facts.rvv_control != null)
                 return error.StaleVectorStateRetained;
+            if (facts.source != .baseline or facts.xsave != .unknown or facts.avx != .unknown or facts.avx512 != .unknown or
+                !std.mem.eql(usize, &facts.yes.ints, &builtin.cpu.features.ints) or !std.mem.eql(usize, &facts.known.ints, &builtin.cpu.features.ints))
+                return error.StaleCpuFactsRetained;
             if (scoped.resolveWith(self.host, .{ .require = .{ .countStarts = extra } })) |_| return error.MigratedForceAccepted else |err| {
                 if (err != error.UnavailableProfile) return err;
             }

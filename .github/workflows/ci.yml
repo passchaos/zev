@@ -270,7 +270,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
         optimize: [ReleaseSafe, ReleaseFast]
     runs-on: ${{ matrix.os }}
     steps:
@@ -286,6 +286,9 @@ jobs:
       - name: Fork execution domain and stale Plan rejection
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- python tools/check_thread_fork.py --artifact zig-out/bin/zev-thread-plan --output zig-out/thread-fork/execution.json
+      - name: Real Linux affinity transitions and changed topology rejection
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: python tools/report_ci.py -- zig build thread-affinity-report -Doptimize=${{ matrix.optimize }} -j1 --summary all
       - name: Native thread migration during real probe I/O
         if: runner.os != 'Windows'
         run: |
@@ -308,6 +311,7 @@ jobs:
           path: |
             zig-out/bin/zev-thread-plan*
             zig-out/thread-fork/
+            zig-out/thread-affinity/
             zig-out/thread-migration/
             zig-out/bin/zev-thread-migration*
             .zig-cache/o/*/thread_fork.json

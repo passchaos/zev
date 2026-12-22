@@ -1,0 +1,132 @@
+{
+  "schema": "zev.thread-affinity-validation/1",
+  "status": "passed",
+  "checks": [
+    {
+      "target": "x86_64-linux-musl",
+      "optimize": "ReleaseSafe",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "-j1",
+        "--summary",
+        "all",
+        "thread-plan-artifact",
+        "thread-migration-artifact",
+        "test-thread-plan-audit",
+        "test-thread-migration-audit",
+        "-Doptimize=ReleaseSafe",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dcpu=baseline",
+        "--prefix",
+        "/tmp/zev-affinity/x86_64-linux-musl-ReleaseSafe"
+      ],
+      "exit_code": 0,
+      "output": "Build Summary: 51/51 steps succeeded\nthread-plan-artifact success\nthread-migration-artifact success\ntest-thread-plan-audit cached\ntest-thread-migration-audit cached\n\n"
+    },
+    {
+      "target": "x86_64-linux-musl",
+      "optimize": "ReleaseFast",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "-j1",
+        "--summary",
+        "all",
+        "thread-plan-artifact",
+        "thread-migration-artifact",
+        "test-thread-plan-audit",
+        "test-thread-migration-audit",
+        "-Doptimize=ReleaseFast",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dcpu=baseline",
+        "--prefix",
+        "/tmp/zev-affinity/x86_64-linux-musl-ReleaseFast"
+      ],
+      "exit_code": 0,
+      "output": "Build Summary: 51/51 steps succeeded\nthread-plan-artifact success\nthread-migration-artifact success\ntest-thread-plan-audit success\ntest-thread-migration-audit success\n\n"
+    },
+    {
+      "target": "aarch64-linux-musl",
+      "optimize": "ReleaseSafe",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "-j1",
+        "--summary",
+        "all",
+        "thread-plan-artifact",
+        "thread-migration-artifact",
+        "test-thread-plan-audit",
+        "test-thread-migration-audit",
+        "-Doptimize=ReleaseSafe",
+        "-Dtarget=aarch64-linux-musl",
+        "-Dcpu=baseline",
+        "--prefix",
+        "/tmp/zev-affinity/aarch64-linux-musl-ReleaseSafe"
+      ],
+      "exit_code": 0,
+      "output": "Build Summary: 51/51 steps succeeded\nthread-plan-artifact success\nthread-migration-artifact success\ntest-thread-plan-audit success\ntest-thread-migration-audit success\n\n"
+    },
+    {
+      "target": "aarch64-linux-musl",
+      "optimize": "ReleaseFast",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "-j1",
+        "--summary",
+        "all",
+        "thread-plan-artifact",
+        "thread-migration-artifact",
+        "test-thread-plan-audit",
+        "test-thread-migration-audit",
+        "-Doptimize=ReleaseFast",
+        "-Dtarget=aarch64-linux-musl",
+        "-Dcpu=baseline",
+        "--prefix",
+        "/tmp/zev-affinity/aarch64-linux-musl-ReleaseFast"
+      ],
+      "exit_code": 0,
+      "output": "Build Summary: 51/51 steps succeeded\nthread-plan-artifact success\nthread-migration-artifact success\ntest-thread-plan-audit success\ntest-thread-migration-audit success\n\n"
+    },
+    {
+      "target": "native",
+      "optimize": "ReleaseSafe",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "-j1",
+        "--summary",
+        "all",
+        "test-dispatch",
+        "test-thread-plan",
+        "test-thread-migration",
+        "test-thread-fork",
+        "-Doptimize=ReleaseSafe"
+      ],
+      "exit_code": 0,
+      "output": "thread_plan mode=runtime selected=arm_neon cases=4128 foreign_host=rejected shared=passed calls=1 id=986411769d29100d9320497efad77c84dfe14cec44ad147c59b6aec236eb769e\nbad: thread_plan wrong_thread entries=0 id=986411769d29100d9320497efad77c84dfe14cec44ad147c59b6aec236eb769e\nbad-direct: thread_plan wrong_thread entries=0 id=d816bdd2d5d26767040360a7a433b881ca9b58cae6535e56143d8764dd1b669f\nBuild Summary: 50/50 steps succeeded; 31/31 tests passed\ntest-dispatch success\ntest-thread-plan success\ntest-thread-migration success\ntest-thread-fork success\n\n"
+    }
+  ]
+}
