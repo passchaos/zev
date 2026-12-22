@@ -38,7 +38,9 @@
       "status": "passed"
     }
   ],
-  "generated_plan_guest_execution": "pending_ci",
+  "generated_plan_guest_execution": "passed_ci",
   "hardware_performance": "not_measured",
-  "default_promotion": false
+  "default_promotion": false,
+  "ci_evidence": "ci.json",
+  "ci_commit": "0648229b390685dba0ef5973cadf7356cf33e3d5"
 }

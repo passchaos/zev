@@ -1,0 +1,242 @@
+{
+  "schema": "zev.rvv-runtime-ci/1",
+  "status": "passed",
+  "commit": "0648229b390685dba0ef5973cadf7356cf33e3d5",
+  "run_id": 50984328565,
+  "url": "https://github.com/passchaos/zev/actions/runs/50984328565",
+  "scope": "generated thread Plan actual full Linux guest execution and CI final ISA step; no hardware throughput, process-scope or fixed-VL guarantee",
+  "jobs": [
+    {
+      "optimize": "ReleaseSafe",
+      "job_id": 157399629171,
+      "url": "https://github.com/passchaos/zev/actions/runs/50984328565/job/157399629171",
+      "status": "passed",
+      "build_id": "809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62",
+      "initramfs_sha256": "4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e",
+      "steps": [
+        {
+          "name": "Compile baseline guest and separate RVV object",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-22T05:49:12Z",
+          "completed_at": "2026-12-22T05:50:11Z"
+        },
+        {
+          "name": "Prepare deterministic guest initramfs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-22T05:50:11Z",
+          "completed_at": "2026-12-22T05:50:12Z"
+        },
+        {
+          "name": "Execute real Linux permission and RVV kernels",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-22T05:50:12Z",
+          "completed_at": "2026-12-22T05:50:16Z"
+        },
+        {
+          "name": "Archive complete RVV guest evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-22T05:50:16Z",
+          "completed_at": "2026-12-22T05:50:18Z"
+        }
+      ],
+      "cases": [
+        {
+          "cpu": "rv64,v=false",
+          "isa": "no",
+          "permission": "unknown",
+          "selected": "base",
+          "vl_bytes": 0,
+          "inputs": 16416,
+          "protected_tails": 33,
+          "observed_call_delta": 0,
+          "permission_transitions": 0,
+          "plan": "thread",
+          "build_id": "809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62",
+          "initramfs_sha256": "4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e",
+          "report": "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62 cpu=rv64,v=false id=4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=512,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 64,
+          "inputs": 16416,
+          "protected_tails": 129,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "plan": "thread",
+          "build_id": "809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62",
+          "initramfs_sha256": "4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e",
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62 cpu=rv64,v=true,vlen=512,elen=64 id=4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=256,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 32,
+          "inputs": 16416,
+          "protected_tails": 65,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "plan": "thread",
+          "build_id": "809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62",
+          "initramfs_sha256": "4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e",
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62 cpu=rv64,v=true,vlen=256,elen=64 id=4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=128,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 16,
+          "inputs": 16416,
+          "protected_tails": 33,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "plan": "thread",
+          "build_id": "809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62",
+          "initramfs_sha256": "4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e",
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=809f999d2766195aad8975bd5f8bdd439d058ca1b873b8e532f99b9d4e939b62 cpu=rv64,v=true,vlen=128,elen=64 id=4e9711780ae7bfd9071f72fb559b16eb7748533678497fb9a22bef7538846d8e"
+        }
+      ],
+      "artifact": {
+        "id": 17515547956,
+        "name": "rvv-guest-ReleaseSafe",
+        "size_in_bytes": 59713867,
+        "digest": "sha256:dd8202ca48730dec783b682e68d9541a36314e46e3832e718ceeb4e07f9a5f0a",
+        "archive_download_url": "https://api.github.com/repos/passchaos/zev/actions/artifacts/17515547956/zip"
+      },
+      "ci_final_isa": {
+        "status": "passed_in_compile_step",
+        "report_bytes_inspected": false
+      }
+    },
+    {
+      "optimize": "ReleaseFast",
+      "job_id": 157399629502,
+      "url": "https://github.com/passchaos/zev/actions/runs/50984328565/job/157399629502",
+      "status": "passed",
+      "build_id": "ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455",
+      "initramfs_sha256": "7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc",
+      "steps": [
+        {
+          "name": "Compile baseline guest and separate RVV object",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-22T05:49:07Z",
+          "completed_at": "2026-12-22T05:50:05Z"
+        },
+        {
+          "name": "Prepare deterministic guest initramfs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-22T05:50:05Z",
+          "completed_at": "2026-12-22T05:50:06Z"
+        },
+        {
+          "name": "Execute real Linux permission and RVV kernels",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-22T05:50:06Z",
+          "completed_at": "2026-12-22T05:50:10Z"
+        },
+        {
+          "name": "Archive complete RVV guest evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-22T05:50:10Z",
+          "completed_at": "2026-12-22T05:50:12Z"
+        }
+      ],
+      "cases": [
+        {
+          "cpu": "rv64,v=false",
+          "isa": "no",
+          "permission": "unknown",
+          "selected": "base",
+          "vl_bytes": 0,
+          "inputs": 16416,
+          "protected_tails": 33,
+          "observed_call_delta": 0,
+          "permission_transitions": 0,
+          "plan": "thread",
+          "build_id": "ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455",
+          "initramfs_sha256": "7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc",
+          "report": "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455 cpu=rv64,v=false id=7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=512,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 64,
+          "inputs": 16416,
+          "protected_tails": 129,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "plan": "thread",
+          "build_id": "ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455",
+          "initramfs_sha256": "7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc",
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455 cpu=rv64,v=true,vlen=512,elen=64 id=7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=256,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 32,
+          "inputs": 16416,
+          "protected_tails": 65,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "plan": "thread",
+          "build_id": "ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455",
+          "initramfs_sha256": "7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc",
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455 cpu=rv64,v=true,vlen=256,elen=64 id=7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=128,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 16,
+          "inputs": 16416,
+          "protected_tails": 33,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "plan": "thread",
+          "build_id": "ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455",
+          "initramfs_sha256": "7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc",
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=ef36195ed8237372b0ee9b7f079dfc286394b8a7a1c062338c307dc8a5bf5455 cpu=rv64,v=true,vlen=128,elen=64 id=7da811940c02293756a0254d9ca4626dcd56d44ffcacf269fd2c22bf7214aefc"
+        }
+      ],
+      "artifact": {
+        "id": 17515942357,
+        "name": "rvv-guest-ReleaseFast",
+        "size_in_bytes": 59767292,
+        "digest": "sha256:fb77c2b69f52129c3eea7af51bde6b395535ed9337637f454f34d567fb0fd7b4",
+        "archive_download_url": "https://api.github.com/repos/passchaos/zev/actions/artifacts/17515942357/zip"
+      },
+      "ci_final_isa": {
+        "status": "passed_in_compile_step",
+        "report_bytes_inspected": false
+      }
+    }
+  ],
+  "full_native_matrix": "not_complete_at_archive",
+  "total_input_cases": 131328
+}

@@ -31,4 +31,4 @@ const count = plan.countStarts(bytes);
 
 [20b0d98 CI](https://github.com/passchaos/zev/actions/runs/50972658966) 已公开五套实际行为报告：Linux/Windows 两个优化等级、macOS ReleaseSafe，各 4,128 输入及 runtime/direct 零入口拒绝通过。macOS ReleaseFast 因未取得托管 Runner 取消且未执行，整个六任务矩阵不计为全部成功；原始报告见 [ci_partial.json](thread_plan/ci_partial.json)。同一运行的 SVE/RVV 基础任务已完成，完整 native 矩阵仍在执行。
 
-RVV 的独立硬件/OS 状态还未接入 ThreadHost，也未开放 RVV runtime Profile。本批建立身份和绑定边界，不把 RVV 内核正向执行、固定 VL、自动亲和性或性能收益计为完成。
+本批建立身份和绑定边界，不把固定 VL、自动亲和性或性能收益计为完成。后续 RVV 已接入真实 ThreadHost 和 thread-only riscv_v Profile，生成 Plan 与最终 ISA 的本地检查通过；0648229 的完整 guest 生成 Plan 多 VLEN/无 V 和许可转换共 131,328 输入通过，见 [rvv_runtime.md](rvv_runtime.md)。这不代替全部 native 线程任务的验收。
