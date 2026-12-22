@@ -10,10 +10,10 @@
 
 | 范围 | 已完成 | 当前差距与完成条件 |
 |---|---|---|
-| 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、错误线程在进入内核前拒绝；x86 在线 CPU 集合在探测前后核对 | 迁移 I/O 拒绝路径缺专门执行实验。亲和性、许可、依赖的 VL 或执行域改变后由调用方重新解析；解析后拓扑变化、fork 与异构执行范围的保证及负例仍需核对。设计不要求库自动修改亲和性或向量状态。 |
+| 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、线程零入口拒绝及 x86 冷探测在线集合已验证；后续修正 Linux fork 继承 Zig TID 缓存的冷绑定缺陷，新增真实 runtime/direct fork 生命周期，见 [thread_fork.md](evidence/thread_fork.md) | 新 fork 的 Linux native/RVV guest 执行待 CI；迁移 I/O、亲和性/解析后拓扑及异构范围还需验证。调用方改变许可、依赖的 VL 或执行域后须重新解析；设计不要求库自动修改亲和性或向量状态。 |
 | 同版本平台矩阵 | 历史 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV 专项各有执行证据 | 新线程矩阵和当前完整 native CI 尚未归档为全部成功。此前 macOS ReleaseFast 线程任务因未取得 Runner 取消，不算执行。需要对指定发布配置逐项关联源码、对象/最终产物、执行及 ISA。 |
 | 指令和链接配置 | x86/ARM 对象与最终产物、裁剪、ELF full/thin LTO，以及当前 RISC-V guest 最终 ISA 已验证 | RISC-V 的裁剪/LTO、特殊 PC-relative/间接控制流归属和更多配置仍需负例；严格 x86 baseline Debug 的部分 compiler_rt TZCNT 已被审计拒绝，Mach-O LTO 被原版 Zig 0.16 拒绝。这些配置不能宣称已认证。 |
-| 发布门禁 | CI 分别执行核心、线程、SVE/RVV、真实负载与 ISA；release-gate 验证核心/内核/包/Wasm 和 count 归档决定 | release-gate 尚未聚合线程 Plan 与 SVE/RVV 专项结果；bench-gate 只复算冻结 count 决定。需要定义各平台发布所需证据，并拒绝漏项、旧提交或未运行报告；不能仅凭单个 release-gate 通过宣布完整设计完成。 |
+| 发布门禁 | CI 分别执行核心、线程、SVE/RVV、真实负载与 ISA；release-gate 已纳入当前目标的线程行为、Host 负例、fork 与最终线程 ISA，保留核心/包/Wasm/count 检查 | SVE/RVV 外部执行结果仍需聚合；bench-gate 只复算冻结 count 决定。需要定义各平台发布所需证据，并拒绝漏项、旧提交或未运行报告；本批针对性检查不计为完整 release-gate 已通过。 |
 | 真实负载与性能 | count/lexical 有真实 Highway/Fearless 对照；CRC 有真实 Highway 对照；真实 FSE/Huffman 保留单版本负证据 | 冻结 Vort CRC、Hetu lexical 和更多部署分布的完整 Plan 复验仍为 not_run；实际消费工程集成与收益还未证明。补齐同契约对照、独立复验、冷启动/体积/构建预算及关键负载退化检查。ARM Linux/SVE/RVV 的 QEMU 不提供硬件吞吐证据。 |
 
 性能验收不要求每个候选胜出。冻结 count 的候选相对最佳合法对照加速比为 0.880，95% 区间 0.877–0.892，关键长度还出现超过 3% 的重复退化，因此保留基线是正确的准入决定。其他入口需要同样完成复验；普通 lexical native/Plan 在部分形状落后于 Fearless，不能将固定宽度局部收益解释为整体领先。

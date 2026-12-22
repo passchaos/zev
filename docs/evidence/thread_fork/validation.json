@@ -1,0 +1,89 @@
+{
+  "schema": "zev.thread-fork-validation/1",
+  "toolchain": "stock Zig 0.16.0",
+  "host": "aarch64-macos",
+  "checks": [
+    {
+      "name": "native generated runtime/direct fork, fresh entry and stale zero-entry",
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "modes_per_optimize": 4,
+      "status": "passed"
+    },
+    {
+      "name": "native thread behavior and dispatch",
+      "input_cases_per_optimize": 4128,
+      "dispatch_tests": 31,
+      "status": "passed"
+    },
+    {
+      "name": "final native fork behavior and ISA",
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "steps_per_optimize": 36,
+      "status": "passed"
+    },
+    {
+      "name": "process hot-path CFG, provenance and final thread/process ISA",
+      "steps": 66,
+      "status": "passed"
+    },
+    {
+      "name": "x86 Linux thread artifact, Host negatives and final ISA",
+      "steps": 39,
+      "status": "passed",
+      "execution": "pending_ci"
+    },
+    {
+      "name": "Windows thread artifact and Host negatives",
+      "steps": 30,
+      "status": "passed",
+      "execution": "pending_ci"
+    },
+    {
+      "name": "generated RVV guest with real fork, final object/program ISA",
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "steps_per_optimize": 17,
+      "status": "passed",
+      "execution": "pending_ci"
+    },
+    {
+      "name": "final-x86 current source artifact verification",
+      "steps": 34,
+      "status": "passed",
+      "execution": "pending_ci"
+    },
+    {
+      "name": "final-windows current source artifact verification",
+      "steps": 25,
+      "status": "passed",
+      "execution": "pending_ci"
+    }
+  ],
+  "source_sha256": {
+    "src/dispatch/thread_identity.zig": "84e19c92e4af8b125cf9b6f4d63aa6beb48ed47bfcdfacddf093f7d8f0e4bb87",
+    "tests/support/thread_fork.zig": "8ee088c22c7954616b6db86b6d59ed03f57af1cbecba563bd66efad993951d15",
+    "tests/thread_plan/consumer.zig": "42a1b7ea801c75c618fb8656c91e4a6649354b8a9cf5f489c67064661c4b4325",
+    "tests/rvv/guest.zig": "e5aed8e8e0e4018f3d437c38386629148c1714ef76883ed7a0f3c2164002b1cc",
+    "tools/check_thread_fork.py": "1e20c94c483da9ac52e78c7e2bbd956a233c8a704083513b2ad96bd310d22264",
+    "tools/check_rvv_guest.py": "425c11d4b4cbc9bf6f2736bfa5642ab4dd18b081fbf63e2e0c419559086eebf0",
+    "src/build/thread_tests.zig": "f10aa287a6713a9dc0feebefb3198c483a11865dd94b5878b9315a735e028832",
+    "src/build/rvv_tests.zig": "bd567961d35cf981e9c89532f96546013fdee5e53a6bb1a2574bd40b367d2a0e",
+    "build.zig": "58f8301d7fff8295d51c1f74ee811df97f716172770c6b329f4b969c0fea3672",
+    ".github/workflows/ci.yml": "3730c92f866c3886c93e14841179a9c7bf705c5038677e21a5047b2f2afe4a58"
+  },
+  "linux_fork_execution": "pending_ci",
+  "rvv_fork_execution": "pending_ci",
+  "migration_io": "not_run",
+  "affinity_topology_change": "not_verified",
+  "hardware_performance": "not_measured",
+  "full_release_gate": "not_rerun",
+  "scope": "cold inherited Host rejection and stale Plan rejection after child reinitialization; no automatic hot fork detection"
+}

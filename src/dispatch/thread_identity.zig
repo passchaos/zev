@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 // Assigned only during cold initialization. IDs are never reused, including
 // when an OS thread id or a TLS allocation is reused by a later thread.
@@ -26,7 +27,7 @@ pub const Key = struct {
     // read the already initialized TLS identity and perform no syscall/atomic.
     pub fn checkCold(self: Key) error{WrongThread}!void {
         try self.check();
-        if (self.native != std.Thread.getCurrentId()) return error.WrongThread;
+        if (self.native != currentNativeId()) return error.WrongThread;
     }
 };
 
@@ -41,10 +42,17 @@ fn claimIdentity() u64 {
 }
 
 pub fn capture() Key {
-    const current = std.Thread.getCurrentId();
+    const current = currentNativeId();
     if (identity == 0 or native_id != current) {
         identity = claimIdentity();
         native_id = current;
     }
     return .{ .id = identity, .native = native_id };
+}
+
+fn currentNativeId() std.Thread.Id {
+    // Zig 0.16 caches Linux's TID in TLS, which a fork child inherits. Cold
+    // binding must consult the kernel; hot checks still read only our TLS key.
+    if (comptime builtin.os.tag == .linux) return @bitCast(std.os.linux.gettid());
+    return std.Thread.getCurrentId();
 }

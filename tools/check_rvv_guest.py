@@ -46,13 +46,18 @@ def main():
         report = re.search(r"rvv guest status=passed isa=(yes|no) permission=(yes|no|unknown) selected=(rvv|base) "
                            r"vl_bytes=(\d+) inputs=16416 protected_tails=(\d+) calls=(\d+) transitions=(\d+) "
                            r"plan=thread build_id=([0-9a-f]{64})", result.stdout)
+        fork_child = re.search(r"thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=([0-9a-f]{64})", result.stdout)
+        fork_parent = re.search(r"thread_plan fork mode=runtime stale_call=skipped parent=passed id=([0-9a-f]{64})", result.stdout)
         if (result.returncode or report is None or int(report[4]) != vl or report[3] != ("rvv" if vl else "base")
                 or report[1] != ("yes" if vl else "no") or (vl and report[2] != "yes")
                 or int(report[5]) != (vl or 16) * 2 + 1 or int(report[6]) != bool(vl) or int(report[7]) != bool(vl)
+                or fork_child is None or fork_parent is None or fork_child[1] != report[8] or fork_parent[1] != report[8]
                 or (vl and "rvv guest transition elf=no isa=yes before=no after=yes calls=1" not in result.stdout)):
             raise RuntimeError(cpu + ": " + result.stdout[-12000:])
+        print(fork_child[0] + " cpu=" + cpu, flush=True)
+        print(fork_parent[0] + " cpu=" + cpu, flush=True)
         print(report[0] + " cpu=" + cpu + " id=" + evidence["initramfs_sha256"], flush=True)
-    evidence.update(status="passed", scope="full Linux guest actual RVV kernel results, protected tails and exec/off/on transitions; no hardware throughput or generic runtime Plan claim")
+    evidence.update(status="passed", scope="generated thread Plan full Linux guest RVV results, protected tails, fork lifecycle and exec/off/on transitions; no hardware throughput or process-scope guarantee")
     args.output.write_text(json.dumps(evidence, indent=2) + "\n")
 
 

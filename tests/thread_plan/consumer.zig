@@ -2,6 +2,8 @@ const std = @import("std");
 const scoped = @import("scoped");
 const shared = @import("shared");
 const direct = @import("thread_direct");
+const fork_checks = @import("fork_checks");
+var rejected_build_id: []const u8 = scoped.build_id;
 
 pub const panic = std.debug.FullPanic(onPanic);
 fn onPanic(message: []const u8, _: ?usize) noreturn {
@@ -12,7 +14,7 @@ fn onPanic(message: []const u8, _: ?usize) noreturn {
         calls += direct.observed(.countStarts, @enumFromInt(i));
     }
     if (calls != 0) std.process.exit(78);
-    std.debug.print("thread_plan wrong_thread entries=0 id={s}\n", .{scoped.build_id});
+    std.debug.print("thread_plan wrong_thread entries=0 id={s}\n", .{rejected_build_id});
     std.process.exit(77);
 }
 
@@ -21,9 +23,16 @@ pub fn main(init: std.process.Init) !void {
     defer args.deinit();
     _ = args.next();
     const mode = args.next() orelse "good";
+    if (std.mem.endsWith(u8, mode, "direct")) rejected_build_id = direct.build_id;
     const host = scoped.probe(init.io);
     const plan = try scoped.resolveWith(host, .{ .pick = .available });
     const simple = try direct.resolve(init.io, .{});
+    if (std.mem.startsWith(u8, mode, "fork")) {
+        const plain = std.mem.endsWith(u8, mode, "direct");
+        const stale = std.mem.indexOf(u8, mode, "bad") != null;
+        if (plain) try fork_checks.check(direct, host, simple, stale) else try fork_checks.check(scoped, host, plan, stale);
+        return;
+    }
     if (std.mem.eql(u8, mode, "bad") or std.mem.eql(u8, mode, "bad-direct")) {
         const Bad = struct {
             fn run(current: scoped.Plan, baseline: direct.Plan, plain: bool) void {
