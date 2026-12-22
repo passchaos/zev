@@ -1,0 +1,318 @@
+{
+  "schema": "zev.thread-migration-ci/1",
+  "source_commit": "e958d80d7dde64e16b2d944bb207a5927747d083",
+  "run_id": 50999518079,
+  "url": "https://github.com/passchaos/zev/actions/runs/50999518079",
+  "jobs": [
+    {
+      "name": "thread-plan Linux ReleaseSafe",
+      "job_id": 157448976679,
+      "url": "https://github.com/passchaos/zev/actions/runs/50999518079/job/157448976679",
+      "commit_verified": true,
+      "status": "completed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real thread ownership and zero-entry rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Fork execution domain and stale Plan rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Native thread migration during real probe I/O",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install thread Plan ISA tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install LLVM instruction tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Thread Plan final ISA isolation",
+          "conclusion": "success"
+        },
+        {
+          "name": "Archive thread Plan evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "reports": [
+        "thread_migration wrong_thread entries=0 id=6c9fe13c6502de086720162233c64a74834d6d1d95ac73811d111b612a223376",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=6c9fe13c6502de086720162233c64a74834d6d1d95ac73811d111b612a223376"
+      ],
+      "failures": [],
+      "mode": "probe",
+      "validated_native_pairs": 1
+    },
+    {
+      "name": "thread-plan Linux ReleaseFast",
+      "job_id": 157448976579,
+      "url": "https://github.com/passchaos/zev/actions/runs/50999518079/job/157448976579",
+      "commit_verified": true,
+      "status": "completed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real thread ownership and zero-entry rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Fork execution domain and stale Plan rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Native thread migration during real probe I/O",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install thread Plan ISA tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install LLVM instruction tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Thread Plan final ISA isolation",
+          "conclusion": "success"
+        },
+        {
+          "name": "Archive thread Plan evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "reports": [
+        "thread_migration wrong_thread entries=0 id=2b8cdda4545779a4c071d8be7b0563299a172c68e23f986075096ad333406417",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=2b8cdda4545779a4c071d8be7b0563299a172c68e23f986075096ad333406417"
+      ],
+      "failures": [],
+      "mode": "probe",
+      "validated_native_pairs": 1
+    },
+    {
+      "name": "rvv-guest ReleaseFast",
+      "job_id": 157448976327,
+      "url": "https://github.com/passchaos/zev/actions/runs/50999518079/job/157448976327",
+      "commit_verified": true,
+      "status": "completed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install complete RISC-V system emulator",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prepare checksum-pinned stock Linux kernel",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compile baseline guest and separate RVV object",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prepare deterministic guest initramfs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Execute real Linux permission and RVV kernels",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compile and execute actual probe I/O migration in Linux",
+          "conclusion": "success"
+        },
+        {
+          "name": "Archive complete RVV guest evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "reports": [
+        "thread_migration guest status=passed bad_entries=0 id=7b29144a0fcdb339a92ba7d6e09eb05a9962d677f15e7d9e84e77db5f4375809 cpu=rv64,v=false",
+        "thread_migration wrong_thread entries=0 id=7b29144a0fcdb339a92ba7d6e09eb05a9962d677f15e7d9e84e77db5f4375809 cpu=rv64,v=false",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=7b29144a0fcdb339a92ba7d6e09eb05a9962d677f15e7d9e84e77db5f4375809 cpu=rv64,v=false",
+        "thread_migration guest status=passed bad_entries=0 id=7b29144a0fcdb339a92ba7d6e09eb05a9962d677f15e7d9e84e77db5f4375809 cpu=rv64,v=true,vlen=128,elen=64",
+        "thread_migration wrong_thread entries=0 id=7b29144a0fcdb339a92ba7d6e09eb05a9962d677f15e7d9e84e77db5f4375809 cpu=rv64,v=true,vlen=128,elen=64",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=7b29144a0fcdb339a92ba7d6e09eb05a9962d677f15e7d9e84e77db5f4375809 cpu=rv64,v=true,vlen=128,elen=64"
+      ],
+      "failures": [],
+      "mode": "probe",
+      "validated_native_pairs": 2
+    },
+    {
+      "name": "thread-plan macOS ReleaseFast",
+      "job_id": 157448976633,
+      "url": "https://github.com/passchaos/zev/actions/runs/50999518079/job/157448976633",
+      "commit_verified": true,
+      "status": "completed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real thread ownership and zero-entry rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Fork execution domain and stale Plan rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Native thread migration during real probe I/O",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install thread Plan ISA tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install LLVM instruction tools",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Thread Plan final ISA isolation",
+          "conclusion": "success"
+        },
+        {
+          "name": "Archive thread Plan evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "reports": [
+        "thread_migration wrong_thread entries=0 id=d27924a4049390a05665268b78639232e6e51f8f0ed5193e3bf178b02fa3c35d",
+        "thread_migration mode=driver native_changed=yes hook=checkCancel selected=arm_neon source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=d27924a4049390a05665268b78639232e6e51f8f0ed5193e3bf178b02fa3c35d"
+      ],
+      "failures": [],
+      "mode": "driver",
+      "validated_native_pairs": 1
+    }
+  ],
+  "scope": "actual Linux probe migration and RISC-V full Linux guest; macOS driver recorded separately; no hardware throughput",
+  "remaining_matrix": "RISC-V ReleaseSafe not yet verified"
+}

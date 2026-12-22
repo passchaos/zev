@@ -10,7 +10,7 @@
 
 | 范围 | 已完成 | 当前差距与完成条件 |
 |---|---|---|
-| 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、线程零入口及在线集合已验证；Linux fork 缓存 TID 的冷绑定缺陷已修正，本机四模式及 16e2e36 的两个 Linux native/两个 RVV guest 任务通过，见 [thread_fork.md](evidence/thread_fork.md) | 完整公开 fork 报告补齐待新 CI；迁移 I/O、亲和性/解析后拓扑及异构范围还需验证。调用方改变许可、依赖的 VL 或执行域后须重新解析；设计不要求库自动修改亲和性或向量状态。 |
+| 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、线程零入口、在线集合与 fork 冷绑定已验证；1c11ff8 完整 fork 报告通过，e958d80 的两个 Linux native 与 RISC-V ReleaseFast guest 的真实 probe I/O 迁移通过，见 [thread_migration.md](evidence/thread_migration.md) | ARM Linux 的迁移执行和 RISC-V ReleaseSafe 报告尚未取得；亲和性/解析后拓扑及异构范围仍需验证。调用方改变许可、依赖的 VL 或执行域后须重新解析；库不自动修改亲和性或向量状态。 |
 | 同版本平台矩阵 | 历史 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV 专项各有执行证据 | 新线程矩阵和当前完整 native CI 尚未归档为全部成功。此前 macOS ReleaseFast 线程任务因未取得 Runner 取消，不算执行。需要对指定发布配置逐项关联源码、对象/最终产物、执行及 ISA。 |
 | 指令和链接配置 | x86/ARM、裁剪、ELF LTO 和 RISC-V guest 最终 ISA 已验证；后续解除其他 OS direct 构建被线程测试阻断，FreeBSD 内核 18/18 编译/链接通过 | RISC-V 裁剪/LTO及特殊控制流仍需负例；严格 x86 Debug 和 FreeBSD 默认 ReleaseSafe 消费程序的 TZCNT/BMI 审计已拒绝，Mach-O LTO 被 Zig 0.16 拒绝。未认证配置单列，见 [direct_other_os.md](evidence/direct_other_os.md)。 |
 | 发布门禁 | CI 分别执行核心、线程、SVE/RVV、真实负载与 ISA；release-gate 已纳入当前目标的线程行为、Host 负例、fork 与最终线程 ISA，保留核心/包/Wasm/count 检查 | SVE/RVV 外部执行结果仍需聚合；bench-gate 只复算冻结 count 决定。需要定义各平台发布所需证据，并拒绝漏项、旧提交或未运行报告；本批针对性检查不计为完整 release-gate 已通过。 |

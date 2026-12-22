@@ -18,4 +18,6 @@ RISC-V guest 使用真实 Linux 线程与 TLS，分别在有 V 与无 V 下运�
 
 本机两种优化各 20/20 driver/最终 ISA 步骤通过；x86/Linux、ARM/Linux 各 18/18 交叉编译/最终 ISA，RISC-V guest ReleaseFast 18/18 步通过，ReleaseSafe 的编译/最终审计也通过。六项 RISC-V flow、六项 RVV encoding/CSR、27 项既有 ISA/边界自检通过。原始行为与匹配产物 SHA-256 的 ISA 报告见 [thread_migration/](thread_migration/)。
 
-Linux native 与完整 RISC-V guest 的真实 probe 迁移执行待新 CI。本批新增检查已接入 thread-plan/rvv-guest 任务与适用目标的 release-gate；不据交叉编译将 Linux 运行记为通过。
+[e958d80 CI](https://github.com/passchaos/zev/actions/runs/50999518079) 的 Linux native ReleaseSafe/ReleaseFast 两个任务均成功：mode=probe、原线程 Plan 有效、恢复线程仅执行 base、强选拒绝和错误线程零入口通过。RISC-V ReleaseFast 完整 guest 的有 V/无 V 两种配置也实际通过，包含独立 exec 子进程的错误线程调用。macOS ReleaseFast 的 mode=driver 单独记录。精确提交、成功步骤和完整报告见 [ci.json](thread_migration/ci.json)。
+
+当前公开记录未取得 RISC-V ReleaseSafe 的成功报告，不能把两个 guest 优化等级都计为已执行；ARM Linux 仍只有本机交叉编译/ISA 证据。本批检查已接入 thread-plan/rvv-guest 任务与适用目标的 release-gate；QEMU 只提供行为证据。
