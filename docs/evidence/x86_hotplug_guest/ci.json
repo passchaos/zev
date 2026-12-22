@@ -1,0 +1,72 @@
+{
+  "schema": "zev.x86-hotplug-ci/1",
+  "status": "passed",
+  "jobs": [
+    {
+      "source_commit": "dedd05c4f96a80a9c70b28580559e3408bc1a704",
+      "run_id": 51022057213,
+      "job_id": 157524289540,
+      "optimize": "ReleaseSafe",
+      "url": "https://github.com/passchaos/zev/actions/runs/51022057213/job/157524289540",
+      "steps": {
+        "Build and audit generated hotplug Plans": "success",
+        "Execute Linux CPU hotplug while probing": "success",
+        "Archive x86 CPU hotplug evidence": "success"
+      },
+      "reports": [
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=base online=0-1 id=2094903a74f4c5746c0ca5e69db25c071eae36f365f3a81aa73b6df18cabeddf thread_build=f8d2f512bf4540b60bf7776e32516239803de6f4d6b39d5ac31d1644fd17939e cpu=max,-sse4.2 artifact=7a4ba8b777cd2463c322f6e4563a5718f6b1cb3a26c92d09ef85e954d4587131",
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=x86_v2 online=0-1 id=2094903a74f4c5746c0ca5e69db25c071eae36f365f3a81aa73b6df18cabeddf thread_build=f8d2f512bf4540b60bf7776e32516239803de6f4d6b39d5ac31d1644fd17939e cpu=max artifact=7a4ba8b777cd2463c322f6e4563a5718f6b1cb3a26c92d09ef85e954d4587131"
+      ]
+    },
+    {
+      "source_commit": "dedd05c4f96a80a9c70b28580559e3408bc1a704",
+      "run_id": 51022057213,
+      "job_id": 157524289529,
+      "optimize": "ReleaseFast",
+      "url": "https://github.com/passchaos/zev/actions/runs/51022057213/job/157524289529",
+      "steps": {
+        "Build and audit generated hotplug Plans": "success",
+        "Execute Linux CPU hotplug while probing": "success",
+        "Archive x86 CPU hotplug evidence": "success"
+      },
+      "reports": [
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=base online=0-1 id=d0f10a81cb7e196afbc6570527b9fbcb6a76da152f2eb3b7b824f597c5a0a60c thread_build=5ce825749d7dae24140304c2b20429186277f04ac384f83af52c855d9ca34cda cpu=max,-sse4.2 artifact=81de23b12e625628f6f82c238f4e201c44002617ac31d924507845fe0be764f0",
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=x86_v2 online=0-1 id=d0f10a81cb7e196afbc6570527b9fbcb6a76da152f2eb3b7b824f597c5a0a60c thread_build=5ce825749d7dae24140304c2b20429186277f04ac384f83af52c855d9ca34cda cpu=max artifact=81de23b12e625628f6f82c238f4e201c44002617ac31d924507845fe0be764f0"
+      ]
+    },
+    {
+      "source_commit": "b91344f6ace572f639e7edeac42ad3fc4b65e7a5",
+      "run_id": 51022806932,
+      "job_id": 157526845886,
+      "optimize": "ReleaseSafe",
+      "url": "https://github.com/passchaos/zev/actions/runs/51022806932/job/157526845886",
+      "steps": {
+        "Build and audit generated hotplug Plans": "success",
+        "Execute Linux CPU hotplug while probing": "success",
+        "Archive x86 CPU hotplug evidence": "success"
+      },
+      "reports": [
+        "thread_hotplug mixed status=passed online=0-1 selected=base process_calls=1 thread_calls=1 force=rejected id=1d4f8c4079da59f13dd4fbd452809c2f1a63d5a6f65c64745b7104b03f432259 thread_build=2ec0145dc0344447872cb2483c3a2037fdc2308ae1abc89483af9060dfba4237 cpu=max artifact=e73002027d9bcbb1a2244875e95e14c2e0166afbd11feb20435ea0e3b97891be",
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=base online=0-1 id=1d4f8c4079da59f13dd4fbd452809c2f1a63d5a6f65c64745b7104b03f432259 thread_build=2ec0145dc0344447872cb2483c3a2037fdc2308ae1abc89483af9060dfba4237 cpu=max,-sse4.2 artifact=e73002027d9bcbb1a2244875e95e14c2e0166afbd11feb20435ea0e3b97891be",
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=x86_v2 online=0-1 id=1d4f8c4079da59f13dd4fbd452809c2f1a63d5a6f65c64745b7104b03f432259 thread_build=2ec0145dc0344447872cb2483c3a2037fdc2308ae1abc89483af9060dfba4237 cpu=max artifact=e73002027d9bcbb1a2244875e95e14c2e0166afbd11feb20435ea0e3b97891be"
+      ]
+    },
+    {
+      "source_commit": "b91344f6ace572f639e7edeac42ad3fc4b65e7a5",
+      "run_id": 51022806932,
+      "job_id": 157526845692,
+      "optimize": "ReleaseFast",
+      "url": "https://github.com/passchaos/zev/actions/runs/51022806932/job/157526845692",
+      "steps": {
+        "Build and audit generated hotplug Plans": "success",
+        "Execute Linux CPU hotplug while probing": "success",
+        "Archive x86 CPU hotplug evidence": "success"
+      },
+      "reports": [
+        "thread_hotplug mixed status=passed online=0-1 selected=base process_calls=1 thread_calls=1 force=rejected id=d41d6715831aa3dedad134f8b6124f0bd3be5b34c7c8704b743587ef7d057252 thread_build=5e18b5e669f18aba0e06e08c6511172071c7cef69c85a41feeeb96728c248201 cpu=max artifact=005fa3986634ee245fa3974200cb94c7771ac74bd05c28828a6c6d812353f8f8",
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=base online=0-1 id=d41d6715831aa3dedad134f8b6124f0bd3be5b34c7c8704b743587ef7d057252 thread_build=5e18b5e669f18aba0e06e08c6511172071c7cef69c85a41feeeb96728c248201 cpu=max,-sse4.2 artifact=005fa3986634ee245fa3974200cb94c7771ac74bd05c28828a6c6d812353f8f8",
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=x86_v2 online=0-1 id=d41d6715831aa3dedad134f8b6124f0bd3be5b34c7c8704b743587ef7d057252 thread_build=5e18b5e669f18aba0e06e08c6511172071c7cef69c85a41feeeb96728c248201 cpu=max artifact=005fa3986634ee245fa3974200cb94c7771ac74bd05c28828a6c6d812353f8f8"
+      ]
+    }
+  ]
+}

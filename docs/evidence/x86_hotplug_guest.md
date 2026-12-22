@@ -19,6 +19,8 @@ I/O 回调只决定何时执行内核操作。Zev 始终打开并读取真实 sy
 
 加入异构用例后，`ReleaseSafe` 和 `ReleaseFast` 的 guest 与最终 ISA 检查各 27/27 步通过。三个配置在每个优化等级各完整启动一次，共 72 次实际入口调用，其中两个异构启动各有六次基线和两次 `x86_v2` 调用。所有执行报告关联实际被审计的 guest ELF；CI 复用同一套用例。当前证据覆盖 QEMU 里的 Linux CPU 上下线与不同 vCPU ISA。[执行与审计记录](x86_hotplug_guest/mixed_validation.json) · [ReleaseSafe](x86_hotplug_guest/mixed_ReleaseSafe.json) · [ReleaseFast](x86_hotplug_guest/mixed_ReleaseFast.json)
 
+远端 `dedd05c` 与 `b91344f` 的两档 x86 guest 任务均通过最终 ISA 审计、完整 Linux 启动、CPU 上下线与证据归档。`b91344f` 每档的三个配置对应同一个实际 ELF SHA-256；异构结果同时保留 process 和 thread 的构建 ID。[CI 步骤与公开执行摘要](x86_hotplug_guest/ci.json)
+
 ```sh
 zig build x86-hotplug-guest-artifact test-x86-hotplug-guest-audit \
   -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1
