@@ -1,0 +1,31 @@
+Running as unit: run-u19868.scope; invocation ID: ce2ae619ea044a79ae1d1f59956ecc49
+1/2 root.test_0...OK
+2/2 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK
+All 2 tests passed.
+1/3 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/3 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/3 guard_pages.test.countIf covers every medium starting alignment and final length...OK
+All 3 tests passed.
+1/3 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/3 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/3 guard_pages.test.countIf covers every medium starting alignment and final length...OK
+All 3 tests passed.
+1/2 root.test_0...OK
+2/2 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK
+All 2 tests passed.
+1/3 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/3 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/3 guard_pages.test.countIf covers every medium starting alignment and final length...OK
+All 3 tests passed.
+1/3 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/3 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/3 guard_pages.test.countIf covers every medium starting alignment and final length...OK
+All 3 tests passed.
+1/3 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/3 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/3 guard_pages.test.countIf covers every medium starting alignment and final length...OK
+All 3 tests passed.
+1/3 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/3 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/3 guard_pages.test.countIf covers every medium starting alignment and final length...OK
+All 3 tests passed.

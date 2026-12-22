@@ -51,6 +51,12 @@ noinline fn countLong(comptime D: type, src: []const D.T, comptime predicate: an
     return prefix + (batch_bytes - misses) + countLastGroup(D, src, lead + batch_bytes, predicate);
 }
 
+// Below 1024 bytes, all four chains together count at most 31 misses per lane.
+inline fn mediumMisses(sums: [4]Bytes) usize {
+    const lanes = (sums[0] + sums[1]) + (sums[2] + sums[3]);
+    return @intCast(@reduce(.Add, sumsOfEight(lanes)));
+}
+
 // The final group has 1..128 bytes, with a full last vector available in src.
 inline fn countLastGroup(comptime D: type, src: []const D.T, start: usize, comptime predicate: anytype) usize {
     const len = src.len - start;
@@ -122,6 +128,9 @@ noinline fn countMedium(comptime D: type, src: []const D.T, comptime predicate: 
     if (lead != 0) {
         const first_bits: u32 = @bitCast(predicate(D, D.load(src)).lanes);
         prefix = @popCount(first_bits & ((@as(u32, 1) << @intCast(lead)) - 1));
+    } else if (src.len % group == 0) {
+        // The input consists entirely of aligned four-vector groups.
+        return src.len - mediumMisses(accumulateMisses(D, src, predicate));
     }
     const vectors = (src.len - lead - 1) / D.N;
     const groups = vectors / 4;
@@ -133,8 +142,7 @@ noinline fn countMedium(comptime D: type, src: []const D.T, comptime predicate: 
             sums[i] +%= @intFromBool(!mask.lanes);
         }
     }
-    const lanes = (sums[0] + sums[1]) + (sums[2] + sums[3]);
-    const misses: usize = @intCast(@reduce(.Add, sumsOfEight(lanes)));
+    const misses = mediumMisses(sums);
     const last: u32 = @bitCast(predicate(D, D.load(src[src.len - D.N ..])).lanes);
     return prefix + (vectors * D.N - misses) + @popCount(last >> @as(u5, @truncate(-%aligned.len)));
 }

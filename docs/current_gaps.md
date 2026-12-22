@@ -24,6 +24,8 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 中段优化后，129 字节直接复测达到 `cfe383e` 的 1.201–1.250×。1023 字节自然布局达到最快 Highway 的 1.202–1.337×，1,214 条独立文档行达到 `8375a4e` 的 1.081–1.132×。64 字节对齐的 384 字节输入仅为 `8375a4e` 的 0.878–0.880×。ICUZ 公开计数的 511–513 字节在 CPU 8 两轮测量中方向相反，完整排序元素的区间均跨过持平。[中段双核、偏移与 ICUZ 复验](evidence/count_bytes_medium.md)
 
+完整的 128 字节批次现在可直接归约。对齐的 384 字节为 `b7f9c3f` 的 1.147–1.172×，与更早的 `8375a4e` 直接比较，两核为 1.000× 和 1.058×。在同一条 384 字节真实文档行上，ICUZ 公开计数在 64 字节对齐时两核均为 1.372×，起始地址偏移 1 字节时为 0.954× 和 0.965×。完整排序仍缺少可复现的端到端提升。[完整批次、Rust 文档留出与 ICUZ 公开调用](evidence/count_bytes_groups.md)
+
 ## 原语成本与后续平台扩展
 
 参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。AArch64 LLVM 的 32/64-byte 全宽查表已有多寄存器 TBL 和真实 PNG 索引展开对照。AVX2 的全宽查表和三通道写入在两份缓存内重放达到最快 Highway 对照的 1.27–1.34×。显式 32 位 AVX2 掩码 gather 已在预制词表上验证短行 RGB 展开，并在 i9-13900K 上测量整次 PNG 解码。其他微架构待测。VBMI 已完成 VL 两种配置的最终 ISA 审计，目标执行和硬件吞吐待测。16 字节压缩可显式选择 NEON 路径，通用筛选保留现有实现。通用 compress/expand、gather/scatter、部分 64-bit 高位乘法仍有逐 lane 路径。[NEON 调色板](evidence/palette_lookup.md) · [AVX2 查表](evidence/palette_lookup_x86.md) · [AVX2 RGB 展开](evidence/avx2_rgb_store.md) · [AVX2 短行](evidence/avx2_rgb_gather.md) · [字节压缩](evidence/byte_filter.md)
