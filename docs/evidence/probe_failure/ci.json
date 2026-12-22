@@ -1,0 +1,350 @@
+{
+  "schema": "zev.probe-ownership-ci/1",
+  "run_id": 50955348397,
+  "commit": "3b5a2502fbab3e410fe8f6a4472eac659c5f5f29",
+  "url": "https://github.com/passchaos/zev/actions/runs/50955348397",
+  "jobs": [
+    {
+      "id": 157304547982,
+      "name": "test (ubuntu-latest)",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Kernel generation and dispatch contracts",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Release Plan hot paths without counters",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "x86 self-hosted release Plan hot paths",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Static kernel library instances",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Linux AArch64 HWCAP and specialized execution",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Linux AArch64 release Plan hot paths",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 157304548510,
+      "name": "test (macos-latest)",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "steps": []
+    },
+    {
+      "id": 157304548541,
+      "name": "test (windows-latest)",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Kernel generation and dispatch contracts",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Release Plan hot paths without counters",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "x86 self-hosted release Plan hot paths",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Static kernel library instances",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Linux AArch64 HWCAP and specialized execution",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Linux AArch64 release Plan hot paths",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 157304551025,
+      "name": "benchmark-gate",
+      "status": "completed",
+      "conclusion": "skipped",
+      "steps": []
+    }
+  ],
+  "annotations": {
+    "linux": [
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "hotpath pointer=arm_i8mm length=arm_i8mm boundaries=3 inputs=558 id=fa9425930e09363f1c2abbf1b845d4dc35f894007dda3fb9cafdfd27883dd1a2"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "scalar_abi mode=runtime types=12 cases=15120 profiles=u8:arm_i8mm,i8:arm_i8mm,u16:arm_i8mm,i16:arm_i8mm,u32:arm_i8mm,i32:arm_i8mm,u64:arm_i8mm,i64:arm_i8mm,usize:arm_i8mm,isize:arm_i8mm,f32:arm_i8mm,f64:arm_i8mm backends=stage2_llvm id=549dcdaf92fe7256597c5f472f62ee045cacd7db6c743b0893f0834e03e67769"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "arm_linux hwcap=0x1effffffb hwcap2=0xbff47fc77fff scope=process inputs=4112 id=1ba02365d33d04f3034a95bc8e8e96d93bfbd2b81a16815300530423452ca3a2"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "arm_linux kernel=castagnoli selected=arm_crc32 source=hwcap backend=stage2_llvm calls=1 inputs=4112 id=1ba02365d33d04f3034a95bc8e8e96d93bfbd2b81a16815300530423452ca3a2"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "arm_linux kernel=ieee selected=arm_pmull source=hwcap backend=stage2_llvm calls=1 inputs=4112 id=1ba02365d33d04f3034a95bc8e8e96d93bfbd2b81a16815300530423452ca3a2"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profiles available=0 mode=limited id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profile=x86_v4_vpopcntdq status=unavailable mode=limited id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profile=x86_v4 status=unavailable mode=limited id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profile=x86_v3 status=unavailable mode=limited id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profile=x86_v2 status=unavailable mode=limited id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profiles available=4 mode=native id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profile=x86_v4_vpopcntdq status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profile=x86_v4 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profile=x86_v3 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "profile=x86_v2 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=ffcaf47341e94c13027f378b27431ce3faead816abaf5e6b05a7347002bb90db"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "restricted inputs=8224 mode=limited extras=0 id=e582520db03da638a87fba37901bbb57c2c577b5ca0ef81d38b0607d8e069092"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "restricted inputs=8224 mode=native extras=3 id=e582520db03da638a87fba37901bbb57c2c577b5ca0ef81d38b0607d8e069092"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "hotpath pointer=x86_v3 length=x86_v4 boundaries=4 inputs=558 id=71e5c47b0cbff572267a35ead8b38ec58956113fcf5242f3bc515755ad2351a5"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "hotpath pointer=x86_v3 length=x86_v4 boundaries=4 inputs=558 id=71e5c47b0cbff572267a35ead8b38ec58956113fcf5242f3bc515755ad2351a5"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "archive_package mode=direct reason=no_candidates selected=base inputs=8320 observed=1 id=3679b4d3428be84bae237962acd42d0b37f049469f11c25fc19ef50b4629c691 case=withdrawn"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "archive_package mode=runtime reason=runtime_selected selected=x86_v3 inputs=8320 observed=1 id=64e4fa05458d9b5a5ae0415b4dbfcbcf5067656174136a16737ccf1453e95cf5 case=baseline"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "archive_package mode=direct reason=native_target selected=base inputs=8320 observed=1 id=3dcfabc4d107661f0961386f36b57780f4adfcec5c6288abf2bd30eb9b4ebe38 case=native"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "huffman bytes=65536 single=direct Plan=0 experiment=runtime selected=x86_v3 id=76ef5737df3a60c4557c7cff6f8bcbdd3947284dd154e7f146d1e434f5dcaf16 experiment_id=74a1949a702edc2cb5607cabce979ba0d27f5c025ce00603c26d4da814610a26"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "lexical8 selected=base calls=1 source=cpuid_cpuinfo"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "lexicalMeans selected=x86_v3 calls=1 source=cpuid_cpuinfo"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "castagnoli selected=x86_pclmul calls=1 source=cpuid_cpuinfo"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "ieee selected=x86_pclmul calls=1 source=cpuid_cpuinfo"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "countStarts selected=x86_v3 calls=1 source=cpuid_cpuinfo"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "count=129 ieee=143b38cb crc32c=73e5c531 lexical=9/9 id=39023d4b59af38452b4651b828afd1d67d63d9525dbe0077324ec6948392e6f4"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "packed selected=x86_v3 backend=stage2_llvm inputs=528 id=a4209d6e454ec783e0f6da2c297769665c98dcd48d18ce97d36650cfb499b47e"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "object_backend requested=self_hosted actual=stage2_x86_64 selected=x86_v3 id=8fa75f511ea92cd9f65dc0b0b1ca6474d99a51f4222b8bc9d7fe8b7549778dbf manifest=67264425ae365a916720ca4edd3d944627d8484f530769896ae7f7f13626b26c"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "scalar_abi mode=runtime types=12 cases=15120 profiles=u8:x86_v3,i8:x86_v3,u16:x86_v3,i16:x86_v3,u32:x86_v3,i32:x86_v3,u64:x86_v3,i64:x86_v3,usize:x86_v3,isize:x86_v3,f32:x86_v3,f64:x86_v3 backends=stage2_llvm id=4eb3d59b6347ba216407e5a39cc16e91aa8c0c01c9af67dfa46838e4e25d036d"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "scalar_abi mode=direct types=12 cases=15120 profiles=u8:base,i8:base,u16:base,i16:base,u32:base,i32:base,u64:base,i64:base,usize:base,isize:base,f32:base,f64:base backends=stage2_llvm id=cccb5ae9830feab6de880ebcffdd4ca6453f772a204b318b1328837d1259cf22"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "packed selected=x86_v3 backend=stage2_llvm inputs=528 id=a4209d6e454ec783e0f6da2c297769665c98dcd48d18ce97d36650cfb499b47e"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "object_backend requested=llvm actual=stage2_llvm selected=x86_v3 id=ffffcc9a04d00f7a912527838be15d7968ccd2953c301165aec9243a79de6f23 manifest=69c5c26f5243d017c6c291fe755b7dd06a8260674504cb11d6cd72d78765f6fa"
+      }
+    ],
+    "windows": [
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "archive_package mode=direct reason=unsupported_platform selected=base inputs=8320 observed=1 id=ebd2ed2562a2302765e70d172563652f8cf657c477f09409f3cd8755034af44e case=withdrawn"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "archive_package mode=direct reason=unsupported_platform selected=base inputs=8320 observed=1 id=8b9c95b40cabe1000aa42e181f6cd6ba61285521eb93b6d4ea52a051badefb93 case=baseline"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "archive_package mode=direct reason=native_target selected=base inputs=8320 observed=1 id=c67c3dd51819ab19025fa96ffc6d906585cdf0c2a699db129b3e5d998d63f28e case=native"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "huffman bytes=65536 single=direct Plan=0 experiment=direct selected=base id=332ef629031d78e0c84c1d6e5a46d346add661f9120dead427476c84fd1b20ef experiment_id=81e8355f38cff06c1ad081eb481990182bc6349a52aec616d2793b1c5229e526"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "lexical8 selected=base calls=1 source=baseline"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "lexicalMeans selected=base calls=1 source=baseline"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "castagnoli selected=base calls=1 source=baseline"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "ieee selected=base calls=1 source=baseline"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "countStarts selected=base calls=1 source=baseline"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "count=129 ieee=143b38cb crc32c=73e5c531 lexical=9/9 id=59c4419d6d0ae1b74fa8d5b2cca55e6ccdb5ea2bc739eabb4b07389537142f90"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "scalar_abi mode=direct types=12 cases=15120 profiles=u8:base,i8:base,u16:base,i16:base,u32:base,i32:base,u64:base,i64:base,usize:base,isize:base,f32:base,f64:base backends=stage2_llvm id=017122ed767faf629f6844ba29b8fed02117446bcafc57f9517b65cbc811f301"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "scalar_abi mode=direct types=12 cases=15120 profiles=u8:base,i8:base,u16:base,i16:base,u32:base,i32:base,u64:base,i64:base,usize:base,isize:base,f32:base,f64:base backends=stage2_llvm id=c285ab32dc90124102bbdf82566eeb2ad65908a536bd027b0c5527ce588f8529"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "packed selected=base backend=stage2_llvm inputs=528 id=c8520eb72eb1a93d69229b563aaac244243cef3fe986d3507e6fca2f2c7980da"
+      },
+      {
+        "annotation_level": "notice",
+        "title": "Zev workload execution",
+        "message": "object_backend requested=llvm actual=stage2_llvm selected=base id=4e6be802400303cd98619ce620b9e71ce4f898db5ac35b4e08f66f1aaf40bc94 manifest=5fb12aebc690876ac6d8df32d21c00e7bf6536ff7f3551474578621effd715d8"
+      }
+    ]
+  },
+  "scope": "Linux and Windows complete jobs succeeded. macOS job cancelled because hosted Runner was not acquired; the workflow is not fully passing."
+}
