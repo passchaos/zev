@@ -15,3 +15,5 @@ x86_64 Linux musl 与 AArch64 Linux musl 的完整矩阵分别为 20/20 编译/�
 `test-scalar-abi` 纳入三平台 CI 与当前 `release-gate`。`test-scalar-abi-compile` 只编译与链接；`scalar-abi-artifacts` 提供可独立执行的两个测试产物。Linux AArch64 CI 使用 `qemu-aarch64 -cpu max` 执行基线消费产物，确认 Linux HWCAP 计划的具体 ABI。
 
 [d701b61 CI](https://github.com/passchaos/zev/actions/runs/50937799927) 的 `Complete scalar ABI matrix` 步骤已在 Linux、macOS 和 Windows 三个 native 平台全部通过；Linux 完整任务及独立 AArch64 QEMU ABI 步骤也已通过，见 [ci.json](scalar_abi/ci.json)。公开注释实际记录 x86_v3 与 arm_i8mm 命中，但逐类型报告只保留部分条目；macOS/Windows 完整任务在当前快照中仍未完成。
+
+报告器现将每个产物的全部类型选档、后端和案例数合成一条注释，避免逐类型输出占满注释额度。3 项报告测试及本机真实 ABI 执行验证通过；两条聚合注释各保留 12 种类型、15,120 组计划案例、f32/f64 选档和实际构建身份，见 [reporting_validation.json](scalar_abi/reporting_validation.json)。该报告格式仍待新 CI。

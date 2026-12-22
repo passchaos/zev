@@ -64,6 +64,7 @@ jobs:
           python tools/test_disassembly_bounds.py
           python tools/test_symbol_companion.py
           python tools/test_comparison_stats.py
+          python tools/test_report_ci.py
       - name: Kernel objects and linked ISA audit
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-kernels-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
