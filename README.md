@@ -10,6 +10,17 @@
 
 额外原语与直接 ISA 接口见 [intrinsics 说明](docs/intrinsics.md)。可移植层包含位计数、移位/旋转、宽化、饱和、运行时字节查表、高位乘法、平均值、ties-to-even 舍入与饱和数值转换；直接层包含 x86 PCLMULQDQ/PSHUFB/SSE2 整数操作，以及 AArch64 PMULL、CRC、UDOT/SDOT、TBL。普通切片消费示例见 [examples/intrinsics.zig](examples/intrinsics.zig)。
 
+## 获取依赖
+
+在新的消费项目中初始化构建根，再获取已验证的 Git 快照。Zig 会将 URL 与实际包哈希写入 `build.zig.zon`；版本更新时替换所选提交即可。
+
+```sh
+zig init
+zig fetch --save=zev https://github.com/passchaos/zev/archive/ab317604ba17ef26a69c425590bf1cb899dffbce.tar.gz
+```
+
+普通模块通过 `dep.module("zev")` 导入，构建 API 通过 `@import("zev")` 使用，见下方示例。原版 Zig 0.16 的包缓存位于消费项目的 `zig-pkg`；库可直接从该缓存构建。公开归档与本地 Git 归档的同哈希、独立消费及撤销候选验证见 [archive_package.md](docs/evidence/archive_package.md)，各平台的构建、执行、ISA 与性能范围见 [platforms.md](docs/platforms.md)。
+
 ## 写一个普通 Zig 内核
 
 ```zig
@@ -91,6 +102,7 @@ const report = ops.explain(.countStarts, 128);
 zig build test-core --summary all
 zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels-package -j1 --summary all
+zig build test-kernels-archive -j1 --summary all
 zig build test-scalar-abi -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-workloads test-workloads-audit -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels-static-strip -Doptimize=ReleaseFast -j1 --summary all

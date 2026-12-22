@@ -1,0 +1,24 @@
+{
+  "schema": "zev.archive-package-gate/1",
+  "status": "passed",
+  "build_steps": {
+    "passed": 2,
+    "total": 2
+  },
+  "cases": [
+    "native",
+    "baseline",
+    "withdrawn"
+  ],
+  "inputs": 24960,
+  "archive_commit": "ab317604ba17ef26a69c425590bf1cb899dffbce",
+  "package_hash": "zev-0.1.0-8uUgx2dVFwEoT_YWWVYCNendS0rue0YkFrPKBEwzZ9IR",
+  "command": [
+    "zig",
+    "build",
+    "test-kernels-archive",
+    "-j1",
+    "--summary",
+    "all"
+  ]
+}

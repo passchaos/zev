@@ -8,4 +8,6 @@
 
 本机 Debug/ReleaseSafe 的 18/18 dispatch 测试均通过，包含混合能力 CPU、稀疏在线范围、遗漏/额外 CPU、重复/重叠范围、缺失/重复 flags 和原有选择器性质。x86 ReleaseSafe 的四个独立档位、基线探测器和最终程序 ISA 审计为 24/24 步骤通过；实际产物摘要已与报告核对，XGETBV 保留一个经过守卫的调用边，真实低报负例仍被拒绝。命令、源码摘要和报告见 [validation.json](cpu_snapshot/validation.json) 与 [isa.json](cpu_snapshot/isa.json)。
 
-本机为 macOS AArch64，改后的 Linux x86 探测器未在本机执行，仍待新 CI 的原生与 qemu64 验证。这只加强本次冷启动读取的完整性和稳定性；计划创建后的 CPU 热插拔、亲和性或许可变化仍要求调用方重新 probe/resolve，不能据前后两次读取宣称永久拓扑保证。线程绑定与 SVE/RVV VL 状态也仍在完整目标清单中。
+本机为 macOS AArch64，改后的 Linux x86 探测器未在本机执行。[ab31760 CI](https://github.com/passchaos/zev/actions/runs/50939934945) 的 Linux 完整任务已通过；四个额外档位各实际执行 4,112 组输入并检查计数，qemu64 全部拒绝强选，基线受限程序也通过，见 [ci.json](cpu_snapshot/ci.json)。原生额外档位能够被真实 Host 准入，要求新的完整在线快照成功建立 process 保证。
+
+这只加强本次冷启动读取的完整性和稳定性；计划创建后的 CPU 热插拔、亲和性或许可变化仍要求调用方重新 probe/resolve，不能据前后两次读取宣称永久拓扑保证。线程绑定与 SVE/RVV VL 状态也仍在完整目标清单中。

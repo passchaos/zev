@@ -1,0 +1,83 @@
+{
+  "schema": "zev.archive-package/1",
+  "status": "passed",
+  "commit": null,
+  "zig": "0.16.0",
+  "archive_sha256": "cb995a94e324fbf7e88f73f8c3a44f2b731ee5c53cd45679c21cb45b24cdd02b",
+  "archive_origin": "provided_file",
+  "expected_package_hash": "zev-0.1.0-8uUgx2dVFwEoT_YWWVYCNendS0rue0YkFrPKBEwzZ9IR",
+  "archive_bytes": 8272887,
+  "package_hash": "zev-0.1.0-8uUgx2dVFwEoT_YWWVYCNendS0rue0YkFrPKBEwzZ9IR",
+  "dependency_kind": "url_and_zig_hash",
+  "fetched_cache_isolated": true,
+  "package_cache_layout": "consumer/zig-pkg/<hash>",
+  "business_source_sha256": "9acda28cd82428a4b560e2cd718937effbd4c7712d87c6651e4ad49d0fa0d5bf",
+  "results": [
+    {
+      "case": "native",
+      "mode": "direct",
+      "reason": "native_target",
+      "selected": "base",
+      "inputs": 8320,
+      "observed": 1,
+      "build_id": "bc2c4029f320db2e5a0acc0e25ee74f05dd56522abec57d7a2da6094e89822b1",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "--global-cache-dir",
+        "/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-archive-consumer-l4grz6j3/compiler-cache",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all",
+        "-Dcpu=native"
+      ],
+      "output": "archive_package mode=direct reason=native_target selected=base inputs=8320 observed=1 id=bc2c4029f320db2e5a0acc0e25ee74f05dd56522abec57d7a2da6094e89822b1\nBuild Summary: 14/14 steps succeeded\ninstall success\n+- run exe consumer success 382ms\n   +- compile exe consumer ReleaseSafe native success 4s MaxRSS:343M\n      +- WriteFile e5db6777a805800048ac077a/plan.zig success\n      +- WriteFile cdceb27f5a91a5c6a9c4e9e4/plan.zig success\n      +- run exe zev-build-identity success 435ms\n      |  +- compile exe zev-build-identity ReleaseFast native success 4s MaxRSS:328M\n      |  +- WriteFile configuration.txt success\n      |  +- WriteFile configuration.txt (reused)\n      |  +- compile obj zev-e5db6777a805800048ac077a-identity-base ReleaseSafe native success 420ms MaxRSS:112M\n      |     +- WriteFile base_identity.zig success\n      +- run exe zev-build-identity success 160ms\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-cdceb27f5a91a5c6a9c4e9e4-identity-base ReleaseSafe native success 415ms MaxRSS:111M\n            +- WriteFile base_identity.zig success\n\n"
+    },
+    {
+      "case": "baseline",
+      "mode": "runtime",
+      "reason": "runtime_selected",
+      "selected": "arm_i8mm",
+      "inputs": 8320,
+      "observed": 1,
+      "build_id": "8a9f8de3419d32025958717e295beaa0b014a395ebe4f3e06cf7769f28399b59",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "--global-cache-dir",
+        "/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-archive-consumer-l4grz6j3/compiler-cache",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all",
+        "-Dcpu=baseline"
+      ],
+      "output": "archive_package mode=runtime reason=runtime_selected selected=arm_i8mm inputs=8320 observed=1 id=8a9f8de3419d32025958717e295beaa0b014a395ebe4f3e06cf7769f28399b59\nBuild Summary: 20/20 steps succeeded\ninstall success\n+- run exe consumer success 394ms\n   +- compile exe consumer ReleaseSafe native-native success 4s MaxRSS:350M\n      +- WriteFile e5db6777a805800048ac077a/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev-e5db6777a805800048ac077a-arm_i8mm ReleaseSafe native-native success 320ms MaxRSS:111M\n      |  +- WriteFile e5db6777a805800048ac077a/arm_i8mm.zig success\n      +- compile obj zev-e5db6777a805800048ac077a-arm_i8mm ReleaseSafe native-native (+1 more reused dependencies)\n      +- WriteFile cdceb27f5a91a5c6a9c4e9e4/plan.zig success\n      +- WriteFile success\n      +- compile obj zev-cdceb27f5a91a5c6a9c4e9e4-arm_i8mm ReleaseSafe native-native success 319ms MaxRSS:111M\n      |  +- WriteFile cdceb27f5a91a5c6a9c4e9e4/arm_i8mm.zig success\n      +- compile obj zev-cdceb27f5a91a5c6a9c4e9e4-arm_i8mm ReleaseSafe native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity success 10ms\n      |  +- compile exe zev-build-identity ReleaseFast native cached 260ms MaxRSS:31M\n      |  +- WriteFile configuration.txt success\n      |  +- WriteFile configuration.txt (reused)\n      |  +- compile obj zev-e5db6777a805800048ac077a-identity-base ReleaseSafe native-native cached 206ms MaxRSS:31M\n      |  |  +- WriteFile base_identity.zig cached\n      |  +- compile obj zev-e5db6777a805800048ac077a-arm_i8mm ReleaseSafe native-native (+1 more reused dependencies)\n      +- run exe zev-build-identity success 10ms\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-cdceb27f5a91a5c6a9c4e9e4-identity-base ReleaseSafe native-native cached 199ms MaxRSS:31M\n         |  +- WriteFile base_identity.zig cached\n         +- compile obj zev-cdceb27f5a91a5c6a9c4e9e4-arm_i8mm ReleaseSafe native-native (+1 more reused dependencies)\n\n"
+    },
+    {
+      "case": "withdrawn",
+      "mode": "direct",
+      "reason": "no_candidates",
+      "selected": "base",
+      "inputs": 8320,
+      "observed": 1,
+      "build_id": "5a42584ef1d4f7e1bb40e17f6c53f18f652f806c8f2a1d58371b136f3eb5a717",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "--global-cache-dir",
+        "/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-archive-consumer-l4grz6j3/compiler-cache",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all",
+        "-Dcpu=baseline"
+      ],
+      "output": "archive_package mode=direct reason=no_candidates selected=base inputs=8320 observed=1 id=5a42584ef1d4f7e1bb40e17f6c53f18f652f806c8f2a1d58371b136f3eb5a717\nBuild Summary: 14/14 steps succeeded\ninstall success\n+- run exe consumer success 385ms\n   +- compile exe consumer ReleaseSafe native-native success 4s MaxRSS:343M\n      +- WriteFile e5db6777a805800048ac077a/plan.zig success\n      +- WriteFile cdceb27f5a91a5c6a9c4e9e4/plan.zig success\n      +- run exe zev-build-identity success 10ms\n      |  +- compile exe zev-build-identity ReleaseFast native cached 297ms MaxRSS:31M\n      |  +- WriteFile configuration.txt success\n      |  +- WriteFile configuration.txt (reused)\n      |  +- compile obj zev-e5db6777a805800048ac077a-identity-base ReleaseSafe native-native cached 217ms MaxRSS:31M\n      |     +- WriteFile base_identity.zig cached\n      +- run exe zev-build-identity success 10ms\n         +- compile exe zev-build-identity ReleaseFast native (reused)\n         +- WriteFile configuration.txt success\n         +- WriteFile configuration.txt (reused)\n         +- compile obj zev-cdceb27f5a91a5c6a9c4e9e4-identity-base ReleaseSafe native-native cached 225ms MaxRSS:31M\n            +- WriteFile base_identity.zig cached\n\n"
+    }
+  ],
+  "scope": "native target execution from a fetched Git source archive; no publication or throughput claim",
+  "download_url": "https://codeload.github.com/passchaos/zev/tar.gz/ab317604ba17ef26a69c425590bf1cb899dffbce",
+  "source_commit_verified_by_matching_package_hash": "ab317604ba17ef26a69c425590bf1cb899dffbce"
+}

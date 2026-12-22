@@ -53,6 +53,9 @@ jobs:
       - name: Independent kernel package and mode checks
         timeout-minutes: 10
         run: zig build test-kernels-package --summary all -j1
+      - name: Fetched archive package and optimization withdrawal
+        timeout-minutes: 10
+        run: python tools/report_ci.py -- zig build test-kernels-archive -j1 --summary all
       - name: Install ISA decoder
         run: python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
       - name: Install LLVM instruction tools

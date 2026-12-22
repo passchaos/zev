@@ -44,6 +44,10 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     release_compile_step.dependOn(&signed_release.step);
     const package_check = b.addSystemCommand(&.{ "python3", "tools/check_kernel_package.py", "--zig", b.graph.zig_exe, "--repo", b.build_root.path orelse "." });
     package_step.dependOn(&package_check.step);
+    const archive_step = b.step("test-kernels-archive", "Fetch a source archive and run isolated native, baseline and withdrawn consumers");
+    const archive_check = b.addSystemCommand(&.{ "python3", "tools/check_archive_package.py", "--zig", b.graph.zig_exe, "--repo", b.build_root.path orelse "." });
+    archive_check.setCwd(b.path("."));
+    archive_step.dependOn(&archive_check.step);
     const compile_step = b.step("test-kernels-compile", "Compile and link generated kernels without running target code");
     const audit_step = b.step("test-kernels-audit", "Audit object and final artifact ISA requirements");
     const artifacts_step = b.step("kernel-audit-artifacts", "Install kernel audit executables");

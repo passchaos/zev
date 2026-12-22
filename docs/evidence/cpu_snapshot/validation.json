@@ -6,7 +6,7 @@
   "native_release_safe": "passed: 18/18 tests, 3/3 build steps",
   "x86_release_safe_compile_and_isa": "passed: 24/24 build steps",
   "isa": "isa.json",
-  "x86_runtime": "not_run: changed probe pending new CI",
+  "x86_runtime": "passed: ab31760 native and qemu64 execution",
   "sources": {
     "src/dispatch/cpuinfo.zig": "39c40b1b2bfa2a1f92d25983ad617ba62f31e5156919e1f3b02177f90d40fd9d",
     "src/dispatch/x86_probe.zig": "9569b8c4f630f88306c16d1d092ccf11bbee16bed36774304813e63bc020bc9a",
@@ -52,5 +52,6 @@
       "--prefix",
       "/tmp/zev-cpu-snapshot"
     ]
-  ]
+  ],
+  "ci": "ci.json"
 }

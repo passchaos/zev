@@ -1,0 +1,20 @@
+# 平台状态与证据范围
+
+以下状态分别记录构建、实际执行、指令隔离与性能，不将它们合成一个“平台已通过”。完整目标继续由 [implementation.md](implementation.md) 追踪。
+
+| 目标与范围 | 构建与实际执行 | 指令与准入验证 | 性能状态 |
+|---|---|---|---|
+| x86-64 Linux，ReleaseSafe 通用发行 | baseline、v2/v3/v4/VPOPCNTDQ、独立 PCLMUL/SSE4.2、LLVM/自托管对象均已构建；原生与 qemu64 有实际命中/回退证据 | 对象与最终程序、裁剪、ELF LTO 和 XGETBV 守卫已审计；完整在线 CPU 快照在 ab31760 原生和 qemu64 执行通过 | 有 count/CRC/lexical/Huffman 对照；冻结 count 复验保留基线，其他部署分布仍待复验 |
+| x86-64 严格 baseline，Debug | 核心与对象可构建并有原生行为验证 | 原版 Zig 0.16 的部分 compiler_rt TZCNT 超过严格基线，本批完整程序审计拒绝 | 不作为已认证 Debug 发行配置 |
+| AArch64 macOS，本机 | 核心、direct/runtime、全部标准标量 ABI、真实工作负载与归档消费实际执行通过 | sysctl、PMULL/CRC/DotProd/TBL、对象和最终程序已验证；Mach-O 消费方 LTO 被原版 Zig 拒绝 | 有真实库对照和负证据；默认策略按各入口保留已验证的基线 |
+| AArch64 Linux，QEMU | Debug 核心、HWCAP/auxv、PMULL/CRC 的 4,112 组输入和完整标量 ABI 已实际执行 | 基线与专用对象、最终产物已审计；HWCAP 来源及实际入口计数已核对 | 未测硬件吞吐；QEMU 只提供行为证据 |
+| RISC-V 64 Linux，QEMU | Debug 核心及窄整数移位/平均值回归实际执行通过；ReleaseSafe 扩展编译通过 | 当前使用固定宽度语义；RVV 专用对象和 runtime 准入尚未开放 | 未测硬件吞吐 |
+| Wasm32 WASI，scalar / simd128 | 两个模块独立交付，三个优化等级有执行证据；32 位标准标量 ABI 实际通过 | scalar 在禁用 SIMD 的引擎中执行；SIMD 模块在禁用 SIMD 时于实例化前被拒绝 | 未作为其他 CPU 的吞吐证据 |
+| Windows native CI | 核心、intrinsics、标准标量 ABI、独立消费包、静态库和真实 Huffman 已执行 | 当前 auto 使用 direct；runtime 探测与 PE 最终 ISA 审计尚未开放 | 未完成 Windows 部署性能准入 |
+| SVE/SVE2 与 RVV 可伸缩专用后端 | 尚未实现；现有 `Block` 保持编译期固定 lane | OS 许可、线程 VL 和绑定线程的专用计划仍待实现 | 未验证 |
+
+baseline 是部署承诺。需要通用发行时，消费程序自身也按相应目标的 baseline 构建；`-Dcpu=native` 面向已知部署 CPU。`Manifest` 与 `Plan.explain` 给出实际模式、选档、后端和拒绝原因。
+
+已有额外档位包含可校准的实现；默认裸签名保留基线，明确的 `cases` 决定编入与性能分界。删除某个 case 或使用 `deny` 即可撤销该优化，算法的 `requires_len` 保持原有安全约束。归档消费测试在同一份业务源码上验证 native、baseline 与清空候选三种配置，见 [archive_package.md](evidence/archive_package.md)。
+
+主要证据：[profile_execution.md](evidence/profile_execution.md)、[cpu_snapshot.md](evidence/cpu_snapshot.md)、[object_backends.md](evidence/object_backends.md)、[arm_linux_execution.md](evidence/arm_linux_execution.md)、[riscv_shift.md](evidence/riscv_shift.md)、[wasm_modules.md](evidence/wasm_modules.md)、[scalar_abi.md](evidence/scalar_abi.md)。性能准入详见各工作负载证据与设计 §7.2。

@@ -16,4 +16,4 @@ x86_64 Linux musl 与 AArch64 Linux musl 的完整矩阵分别为 20/20 编译/�
 
 [d701b61 CI](https://github.com/passchaos/zev/actions/runs/50937799927) 的 `Complete scalar ABI matrix` 步骤已在 Linux、macOS 和 Windows 三个 native 平台全部通过；Linux 完整任务及独立 AArch64 QEMU ABI 步骤也已通过，见 [ci.json](scalar_abi/ci.json)。公开注释实际记录 x86_v3 与 arm_i8mm 命中，但逐类型报告只保留部分条目；macOS/Windows 完整任务在当前快照中仍未完成。
 
-报告器现将每个产物的全部类型选档、后端和案例数合成一条注释，避免逐类型输出占满注释额度。3 项报告测试及本机真实 ABI 执行验证通过；两条聚合注释各保留 12 种类型、15,120 组计划案例、f32/f64 选档和实际构建身份，见 [reporting_validation.json](scalar_abi/reporting_validation.json)。该报告格式仍待新 CI。
+报告器现将每个产物的全部类型选档、后端和案例数合成一条注释，避免逐类型输出占满注释额度。3 项报告测试及本机真实 ABI 执行验证通过；两条聚合注释各保留 12 种类型、15,120 组计划案例、f32/f64 选档和实际构建身份，见 [reporting_validation.json](scalar_abi/reporting_validation.json)。ab31760 的 Linux/Windows 完整任务和聚合注释已通过，Linux 原生 x86_v3、QEMU AArch64 arm_i8mm 与 Windows direct 均保留全部类型选档，见 [reporting_ci.json](scalar_abi/reporting_ci.json)。
