@@ -7,17 +7,127 @@
 static_assert(HWY_TARGET == HWY_AVX2, "Build the x86 comparison for Highway AVX2");
 #endif
 
+template <class D, class V>
+static HWY_INLINE auto KeepBytes(D d, V value) {
+  namespace hn = hwy::HWY_NAMESPACE;
+  const auto space = hn::Or(hn::Eq(value, hn::Set(d, 32)),
+                            hn::Le(hn::Sub(value, hn::Set(d, 9)), hn::Set(d, 4)));
+  return hn::Not(space);
+}
+
+#if defined(__x86_64__)
+static HWY_INLINE void CopyShortPrefix(const uint8_t* input, uint8_t* output,
+                                       size_t count) {
+  if (count >= 4) {
+    std::memcpy(output, input, 4);
+    std::memcpy(output + count - 4, input + count - 4, 4);
+  } else if (count >= 2) {
+    std::memcpy(output, input, 2);
+    std::memcpy(output + count - 2, input + count - 2, 2);
+  } else if (count != 0) {
+    *output = *input;
+  }
+}
+
+struct ShortPermutations {
+  uint8_t indices[128][8];
+};
+
+static constexpr ShortPermutations MakeShortPermutations() {
+  ShortPermutations table{};
+  for (size_t bits = 0; bits < 128; ++bits) {
+    size_t slot = 0;
+    for (size_t lane = 0; lane < 7; ++lane) {
+      if ((bits & (1u << lane)) != 0) {
+        table.indices[bits][slot++] = static_cast<uint8_t>(lane);
+      }
+    }
+    for (; slot < 8; ++slot) table.indices[bits][slot] = 255;
+  }
+  return table;
+}
+
+static HWY_INLINE size_t FilterShortBytes(const uint8_t* input, size_t length,
+                                          uint8_t* output, size_t capacity,
+                                          size_t* consumed) {
+  namespace hn = hwy::HWY_NAMESPACE;
+  const hn::CappedTag<uint8_t, 16> d;
+  const hn::CappedTag<uint32_t, 4> d32;
+  alignas(16) static constexpr uint8_t kLoadControls[4][16] = {
+      {0, 1, 2, 3},
+      {0, 1, 2, 3, 7},
+      {0, 1, 2, 3, 6, 7},
+      {0, 1, 2, 3, 5, 6, 7},
+  };
+  uint32_t head;
+  uint32_t tail;
+  std::memcpy(&head, input, 4);
+  std::memcpy(&tail, input + length - 4, 4);
+
+  const auto words = hn::InsertLane(hn::InsertLane(hn::Zero(d32), 0, head), 1, tail);
+  const auto values = hn::TableLookupBytes(
+      hn::BitCast(d, words), hn::Load(d, kLoadControls[length - 4]));
+  const auto selected = static_cast<uint32_t>(hn::BitsFromMask(d, KeepBytes(d, values)));
+  if (selected == 0) {
+    *consumed = length;
+    return 0;
+  }
+  if (selected == 0xffff) {
+    const size_t copied = length < capacity ? length : capacity;
+    CopyShortPrefix(input, output, copied);
+    *consumed = copied;
+    return copied;
+  }
+
+  uint32_t kept = selected & ((1u << length) - 1);
+  const size_t first = hwy::Num0BitsBelowLS1Bit_Nonzero32(kept);
+  if (capacity == 0) {
+    *consumed = first;
+    return 0;
+  }
+  const uint32_t after_first = kept & (kept - 1);
+  if (after_first == 0 || capacity == 1) {
+    *output = input[first];
+    *consumed = after_first == 0 ? length : hwy::Num0BitsBelowLS1Bit_Nonzero32(after_first);
+    return 1;
+  }
+
+  size_t copied = hwy::PopCount(kept);
+  *consumed = length;
+  if (copied > capacity) {
+    uint32_t remaining = kept;
+    for (size_t n = 0; n < capacity; ++n) remaining &= remaining - 1;
+    *consumed = hwy::Num0BitsBelowLS1Bit_Nonzero32(remaining);
+    kept ^= remaining;
+    copied = capacity;
+  }
+
+  static constexpr auto kPermutations = MakeShortPermutations();
+  const hn::CappedTag<uint8_t, 8> d8;
+  const hn::CappedTag<uint64_t, 1> d64;
+  const auto packed = hn::TableLookupBytes(
+      hn::LowerHalf(d8, values), hn::LoadU(d8, kPermutations.indices[kept]));
+  uint64_t word = hn::GetLane(hn::BitCast(d64, packed));
+  if (copied >= 4) {
+    std::memcpy(output, &word, 4);
+    word >>= (copied - 4) * 8;
+    std::memcpy(output + copied - 4, &word, 4);
+  } else {
+    std::memcpy(output, &word, 2);
+    word >>= (copied - 2) * 8;
+    std::memcpy(output + copied - 2, &word, 2);
+  }
+  return copied;
+}
+#endif
+
 template <size_t MaxLanes, bool Scratch = false>
 static size_t Filter(const uint8_t* input, size_t length, uint8_t* output,
                      size_t capacity, size_t* consumed) {
   namespace hn = hwy::HWY_NAMESPACE;
   const hn::CappedTag<uint8_t, MaxLanes> d;
   const size_t lanes = hn::Lanes(d);
-  const auto keep_bytes = [d](auto value) {
-    auto space = hn::Or(hn::Eq(value, hn::Set(d, 32)),
-                        hn::Le(hn::Sub(value, hn::Set(d, 9)), hn::Set(d, 4)));
-    return hn::Not(space);
-  };
+  const auto keep_bytes = [d](auto value) { return KeepBytes(d, value); };
   size_t i = 0;
   size_t written = 0;
 #if defined(__x86_64__)
@@ -104,6 +214,19 @@ static size_t Filter(const uint8_t* input, size_t length, uint8_t* output,
 #endif
     }
   }
+#if defined(__x86_64__)
+  if constexpr (MaxLanes == 32 && Scratch) {
+    const size_t tail_length = length - i;
+    if (tail_length >= 4 && tail_length < 8) {
+      size_t tail_consumed;
+      const size_t copied = FilterShortBytes(input + i, tail_length,
+                                             output + written, capacity - written,
+                                             &tail_consumed);
+      *consumed = i + tail_consumed;
+      return written + copied;
+    }
+  }
+#endif
   for (; i < length; ++i) {
     const uint8_t byte = input[i];
     if (byte == 32 || (byte >= 9 && byte <= 13)) continue;
