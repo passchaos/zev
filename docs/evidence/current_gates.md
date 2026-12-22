@@ -2,7 +2,7 @@
 
 原 `release-gate` 的性能依赖实际运行 `bench/prototype.zig`，可能让历史原型成绩被误认为新库证据。现在历史命令明确命名为 `prototype-bench`、`prototype-bench-matrix`、`prototype-bench-gate` 和 `prototype-release-gate`，原型代码与历史证据保留。
 
-当前 `bench-gate` 从原始归档重新验证冻结 count 和两种 Vort CRC 策略。`release-gate` 纳入新库核心、内核生成、ABI 负例、纯选择器、外部包、静态库、真实负载、Wasm 双模块实际运行、支持平台的最终 ISA 审计和标签一致性。`publish-gate` 额外要求可验证的签名标签。[Vort CRC 记录](vort_crc_calibration.md)
+当前 `bench-gate` 从原始归档重新验证冻结 count、两种 Vort CRC 和 Hetu lexical 策略。`release-gate` 纳入新库核心、内核生成、ABI 负例、纯选择器、外部包、静态库、真实负载、Wasm 双模块实际运行、支持平台的最终 ISA 审计和标签一致性。`publish-gate` 额外要求可验证的签名标签。[Vort CRC](vort_crc_calibration.md) · [Hetu lexical](hetu_lexical_calibration.md)
 
 当前策略归档的结论是保留基线，门禁不把拒绝的候选提升为默认，也不把 count 场景证据当成其他内核或整个设计的完成证据。`docs/implementation.md` 的剩余要求仍然成立。
 
@@ -12,7 +12,7 @@ CI 的 `release-evidence` 现要求原生、线程、SVE、RVV 和 x86 完整 gu
 
 CI 的实际失败现已能够通过公开注释定位：046dd33 的 Linux 失败是缺少 llvm-objdump；36f57d7 已推进到裁剪文件审计，但 ELF 文件类型被节类型覆盖造成误判。Windows 静态库已经通过，标签 smoke 的未引用参数被 shell 拆成 `-Drelease-tag=v0 .1.0`。50888b2 修正这两项原因，具体证据与本机工具限制见 [ci_platform_fixes.md](ci_platform_fixes.md)。修正后的远端结果仍待确认。
 
-词向量真实库对照已归档，并由 `tools/check_lexical_evidence.py` 从原始记录复算。该证据覆盖正确性、独立消费程序 ISA 审计与合成形状性能；冻结真实 Hetu 分布复验仍为 not_run，因此没有进入默认策略准入，也不将它当成整个设计的完成证据。
+词向量的首批合成形状对照由 `tools/check_lexical_evidence.py` 复算。后续冻结 Hetu 复验使用真实 BF16 权重、完整 Plan 和互斥的训练/留出请求，已验证并保留默认基线。[Hetu 复验](hetu_lexical_calibration.md)
 
 CRC 首批合成对照由 `tools/check_crc_evidence.py` 复算。早期在 AArch64 上已记录单版本 table 路径的差距，后续 PMULL/CRC 对象和冻结的 Vort 留出复验见各自证据。这里的旧样本不参与新策略选择。
 

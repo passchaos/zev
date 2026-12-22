@@ -6,6 +6,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     const highway = b.option([]const u8, "comparison-highway-archive", "Real Highway comparison archive");
     const native_highway = b.option([]const u8, "comparison-highway-native", "Native Highway comparison object");
     const fearless = b.option([]const u8, "comparison-fearless-archive", "Real Fearless comparison archive");
+    const lexical_replay = b.option(bool, "comparison-lexical-replay", "Test a fixed-eight-column object over frozen Hetu spans") orelse false;
     @import("crc_comparison.zig").add(b, target, optimize, highway, native_highway, preferred);
     const step = b.step("comparison-artifact", "Install the host-only real-library workload comparison executable");
     if (highway == null or native_highway == null or fearless == null) {
@@ -66,7 +67,11 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     exe.root_module.addObjectFile(.{ .cwd_relative = fearless.? });
     exe.root_module.linkSystemLibrary("c++", .{});
     step.dependOn(&b.addInstallArtifact(exe, .{}).step);
-    addLexical(b, dep, baseline, native_target, optimize, native_zev, config, highway.?, native_highway.?, fearless.?);
+    if (lexical_replay) {
+        addLexical(b, dep, baseline, native_target, optimize, native_zev, config, highway.?, native_highway.?, fearless.?, true, preferred);
+    } else {
+        addLexical(b, dep, baseline, native_target, optimize, native_zev, config, highway.?, native_highway.?, fearless.?, false, null);
+    }
     const sizes = b.step("comparison-size-artifacts", "Install matching direct/runtime consumers for code-size comparison");
     for ([_]@import("../dispatch/model.zig").Mode{ .direct, .runtime }) |mode| {
         const sized = kernels.addKernels(b, dep, .{ .name = b.fmt("comparison-size-{s}", .{@tagName(mode)}), .source = b.path("bench/comparison/kernels.zig"), .target = baseline, .optimize = optimize, .mode = mode, .imports = &.{.{ .name = "counter", .module = counter }} }, .{
@@ -84,11 +89,17 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     }
 }
 
-fn addLexical(b: *std.Build, dep: *std.Build.Dependency, baseline: std.Build.ResolvedTarget, native_target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, native_zev: *std.Build.Module, config: *std.Build.Step.Options, highway: []const u8, native_highway: []const u8, fearless: []const u8) void {
+fn addLexical(b: *std.Build, dep: *std.Build.Dependency, baseline: std.Build.ResolvedTarget, native_target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, native_zev: *std.Build.Module, config: *std.Build.Step.Options, highway: []const u8, native_highway: []const u8, fearless: []const u8, comptime replay: bool, comptime preferred: ?usize) void {
     const signature = fn ([]const u16, []const u32, usize, []f32) usize;
+    const declaration = if (replay) .{ .signature = signature, .length_arg = 1, .cases = .{
+        .{ .profile = .x86_v3, .entry = "fixed8", .prefer_from = preferred },
+        .{ .profile = .arm_i8mm, .entry = "fixed8", .prefer_from = preferred },
+    } } else .{ .signature = signature, .cases = .{ .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm } } };
+    config.addOption(bool, "lexical_replay", replay);
+    config.addOption(?usize, "lexical_prefer_from", preferred);
     const lexical = b.createModule(.{ .root_source_file = b.path("bench/workloads/lexical.zig"), .target = baseline, .optimize = optimize, .imports = &.{.{ .name = "zev", .module = dep.module("zev") }} });
     const module = kernels.addKernels(b, dep, .{ .name = "comparison-lexical", .source = b.path("bench/comparison/lexical_kernels.zig"), .target = baseline, .optimize = optimize, .imports = &.{.{ .name = "lexical", .module = lexical }} }, .{
-        .lexicalMeans = .{ .signature = signature, .cases = .{ .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm } } },
+        .lexicalMeans = declaration,
         .scalar = .{ .signature = signature, .cases = .{} },
         .fixed8 = .{ .signature = signature, .cases = .{} },
     });
@@ -120,7 +131,7 @@ fn addLexical(b: *std.Build, dep: *std.Build.Dependency, baseline: std.Build.Res
     const audit = b.step("comparison-lexical-audit", "Audit isolated Zev lexical direct/runtime consumers without foreign native code");
     for ([_]@import("../dispatch/model.zig").Mode{ .direct, .runtime }) |mode| {
         const sized = kernels.addKernels(b, dep, .{ .name = b.fmt("comparison-lexical-size-{s}", .{@tagName(mode)}), .source = b.path("bench/comparison/lexical_kernels.zig"), .target = baseline, .optimize = optimize, .mode = mode, .imports = &.{.{ .name = "lexical", .module = lexical }} }, .{
-            .lexicalMeans = .{ .signature = signature, .cases = .{ .{ .profile = .x86_v3 }, .{ .profile = .arm_i8mm } } },
+            .lexicalMeans = declaration,
         });
         const consumer = b.addExecutable(.{ .name = b.fmt("zev-lexical-size-{s}", .{@tagName(mode)}), .root_module = b.createModule(.{
             .root_source_file = b.path("bench/comparison/lexical_size.zig"),
