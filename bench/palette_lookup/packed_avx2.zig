@@ -7,15 +7,15 @@ const Bytes16 = zev.Block(u8, .{ .fixed = 16 });
 const Bytes32 = @Vector(32, u8);
 
 inline fn storeEight(words: Pixels.V, out: *[24]u8) void {
-    const shuffle = @extern(*const fn (Bytes32, Bytes32) callconv(.c) Bytes32, .{
-        .name = "llvm.x86.avx2.pshuf.b",
-    });
     // The high lane keeps its first four RGB bytes at the end so they can
     // replace one dword of the low lane. Its remaining eight begin at byte 0.
-    const fragments: [2]@Vector(4, u32) = @bitCast(shuffle(@bitCast(words), .{
+    const mask: Bytes32 = .{
         0, 1, 2, 4, 5,  6,  8,  9,  10,   12,   13,   14,   0x80, 0x80, 0x80, 0x80,
         5, 6, 8, 9, 10, 12, 13, 14, 0x80, 0x80, 0x80, 0x80, 0,    1,    2,    4,
-    }));
+    };
+    const fragments: [2]@Vector(4, u32) = @bitCast(@extern(*const fn (Bytes32, Bytes32) callconv(.c) Bytes32, .{
+        .name = "llvm.x86.avx2.pshuf.b",
+    })(@bitCast(words), mask));
     const first = @shuffle(u32, fragments[0], fragments[1], [4]i32{ 0, 1, 2, ~@as(i32, 3) });
     const last = @shuffle(u32, fragments[1], undefined, [2]i32{ 0, 1 });
     Bytes16.store(out, @bitCast(first));

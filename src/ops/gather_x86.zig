@@ -28,8 +28,7 @@ pub inline fn gatherAvx2(
 
     const mask = @select(u32, active, @as(V, @splat(std.math.maxInt(u32))), @as(V, @splat(0)));
     const passthrough: V = @splat(@bitCast(fill));
-    const gather = @extern(*const fn (V, [*]const u8, V, V, u8) callconv(.c) V, .{
+    return @bitCast(@extern(*const fn (V, [*]const u8, V, V, u8) callconv(.c) V, .{
         .name = if (lanes == 4) "llvm.x86.avx2.gather.d.d" else "llvm.x86.avx2.gather.d.d.256",
-    });
-    return @bitCast(gather(passthrough, @ptrCast(src.ptr), indices, mask, 4));
+    })(passthrough, @ptrCast(src.ptr), indices, mask, 4));
 }

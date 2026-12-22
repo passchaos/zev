@@ -209,6 +209,17 @@ jobs:
               x86_64_v3) python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-x86-lookup-codegen ;;
             esac
           done
+      - name: x86 LLVM Debug lookup and RGB interleaved stores
+        if: runner.os == 'Linux'
+        run: |
+          for cpu in x86_64_v3 x86_64_v3+avx512vbmi x86_64_v3+avx512vbmi+avx512vl; do
+            zig build-exe -fllvm -ODebug -target x86_64-linux-musl -mcpu="$cpu" --dep zev -Mroot=tests/lookup_codegen.zig -ODebug -target x86_64-linux-musl -mcpu="$cpu" -Mzev=src/root.zig -femit-bin=zig-out/zev-x86-lookup-debug
+            if [ "$cpu" = x86_64_v3 ]; then
+              python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-x86-lookup-debug
+            fi
+          done
+          zig test -fllvm -ODebug -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --test-filter 'layout interleaved full and tail stores' -Mroot=src/root.zig -femit-bin=zig-out/zev-x86-interleaved-debug
+          python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-x86-interleaved-debug
       - name: Final NEON wide byte table instructions on Linux
         if: runner.os == 'Linux'
         run: |
@@ -223,10 +234,12 @@ jobs:
       - name: AVX2 gather at protected page boundaries
         if: runner.os == 'Linux'
         run: |
-          zig test -fllvm -lc -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --test-filter 'AVX2 gather' --dep zev -Mroot=tests/guard_pages.zig -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 -Mzev=src/root.zig -femit-bin=zig-out/zev-avx2-gather-test
-          python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-avx2-gather-test
-          zig test -fllvm -lc -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --dep zev -Mroot=bench/palette_lookup/packed_avx2.zig -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 -Mzev=src/root.zig -femit-bin=zig-out/zev-avx2-packed-rgb-test
-          python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-avx2-packed-rgb-test
+          for optimize in ReleaseSafe Debug; do
+            zig test -fllvm -lc -O"$optimize" -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --test-filter 'AVX2 gather' --dep zev -Mroot=tests/guard_pages.zig -O"$optimize" -target x86_64-linux-musl -mcpu=x86_64_v3 -Mzev=src/root.zig -femit-bin=zig-out/zev-avx2-gather-test
+            python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-avx2-gather-test
+            zig test -fllvm -lc -O"$optimize" -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --dep zev -Mroot=bench/palette_lookup/packed_avx2.zig -O"$optimize" -target x86_64-linux-musl -mcpu=x86_64_v3 -Mzev=src/root.zig -femit-bin=zig-out/zev-avx2-packed-rgb-test
+            python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-avx2-packed-rgb-test
+          done
       - name: Linux x86 Debug strict-baseline direct consumption
         if: runner.os == 'Linux'
         run: |

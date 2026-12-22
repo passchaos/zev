@@ -1,0 +1,132 @@
+{
+  "imx_receipt": "d4fb036acc8564f83737d825d819104db01b3c7b",
+  "dependencies": {
+    "vort": "06070415a52732df89507e5ceb1505e04f3834c9",
+    "spectra": "a565f08d055cbbaec4eb39e3d75af430fc3fd02c",
+    "parz": "4ffe82fcfeec7542cf2b3c63ca5075e5c1ffdc3a",
+    "harnessz": "80117591603f35b1b084b9a5eafd040810ab4b3d"
+  },
+  "compiler": "0.16.0",
+  "build": [
+    "zig",
+    "build-exe",
+    "-fllvm",
+    "-lc",
+    "-ODebug",
+    "-target",
+    "x86_64-linux-gnu",
+    "-mcpu=x86_64_v3",
+    "--dep",
+    "vort",
+    "--dep",
+    "spectra",
+    "--dep",
+    "parz",
+    "--dep",
+    "harnessz",
+    "--dep",
+    "zev",
+    "-Mroot=/tmp/imx-zev-png-20261222.J84fyf/imx/src/bench_png_zev_lookup.zig",
+    "-ODebug",
+    "-target",
+    "x86_64-linux-gnu",
+    "-mcpu=x86_64_v3",
+    "-Mvort=/home/passchaos/project-z/vort/src/root.zig",
+    "-ODebug",
+    "-target",
+    "x86_64-linux-gnu",
+    "-mcpu=x86_64_v3",
+    "-Mspectra=/home/passchaos/project-z/spectra/src/root.zig",
+    "-ODebug",
+    "-target",
+    "x86_64-linux-gnu",
+    "-mcpu=x86_64_v3",
+    "-Mparz=/home/passchaos/project-z/parz/src/root.zig",
+    "-ODebug",
+    "-target",
+    "x86_64-linux-gnu",
+    "-mcpu=x86_64_v3",
+    "-Mharnessz=/home/passchaos/project-z/harnessz/src/root.zig",
+    "-ODebug",
+    "-target",
+    "x86_64-linux-gnu",
+    "-mcpu=x86_64_v3",
+    "-Mzev=/home/passchaos/project-z/zev-opt/src/root.zig",
+    "--cache-dir",
+    "/tmp/zev-debug-intrinsics-GmCOkQ/imx-cache",
+    "-femit-bin=/tmp/zev-debug-intrinsics-GmCOkQ/imx-worker-debug"
+  ],
+  "binary_sha256": "c02f5c60fc9e913d20975470043338d6efa2bc967f9b7c1b0663cd351e2c39e3",
+  "cases": [
+    {
+      "case": "gray16-original",
+      "stage": "decode",
+      "png_sha256": "177318572f6d4b3ab3d3a7b2a862fd7efa373a9956b05741ad23781d4bd5f778",
+      "output_sha256": "3e53f94a9be484dcca33f1b683c4acd37a22c45de5f1b7a37fa846a366b6a678",
+      "indices_sha256": "9a7ac42cf468ffedf01857b5afadf063da4f5b1f1ffc203f65883a12b1215155"
+    },
+    {
+      "case": "gray35-alpha-original",
+      "stage": "decode",
+      "png_sha256": "efb1d0bc02050c90ef29ed587d72b13e9141576c76090d3212663cb77ccde661",
+      "output_sha256": "94c7077fdb2ffa3a6da6ab2b0c3341ae14d15b3084d69195412dfc78c59c6812",
+      "indices_sha256": "e77a0ffae57a80ef964e218631bb7938d1a7e91aaa69bfbef618e90fc1e89df2"
+    },
+    {
+      "case": "gray16-opaque8",
+      "stage": "expand",
+      "png_sha256": "a2c6f982a11edfa0fdb47e37f7f8fd579c75d933b85da765025a5fb25b528b83",
+      "output_sha256": "3e53f94a9be484dcca33f1b683c4acd37a22c45de5f1b7a37fa846a366b6a678",
+      "indices_sha256": "9a7ac42cf468ffedf01857b5afadf063da4f5b1f1ffc203f65883a12b1215155"
+    },
+    {
+      "case": "gray16-opaque8",
+      "stage": "decode",
+      "png_sha256": "a2c6f982a11edfa0fdb47e37f7f8fd579c75d933b85da765025a5fb25b528b83",
+      "output_sha256": "3e53f94a9be484dcca33f1b683c4acd37a22c45de5f1b7a37fa846a366b6a678",
+      "indices_sha256": "9a7ac42cf468ffedf01857b5afadf063da4f5b1f1ffc203f65883a12b1215155"
+    },
+    {
+      "case": "gray35-opaque8",
+      "stage": "expand",
+      "png_sha256": "bd759d493f35f494920781d7a2cbc4339d8fc3591897d4f209464aeef9a77f88",
+      "output_sha256": "ec8aa86e218a8d9ee868c6d3e4a0a9e6dc2d2fdf143e00d6d9c85fbcc761e4bc",
+      "indices_sha256": "e77a0ffae57a80ef964e218631bb7938d1a7e91aaa69bfbef618e90fc1e89df2"
+    },
+    {
+      "case": "gray35-opaque8",
+      "stage": "decode",
+      "png_sha256": "bd759d493f35f494920781d7a2cbc4339d8fc3591897d4f209464aeef9a77f88",
+      "output_sha256": "ec8aa86e218a8d9ee868c6d3e4a0a9e6dc2d2fdf143e00d6d9c85fbcc761e4bc",
+      "indices_sha256": "e77a0ffae57a80ef964e218631bb7938d1a7e91aaa69bfbef618e90fc1e89df2"
+    },
+    {
+      "case": "kodim17-32",
+      "stage": "expand",
+      "png_sha256": "693632e8c0ff425b7a91449fa638db3b98908739fc6748192a4a4b2a405bd850",
+      "output_sha256": "8de664bcff93dce32463e5ac43e5e3d7c9bf6cedc2b54c730463f749947b834e",
+      "indices_sha256": "1fc61d7a0d1967e13d018e737b00bf9f17405f2106e7dbb5f1e0321699dfa85b"
+    },
+    {
+      "case": "kodim17-32",
+      "stage": "decode",
+      "png_sha256": "693632e8c0ff425b7a91449fa638db3b98908739fc6748192a4a4b2a405bd850",
+      "output_sha256": "8de664bcff93dce32463e5ac43e5e3d7c9bf6cedc2b54c730463f749947b834e",
+      "indices_sha256": "1fc61d7a0d1967e13d018e737b00bf9f17405f2106e7dbb5f1e0321699dfa85b"
+    },
+    {
+      "case": "kodim23-48",
+      "stage": "expand",
+      "png_sha256": "f92216c8616bf6b028ca065273a4860d29d1a7b8dfcf881ec79b647eaab5fff4",
+      "output_sha256": "0e2f01ee91099b69481b296582f50912fb09703898e56be2b2af5172024513e9",
+      "indices_sha256": "5eedce02c24103a6d19469747f859f565d7e18e8ddb39cf860d097dc24709d4e"
+    },
+    {
+      "case": "kodim23-48",
+      "stage": "decode",
+      "png_sha256": "f92216c8616bf6b028ca065273a4860d29d1a7b8dfcf881ec79b647eaab5fff4",
+      "output_sha256": "0e2f01ee91099b69481b296582f50912fb09703898e56be2b2af5172024513e9",
+      "indices_sha256": "5eedce02c24103a6d19469747f859f565d7e18e8ddb39cf860d097dc24709d4e"
+    }
+  ]
+}

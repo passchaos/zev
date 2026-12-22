@@ -1,0 +1,190 @@
+{
+  "schema": "zev.x86-llvm-debug-regression/1",
+  "zig": "0.16.0",
+  "llvm_objdump": "21.1.8",
+  "target": "x86_64-linux-musl",
+  "base": "177ebd5b5b6a3b0ecb8bcd2e9c52e025708fa4f7",
+  "release_fast": {
+    "x86_64_v3": {
+      "before_sha256": "8f4c5a8cc50fcf304fa342478c6fdc6dd423a43adaefd8ea5aaf5c3f9c4626ba",
+      "after_sha256": "a0c95f0eb2cb4ff7939ff9656b97386beb3a882697b38bb6d0b12804167ac298",
+      "symbol_bytes": {
+        "zev_lookup16": {
+          "sha256": "73660b2484998e6d2b228b747825b66ee26bed2556ba15840974603e1b73953e",
+          "instruction_count": 12
+        },
+        "zev_lookup32": {
+          "sha256": "44d7ecfdb905c1657349295c33aad1f1d14c8301bb5e2077897202bc309e9b96",
+          "instruction_count": 14
+        },
+        "zev_lookup64": {
+          "sha256": "3a121a285092e90e12181a4d3a4c4fc1e61f0d383c1ecf8681b5409018c3a166",
+          "instruction_count": 34
+        },
+        "zev_lookup2x16": {
+          "sha256": "ff840e851a8cd2d3afe65f9b38332050c430e270340d83e1da971d6cbeb0d4c3",
+          "instruction_count": 20
+        },
+        "zev_lookup2x32": {
+          "sha256": "657ed179fb6e021ab168f0d5a0fb39944b34dfcd0f6b90daf416365bbfda4a0d",
+          "instruction_count": 22
+        },
+        "zev_lookup2x64": {
+          "sha256": "396da245d2f0742a43fc3a773a0946fe8ce652b4133efc8fc1ed3f1c797cdf69",
+          "instruction_count": 55
+        }
+      }
+    },
+    "x86_64_v3+avx512vbmi": {
+      "before_sha256": "8b1c54e369c594984b20e0705963b4a6656909e6b97e3f96c730a4bb523bc30f",
+      "after_sha256": "b8809d3df6f32102463d1cd53f10388a3bb1272b102b2b1a39c9c259eaebd332",
+      "symbol_bytes": {
+        "zev_lookup16": {
+          "sha256": "1c2deee3edd820e962904434c0c09aada967046fc488adf369f453e816c7e2e3",
+          "instruction_count": 13
+        },
+        "zev_lookup32": {
+          "sha256": "44d7ecfdb905c1657349295c33aad1f1d14c8301bb5e2077897202bc309e9b96",
+          "instruction_count": 14
+        },
+        "zev_lookup64": {
+          "sha256": "86f9bb12432ac38144175c033e63327e7a02d3839f599c11cfcef04dc4af19d1",
+          "instruction_count": 9
+        },
+        "zev_lookup2x16": {
+          "sha256": "a309c1d3810cdc949a5024f153bea1477d43c7fafe08c652fe6fae60928eee70",
+          "instruction_count": 19
+        },
+        "zev_lookup2x32": {
+          "sha256": "657ed179fb6e021ab168f0d5a0fb39944b34dfcd0f6b90daf416365bbfda4a0d",
+          "instruction_count": 22
+        },
+        "zev_lookup2x64": {
+          "sha256": "2a580fadc8e3827d76d35cab984be3da5ba58bdf246e3426d927d3ab1b12d1f0",
+          "instruction_count": 12
+        }
+      }
+    },
+    "x86_64_v3+avx512vbmi+avx512vl": {
+      "before_sha256": "b851be4fd4984dcda8b9225d0556866949776bf8c593b3e05a97bb9eb8e39b80",
+      "after_sha256": "bc09a60444323c54c0955a47b6e46cf888458e33f19cfcfed54c2fa23b9e3978",
+      "symbol_bytes": {
+        "zev_lookup16": {
+          "sha256": "4939935690cee7e5cf9a58cb1ffb426142a78f24b13e796f3f6dea988d6cdd9d",
+          "instruction_count": 11
+        },
+        "zev_lookup32": {
+          "sha256": "eace6e1a51cf311f401b9fbfa0b6e47900b276ebfdfd664fff7fe74e2f17443d",
+          "instruction_count": 9
+        },
+        "zev_lookup64": {
+          "sha256": "86f9bb12432ac38144175c033e63327e7a02d3839f599c11cfcef04dc4af19d1",
+          "instruction_count": 9
+        },
+        "zev_lookup2x16": {
+          "sha256": "d572872b37beea30e57284c35573d52bf8f4850e645099d3f7421eac22f48c7d",
+          "instruction_count": 9
+        },
+        "zev_lookup2x32": {
+          "sha256": "945a177ab8ffb32429c0ce9acfe44b188c0fe6d52ee88750c6c72ec71c79fca0",
+          "instruction_count": 10
+        },
+        "zev_lookup2x64": {
+          "sha256": "2a580fadc8e3827d76d35cab984be3da5ba58bdf246e3426d927d3ab1b12d1f0",
+          "instruction_count": 12
+        }
+      }
+    },
+    "rgb_and_gather": {
+      "before_sha256": "b1b7a18c0f1c34a91c7e4dc89622a97e32a98527b0148c1d0de2e9884ec87af6",
+      "after_sha256": "f8a1fa0cdaaf707c10d02ca15b1e31148035e42d9ebc3e91def4fe58ad83242b",
+      "symbol_bytes": {
+        "rgb32": {
+          "sha256": "beaea3fa2bb343e6d536285840e87a2c302a980612f57a222505c174b3df6119",
+          "instruction_count": 47
+        },
+        "gather4": {
+          "sha256": "ab8f958172ed6c9cd04994ce4082b1fda1fdb71740a5dab8d570f76b1388e12d",
+          "instruction_count": 22
+        },
+        "gather8": {
+          "sha256": "3e20b9eec5e0aa7734e099e1e2926eea9a435dd225d140798f95553b013e8150",
+          "instruction_count": 40
+        },
+        "gatherRgb": {
+          "sha256": "fa62b8ca11048cb39b6df302f7107a1460ee7739905e7d3edb3bb6549fa9768b",
+          "instruction_count": 123
+        }
+      }
+    }
+  },
+  "debug_lookup": {
+    "x86_64_v3": {
+      "sha256": "5dbb826661d9456b23e6142e6639493efb3e9b43a936eab561a5d505acffb1ad",
+      "executed": true,
+      "selected_opcodes": {
+        "zev_lookup32": [
+          "vpshufb"
+        ],
+        "zev_lookup2x32": [
+          "vpshufb"
+        ]
+      }
+    },
+    "x86_64_v3+avx512vbmi": {
+      "sha256": "8cc1c14cc2c029e34b8f1f363221601216c42553c69c36a3f643668d7317fd93",
+      "executed": false,
+      "selected_opcodes": {
+        "zev_lookup64": [
+          "vpermb"
+        ],
+        "zev_lookup2x64": [
+          "vpermt2b"
+        ]
+      }
+    },
+    "x86_64_v3+avx512vbmi+avx512vl": {
+      "sha256": "92acd09f9ee0f42b6c2c273b21b8b60e38ba978e502ff6ba5ab26257fcfc1ccc",
+      "executed": false,
+      "selected_opcodes": {
+        "zev_lookup64": [
+          "vpermb"
+        ],
+        "zev_lookup2x64": [
+          "vpermt2b"
+        ]
+      }
+    }
+  },
+  "source_sha256": {
+    "src/intrinsics/x86_avx2.zig": "73a5bfa22817513f7732c1748777457cbbb56a5603ec0b1671d415abef460036",
+    "src/ops/lookup_x86.zig": "4d9d52c39b68b45a423e3e3e38b75f72031bce99c5bd2c0d97d3860604f608e2",
+    "src/ops/gather_x86.zig": "c7c29e8eca8ddcd8dc0115899d3c686936170b080418e4d32d6ea523b8e42ae0",
+    "src/interleaved/x86.zig": "9ca488cd65a927ba41b520b62ada37d8d5dc8667737bdc04ba30c1de3ff39dd4",
+    "bench/palette_lookup/packed_avx2.zig": "fa6167cb698cdfb5eb0fac241ec12bd1582c32ccdfef7fc6e2f597fdfffc901f",
+    "tests/lookup_codegen.zig": "10f0cbcde8d0f421a78910ef36a94592c12946b1ad95455c492331794519c3d4"
+  },
+  "runtime_fixture_source": "const z = @import(\"zev\");\nconst packed_rgb = @import(\"packed_rgb\");\nexport fn rgb32(r: *const [32]u8, g: *const [32]u8, b: *const [32]u8, out: *[96]u8) void {\n    const D = z.Block(u8, .{ .fixed = 32 });\n    D.storeInterleaved(3, out, .{ D.load(r), D.load(g), D.load(b) });\n}\nexport fn gather4(src: [*]const u32, n: usize, indices: *const [4]u32, mask: u8, fill: u32, out: *[4]u32) void {\n    const D = z.Block(u32, .{ .fixed = 4 });\n    D.store(out, D.gatherAvx2(src[0..n], indices.*, D.Mask.fromBits(mask), fill));\n}\nexport fn gather8(src: [*]const u32, n: usize, indices: *const [8]u32, mask: u8, fill: u32, out: *[8]u32) void {\n    const D = z.Block(u32, .{ .fixed = 8 });\n    D.store(out, D.gatherAvx2(src[0..n], indices.*, D.Mask.fromBits(mask), fill));\n}\nexport fn gatherRgb(indices: [*]const u8, n: usize, words: *const [256]u32, out: [*]u8) void {\n    packed_rgb.expand(indices[0..n], words, out[0..3 * n]);\n}\n",
+  "imx_minimal": {
+    "baseline_exit_code": 134,
+    "before_log_sha256": "9045fdc9a030f56f21027c160d03d696d40de53e00ce3ee19ea1cf3e1314befb",
+    "fixed_object_sha256": "8fad40e79dc9c586b735e16da3a44a3399577e0fb8d9c61dcfcf6f011b0596c6"
+  },
+  "avx2_debug_runs": {
+    "rgb-debug": {
+      "native": "passed",
+      "qemu": "passed",
+      "sha256": "8cec1ebbc55d7e19c119ad15902f0a6eb008a12a272417b026760277b392b651"
+    },
+    "gather-debug": {
+      "native": "passed",
+      "qemu": "passed",
+      "sha256": "ab7229107d66a14fefac87f44c0d7749a0e082138be9d31bf18ba8e574b7155d"
+    },
+    "packed-debug": {
+      "native": "passed",
+      "qemu": "passed",
+      "sha256": "65de999d39c97e73b8b1a6351d64eec802dfdc5020bc68b88262fe2748d057dd"
+    }
+  }
+}
