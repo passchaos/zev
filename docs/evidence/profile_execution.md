@@ -6,9 +6,13 @@
 
 13 项分派测试通过，新增检查分别拒绝缺 AVX-512F、缺 OS ZMM 状态和缺 VPOPCNTDQ 的情况。五个对象和最终产物的 ISA 审计通过，27/27 构建步骤成功；真实 VPOPCNT 编码存在。见 [profile_execution/isa.json](profile_execution/isa.json) 与 [validation.json](profile_execution/validation.json)。本机是 AArch64，Linux x86 程序未在本机运行；原生与 qemu64 的实际执行由新 CI 单独提供，不能把这些交叉编译证据当作硬件收益。
 
+c6da1ea 的 Linux CI 现已确认四个额外档位各自原生执行通过 4,112 组输入和实际入口计数；同一程序在 qemu64 下四个强选均不可用，计划保留基线。原始注释见 [profile_execution/ci.json](profile_execution/ci.json)。这是逐档行为与真实准入证据，不是吞吐或默认性能策略准入。
+
 同时复核严格 x86 Debug 基线：函数分段加链接 GC 去除了此前未使用的 `compiler_rt` 违规，最终仍有 `std.mem.Alignment.fromByteUnits` 的 TZCNT 超出严格 baseline 声明。原版编译器和 BMI 检查没有修改，该产物继续拒绝；此结果是缩小了剩余问题范围，不是 Debug 基线准入成功。试验选项为 `-Dtest-function-sections=true`。
 
 新 CI 的 QEMU 报告已定位到 RISC-V `TestExpectedEqual`，AArch64 同一步骤执行通过；失败发生在浮点归约测试附近，原公开注释缺少数值和完整阶段。现有浮点测试新增模式/长度/期望与实际位模式诊断，公开报告器保留 expected/found 行，数值规则和断言不变。本机对应的 AArch64/RISC-V Debug 编译 4/4 步骤通过，浮点归约的针对性本机检查通过。确切 RISC-V 位差仍等待新 CI。
+
+后续完整注释纠正了“浮点附近”的推断：失败是整数平均值，期望 128、实际 0。单 lane 无符号子字宽移位的 Debug 代码生成已复现并修正，新的目标执行等待 CI，见 [riscv_shift.md](riscv_shift.md)。
 
 同一 CI 的 Windows 单元测试为测试进程一分多钟未响应，尚无对应断言；新增明确测试产物名称，并将单元构建串行，避免各验证任务竞争和泛化的 `test.exe` 隐藏失败对象。原始 QEMU、超时和 Debug GC 记录见 [ci_qemu_remaining.json](ci_qemu_remaining.json)。
 

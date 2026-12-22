@@ -51,9 +51,10 @@ pub fn Of(comptime D: type) type {
         /// Signed elements use arithmetic right shift; unsigned elements use logical shift.
         pub inline fn shiftRight(value: V, count: std.math.Log2Int(T)) V {
             requireInt();
-            if (comptime builtin.cpu.arch.isWasm() and @bitSizeOf(T) < 32) {
+            if (comptime (builtin.cpu.arch.isWasm() or builtin.cpu.arch == .riscv64) and @bitSizeOf(T) < 32) {
                 // Make the signedness explicit before LLVM legalizes a small
-                // vector into wasm i32 lanes. Logical shifts must zero-extend.
+                // vector into scalar i32 lanes. Logical shifts must zero-extend;
+                // stock RISC-V Debug also sign-extends a single subword lane.
                 const Wide = if (@typeInfo(T).int.signedness == .signed) i32 else u32;
                 const widened: @Vector(N, Wide) = @intCast(value);
                 const padding: u5 = @intCast(32 - @bitSizeOf(T));
@@ -69,7 +70,7 @@ pub fn Of(comptime D: type) type {
         }
 
         inline fn logicalRight(value: @Vector(N, @Int(.unsigned, @bitSizeOf(T))), count: std.math.Log2Int(T)) @Vector(N, @Int(.unsigned, @bitSizeOf(T))) {
-            if (comptime builtin.cpu.arch.isWasm() and @bitSizeOf(T) < 32) {
+            if (comptime (builtin.cpu.arch.isWasm() or builtin.cpu.arch == .riscv64) and @bitSizeOf(T) < 32) {
                 const widened: @Vector(N, u32) = @intCast(value);
                 const padding: u5 = @intCast(32 - @bitSizeOf(T));
                 const aligned = widened << @as(@Vector(N, u5), @splat(padding));

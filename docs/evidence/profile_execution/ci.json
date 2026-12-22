@@ -1,0 +1,107 @@
+{
+  "schema": "zev.profile-execution-ci/1",
+  "run_id": 50929434624,
+  "head": "c6da1ea",
+  "url": "https://github.com/passchaos/zev/actions/runs/50929434624",
+  "native": "all four extra profiles passed 4112 input pairs and actual entry counts",
+  "qemu64": "all four forced profiles unavailable; baseline behavior retained",
+  "annotations": [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/c6da1eac523c94b21de979b8e965a1a3081f51b3/.github",
+      "start_line": 77,
+      "start_column": null,
+      "end_line": 77,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v4_vpopcntdq status=unavailable mode=limited id=be22b7740a82cf0e3d23def78fcff84253db68160acc1e62c9b2888b0da9d2eb",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/c6da1eac523c94b21de979b8e965a1a3081f51b3/.github",
+      "start_line": 76,
+      "start_column": null,
+      "end_line": 76,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v4 status=unavailable mode=limited id=be22b7740a82cf0e3d23def78fcff84253db68160acc1e62c9b2888b0da9d2eb",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/c6da1eac523c94b21de979b8e965a1a3081f51b3/.github",
+      "start_line": 75,
+      "start_column": null,
+      "end_line": 75,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v3 status=unavailable mode=limited id=be22b7740a82cf0e3d23def78fcff84253db68160acc1e62c9b2888b0da9d2eb",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/c6da1eac523c94b21de979b8e965a1a3081f51b3/.github",
+      "start_line": 74,
+      "start_column": null,
+      "end_line": 74,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v2 status=unavailable mode=limited id=be22b7740a82cf0e3d23def78fcff84253db68160acc1e62c9b2888b0da9d2eb",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/c6da1eac523c94b21de979b8e965a1a3081f51b3/.github",
+      "start_line": 67,
+      "start_column": null,
+      "end_line": 67,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v4_vpopcntdq status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=be22b7740a82cf0e3d23def78fcff84253db68160acc1e62c9b2888b0da9d2eb",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/c6da1eac523c94b21de979b8e965a1a3081f51b3/.github",
+      "start_line": 66,
+      "start_column": null,
+      "end_line": 66,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v4 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=be22b7740a82cf0e3d23def78fcff84253db68160acc1e62c9b2888b0da9d2eb",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/c6da1eac523c94b21de979b8e965a1a3081f51b3/.github",
+      "start_line": 65,
+      "start_column": null,
+      "end_line": 65,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v3 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=be22b7740a82cf0e3d23def78fcff84253db68160acc1e62c9b2888b0da9d2eb",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/c6da1eac523c94b21de979b8e965a1a3081f51b3/.github",
+      "start_line": 64,
+      "start_column": null,
+      "end_line": 64,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v2 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=be22b7740a82cf0e3d23def78fcff84253db68160acc1e62c9b2888b0da9d2eb",
+      "raw_details": ""
+    }
+  ],
+  "scope": "hardware behavior and QEMU fallback; no throughput claim"
+}
