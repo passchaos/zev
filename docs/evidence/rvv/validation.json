@@ -46,8 +46,11 @@
     }
   ],
   "state_execution": {
-    "status": "pending_ci",
-    "scope": "real HWCAP and current-thread control only"
+    "status": "passed_ci",
+    "scope": "real HWCAP and current-thread control only",
+    "run_id": 50967676403,
+    "evidence": "ci.json",
+    "positive_permission": "not_verified"
   },
   "kernel_execution": "not_run",
   "final_isa_isolation": "not_run",

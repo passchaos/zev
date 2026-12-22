@@ -50,7 +50,7 @@ f67b0a2 的三平台完整 CI 与归档消费/撤销步骤已通过。继续补�
 
 Linux SVE 新增独立 `arm_sve` profile、HWCAP_SVE 与 PR_SVE_GET_VL 状态，以及按 WHILELO/CNTP 的实际有效 lane 推进的普通切片计数内核。ReleaseSafe/ReleaseFast 编译/最终 ISA 隔离与三个错误目标/后端负例通过，25/25 dispatch 测试及本机生成 Plan 通过。初次 CI 暴露链接 libc 的验证程序读取错误 startup auxv 来源，修正后 5cab793 两个专项任务的 128/256/512-bit、原 Plan 下的线程 VL 改变、保护页尾部及无 SVE 回退共 131,328 组输入全部通过，见 [sve.md](evidence/sve.md)。没有据本批开放默认性能提升，完整目标继续保留。
 
-RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独立 ELF/HWPROBE/当前线程 OS 控制模型。ReleaseSafe/ReleaseFast 各 13/13 编译/对象审计步骤、28/28 dispatch、六项 RVV 编码/CSR 负例和既有 27 项 ISA/边界回归通过；共享 auxv 读取后的 RVV/SVE 与最终 SVE ISA 回归为 33/33 步骤通过。RISC-V 状态程序已交叉链接，实际状态观察待专项 CI。RVV 内核实际执行、最终 ISA 隔离和线程绑定 Plan 尚未完成，不能计为完整 runtime 后端，见 [rvv.md](evidence/rvv.md)。
+RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独立 ELF/HWPROBE/当前线程 OS 控制模型。ReleaseSafe/ReleaseFast 各 13/13 编译/对象审计步骤、28/28 dispatch、六项 RVV 编码/CSR 负例和既有 27 项 ISA/边界回归通过；共享 auxv 读取后的 RVV/SVE 与最终 SVE ISA 回归为 33/33 步骤通过。56322c4 的两个 RVV 基础任务和两个 SVE 回归任务均成功，八份 RVV 状态报告正确识别硬件 V，并在未知 prctl 时不授予许可。RVV 内核实际执行、正向 OS 许可、最终 ISA 隔离和线程绑定 Plan 尚未完成，不能计为完整 runtime 后端，见 [rvv.md](evidence/rvv.md)。93e2b13 仅增加 LICENSE，其三个 native 任务及两个 SVE 任务全部成功，确认上一版代码的完整 CI。
 
 ## 实现与证据
 

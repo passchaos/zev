@@ -16,7 +16,9 @@ Linux [RVV 文档](https://docs.kernel.org/arch/riscv/vector.html) 与 Linux UAP
 
 Apple Command Line Tools 的 llvm-objdump 缺少 RISC-V target。本机采用已安装 Rust LLVM 的完整 objdump 解码实际字节，再用原版 Zig 的 LLVM cc1as 按解析后的目标特性验证；没有修改或安装编译器。两个对象的审计、摘要与原始反汇编保存在 [rvv/](rvv/)。审计显式检查 RVV 算术/访存编码与 VL/VTYPE/VLENB 等 CSR，baseline 不能靠把指令文本改成 ret 来获得通过。
 
-`tests/rvv/state.zig` 是 baseline Linux 程序，独立对照 libc startup HWCAP、原生 HWPROBE 与当前 prctl 返回值。CI 分别在 VLEN 128/256/512 和无 V 的 CPU 配置中运行它，并保留 unknown/拒绝结果。**状态程序不执行 RVV 指令**：该检查不是实际 RVV 内核差分、保护页或最终 ISA 证书。本机没有 qemu-riscv64，目前状态实际执行待 CI。
+`tests/rvv/state.zig` 是 baseline Linux 程序，独立对照 libc startup HWCAP、原生 HWPROBE 与当前 prctl 返回值。CI 分别在配置 VLEN 128/256/512 和无 V 的 CPU 中运行它，并保留 unknown/拒绝结果。**状态程序不执行 RVV 指令**：该检查不是实际 RVV 内核差分、保护页或最终 ISA 证书。本机没有 qemu-riscv64。
+
+[56322c4 专项 CI](https://github.com/passchaos/zev/actions/runs/50967676403) 的 ReleaseSafe/ReleaseFast 两个基础任务均成功，八份真实状态报告的 HWPROBE 正确区分有 V 与无 V。prctl 全部返回 EINVAL，permission 保持 unknown，没有被硬件位、next 或 inherit 授权。独立对象审计、编译负例与归档也通过；公开矩阵状态和原始报告见 [ci.json](rvv/ci.json)。共享 auxv 读取后的 SVE 两个任务同样通过，见 [rvv_shared_auxv_ci.json](sve/rvv_shared_auxv_ci.json)。该运行的完整 native 矩阵仍在执行，不计为全平台通过。
 
 已检查 QEMU 9.2 的 linux-user RISC-V target_prctl.h，它没有 RVV 专用控制支持；无法查询时必须保持 unknown，不据 HWCAP 强行把观察改成当前许可。后续完整 Linux guest 或硬件执行需验证正向许可、RVV 多 VL 结果和线程作用域。当前证据仍缺：RVV 实际内核执行、最终产物隔离、线程绑定 Plan、真实部署收益。默认 RISC-V auto 继续使用 direct，不开放未经验证的 process runtime 候选。
 

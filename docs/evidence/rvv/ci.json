@@ -1,0 +1,121 @@
+{
+  "schema": "zev.rvv-foundation-ci/1",
+  "status": "passed",
+  "commit": "56322c4",
+  "run_id": 50967676403,
+  "url": "https://github.com/passchaos/zev/actions/runs/50967676403",
+  "source": "public named matrix success and job annotations; GitHub API was rate limited",
+  "matrix": {
+    "id": "group-_-rvv-foundation-_",
+    "text": "Matrix: rvv-foundation 2 jobs completed Show all jobs",
+    "labels": [
+      "completed successfully:"
+    ]
+  },
+  "jobs": [
+    {
+      "name": "rvv-foundation (ReleaseSafe)",
+      "job_id": 157345153335,
+      "status": "success",
+      "artifact_sha256": "27767baf8fd08038a3452711d2a958cf0950f46b48214e7b6dd88cfdee8ac8bd",
+      "cases": [
+        {
+          "cpu": "rv64,v=false",
+          "hwcap": "0x112d",
+          "elf_vector": "no",
+          "isa": "no",
+          "isa_source": "hwprobe",
+          "permission": "unknown",
+          "control_result": "0xffffffffffffffea",
+          "report": "rvv state hwcap=0x112d elf_vector=no isa=no source=hwprobe permission=unknown control=0xffffffffffffffea checked=true cpu=rv64,v=false id=27767baf8fd08038a3452711d2a958cf0950f46b48214e7b6dd88cfdee8ac8bd"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=512,elen=64",
+          "hwcap": "0x20112d",
+          "elf_vector": "yes",
+          "isa": "yes",
+          "isa_source": "hwprobe",
+          "permission": "unknown",
+          "control_result": "0xffffffffffffffea",
+          "report": "rvv state hwcap=0x20112d elf_vector=yes isa=yes source=hwprobe permission=unknown control=0xffffffffffffffea checked=true cpu=rv64,v=true,vlen=512,elen=64 id=27767baf8fd08038a3452711d2a958cf0950f46b48214e7b6dd88cfdee8ac8bd"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=256,elen=64",
+          "hwcap": "0x20112d",
+          "elf_vector": "yes",
+          "isa": "yes",
+          "isa_source": "hwprobe",
+          "permission": "unknown",
+          "control_result": "0xffffffffffffffea",
+          "report": "rvv state hwcap=0x20112d elf_vector=yes isa=yes source=hwprobe permission=unknown control=0xffffffffffffffea checked=true cpu=rv64,v=true,vlen=256,elen=64 id=27767baf8fd08038a3452711d2a958cf0950f46b48214e7b6dd88cfdee8ac8bd"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=128,elen=64",
+          "hwcap": "0x20112d",
+          "elf_vector": "yes",
+          "isa": "yes",
+          "isa_source": "hwprobe",
+          "permission": "unknown",
+          "control_result": "0xffffffffffffffea",
+          "report": "rvv state hwcap=0x20112d elf_vector=yes isa=yes source=hwprobe permission=unknown control=0xffffffffffffffea checked=true cpu=rv64,v=true,vlen=128,elen=64 id=27767baf8fd08038a3452711d2a958cf0950f46b48214e7b6dd88cfdee8ac8bd"
+        }
+      ]
+    },
+    {
+      "name": "rvv-foundation (ReleaseFast)",
+      "job_id": 157345152851,
+      "status": "success",
+      "artifact_sha256": "e470822a0444b70a66d6037f6e98d6ebdfa6925a626da19d5ff8e2f651efd2dd",
+      "cases": [
+        {
+          "cpu": "rv64,v=false",
+          "hwcap": "0x112d",
+          "elf_vector": "no",
+          "isa": "no",
+          "isa_source": "hwprobe",
+          "permission": "unknown",
+          "control_result": "0xffffffffffffffea",
+          "report": "rvv state hwcap=0x112d elf_vector=no isa=no source=hwprobe permission=unknown control=0xffffffffffffffea checked=true cpu=rv64,v=false id=e470822a0444b70a66d6037f6e98d6ebdfa6925a626da19d5ff8e2f651efd2dd"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=512,elen=64",
+          "hwcap": "0x20112d",
+          "elf_vector": "yes",
+          "isa": "yes",
+          "isa_source": "hwprobe",
+          "permission": "unknown",
+          "control_result": "0xffffffffffffffea",
+          "report": "rvv state hwcap=0x20112d elf_vector=yes isa=yes source=hwprobe permission=unknown control=0xffffffffffffffea checked=true cpu=rv64,v=true,vlen=512,elen=64 id=e470822a0444b70a66d6037f6e98d6ebdfa6925a626da19d5ff8e2f651efd2dd"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=256,elen=64",
+          "hwcap": "0x20112d",
+          "elf_vector": "yes",
+          "isa": "yes",
+          "isa_source": "hwprobe",
+          "permission": "unknown",
+          "control_result": "0xffffffffffffffea",
+          "report": "rvv state hwcap=0x20112d elf_vector=yes isa=yes source=hwprobe permission=unknown control=0xffffffffffffffea checked=true cpu=rv64,v=true,vlen=256,elen=64 id=e470822a0444b70a66d6037f6e98d6ebdfa6925a626da19d5ff8e2f651efd2dd"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=128,elen=64",
+          "hwcap": "0x20112d",
+          "elf_vector": "yes",
+          "isa": "yes",
+          "isa_source": "hwprobe",
+          "permission": "unknown",
+          "control_result": "0xffffffffffffffea",
+          "report": "rvv state hwcap=0x20112d elf_vector=yes isa=yes source=hwprobe permission=unknown control=0xffffffffffffffea checked=true cpu=rv64,v=true,vlen=128,elen=64 id=e470822a0444b70a66d6037f6e98d6ebdfa6925a626da19d5ff8e2f651efd2dd"
+        }
+      ]
+    }
+  ],
+  "prior_complete_ci": {
+    "commit": "93e2b13",
+    "run_id": 50960594484,
+    "url": "https://github.com/passchaos/zev/actions/runs/50960594484",
+    "status": "success",
+    "scope": "Three native jobs and both SVE jobs passed; only LICENSE changed from 5cab793."
+  },
+  "scope": "Eight real HWCAP/HWPROBE/current-control observations and object audit passed. prctl returned EINVAL and permission stayed unknown. No actual RVV kernel execution, positive OS permission, final RVV ISA isolation, thread-bound Plan or hardware throughput claim."
+}
