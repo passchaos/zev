@@ -42,9 +42,7 @@ def prepare_kernel(iso, directory, tar):
                    "image_sha256": KERNEL_SHA256, "config_sha256": CONFIG_SHA256}
 
 
-def validate(output, selected):
-    lines = [line for line in output.splitlines() if line.startswith("thread_hotplug ")]
-
+def hotplug_reports(selected):
     def stable(online):
         return f"thread_hotplug stable online={online} selected={selected} process_calls=1 thread_calls=1"
 
@@ -52,14 +50,26 @@ def validate(output, selected):
         return (f"thread_hotplug transition point={point} online={online} scope={scope} stage={stage} "
                 f"reason={reason} selected=base fallback_calls=1 force=rejected")
 
-    expected = [stable("0-1"), transition("before_final_online", "0", "process", "online_after", "scope_changed"),
-                stable("0"), transition("before_final_online", "0-1", "thread", "online_after", "scope_changed"),
-                stable("0-1"), transition("before_cpuinfo", "0", "thread", "cpuinfo", "incomplete_data"),
-                stable("0"), transition("before_cpuinfo", "0-1", "process", "cpuinfo", "incomplete_data"), stable("0-1")]
+    return [stable("0-1"), transition("before_final_online", "0", "process", "online_after", "scope_changed"),
+            stable("0"), transition("before_final_online", "0-1", "thread", "online_after", "scope_changed"),
+            stable("0-1"), transition("before_cpuinfo", "0", "thread", "cpuinfo", "incomplete_data"),
+            stable("0"), transition("before_cpuinfo", "0-1", "process", "cpuinfo", "incomplete_data"), stable("0-1")]
+
+
+def validate(output, mode, selected):
+    lines = [line for line in output.splitlines() if line.startswith("thread_hotplug ")]
+    if mode == "mixed":
+        expected = ["thread_hotplug mixed online=0-1 cpu0_sse42=yes cpu1_sse42=no selected=base "
+                    "process_calls=2 thread_calls=2 force=rejected",
+                    "thread_hotplug mixed online=0 cpu0_sse42=yes selected=x86_v2 "
+                    "process_calls=1 thread_calls=1 force=accepted"]
+        final = "thread_hotplug mixed status=passed online=0-1 selected=base process_calls=1 thread_calls=1 force=rejected"
+    else:
+        expected = hotplug_reports(selected)
+        final = f"thread_hotplug status=passed stable=5 interrupted=4 selected={selected} online=0-1"
     if not lines or lines[:-1] != expected:
         raise RuntimeError("missing or incorrect x86 hotplug case reports")
-    summary = re.fullmatch(r"thread_hotplug status=passed stable=5 interrupted=4 selected=" + selected +
-                           r" online=0-1 id=([0-9a-f]{64}) thread_build=([0-9a-f]{64})", lines[-1])
+    summary = re.fullmatch(re.escape(final) + r" id=([0-9a-f]{64}) thread_build=([0-9a-f]{64})", lines[-1])
     if summary is None or summary[1] == summary[2]:
         raise RuntimeError("missing or invalid x86 hotplug guest summary")
     return lines, summary.groups()
@@ -90,12 +100,16 @@ def main():
         args.output.write_text(json.dumps(evidence, indent=2) + "\n")
 
     build_ids = None
-    for cpu, mode, selected in [("max", "v2", "x86_v2"), ("max,-sse4.2", "base", "base")]:
-        command = [args.runner, "-machine", "q35", "-cpu", cpu, "-smp", "2", "-m", "256M",
+    for cpu, mode, selected in [("max", "v2", "x86_v2"), ("max,-sse4.2", "base", "base"), ("max", "mixed", "base")]:
+        topology = ["-smp", "2"]
+        if mode == "mixed":
+            topology = ["-smp", "cpus=1,maxcpus=2,sockets=2,cores=1,threads=1",
+                        "-device", "max-x86_64-cpu,socket-id=1,core-id=0,thread-id=0,sse4.2=off"]
+        command = [args.runner, "-machine", "q35", "-cpu", cpu, *topology, "-m", "256M",
                    "-accel", "tcg,thread=single", "-display", "none", "-serial", "stdio", "-monitor", "none",
                    "-nic", "none", "-no-reboot", "-kernel", str(image), "-initrd", str(args.initramfs),
                    "-append", "console=ttyS0 quiet panic=-1 rdinit=/init -- " + mode]
-        record = {"cpu": cpu, "command": command}
+        record = {"cpu": cpu, "mode": mode, "command": command}
         evidence["cases"].append(record)
         try:
             result = subprocess.run(command, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE,
@@ -110,17 +124,17 @@ def main():
         try:
             if result.returncode:
                 raise RuntimeError(f"QEMU exited with status {result.returncode}")
-            lines, ids = validate(result.stdout, selected)
+            lines, ids = validate(result.stdout, mode, selected)
             if build_ids is not None and ids != build_ids:
                 raise RuntimeError("CPU configurations used different Plan builds")
         except RuntimeError as err:
             print(result.stdout[-8000:], flush=True)
-            raise RuntimeError(f"{cpu}: {err}") from err
+            raise RuntimeError(f"{mode} ({cpu}): {err}") from err
         build_ids = ids
         record["reports"] = lines
         print(lines[-1] + f" cpu={cpu} artifact={initramfs['artifact_sha256']}", flush=True)
     evidence["status"] = "passed"
-    evidence["scope"] = "full guest kernel CPU online/offline; CPU models apply uniformly within each boot"
+    evidence["scope"] = "full guest kernel CPU online/offline; mixed mode verifies distinct per-vCPU CPUID"
     save()
 
 

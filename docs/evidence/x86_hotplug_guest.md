@@ -11,7 +11,13 @@ I/O 回调只决定何时执行内核操作。Zev 始终打开并读取真实 sy
 
 `ReleaseSafe` 和 `ReleaseFast` 的本机交叉构建及最终 ISA 各通过 40/40 步，覆盖 guest 与独立的亲和性测试程序。每个 initramfs 构建两次，字节完全一致。`bsdtar` 取出的 `/init` 与实际审计的 ELF 一致。默认 RISC-V 打包结果和 JSON 摘要与扩展前逐字节一致。[构建记录](x86_hotplug_guest/validation.json) · [ReleaseSafe ISA](x86_hotplug_guest/ReleaseSafe_isa.json) · [ReleaseFast ISA](x86_hotplug_guest/ReleaseFast_isa.json)
 
-本机用 QEMU 11.2.0 启动两个优化等级各两次，四次均通过。每次有十次稳定快照入口调用和四次过渡期基线调用，共 56 次实际入口调用。两个 CPU 配置分别作用于整台 guest。同一执行域内的异构 ISA 和物理 CPU 热插拔仍待验证。CI 单独运行两个优化等级并归档串口输出。[ReleaseSafe 执行](x86_hotplug_guest/ReleaseSafe.json) · [ReleaseFast 执行](x86_hotplug_guest/ReleaseFast.json)
+本机首轮用 QEMU 11.2.0 启动两个优化等级各两次，四次均通过。每次有十次稳定快照入口调用和四次过渡期基线调用，共 56 次实际入口调用。[ReleaseSafe 执行](x86_hotplug_guest/ReleaseSafe.json) · [ReleaseFast 执行](x86_hotplug_guest/ReleaseFast.json)
+
+## 同一 guest 的异构能力
+
+第三种启动配置由 `max` 作为 CPU 0，CPU 1 使用同一模型并单独关闭 SSE4.2。测试实测两颗在线 CPU 上的 `CPUID.1:ECX[20]`，同时用 `getcpu()` 确认绑定位置。两颗 CPU 在线时，从任一 vCPU 探测并重新生成 process/thread Plan 都只能执行基线，强制 `x86_v2` 被拒绝。下线 CPU 1 后重新探测，CPU 0 的能力可覆盖整个在线集合，两个新 Plan 都命中 `x86_v2`。恢复 CPU 1 并重新确认两颗 CPU 的 CPUID 后，新 Plan 又回到基线。调用方按契约从变化点起替换已有 Plan。
+
+加入异构用例后，`ReleaseSafe` 和 `ReleaseFast` 的 guest 与最终 ISA 检查各 27/27 步通过。三个配置在每个优化等级各完整启动一次，共 72 次实际入口调用，其中两个异构启动各有六次基线和两次 `x86_v2` 调用。所有执行报告关联实际被审计的 guest ELF；CI 复用同一套用例。当前证据覆盖 QEMU 里的 Linux CPU 上下线与不同 vCPU ISA。[执行与审计记录](x86_hotplug_guest/mixed_validation.json) · [ReleaseSafe](x86_hotplug_guest/mixed_ReleaseSafe.json) · [ReleaseFast](x86_hotplug_guest/mixed_ReleaseFast.json)
 
 ```sh
 zig build x86-hotplug-guest-artifact test-x86-hotplug-guest-audit \

@@ -91,7 +91,7 @@ Linux x86 探测改为完整在线集合验证成功才发布 CPUID/CPU flags �
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；完整 processor/flags 与稳定在线集合核对的 18 项 dispatch、最终 ISA 审计及 ab31760 原生四档/qemu64 实际执行通过 | 更多优化矩阵与计划创建后的拓扑变化验证 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 与原生 auxv、PMULL/CRC 的 4,112 组 QEMU 实际执行及对象/最终 ISA 审计通过 | Linux 硬件吞吐与更多部署环境验证 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm 双模块与 Linux SVE 多 VL/无 SVE 实际执行通过；RVV thread-only riscv_v、真实 ThreadHost/生成 Plan 与最终 ISA 已接入，本地两优化等级检查及 0648229 full guest 131,328 输入通过，见 rvv_runtime.md | 硬件收益与更多发布配置未测；SVE2/其他宿主属于后续扩展 |
-| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread、快照 seal、SVE 当前 lane、线程零入口与 RVV control 已验证。`cd29896` 同版本的 x86/AArch64 原生和 RVV guest 双优化迁移、x86 真实绑核与在线变化注入通过 | 真实热插拔、异构 ISA 范围及完整发布矩阵仍需验证；调用方改变许可或依赖的 VL 后须重新解析 |
+| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread、快照 seal、SVE 当前 lane、线程零入口与 RVV control 已验证。`cd29896` 的双优化迁移通过。x86 Linux guest 两个优化等级验证 CPU 上下线、在线变化拒绝和不同 vCPU ISA 的交集 | 裸机拓扑变化和完整发布矩阵待验；调用方改变许可、依赖的 VL 或执行域后须重新解析。参见 x86_hotplug_guest.md |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
 | §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组、四线程共享及 ARM/x86 LLVM/自托管最终 CFG/ISA 通过；Linux/Mac 原生及 ARM QEMU 热路径实际 CI 通过，见 hotpath.md | 新诊断冷数据布局 CI 与更多配置 |
