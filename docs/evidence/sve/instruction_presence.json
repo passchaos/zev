@@ -13,8 +13,8 @@
       },
       "missing_sve_rejected": true,
       "error": "ARM instruction feature audit failed:\n<stdin>:26:1: error: instruction requires: sve or sme\nwhilelo p0.b, x8, x19\n^\n<stdin>:28:1: error: instruction requires: sve or sme\nld1b    { z0.b }, p0/z, [x9]\n^\n<stdin>:30:1: error: instruction requires: sve or sme\nand     z0.b, z0.b, #0xc0\n^\n<stdin>:32:1: error: instruction requires: sve or sme\nmov     z1.b, #0x80             // =128\n^\n<stdin>:34:1: error: instruction requires: sve or sme\ncmpne   p1.b, p0/z, z0.b, z1.b\n^\n<stdin>:36:1: error: instruction requires: sve or sme\ncntp    x11, p0, p1.b\n^\n<stdin>:38:1: error: instruction requires: sve or sme\ncntp    x10, p0, p0.b\n^\n",
-      "artifact_sha256": "ae0902d9490806afcb6625e2818b9b83a10d32306fd0bb476a079b1ddf559b42",
-      "build_id": "12cea2ecf2b6c3d160b4b65b1dcb9eb64de2f34cdadfa6b43dfc048b42167941"
+      "artifact_sha256": "3dc1bcb08a18d5fe8c2f3e7c00ba802fdb7491afb5532c037f2a1b3bb51f7e74",
+      "build_id": "7d0a98cbe0babb46f41cd2922fd9fc2aa5b81ca933bdc5a2b70aa7b30cbc3c03"
     },
     {
       "optimize": "ReleaseFast",
@@ -27,8 +27,8 @@
       },
       "missing_sve_rejected": true,
       "error": "ARM instruction feature audit failed:\n<stdin>:26:1: error: instruction requires: sve or sme\nwhilelo p0.b, x8, x19\n^\n<stdin>:28:1: error: instruction requires: sve or sme\nld1b    { z0.b }, p0/z, [x9]\n^\n<stdin>:30:1: error: instruction requires: sve or sme\nand     z0.b, z0.b, #0xc0\n^\n<stdin>:32:1: error: instruction requires: sve or sme\nmov     z1.b, #0x80             // =128\n^\n<stdin>:34:1: error: instruction requires: sve or sme\ncmpne   p1.b, p0/z, z0.b, z1.b\n^\n<stdin>:36:1: error: instruction requires: sve or sme\ncntp    x11, p0, p1.b\n^\n<stdin>:38:1: error: instruction requires: sve or sme\ncntp    x10, p0, p0.b\n^\n",
-      "artifact_sha256": "273b77815b15caf6fab1d274ffe70341fc7d26e6daf2d3bfe9e9a3eff7270b90",
-      "build_id": "305970d211e3be74ee1a7c6537d4e0e23591e14fc37d03c57e8a0756b455add3"
+      "artifact_sha256": "92b9b64b79e3ccd3f569f682e3774a3bf063d8c6d9b3f7500b3d2615cf696905",
+      "build_id": "6a342ce0316f2762bd598b9325455a459449c9bbcc6c518627c898b14820ea89"
     }
   ]
 }

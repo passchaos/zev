@@ -45,17 +45,27 @@
     {
       "name": "format, whitespace and Python syntax",
       "status": "passed"
+    },
+    {
+      "name": "libc startup auxv correction, SVE artifact and final ISA isolation",
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "status": "passed",
+      "steps_per_optimize": 21
     }
   ],
   "target_execution": {
     "status": "pending_ci",
-    "reason": "no local qemu-aarch64",
+    "reason": "No local qemu-aarch64; libc-owned startup auxv fixture corrected after the initial CI failure.",
     "configurations": [
       "max,sve-max-vq=1",
       "max,sve-max-vq=2",
       "max,sve-max-vq=4",
       "cortex-a53"
-    ]
+    ],
+    "initial_failure": "ci_initial_failure.json"
   },
   "performance": {
     "status": "not_measured",

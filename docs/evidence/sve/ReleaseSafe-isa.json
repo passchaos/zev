@@ -1,11 +1,11 @@
 {
   "schema": "zev.audit/2",
   "status": "passed",
-  "build_id": "12cea2ecf2b6c3d160b4b65b1dcb9eb64de2f34cdadfa6b43dfc048b42167941",
+  "build_id": "7d0a98cbe0babb46f41cd2922fd9fc2aa5b81ca933bdc5a2b70aa7b30cbc3c03",
   "build_ids": [
-    "12cea2ecf2b6c3d160b4b65b1dcb9eb64de2f34cdadfa6b43dfc048b42167941"
+    "7d0a98cbe0babb46f41cd2922fd9fc2aa5b81ca933bdc5a2b70aa7b30cbc3c03"
   ],
-  "artifact_sha256": "ae0902d9490806afcb6625e2818b9b83a10d32306fd0bb476a079b1ddf559b42",
+  "artifact_sha256": "3dc1bcb08a18d5fe8c2f3e7c00ba802fdb7491afb5532c037f2a1b3bb51f7e74",
   "configuration": {
     "schema": "zev.audit/2",
     "arch": "aarch64",
@@ -90,14 +90,14 @@
   "linked": [
     {
       "profile": "base",
-      "functions": 906,
-      "instructions": 106933
+      "functions": 910,
+      "instructions": 107406
     },
     {
       "group": 0,
       "profile": "arm_sve",
       "functions": 218,
-      "instructions": 49075
+      "instructions": 49074
     }
   ],
   "probe_guard": {

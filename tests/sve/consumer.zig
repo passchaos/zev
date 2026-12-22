@@ -2,7 +2,9 @@ const std = @import("std");
 const kernels = @import("sve_count");
 
 pub fn main(init: std.process.Init) !void {
-    const hwcap = std.os.linux.getauxval(std.elf.AT_HWCAP);
+    // This protected-page fixture links libc, which owns startup auxv.
+    // Zig's internal elf_aux_maybe is not initialized on this startup path.
+    const hwcap = std.c.getauxval(std.elf.AT_HWCAP);
     const has_sve = hwcap & (1 << 22) != 0;
     const has_fp16 = hwcap & ((1 << 9) | (1 << 10)) == (1 << 9) | (1 << 10);
     const host = kernels.probe(init.io);
