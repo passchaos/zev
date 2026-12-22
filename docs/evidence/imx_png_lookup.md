@@ -30,3 +30,5 @@ python3 -B "$receipt_dir/tools/benchmarks/png_zev_lookup/verify.py" \
 imx 的最小 32/64 项消费者在两套旧 Zev 版本及 `177ebd5` 上都会触发 Zig 0.16 LLVM verifier。Debug 会为保存到局部变量的 intrinsic 指针生成 `store ptr @llvm.x86.…`，LLVM 只接受直接调用。AVX2/VBMI 全宽查表、AVX2 RGB 写入与 masked gather 使用直接调用后可继续在 Debug 生成对应 SIMD 指令。
 
 最小复现编译通过后，使用 imx 固定工件的原命令与依赖重编完整 Debug LLVM 消费程序，实际通过 10 个展开和解码用例，输出签名与 Pillow 清单一致。Zev 的 Debug AVX2 六个查表入口在真机和 QEMU 上分别验证 1,536 个输入，RGB 写入、掩码 gather 和 RGB24 保护页测试也在两种环境通过。带和不带 VL 的 VBMI Debug 制品均已构建并检查指令。与 `177ebd5` 相比，三种配置的 ReleaseFast 查表及 AVX2 RGB/gather 夹具共 22 个符号的指令字节完全一致。[imx Debug 执行](imx_png_lookup/imx_debug.json) · [Zev Debug 与 ReleaseFast 证据](imx_png_lookup/debug_codegen.json)
+
+imx 随后固定历史依赖重放三个 PNG 消费实验，共校验 256 份 Debug 签名。[imx 独立 Debug 回执](imx_png_debug.md)
