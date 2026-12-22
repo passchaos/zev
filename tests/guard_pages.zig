@@ -236,6 +236,58 @@ test "native byte filter short tails use only input values and exact memory" {
     }
 }
 
+test "native byte filter crosses retained batches without overrunning either slice" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 5, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const source = mapping[page..][0..page];
+    const target = mapping[3 * page ..][0..page];
+    for ([_][]u8{ source, target }) |live| {
+        try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }));
+    }
+    for ([_]usize{ 127, 128, 129, 255, 256, 257 }) |len| {
+        for ([_][]u8{ source[0..len], source[page - len ..] }) |src| {
+            for ([_]usize{ 0, @min(127, len), @min(128, len), @min(129, len), len, len + 1 }) |capacity| {
+                for ([_][]u8{ target[0..capacity], target[page - capacity ..] }) |dst| {
+                    const Pattern = enum { all_kept, mixed_tail, all_dropped, late_hit };
+                    for (std.meta.tags(Pattern)) |pattern| {
+                        for (src, 0..) |*value, index| {
+                            const keep = switch (pattern) {
+                                .all_kept => true,
+                                .mixed_tail => index < 128 or index % 3 == 1,
+                                .all_dropped => false,
+                                .late_hit => index == len - 1,
+                            };
+                            value.* = if (keep) @intCast(65 + index % 61) else ' ';
+                        }
+                        std.mem.doNotOptimizeAway(src.ptr);
+                        @memset(target, 0xa5);
+                        var expected: [257]u8 = undefined;
+                        var written: usize = 0;
+                        var consumed = len;
+                        for (src, 0..) |value, index| {
+                            if (value == ' ') continue;
+                            if (written == capacity) {
+                                consumed = index;
+                                break;
+                            }
+                            expected[written] = value;
+                            written += 1;
+                        }
+                        const result = z.filterInto(u8, src, dst, removeSpace);
+                        try std.testing.expectEqual(z.FilterResult{ .consumed = consumed, .written = written }, result);
+                        try std.testing.expectEqualSlices(u8, expected[0..written], dst[0..written]);
+                        const offset = @intFromPtr(dst.ptr) - @intFromPtr(target.ptr);
+                        try std.testing.expect(std.mem.allEqual(u8, target[0..offset], 0xa5));
+                        try std.testing.expect(std.mem.allEqual(u8, target[offset + written ..], 0xa5));
+                    }
+                }
+            }
+        }
+    }
+}
+
 test "AVX2 gather preserves inactive bits and never reads their addresses" {
     if (comptime (builtin.os.tag != .linux and builtin.os.tag != .macos) or
         builtin.cpu.arch != .x86_64 or builtin.zig_backend != .stage2_llvm or

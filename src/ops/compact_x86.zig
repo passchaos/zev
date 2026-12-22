@@ -9,6 +9,22 @@ pub fn supported(comptime T: type, comptime lanes: usize) bool {
         std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .avx2, .popcnt });
 }
 
+// A full block is available at src, and dst is shorter than that block.
+pub inline fn copyPartialBlock(comptime T: type, comptime lanes: usize, dst: []T, src: []const T) void {
+    inline for (.{ 16, 8, 4, 2 }) |width| {
+        if (comptime width < lanes) {
+            if (dst.len >= width) {
+                // The two copies may overlap inside the exact destination prefix.
+                const last = dst.len - width;
+                dst[0..width].* = src[0..width].*;
+                dst[last..][0..width].* = src[last..][0..width].*;
+                return;
+            }
+        }
+    }
+    if (dst.len != 0) dst[0] = src[0];
+}
+
 pub inline fn tryStore(
     comptime T: type,
     comptime lanes: usize,

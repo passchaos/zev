@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const current = @import("zev");
 
 const x86 = builtin.cpu.arch == .x86_64;
-const Mode = if (x86) enum { scalar, portable, adaptive, highway, highway32, highway32_scratch } else enum { scalar, portable, neon, highway };
+const Mode = if (x86) enum { scalar, portable, adaptive, highway, highway32, highway32_scratch, portable_b } else enum { scalar, portable, neon, highway };
 const Result = current.FilterResult;
 const Entry = *const fn ([*]const u8, usize, [*]u8, usize, *usize) callconv(.c) usize;
 
@@ -74,7 +74,7 @@ comptime {
 fn entry(mode: Mode) Entry {
     if (x86) return switch (mode) {
         .scalar => zev_filter_scalar,
-        .portable => zev_filter_portable,
+        .portable, .portable_b => zev_filter_portable,
         .adaptive => filterAdaptive,
         .highway => zev_filter_highway,
         .highway32 => zev_filter_highway32,
@@ -94,7 +94,10 @@ fn now(io: std.Io) std.Io.Clock.Timestamp {
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    if (args.len != 4) return error.ExpectedInputCapacityRounds;
+    if (args.len < 4 or args.len > 5) return error.ExpectedInputCapacityRounds;
+    const compare_baseline = args.len == 5;
+    if (compare_baseline and (!x86 or !std.mem.eql(u8, args[4], "aa")))
+        return error.InvalidComparisonMode;
     const allocator = init.arena.allocator();
     const raw = try std.Io.Dir.cwd().readFileAlloc(init.io, args[1], allocator, .limited(64 << 20));
     const src_storage = try allocator.alloc(u8, raw.len + 1);
@@ -110,7 +113,8 @@ pub fn main(init: std.process.Init) !void {
     var buffer: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(init.io, &buffer);
     const writer = &stdout.interface;
-    const modes = comptime std.meta.tags(Mode);
+    const tags = comptime std.meta.tags(Mode);
+    const modes = if (x86 and !compare_baseline) tags[0 .. tags.len - 1] else tags;
     const iterations = @max(2, @min(100_000, (2 << 20) / @max(src.len, 1)));
     for (0..rounds) |round| for (0..modes.len) |position| {
         const mode = modes[(round / 2 + if (round % 2 == 0) position else modes.len - 1 - position) % modes.len];
