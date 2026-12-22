@@ -73,6 +73,12 @@ PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u
 
 `explain.sve_vector_bytes` 是探测线程在创建 Host 时的 VL 快照，不是执行时查询。内核不以它计算步长，也不调用 PR_SVE_SET_VL；同一 Plan 在外部改变 VL 后仍按当前有效 lane 工作。它使用普通 C ABI 与非 streaming SVE 上下文，不支持 SME streaming 调用约定。`Block(T, width).V` 继续保持编译期固定 lane，SVE 的无固定尺寸值留在专用内核内部。验证与限制见 [sve.md](evidence/sve.md)。
 
+## RVV 原语与当前验证范围
+
+`intrinsics.rvv.countStarts(bytes)` 用 VSETVLI 的实际返回值推进切片，VLE8.V 只加载当前有效元素，VAND.VX、VMSNE.VX 和 VCPOP.M 统计非 UTF-8 continuation 字节。`intrinsics.rvv.vectorBytes()` 读取 VLENB，返回硬件 VLEN 的字节数。两个接口都要求 RISC-V 64+v、原版 LLVM 后端与调用线程的真实执行许可；使用普通标量 ABI，VL/VTYPE 与向量寄存器保留在内核内部。
+
+当前已验证两个优化等级的独立对象、全部对象指令、实际低报拒绝及编译特性/后端拒绝。RISC-V 的 OS 控制观察单独区分当前、下一次 exec 和继承字段，未确认许可时保持 unknown。RVV 尚未作为通用 runtime Profile 开放：实际内核执行、最终产物 ISA 隔离和线程绑定 Plan 仍待完成，见 [rvv.md](evidence/rvv.md)。
+
 ## 数值转换与消费验证
 
 `floatToIntSat` 使用排他的二次幂上界，不将 `maxInt` 转成浮点后直接比较；后者会在 f32/i32 或 f64/i64 上将最大整数舍入为超出目标范围的值。需要先取偶数舍入时，显式组合 `D.floatToIntSat(u8, D.roundTiesEven(x))`。

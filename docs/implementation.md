@@ -50,6 +50,8 @@ f67b0a2 的三平台完整 CI 与归档消费/撤销步骤已通过。继续补�
 
 Linux SVE 新增独立 `arm_sve` profile、HWCAP_SVE 与 PR_SVE_GET_VL 状态，以及按 WHILELO/CNTP 的实际有效 lane 推进的普通切片计数内核。ReleaseSafe/ReleaseFast 编译/最终 ISA 隔离与三个错误目标/后端负例通过，25/25 dispatch 测试及本机生成 Plan 通过。初次 CI 暴露链接 libc 的验证程序读取错误 startup auxv 来源，修正后 5cab793 两个专项任务的 128/256/512-bit、原 Plan 下的线程 VL 改变、保护页尾部及无 SVE 回退共 131,328 组输入全部通过，见 [sve.md](evidence/sve.md)。没有据本批开放默认性能提升，完整目标继续保留。
 
+RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独立 ELF/HWPROBE/当前线程 OS 控制模型。ReleaseSafe/ReleaseFast 各 13/13 编译/对象审计步骤、28/28 dispatch、六项 RVV 编码/CSR 负例和既有 27 项 ISA/边界回归通过；共享 auxv 读取后的 RVV/SVE 与最终 SVE ISA 回归为 33/33 步骤通过。RISC-V 状态程序已交叉链接，实际状态观察待专项 CI。RVV 内核实际执行、最终 ISA 隔离和线程绑定 Plan 尚未完成，不能计为完整 runtime 后端，见 [rvv.md](evidence/rvv.md)。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -74,7 +76,7 @@ Linux SVE 新增独立 `arm_sve` profile、HWCAP_SVE 与 PR_SVE_GET_VL 状态，
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、独立子集/OS 状态和四个档位实际执行通过 | 其他目标及更多低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；完整 processor/flags 与稳定在线集合核对的 18 项 dispatch、最终 ISA 审计及 ab31760 原生四档/qemu64 实际执行通过 | 更多优化矩阵与计划创建后的拓扑变化验证 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 与原生 auxv、PMULL/CRC 的 4,112 组 QEMU 实际执行及对象/最终 ISA 审计通过 | Linux 硬件吞吐与更多部署环境验证 |
-| §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；Linux SVE 实际 lane 切片内核、能力/OS/VL 模型、最终 ISA 及两个优化等级多 VL/无 SVE 的 QEMU 执行通过，见 sve.md | SVE2/RVV、其他宿主与 SVE 硬件收益仍待扩展 |
+| §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；Linux SVE 实际 lane 切片内核、能力/OS/VL 模型、最终 ISA 及两个优化等级多 VL/无 SVE 的 QEMU 执行通过；RVV 原语、独立对象与 OS 状态解码已实现，见 sve.md/rvv.md | RVV 内核执行、最终 ISA 与线程绑定；SVE2、其他宿主与 SVE 硬件收益仍待扩展 |
 | §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照重新探测 seal 和 x86 冷启动在线集合稳定性验证通过；SVE VL 诊断已单独密封，内核不依赖快照步长，原 Plan 在实际改变 VL 后的 QEMU 执行通过 | 线程绑定、亲和性变化与计划创建后的热插拔保证仍待实现 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |

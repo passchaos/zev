@@ -6,28 +6,13 @@ const rules = @import("feature_rules.zig");
 /// Missing capability tags leave those features unknown; other tags remain
 /// independently usable when the sequence has a real AT_NULL terminator.
 pub fn apply(bytes: []const u8, evidence: *m.Evidence) !void {
-    if (bytes.len == 0) return error.IncompleteAuxv;
-    if (bytes.len % 16 != 0) return error.InvalidAuxv;
-    var hwcap: ?u64 = null;
-    var hwcap2: ?u64 = null;
-    var terminated = false;
-    var i: usize = 0;
-    while (i < bytes.len) : (i += 16) {
-        const tag = std.mem.readInt(u64, bytes[i..][0..8], .little);
-        const bits = std.mem.readInt(u64, bytes[i + 8 ..][0..8], .little);
-        if (tag == std.elf.AT_NULL) {
-            terminated = true;
-            break;
-        }
-        if (tag == std.elf.AT_HWCAP) {
-            if (hwcap != null) return error.InvalidAuxv;
-            hwcap = bits;
-        } else if (tag == std.elf.AT_HWCAP2) {
-            if (hwcap2 != null) return error.InvalidAuxv;
-            hwcap2 = bits;
-        }
-    }
-    if (!terminated) return error.IncompleteAuxv;
+    const caps = try @import("auxv64.zig").parse(bytes);
+    applyCapabilities(caps, evidence);
+}
+
+pub fn applyCapabilities(caps: @import("auxv64.zig").Capabilities, evidence: *m.Evidence) void {
+    const hwcap = caps.hwcap;
+    const hwcap2 = caps.hwcap2;
     for (rules.arm) |rule| {
         const bits = if (rule.aux == std.elf.AT_HWCAP) hwcap else hwcap2;
         evidence.known.removeFeature(@intFromEnum(rule.feature));

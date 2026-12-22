@@ -47,25 +47,11 @@ pub fn probe(io: std.Io) Host {
         e.scope = .process;
         e.source = .sysctl;
     } else if (comptime builtin.cpu.arch == .aarch64 and builtin.os.tag == .linux) {
-        const file = std.Io.Dir.cwd().openFile(io, "/proc/self/auxv", .{}) catch {
-            e.failure = .{ .stage = .auxv, .reason = .open_failed };
+        const caps = @import("auxv64.zig").read(io) catch |err| {
+            e.failure = @import("auxv64.zig").failure(err);
             return .{ ._evidence = e, ._seal = seal(e) };
         };
-        defer file.close(io);
-        var buffer: [4096]u8 = undefined;
-        var reader = file.reader(io, &buffer);
-        var bytes: [4096]u8 = undefined;
-        const len = reader.interface.readSliceShort(&bytes) catch {
-            e.failure = .{ .stage = .auxv, .reason = .read_failed };
-            return .{ ._evidence = e, ._seal = seal(e) };
-        };
-        if (len == bytes.len) {
-            e.failure = .{ .stage = .auxv, .reason = .incomplete_data };
-            return .{ ._evidence = e, ._seal = seal(e) };
-        }
-        @import("arm_auxv.zig").apply(bytes[0..len], &e) catch |err| {
-            e.failure = .{ .stage = .auxv, .reason = if (err == error.IncompleteAuxv) .incomplete_data else .invalid_data };
-        };
+        @import("arm_auxv.zig").applyCapabilities(caps, &e);
         if (e.scope == .process) @import("sve_state.zig").probe(&e);
     } else {
         e.failure = .{ .stage = .platform, .reason = .unsupported_platform };

@@ -1,0 +1,45 @@
+
+/tmp/zev-rvv-fast-check/lib/zev-rvv-intrinsics.o:	file format elf64-littleriscv
+
+Disassembly of section .text:
+
+0000000000000000 <zev_rvv_vector_bytes>:
+       0: 1141         	addi	sp, sp, -0x10
+       2: e406         	sd	ra, 0x8(sp)
+       4: e022         	sd	s0, 0x0(sp)
+       6: 0800         	addi	s0, sp, 0x10
+       8: c2202573     	csrr	a0, vlenb
+       c: ff040113     	addi	sp, s0, -0x10
+      10: 60a2         	ld	ra, 0x8(sp)
+      12: 6402         	ld	s0, 0x0(sp)
+      14: 0141         	addi	sp, sp, 0x10
+      16: 8082         	ret
+
+0000000000000018 <zev_rvv_count_starts>:
+      18: c5a1         	beqz	a1, 0x60 <zev_rvv_count_starts+0x48>
+      1a: 1141         	addi	sp, sp, -0x10
+      1c: e406         	sd	ra, 0x8(sp)
+      1e: e022         	sd	s0, 0x0(sp)
+      20: 0800         	addi	s0, sp, 0x10
+      22: 4701         	li	a4, 0x0
+      24: 4601         	li	a2, 0x0
+      26: 0c000813     	li	a6, 0xc0
+      2a: 08000893     	li	a7, 0x80
+      2e: 00e502b3     	add	t0, a0, a4
+      32: 40e587b3     	sub	a5, a1, a4
+      36: 0c07f6d7     	vsetvli	a3, a5, e8, m1, ta, ma
+      3a: 02028407     	vle8.v	v8, (t0)
+      3e: 26884457     	vand.vx	v8, v8, a6
+      42: 6688c057     	vmsne.vx	v0, v8, a7
+      46: 42082357     	vcpop.m	t1, v0
+      4a: 9736         	add	a4, a4, a3
+      4c: 961a         	add	a2, a2, t1
+      4e: feb760e3     	bltu	a4, a1, 0x2e <zev_rvv_count_starts+0x16>
+      52: ff040113     	addi	sp, s0, -0x10
+      56: 60a2         	ld	ra, 0x8(sp)
+      58: 6402         	ld	s0, 0x0(sp)
+      5a: 0141         	addi	sp, sp, 0x10
+      5c: 8532         	mv	a0, a2
+      5e: 8082         	ret
+      60: 4501         	li	a0, 0x0
+      62: 8082         	ret

@@ -190,6 +190,50 @@ test "SVE thread vector length accepts real encoded lengths and rejects unknown 
     }
 }
 
+test "RVV current permission never comes from next exec or inherit flags" {
+    const rvv = @import("rvv_state.zig");
+    for ([_]usize{ 0, 1, 2 }) |current| for ([_]usize{ 0, 1, 2 }) |next| for ([_]usize{ 0, 16 }) |inherit| {
+        const decoded = rvv.decode(current | (next << 2) | inherit).?;
+        try std.testing.expectEqual(@as(u2, @intCast(current)), @intFromEnum(decoded.current));
+        try std.testing.expectEqual(@as(u2, @intCast(next)), @intFromEnum(decoded.next));
+        try std.testing.expectEqual(inherit != 0, decoded.inherit);
+        const expected: m.Truth = switch (current) {
+            0 => .unknown,
+            1 => .no,
+            2 => .yes,
+            else => unreachable,
+        };
+        try std.testing.expectEqual(expected, rvv.permission(decoded));
+    };
+    for ([_]usize{ 3, 12, 15, 32, 0xffff, std.math.maxInt(usize) }) |invalid| {
+        try std.testing.expect(rvv.decode(invalid) == null);
+    }
+}
+
+test "RVV state probe rejects unsupported platforms without granting permission" {
+    const builtin = @import("builtin");
+    if (builtin.cpu.arch == .riscv64 and builtin.os.tag == .linux) return error.SkipZigTest;
+    const observed = @import("rvv_state.zig").probe(std.testing.io);
+    try std.testing.expectEqual(m.Truth.unknown, observed.isa);
+    try std.testing.expectEqual(m.Truth.unknown, observed.permission);
+    try std.testing.expect(observed.control == null);
+    try std.testing.expectEqual(m.ProbeFailure{ .stage = .platform, .reason = .unsupported_platform }, observed.state_failure.?);
+}
+
+test "RVV hardware queries reject unknown keys and stale ELF negatives" {
+    const rvv = @import("rvv_state.zig");
+    const hw = @import("rvv_hwprobe.zig");
+    try std.testing.expectEqual(m.Truth.yes, hw.decode(0, 4, 4));
+    try std.testing.expectEqual(m.Truth.no, hw.decode(0, 4, 3));
+    try std.testing.expectEqual(m.Truth.unknown, hw.decode(0, -1, 4));
+    try std.testing.expectEqual(m.Truth.unknown, hw.decode(1, 4, 4));
+    try std.testing.expectEqual(m.Truth.unknown, hw.decode(std.math.maxInt(usize), 4, 4));
+    try std.testing.expectEqual(m.Truth.unknown, rvv.usableIsa(.unknown, .no));
+    try std.testing.expectEqual(m.Truth.yes, rvv.usableIsa(.unknown, .yes));
+    try std.testing.expectEqual(m.Truth.no, rvv.usableIsa(.no, .yes));
+    try std.testing.expectEqual(m.Truth.yes, rvv.usableIsa(.yes, .no));
+}
+
 test "explain writes precise probe failure stage without changing the selected entry" {
     const Explanation = @import("diagnostic.zig").Explanation(1);
     const report: Explanation = .{ .kernel = "test", .mode = .runtime, .target = "x86_64-linux-musl", .length = 9, .manifest_id = "test", .compiled = .{ .base, .x86_v3 }, .reasons = .{.probe_unknown}, .selected = .base, .probe_source = "baseline", .probe_failure = .{ .stage = .cpuinfo, .reason = .incomplete_data } };

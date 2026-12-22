@@ -91,10 +91,10 @@ def parse_disassembly(output, table, relocatable=False, images=None):
             raw = bytes.fromhex(instruction[2])
             text = instruction[3]
         else:
-            instruction = re.match(r"^\s*([0-9a-fA-F]+):\s+([0-9a-fA-F]{8})\s+(\S.*)$", line)
+            instruction = re.match(r"^\s*([0-9a-fA-F]+):\s+([0-9a-fA-F]{8}|[0-9a-fA-F]{4})\s+(\S.*)$", line)
             if not instruction:
                 continue
-            raw = int(instruction[2], 16).to_bytes(4, "little")
+            raw = int(instruction[2], 16).to_bytes(len(instruction[2]) // 2, "little")
             text = instruction[3]
         if current is None:
             raise RuntimeError(f"unattributed executable instruction: {line}")
@@ -106,7 +106,7 @@ def parse_disassembly(output, table, relocatable=False, images=None):
                 continue
         current.instructions.append(Instruction(address, raw, text))
     if not functions or not any(f.instructions for f in functions.values()):
-        raise RuntimeError(f"no executable instructions decoded from {path}")
+        raise RuntimeError("no executable instructions decoded from the supplied disassembly")
     # Object files can label an exported entry with an ltmp alias. Preserve every
     # function alias from the symbol table instead of trusting the displayed name.
     for line in table.splitlines():

@@ -12,6 +12,8 @@
 
 Linux AArch64 还提供 `intrinsics.sve.countStarts` 与独立的 `arm_sve` 候选，按执行线程实际有效的 lane 处理切片。HWCAP、OS 状态与探测时的线程 VL 分别记录，默认策略仍保留基线；构建、执行与性能证据见 [SVE 说明](docs/evidence/sve.md)。
 
+RISC-V 的 `intrinsics.rvv.countStarts/vectorBytes` 已有实际 lane 原语和独立对象审计；ELF 初始状态、HWPROBE 硬件能力与当前线程许可分别建模。通用 RVV runtime、实际内核执行与线程绑定仍待完成，见 [RVV 说明](docs/evidence/rvv.md)。
+
 ## 获取依赖
 
 在新的消费项目中初始化构建根，再获取已验证的 Git 快照。Zig 会将 URL 与实际包哈希写入 `build.zig.zon`；版本更新时替换所选提交即可。

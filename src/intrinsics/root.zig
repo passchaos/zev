@@ -3,3 +3,4 @@
 pub const x86 = @import("x86.zig");
 pub const aarch64 = @import("aarch64.zig");
 pub const sve = @import("sve.zig");
+pub const rvv = @import("rvv.zig");
