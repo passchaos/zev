@@ -1,0 +1,140 @@
+{
+  "schema": "zev.audit/2",
+  "status": "passed",
+  "build_id": "34670846007a86517527b631759ec45dd8788fbc8083dc21a769a489ce144078",
+  "build_ids": [
+    "34670846007a86517527b631759ec45dd8788fbc8083dc21a769a489ce144078"
+  ],
+  "artifact_sha256": "0d8e9cc579033c5078b8ad7fbb1ebdd3092fd27a4877208679d2e3676bb4ac1c",
+  "configuration": {
+    "schema": "zev.audit/2",
+    "zig": "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+    "arch": "riscv64",
+    "os": "linux",
+    "baseline_features": [
+      "64bit",
+      "a",
+      "c",
+      "d",
+      "f",
+      "i",
+      "m",
+      "zaamo",
+      "zalrsc",
+      "zca",
+      "zicsr",
+      "zmmul"
+    ],
+    "baseline_llvm_features": [
+      "64bit",
+      "a",
+      "c",
+      "d",
+      "f",
+      "i",
+      "m",
+      "zaamo",
+      "zalrsc",
+      "zca",
+      "zicsr",
+      "zmmul"
+    ],
+    "groups": [
+      {
+        "identity_symbol": "zev_build_id_2c29a01b8acd4cb736fed518",
+        "components": [
+          {
+            "profile": "riscv_v",
+            "features": [
+              "64bit",
+              "a",
+              "c",
+              "d",
+              "f",
+              "i",
+              "m",
+              "v",
+              "zaamo",
+              "zalrsc",
+              "zca",
+              "zicsr",
+              "zmmul",
+              "zve32f",
+              "zve32x",
+              "zve64d",
+              "zve64f",
+              "zve64x",
+              "zvl128b",
+              "zvl32b",
+              "zvl64b"
+            ],
+            "llvm_features": [
+              "64bit",
+              "a",
+              "c",
+              "d",
+              "f",
+              "i",
+              "m",
+              "v",
+              "zaamo",
+              "zalrsc",
+              "zca",
+              "zicsr",
+              "zmmul",
+              "zve32f",
+              "zve32x",
+              "zve64d",
+              "zve64f",
+              "zve64x",
+              "zvl128b",
+              "zvl32b",
+              "zvl64b"
+            ],
+            "symbols": [
+              "zev_abi1_2c29a01b8acd4cb736fed518_3c422c0d0da4a73b_2642b8cb173812de"
+            ]
+          }
+        ]
+      }
+    ],
+    "optimize": "ReleaseSafe",
+    "pic": null,
+    "strip": false,
+    "lto": "none",
+    "link_gc_sections": null
+  },
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "429012ee08dc9279378aef68451194c67dc32d76e1f3bda9a3aefe05d866015e",
+      "instructions": 53
+    },
+    {
+      "group": 0,
+      "profile": "riscv_v",
+      "sha256": "5dad10557ff87aabdcf13eed08236db2e695e6bc09971d9d80c19a2d55b40f57",
+      "instructions": 817
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 932,
+      "instructions": 153986
+    },
+    {
+      "group": 0,
+      "profile": "riscv_v",
+      "functions": 56,
+      "instructions": 3836
+    }
+  ],
+  "probe_guard": {
+    "xgetbv": 0,
+    "guarded_edges": 0
+  },
+  "low_report": null,
+  "symbol_companion": null
+}

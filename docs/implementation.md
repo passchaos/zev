@@ -64,6 +64,8 @@ Linux 线程冷绑定已修正原版 Zig 0.16 的缓存 TID 在 fork 后被继�
 
 ## 实现与证据
 
+真实 probe I/O 的双线程 fiber 迁移实验已实现；本机仅证明 driver 运行，Linux native/RISC-V 完整 guest 的 mode=probe 仍待 CI。独立 C ABI 切换边界、原线程 Plan 有效、恢复线程绑定、强选/错误线程拒绝与最终 ISA 的当前验证见 [thread_migration.md](evidence/thread_migration.md)。1c11ff8 的 Linux/RVV 完整公开 fork 报告已通过并独立归档。
+
 | 设计要求 | 当前状态 | 完成所需证据 |
 |---|---|---|
 | §1 普通切片函数、countStarts、satAdd | countStarts 外部包 direct/runtime 运行；satAdd 生成方法与原地调用通过 | 继续验证真实应用 |
@@ -102,6 +104,8 @@ Linux 线程冷绑定已修正原版 Zig 0.16 的缓存 TID 在 fork 后被继�
 | 附录 原版 Zig 多对象验证程序 | 三个源文件与设计逐字一致；原版 0.16 本机 8320 输入匹配两个对象，x86 baseline/v3 交叉链接通过 | 见 appendix_proof.md；该私有程序不提供运行时准入或吞吐证据 |
 
 ## 参考与取舍
+
+`jxl_simd` 仅作为真实图像负载的参考，优先吸收布局/访存融合、小块转置网络、逻辑宽度与 ISA 分离、准备式查表和显式格式转换；保持 Zev 的通用定位与数值契约，不以其接口清单作为实现目标。源码判断与具体落点见 [jxl_simd_reference.md](jxl_simd_reference.md)。
 
 实现已核对 [Fearless SIMD](https://github.com/linebender/fearless_simd/tree/a0fac979d4c859921e0b337496445494cc1167a6) 的核心接口、档位选择、能力 token、可选 `#[simd]` 和数值契约。它已有专用 intrinsics 后端与系统测试；其固定宽度归约确定性不意味着 native 宽度变化时结果相同。Zev 继续采用普通 Zig 内核、独立目标对象及逐入口长度策略，借鉴其明确数值契约与逐后端验证方式。已有计数和词向量的同契约对照：当前普通 lexical native/Plan 在中等规模落后于 Fearless，fixed8 在部分形状有收益；不宣称 Zev 整体快于它，不据合成输入提升默认策略。
 

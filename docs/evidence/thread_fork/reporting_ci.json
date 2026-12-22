@@ -1,0 +1,331 @@
+{
+  "schema": "zev.thread-fork-reporting-ci/1",
+  "status": "passed",
+  "source_commit": "1c11ff815e4a5ceeb3bd87e9f78a512c39704575",
+  "run_id": 50989471464,
+  "url": "https://github.com/passchaos/zev/actions/runs/50989471464",
+  "jobs": [
+    {
+      "name": "thread-plan (ubuntu-latest, ReleaseSafe)",
+      "job_id": 157416323165,
+      "url": "https://github.com/passchaos/zev/actions/runs/50989471464/job/157416323165",
+      "commit_verified": true,
+      "status": "completed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real thread ownership and zero-entry rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Fork execution domain and stale Plan rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install thread Plan ISA tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install LLVM instruction tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Thread Plan final ISA isolation",
+          "conclusion": "success"
+        },
+        {
+          "name": "Archive thread Plan evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "reports": [
+        "thread_plan fork mode=direct stale_call=blocked parent=passed id=40d53eec95e18c1ad105e0f1aea4741bcc5d8188e0704d7981c68f6ee8532297",
+        "fork-bad-direct: thread_plan wrong_thread entries=0 id=40d53eec95e18c1ad105e0f1aea4741bcc5d8188e0704d7981c68f6ee8532297",
+        "thread_plan fork mode=runtime stale_call=blocked parent=passed id=36d3b904e5ff2e4e14212fd6f98ac08c5dc24770e795e056fbcb78054653b69e",
+        "fork-bad: thread_plan wrong_thread entries=0 id=36d3b904e5ff2e4e14212fd6f98ac08c5dc24770e795e056fbcb78054653b69e",
+        "thread_plan fork mode=direct stale_call=skipped parent=passed id=40d53eec95e18c1ad105e0f1aea4741bcc5d8188e0704d7981c68f6ee8532297",
+        "fork-direct: thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=40d53eec95e18c1ad105e0f1aea4741bcc5d8188e0704d7981c68f6ee8532297",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=36d3b904e5ff2e4e14212fd6f98ac08c5dc24770e795e056fbcb78054653b69e",
+        "fork: thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=36d3b904e5ff2e4e14212fd6f98ac08c5dc24770e795e056fbcb78054653b69e",
+        "bad-direct: thread_plan wrong_thread entries=0 id=40d53eec95e18c1ad105e0f1aea4741bcc5d8188e0704d7981c68f6ee8532297",
+        "bad: thread_plan wrong_thread entries=0 id=36d3b904e5ff2e4e14212fd6f98ac08c5dc24770e795e056fbcb78054653b69e",
+        "thread_plan mode=runtime selected=x86_v2 cases=4128 foreign_host=rejected shared=passed calls=1 id=36d3b904e5ff2e4e14212fd6f98ac08c5dc24770e795e056fbcb78054653b69e"
+      ],
+      "validated_fork_reports": 8
+    },
+    {
+      "name": "thread-plan (ubuntu-latest, ReleaseFast)",
+      "job_id": 157416323064,
+      "url": "https://github.com/passchaos/zev/actions/runs/50989471464/job/157416323064",
+      "commit_verified": true,
+      "status": "completed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real thread ownership and zero-entry rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Fork execution domain and stale Plan rejection",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install thread Plan ISA tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install LLVM instruction tools",
+          "conclusion": "success"
+        },
+        {
+          "name": "Thread Plan final ISA isolation",
+          "conclusion": "success"
+        },
+        {
+          "name": "Archive thread Plan evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "reports": [
+        "thread_plan fork mode=direct stale_call=blocked parent=passed id=7a7aa953aba0eb55b1277f05113e41b2334df12c8664d657c397f9ce20c141c2",
+        "fork-bad-direct: thread_plan wrong_thread entries=0 id=7a7aa953aba0eb55b1277f05113e41b2334df12c8664d657c397f9ce20c141c2",
+        "thread_plan fork mode=runtime stale_call=blocked parent=passed id=ed4258bfd15b8e27924cb8d5992e7275c80c206e633e6ee083031c4b522fce19",
+        "fork-bad: thread_plan wrong_thread entries=0 id=ed4258bfd15b8e27924cb8d5992e7275c80c206e633e6ee083031c4b522fce19",
+        "thread_plan fork mode=direct stale_call=skipped parent=passed id=7a7aa953aba0eb55b1277f05113e41b2334df12c8664d657c397f9ce20c141c2",
+        "fork-direct: thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=7a7aa953aba0eb55b1277f05113e41b2334df12c8664d657c397f9ce20c141c2",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=ed4258bfd15b8e27924cb8d5992e7275c80c206e633e6ee083031c4b522fce19",
+        "fork: thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=ed4258bfd15b8e27924cb8d5992e7275c80c206e633e6ee083031c4b522fce19",
+        "bad-direct: thread_plan wrong_thread entries=0 id=7a7aa953aba0eb55b1277f05113e41b2334df12c8664d657c397f9ce20c141c2",
+        "bad: thread_plan wrong_thread entries=0 id=ed4258bfd15b8e27924cb8d5992e7275c80c206e633e6ee083031c4b522fce19",
+        "thread_plan mode=runtime selected=x86_v2 cases=4128 foreign_host=rejected shared=passed calls=1 id=ed4258bfd15b8e27924cb8d5992e7275c80c206e633e6ee083031c4b522fce19"
+      ],
+      "validated_fork_reports": 8
+    },
+    {
+      "name": "rvv-guest (ReleaseSafe)",
+      "job_id": 157416323007,
+      "url": "https://github.com/passchaos/zev/actions/runs/50989471464/job/157416323007",
+      "commit_verified": true,
+      "status": "completed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install complete RISC-V system emulator",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prepare checksum-pinned stock Linux kernel",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compile baseline guest and separate RVV object",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prepare deterministic guest initramfs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Execute real Linux permission and RVV kernels",
+          "conclusion": "success"
+        },
+        {
+          "name": "Archive complete RVV guest evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "reports": [
+        "thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=128,elen=64",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=128,elen=64",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=128,elen=64 id=373f1862c8459ece3c83219dd998ebac3636f5e0f3de0517fba396cc5a34d562",
+        "thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=256,elen=64",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=256,elen=64",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=256,elen=64 id=373f1862c8459ece3c83219dd998ebac3636f5e0f3de0517fba396cc5a34d562",
+        "thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=512,elen=64",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=512,elen=64",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=true,vlen=512,elen=64 id=373f1862c8459ece3c83219dd998ebac3636f5e0f3de0517fba396cc5a34d562",
+        "thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=false",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=false",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=4e7ff6d66e5ff236256d0929e6b77d248c423ce470e3851f7ab15050adfc10ca cpu=rv64,v=false id=373f1862c8459ece3c83219dd998ebac3636f5e0f3de0517fba396cc5a34d562"
+      ],
+      "validated_kernel_reports": 4,
+      "validated_fork_reports": 8
+    },
+    {
+      "name": "rvv-guest (ReleaseFast)",
+      "job_id": 157416322472,
+      "url": "https://github.com/passchaos/zev/actions/runs/50989471464/job/157416322472",
+      "commit_verified": true,
+      "status": "completed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install complete RISC-V system emulator",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prepare checksum-pinned stock Linux kernel",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compile baseline guest and separate RVV object",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prepare deterministic guest initramfs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Execute real Linux permission and RVV kernels",
+          "conclusion": "success"
+        },
+        {
+          "name": "Archive complete RVV guest evidence",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "reports": [
+        "thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=128,elen=64",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=128,elen=64",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=128,elen=64 id=2bc1df0b6da5e19bcb546bce4bd17c174980eefb41e1ccd42082aabb87ff2ff8",
+        "thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=256,elen=64",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=256,elen=64",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=256,elen=64 id=2bc1df0b6da5e19bcb546bce4bd17c174980eefb41e1ccd42082aabb87ff2ff8",
+        "thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=512,elen=64",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=512,elen=64",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=true,vlen=512,elen=64 id=2bc1df0b6da5e19bcb546bce4bd17c174980eefb41e1ccd42082aabb87ff2ff8",
+        "thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=false",
+        "thread_plan fork mode=runtime stale_call=skipped parent=passed id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=false",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=91aba44158de7295b456f1fe4340d0ee3eb2886b5d1b50643276c13d8b85723c cpu=rv64,v=false id=2bc1df0b6da5e19bcb546bce4bd17c174980eefb41e1ccd42082aabb87ff2ff8"
+      ],
+      "validated_kernel_reports": 4,
+      "validated_fork_reports": 8
+    }
+  ],
+  "scope": "complete public Linux native fork and generated RVV guest reports on exact commit; not a full native platform certificate",
+  "total_rvv_inputs": 131328
+}

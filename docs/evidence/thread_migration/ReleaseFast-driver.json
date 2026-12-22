@@ -1,0 +1,18 @@
+{
+  "schema": "zev.thread-migration/1",
+  "status": "passed",
+  "mode": "driver",
+  "artifact_sha256": "c06f97370f6c5ccaca94c838b5cb6a4d36eb51e95b5fe2145dba554bdf9b946f",
+  "cases": [
+    {
+      "mode": "good",
+      "exit_code": 0,
+      "output": "thread_migration mode=driver native_changed=yes hook=checkCancel selected=arm_neon source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=1e87fc3cb6c449c59c31b6837dbfc11a1d599f178d3555049643e655c7161fac\n"
+    },
+    {
+      "mode": "bad",
+      "exit_code": 77,
+      "output": "thread_migration wrong_thread entries=0 id=1e87fc3cb6c449c59c31b6837dbfc11a1d599f178d3555049643e655c7161fac\n"
+    }
+  ]
+}

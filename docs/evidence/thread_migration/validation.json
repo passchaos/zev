@@ -1,0 +1,54 @@
+{
+  "schema": "zev.thread-migration-validation/1",
+  "toolchain": "stock Zig 0.16.0",
+  "host": "aarch64-macos",
+  "checks": [
+    {
+      "name": "actual native two-thread driver and final ISA",
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "mode": "driver",
+      "steps_per_optimize": 20,
+      "status": "passed"
+    },
+    {
+      "name": "x86 Linux and ARM Linux final compile/ISA",
+      "steps_per_target": 18,
+      "status": "passed",
+      "execution": "pending_ci"
+    },
+    {
+      "name": "RVV complete guest compile and final ISA",
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "status": "passed",
+      "execution": "pending_ci"
+    },
+    {
+      "name": "RISC-V helper relocation shapes",
+      "tests": 6,
+      "status": "passed"
+    },
+    {
+      "name": "RVV encoding/CSR and existing ISA/bounds",
+      "tests": 33,
+      "status": "passed"
+    }
+  ],
+  "linux_probe_migration": "pending_ci",
+  "hardware_performance": "not_measured",
+  "source_sha256": {
+    "src/build/migration_tests.zig": "8b47f7c7995bc9e345b92cb92c07c6f0633815c8a48d6c55900378a6da4e7f7c",
+    "tests/thread_migration/fiber.zig": "de09a370224a516a47470052361542b7bd8990e7bf3e504f0bb82062f67e5a66",
+    "tests/thread_migration/consumer.zig": "ffaf0e454f31a8751e4d22e3ecd5025b1b8c0915a3c384d9b298469301944612",
+    "tools/check_thread_migration.py": "a66f21efa6242ae866887d4df7844f2123bf7c4e09759ecb196f85e70964eafc",
+    "tools/check_thread_migration_guest.py": "6a6bdee56d154b22b8c2a0f7019067ce8c0a352e182ff5c65f454bca1c363b6a",
+    "tools/isa_audit/disassembly.py": "d5fc45331c66dc145787abb9272e99f902d7b3ee8dc2d57cddd4d8dd2633af80",
+    "tools/test_riscv_flow.py": "04a02d1937cf4b1a505b15b5bcb00a3c7abdf1e1aaef71dfaa467ce2c2e0a787"
+  },
+  "scope": "native driver is independent from Linux probe I/O execution; no forged facts or hardware throughput claim"
+}

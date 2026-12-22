@@ -1,5 +1,5 @@
 import unittest
-from isa_audit.disassembly import Function, Instruction, edges, closure
+from isa_audit.disassembly import Function, Instruction, edges, closure, normalized
 
 
 def entry(address, words):
@@ -38,6 +38,15 @@ class RiscvFlowTests(unittest.TestCase):
         functions = {0x1000: entry(0x1000, [(0x00000517, 4, "auipc a0, 0"), (0x010080e7, 4, "jalr ra, 16(ra)")]),
                      0x1010: entry(0x1010, [(0x8082, 2, "ret")])}
         self.assertEqual(edges(functions, "riscv64")[0x1000], set())
+
+    def test_low_address_fixups_preserve_addi_and_jalr_register_shapes(self):
+        source = entry(0, [(0x00058593, 4, "mv a1, a1"), (0x000080e7, 4, "jalr ra")])
+        linked = entry(0x1000, [(0xf4058593, 4, "addi a1, a1, -0xc0"), (0x602080e7, 4, "jalr 0x602(ra)")])
+        self.assertEqual(normalized(source, "riscv64"), normalized(linked, "riscv64"))
+        other_register = entry(0x1000, [(0xf4058513, 4, "addi a0, a1, -0xc0"), (0x602080e7, 4, "jalr 0x602(ra)")])
+        self.assertNotEqual(normalized(source, "riscv64"), normalized(other_register, "riscv64"))
+        other_opcode = entry(0x1000, [(0xf405e593, 4, "ori a1, a1, -0xc0"), (0x602080e7, 4, "jalr 0x602(ra)")])
+        self.assertNotEqual(normalized(source, "riscv64"), normalized(other_opcode, "riscv64"))
 
 
 if __name__ == "__main__":
