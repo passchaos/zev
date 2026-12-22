@@ -94,6 +94,11 @@ inline fn firstKeptInBatches(comptime T: type, src: []const T, comptime predicat
 }
 
 inline fn filterBytesX86(comptime T: type, comptime lanes: usize, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
+    // With one output slot, a tiny scalar scan can stop on the second match.
+    if (src.len < 8 and (src.len < 4 or dst.len == 1)) {
+        if (src.len == 1) return filterOneByteX86(T, src[0], dst, predicate);
+        return filterScalarBytesX86(T, src, dst, predicate, 0, 0);
+    }
     if (lanes == 32 and src.len >= 128) {
         @branchHint(.unlikely);
         return filterLongBytesX86(T, src, dst, predicate);
@@ -121,6 +126,41 @@ noinline fn filterLongBytesX86(comptime T: type, src: []const T, dst: []T, compt
     if (consumed == src.len) return .{ .consumed = consumed, .written = written };
     const tail = filterBlocksX86(T, D.N, src[consumed..], dst[written..], predicate, true);
     return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
+}
+
+inline fn filterShortBytesX86(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
+    const x86 = @import("ops/compact_x86.zig");
+    const D = blocks.Block(T, .{ .fixed = 16 });
+    const values = x86.loadShort(T, src);
+    const selected = x86.maskBits(D.N, predicate(D, values).lanes);
+    if (selected == 0) return .{ .consumed = src.len, .written = 0 };
+    if (selected == 0xffff) {
+        const count = @min(src.len, dst.len);
+        x86.copyPartialBlock(T, 8, dst[0..count], src);
+        return .{ .consumed = count, .written = count };
+    }
+
+    const active = (@as(u32, 1) << @as(u5, @intCast(src.len))) - 1;
+    // Padding duplicates lane zero, so a nonempty selection has an active bit.
+    var kept = selected & active;
+    const first: usize = @ctz(kept);
+    if (dst.len == 0) return .{ .consumed = first, .written = 0 };
+    const after_first = kept & (kept - 1);
+    if (after_first == 0 or dst.len == 1) {
+        dst[0] = src[first];
+        return .{ .consumed = if (after_first == 0) src.len else @ctz(after_first), .written = 1 };
+    }
+
+    var consumed = src.len;
+    if (@popCount(kept) > dst.len) {
+        var remaining = kept;
+        for (0..dst.len) |_| remaining &= remaining - 1;
+        consumed = @ctz(remaining);
+        kept ^= remaining;
+    }
+    const low = @shuffle(T, values, undefined, [8]i32{ 0, 1, 2, 3, 4, 5, 6, 7 });
+    const written = x86.tryStoreBits(T, 8, dst, kept, low) orelse unreachable;
+    return .{ .consumed = consumed, .written = written };
 }
 
 inline fn filterBlocksX86(
@@ -154,8 +194,39 @@ inline fn filterBlocksX86(
             }
         }
     }
-    // Evaluate one input at a time while keeping LLVM's native byte-mask representation.
+    const remaining = src.len - consumed;
+    if (remaining == 0) return .{ .consumed = consumed, .written = written };
+    if (remaining == 1) {
+        const tail = filterOneByteX86(T, src[consumed], dst[written..], predicate);
+        return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
+    }
+    if (remaining >= 4 and remaining < 8) {
+        const tail = filterShortBytesX86(T, src[consumed..], dst[written..], predicate);
+        return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
+    }
+    return filterScalarBytesX86(T, src, dst, predicate, consumed, written);
+}
+
+inline fn filterOneByteX86(comptime T: type, value: T, dst: []T, comptime predicate: anytype) FilterResult {
+    const D = blocks.Block(T, .{ .fixed = 8 });
+    if (!predicate(D, D.splat(value)).lanes[0]) return .{ .consumed = 1, .written = 0 };
+    if (dst.len == 0) return .{ .consumed = 0, .written = 0 };
+    dst[0] = value;
+    return .{ .consumed = 1, .written = 1 };
+}
+
+inline fn filterScalarBytesX86(
+    comptime T: type,
+    src: []const T,
+    dst: []T,
+    comptime predicate: anytype,
+    src_offset: usize,
+    dst_offset: usize,
+) FilterResult {
+    // Keep LLVM's native byte-mask representation for a single input.
     const S = blocks.Block(T, .{ .fixed = 8 });
+    var consumed = src_offset;
+    var written = dst_offset;
     while (consumed < src.len) : (consumed += 1) {
         if (predicate(S, S.splat(src[consumed])).lanes[0]) {
             if (written == dst.len) break;

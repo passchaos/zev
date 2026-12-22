@@ -87,7 +87,11 @@ def run(args, root, repo):
     rng = random.Random(0x5E7)
     mixed = bytes(rng.choice(b" \t\r\n" if rng.getrandbits(1) else b"0123456789abcdef") for _ in range(16384))
     cases = {
-        **{f"prefix_{n}": (a[:n], n) for n in (7, 15, 16, 17, 31, 32, 33, 65)},
+        **{f"prefix_{n}": (a[:n], n) for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 31, 32, 33, 65)},
+        **{f"short_mixed_{n}": (b"7 9\t1 f"[:n], n) for n in range(2, 8)},
+        **{f"short_limited_{n}": (b"7 9\t1 f"[:n], 1) for n in range(2, 8)},
+        **{f"short_dropped_{n}": (b" " * n, 0) for n in range(1, 8)},
+        "short_late_zero": (b"      f", 0),
         "lzfse_v1": (a, len(a)), "lzfse_v2": (b, len(b)), "limited_v1": (a, 127),
         "exact_v1": (a, len(a.translate(None, b" \t\n\v\f\r"))),
         "replay_27k": (a * 16, len(a) * 16),

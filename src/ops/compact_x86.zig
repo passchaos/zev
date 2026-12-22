@@ -9,7 +9,30 @@ pub fn supported(comptime T: type, comptime lanes: usize) bool {
         std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .avx2, .popcnt });
 }
 
-// A full block is available at src, and dst is shorter than that block.
+const short_controls: [4]@Vector(16, u8) = blk: {
+    var controls: [4]@Vector(16, u8) = undefined;
+    for (&controls, 4..) |*control, len| {
+        for (0..16) |lane| {
+            control.*[lane] = @intCast(if (lane < 4) lane else if (lane < len) lane + 8 - len else 0);
+        }
+    }
+    break :blk controls;
+};
+
+// The first and last four bytes cover lengths four through seven. Inactive lanes
+// duplicate a real byte so that the predicate accepts the entire vector.
+pub inline fn loadShort(comptime T: type, src: []const T) @Vector(16, T) {
+    const bytes = std.mem.sliceAsBytes(src);
+    const words: @Vector(4, u32) = .{
+        std.mem.readInt(u32, bytes[0..4], .little),
+        std.mem.readInt(u32, bytes[bytes.len - 4 ..][0..4], .little),
+        0,
+        0,
+    };
+    return @bitCast(shuffle16(@bitCast(words), short_controls[bytes.len - 4]));
+}
+
+// The destination prefix fits in src and is shorter than lanes.
 pub inline fn copyPartialBlock(comptime T: type, comptime lanes: usize, dst: []T, src: []const T) void {
     inline for (.{ 16, 8, 4, 2 }) |width| {
         if (comptime width < lanes) {
@@ -32,10 +55,13 @@ pub inline fn tryStore(
     selected: @Vector(lanes, bool),
     values: @Vector(lanes, T),
 ) ?usize {
+    return tryStoreBits(T, lanes, dst, maskBits(lanes, selected), values);
+}
+
+pub inline fn tryStoreBits(comptime T: type, comptime lanes: usize, dst: []T, bits: u32, values: @Vector(lanes, T)) ?usize {
     if (comptime !supported(T, lanes))
         @compileError("x86 byte compaction requires 8, 16, or 32 byte lanes and an x86_64 LLVM target with AVX2 and POPCNT");
 
-    const bits = maskBits(lanes, selected);
     if (bits == 0) return 0;
     if (bits == std.math.maxInt(std.meta.Int(.unsigned, lanes))) {
         if (dst.len < lanes) return null;
@@ -70,8 +96,11 @@ pub inline fn tryStore(
     return count;
 }
 
-inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u32 {
-    if (lanes == 8) return @as(u8, @bitCast(selected));
+pub inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u32 {
+    if (lanes == 8) {
+        const upper: @Vector(8, bool) = @splat(false);
+        return maskBits(16, std.simd.join(selected, upper));
+    }
     const Bytes = @Vector(lanes, u8);
     const mask = @select(u8, selected, @as(Bytes, @splat(255)), @as(Bytes, @splat(0)));
     return @extern(*const fn (Bytes) callconv(.c) u32, .{
