@@ -39,7 +39,7 @@ def matrix():
                 steps += ("affinity",)
             rows[f"thread-{runner}-{optimize}"] = ("thread", runner, optimize, steps)
         for family, steps in {"sve": ("compile_audit", "execute"), "rvv-foundation": ("compile_audit", "execute"),
-                              "rvv-guest": ("compile_audit", "execute", "migration"),
+                              "rvv-guest": ("compile_audit", "execute", "stripped_lto", "migration"),
                               "x86-hotplug": ("compile_audit", "execute")}.items():
             rows[f"{family}-{optimize}"] = (family, "ubuntu-latest", optimize, steps)
     return rows
@@ -128,8 +128,21 @@ def verify_reports(row, reports):
                 isa["low_report_rejected"] is True and isa["instructions"] > 0, "RVV: mismatched object ISA report")
     elif family == "rvv-guest":
         target = ("riscv64", "linux", opt)
-        guest(reports, "rvv-guest", "zev-rvv-guest", "zig-out/rvv-guest/initramfs.gz", "zev.rvv-guest-execution/1",
-              "zev.rvv-initramfs/1", RVV_CPUS, target)
+        base = guest(reports, "rvv-guest", "zev-rvv-guest", "zig-out/rvv-guest/initramfs.gz", "zev.rvv-guest-execution/1",
+                     "zev.rvv-initramfs/1", RVV_CPUS, target)
+        require(base["configuration"]["strip"] is False and base["configuration"]["lto"] == "none" and
+                {obj["profile"] for obj in base["objects"]} == {"base", "riscv_v"} and
+                {entry["profile"] for entry in base["linked"]} == {"base", "riscv_v"},
+                "RVV: missing unstripped baseline and specialized object closure")
+        for lto in ("none", "full", "thin"):
+            stripped = guest(reports, f"rvv-{lto}-stripped", f"zev-rvv-guest-{lto}-stripped",
+                             f"zig-out/rvv-guest/{lto}/initramfs.gz", "zev.rvv-guest-execution/1",
+                             "zev.rvv-initramfs/1", RVV_CPUS, target, stripped_lto=lto)
+            require(stripped["build_ids"] == base["build_ids"] and stripped["objects"] == base["objects"],
+                    f"RVV {lto}: consumer LTO changed the independently compiled kernel objects")
+            companion = base["artifact_sha256"] if lto == "none" else reports.artifact(f"zig-out/rvv-guest/symbols/{lto}")
+            require(stripped["symbol_companion"]["sha256"] == companion,
+                    f"RVV {lto}: stripped consumer did not use the recorded unstripped companion")
         guest(reports, "rvv-migration", "zev-thread-migration-guest", "zig-out/rvv-guest/migration/initramfs.gz",
               "zev.thread-migration-guest/1", "zev.rvv-initramfs/1", [RVV_CPUS[0], RVV_CPUS[-1]], target)
     else:

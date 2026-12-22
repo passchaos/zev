@@ -14,6 +14,6 @@ guest 的 countStarts/vectorBytes 改为 `addKernels` 生成的具名普通方�
 
 本机原版 Zig 0.16.0，两个优化等级各 20/20 guest/最终 ISA/dispatch 步骤、31/31 dispatch 通过。实际 riscv_v 对象在 baseline 权限下被拒绝；五项 RISC-V transfer、六项 RVV opcode/CSR、既有 27 项 ISA/边界检查通过。线程/process 实际行为、process hot-path CFG 和最终 ISA 回归为 68/68 步通过。
 
-当前控制流归属覆盖编译器常见的直接与相邻 PC-relative transfer。未知间接调用仍不作为推测的直接目标；完整合法性继续依赖声明 ABI boundary、所有剩余函数的基线审计和现有符号归属约束。更多异常 PC-relative 控制流、裁剪/LTO 与实际 ThreadHost 跨线程目标矩阵还需随配置扩展验证。
+当前控制流归属覆盖编译器常见的直接与相邻 PC-relative transfer。未知间接调用仍不作为推测的直接目标；完整合法性继续依赖声明 ABI boundary、所有剩余函数的基线审计和现有符号归属约束。更多异常 PC-relative 控制流与实际 ThreadHost 跨线程目标矩阵还需随配置扩展验证。[裁剪与 LTO 验证](rvv_strip_lto.md)
 
 本机最终产物审计与检查状态见 [rvv_runtime/](rvv_runtime/)。成功 full Linux CI 的报告均带 `plan=thread` 与实际 build_id，未使用前一版 raw entry 报告代替生成 Plan 执行证据。QEMU 只证明行为；没有据本批提升默认性能，也不计为 hardware throughput。

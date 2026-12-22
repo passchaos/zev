@@ -449,6 +449,15 @@ jobs:
       - name: Execute real Linux permission and RVV kernels
         id: execute
         run: python tools/report_ci.py -- python tools/check_rvv_guest.py --kernel-directory zig-out/rvv-guest/kernel --initramfs zig-out/rvv-guest/initramfs.gz --output zig-out/rvv-guest/execution.json
+      - name: Audit and execute stripped RVV guests with and without LTO
+        id: stripped_lto
+        run: |
+          set -e
+          for mode in none full thin; do
+            python tools/report_ci.py -- zig build rvv-guest-stripped-artifact -Doptimize=${{ matrix.optimize }} -Drvv-guest-lto="$mode" -Daudit-objdump=llvm-objdump -Daudit-python=python -j1 --summary all
+            python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --artifact "zig-out/bin/zev-rvv-guest-${mode}-stripped" --output "zig-out/rvv-guest/${mode}/initramfs.gz"
+            python tools/report_ci.py -- python tools/check_rvv_guest.py --kernel-directory zig-out/rvv-guest/kernel --initramfs "zig-out/rvv-guest/${mode}/initramfs.gz" --output "zig-out/rvv-guest/${mode}/execution.json"
+          done
       - name: Compile and execute actual probe I/O migration in Linux
         id: migration
         run: |
@@ -463,6 +472,7 @@ jobs:
           path: |
             zig-out/rvv-guest/
             zig-out/bin/zev-rvv-guest
+            zig-out/bin/zev-rvv-guest-*-stripped
             zig-out/bin/zev-thread-migration-guest
             .zig-cache/o/*/rvv_object_audit.json
             .zig-cache/o/*/instruction_audit.json

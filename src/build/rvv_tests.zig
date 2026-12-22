@@ -19,16 +19,31 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
         .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 0, .cases = .{.{ .profile = .riscv_v, .entry = "countStartsRvv" }} },
         .vectorBytes = .{ .signature = fn () usize, .cases = .{.{ .profile = .riscv_v, .entry = "vectorBytesRvv" }} },
     });
+    const guest_lto = b.option(std.zig.LtoMode, "rvv-guest-lto", "Consumer LTO mode for the RVV guest") orelse .none;
     const guest = b.addExecutable(.{ .name = "zev-rvv-guest", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/rvv/guest.zig"),
         .target = baseline,
         .optimize = optimize,
+        .strip = false,
         .link_libc = true,
         .imports = &.{ .{ .name = "dispatch", .module = runtime.import_table.get("dispatch").? }, .{ .name = "rvv_plan", .module = runtime }, .{ .name = "fork_checks", .module = b.createModule(.{ .root_source_file = b.path("tests/support/thread_fork.zig"), .target = baseline, .optimize = optimize }) } },
     }), .use_llvm = true });
-    guest.lto = .none;
+    guest.lto = guest_lto;
+    if (guest_lto != .none) guest.use_lld = true;
     b.step("rvv-guest-artifact", "Install full Linux guest RVV differential and permission-transition checks").dependOn(&b.addInstallArtifact(guest, .{}).step);
     b.step("rvv-guest-audit", "Audit generated RVV objects and the final Linux baseline boundary").dependOn(&kernels.auditKernels(b, guest, runtime).step);
+    const strip_tool = b.option([]const u8, "rvv-guest-strip", "LLVM strip for the RISC-V Linux guest") orelse "llvm-strip";
+    const strip = b.addSystemCommand(&.{ strip_tool, "--strip-all", "-o" });
+    const stripped_name = b.fmt("zev-rvv-guest-{s}-stripped", .{@tagName(guest_lto)});
+    const stripped = strip.addOutputFileArg(stripped_name);
+    strip.addFileArg(guest.getEmittedBin());
+    const stripped_step = b.step("rvv-guest-stripped-artifact", "Install and audit the stripped Linux RVV guest");
+    stripped_step.dependOn(&b.addInstallFile(stripped, b.fmt("bin/{s}", .{stripped_name})).step);
+    stripped_step.dependOn(&kernels.auditKernelGroupsWithOptions(b, guest, &.{runtime}, .{ .artifact = stripped }).step);
+    if (guest_lto != .none) {
+        const symbols = b.fmt("rvv-guest/symbols/{s}", .{@tagName(guest_lto)});
+        stripped_step.dependOn(&b.addInstallFile(guest.getEmittedBin(), symbols).step);
+    }
     const state = b.addExecutable(.{ .name = "zev-rvv-state", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/rvv/state.zig"),
         .target = baseline,

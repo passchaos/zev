@@ -82,6 +82,25 @@ class ReleaseEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "mismatched report"):
             linked(reports, "isa", "b" * 64, ("x86_64", "linux", "ReleaseSafe"), {})
 
+    def test_stripped_rvv_requires_the_requested_lto_and_verified_companion(self):
+        source = Path(__file__).resolve().parents[1] / "docs/evidence/rvv_runtime/ReleaseSafe-isa.json"
+        isa = json.loads(source.read_text())
+        artifact = isa["artifact_sha256"]
+        execution = {"output": f"build_id={isa['build_id']}\n"}
+        isa["configuration"].update(strip=True, lto="full")
+        isa["symbol_companion"] = {"sha256": "c" * 64, "runtime_sha256": "d" * 64,
+                                   "loader_sha256": "e" * 64, "runtime_sections": 12}
+        target = ("riscv64", "linux", "ReleaseSafe")
+        self.assertEqual(linked(Reports(artifacts={}, reports={"isa": isa}), "isa", artifact, target, execution,
+                                stripped_lto="full"), isa)
+        with self.assertRaisesRegex(RuntimeError, "mismatched report"):
+            linked(Reports(artifacts={}, reports={"isa": isa}), "isa", artifact, target, execution,
+                   stripped_lto="thin")
+        isa["symbol_companion"]["sha256"] = artifact
+        with self.assertRaisesRegex(RuntimeError, "distinct verified symbol companion"):
+            linked(Reports(artifacts={}, reports={"isa": isa}), "isa", artifact, target, execution,
+                   stripped_lto="full")
+
     def test_stale_commit_or_run_and_skipped_steps_fail_before_verifying_reports(self):
         expected = matrix()
         for configuration in expected:
