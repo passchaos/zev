@@ -1,8 +1,9 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const llvm_avx2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+const llvm_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
+const llvm_ssse3 = llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
+const llvm_avx2 = llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 /// Packed frame/channel memory to and from vectors. These portable operations
 /// preserve bits and access only the declared frames; no padding is required.
@@ -52,6 +53,10 @@ pub fn Of(comptime D: type) type {
             if (T != u32) @compileError("zev storeU24Le requires u32 elements");
             if (!@inComptime() and comptime (llvm_avx2 and N == 8)) {
                 @import("interleaved/x86.zig").storeU24Le8(dst[0..24], words);
+                return;
+            }
+            if (!@inComptime() and comptime (llvm_ssse3 and N == 4)) {
+                @import("interleaved/x86.zig").storeU24Le4(dst[0..12], words);
                 return;
             }
 

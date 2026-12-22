@@ -11,6 +11,7 @@ from comparison.stats import paired
 
 
 MODES = ("word_a", "word_b", "gather", "fixed8", "scalar8")
+XMM_MODES = ("xmm_base", "xmm4")
 SHAPES = (
     ("gray16-w07", "expand"), ("gray35-w17", "prepare"),
     ("gray16-w08", "expand"), ("gray16-w08", "decode"),
@@ -58,9 +59,14 @@ def main():
     for name in ("worker", "audit", "fixtures", "plan", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--cpu", type=int, default=8)
-    parser.add_argument("--rounds", type=int, default=20)
+    parser.add_argument("--rounds", type=int)
+    parser.add_argument("--xmm", action="store_true", help="compare both four-lane gather paths on width-eight inputs")
     args = parser.parse_args()
-    if args.rounds < 2 * len(MODES) or args.rounds % (2 * len(MODES)):
+    modes = (*MODES, *XMM_MODES) if args.xmm else MODES
+    shapes = SHAPES[:6] if args.xmm else SHAPES
+    if args.rounds is None:
+        args.rounds = 4 * len(modes)
+    if args.rounds < 2 * len(modes) or args.rounds % (2 * len(modes)):
         parser.error("rounds must be a positive multiple of twice the number of benchmark modes")
     manifest = json.loads((args.fixtures / "manifest.json").read_bytes())
     cases = {case["name"]: case for case in manifest["cases"]}
@@ -70,21 +76,21 @@ def main():
     for case in cases.values():
         for stage in case["audit_stages"]:
             children = {mode: run(args.audit, case, stage, mode, 1, args, audit=True)
-                        for mode in ("word_a", *MODES[2:])}
+                        for mode in ("word_a", *modes[2:])}
             validate_heap(children.values())
             audit_rows.append({"case": case["name"], "stage": stage, "modes": children})
     (args.output / "audit.json").write_text(json.dumps(audit_rows, indent=2) + "\n")
-    print(f"validated {len(audit_rows)} decoder and expansion cases with four modes", flush=True)
+    print(f"validated {len(audit_rows)} decoder and expansion cases with {len(modes) - 1} modes", flush=True)
 
     results = []
     raw_path = args.output / "samples.ndjson.gz"
     with raw_path.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as archive:
-        for name, stage in SHAPES:
+        for name, stage in shapes:
             iterations = plan[name, stage]
-            values = {mode: [] for mode in MODES}
+            values = {mode: [] for mode in modes}
             for round_number in range(args.rounds):
-                order = [MODES[(round_number // 2 + (i if round_number % 2 == 0 else len(MODES) - 1 - i)) % len(MODES)]
-                         for i in range(len(MODES))]
+                order = [modes[(round_number // 2 + (i if round_number % 2 == 0 else len(modes) - 1 - i)) % len(modes)]
+                         for i in range(len(modes))]
                 children = {mode: run(args.worker, cases[name], stage, mode, iterations, args) for mode in order}
                 validate_heap(children.values())
                 archive.write((json.dumps({"case": name, "stage": stage, "round": round_number,
@@ -93,10 +99,13 @@ def main():
                     values[mode].append(statistics.median(child["samples_ns"]) / iterations)
             item = {"case": name, "stage": stage, "iterations": iterations,
                     "median_ns": {mode: statistics.median(times) for mode, times in values.items()},
-                    "paired": {mode: paired(values["word_a"], values[mode]) for mode in MODES[1:]}}
+                    "paired": {mode: paired(values["word_a"], values[mode]) for mode in modes[1:]}}
+            if args.xmm:
+                item["xmm4_over_base"] = paired(values["xmm_base"], values["xmm4"])
             results.append(item)
             print(name, stage, {m: round(v["median_speedup"], 4) for m, v in item["paired"].items()}, flush=True)
     report = {"schema": "zev.imx-png-gather-same-elf/1", "cpu": args.cpu, "rounds": args.rounds,
+              "modes": modes,
               "bin_sha256": sha(args.worker.read_bytes()), "audit_bin_sha256": sha(args.audit.read_bytes()),
               "audit_rows": len(audit_rows), "raw_sha256": sha(raw_path.read_bytes()), "cases": results}
     (args.output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")

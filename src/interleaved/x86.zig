@@ -82,6 +82,17 @@ pub inline fn pack4x8NarrowSat(values: [4]Ints8) Bytes32 {
     return avx2.shuffleBytes(bytes, mask ++ mask);
 }
 
+pub inline fn storeU24Le4(dst: *[12]u8, words: @Vector(4, u32)) void {
+    const bytes: @Vector(16, u8) = @bitCast(words);
+    // Keep the full XMM width so both stores can use the same shuffle result.
+    const mask = [16]i32{ 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, undefined, undefined, undefined, undefined };
+    const packed_bytes = @shuffle(u8, bytes, undefined, mask);
+    const qwords: @Vector(2, u64) = @bitCast(packed_bytes);
+    const dwords: @Vector(4, u32) = @bitCast(packed_bytes);
+    dst[0..8].* = @bitCast(qwords[0]);
+    dst[8..12].* = @bitCast(dwords[2]);
+}
+
 pub inline fn storeU24Le8(dst: *[24]u8, words: @Vector(8, u32)) void {
     // The high lane ends with the four bytes needed to complete the 16-byte store.
     // Its first eight bytes form the remaining store.

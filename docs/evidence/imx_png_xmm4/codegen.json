@@ -1,0 +1,1232 @@
+{
+  "fixture": "const D = @import(\"zev\").Block(u32, .{ .fixed = 4 });\nexport fn store(input: *const [4]u32, out: *[12]u8) void {\n    D.storeU24Le(out, input.*);\n}\n",
+  "optimize": "ReleaseFast",
+  "llvm_objdump": "21.1.8",
+  "objects": {
+    "baseline": {
+      "before": {
+        "symbol": "store",
+        "artifact_sha256": "aef583f691072d09ab5c78c9a303b744ffdcd9859e23b40873b35f516d860a0e",
+        "code_bytes": 153,
+        "opcodes": {
+          "pushq": 5,
+          "movq": 1,
+          "movdqu": 1,
+          "movzbl": 4,
+          "movdqa": 2,
+          "pextrw": 4,
+          "psrld": 1,
+          "psrldq": 1,
+          "movd": 4,
+          "pshufd": 1,
+          "psrlq": 1,
+          "movb": 12,
+          "popq": 5,
+          "retq": 1
+        },
+        "instructions": [
+          {
+            "encoding": "55",
+            "text": "pushq\t%rbp"
+          },
+          {
+            "encoding": "4889e5",
+            "text": "movq\t%rsp, %rbp"
+          },
+          {
+            "encoding": "4157",
+            "text": "pushq\t%r15"
+          },
+          {
+            "encoding": "4156",
+            "text": "pushq\t%r14"
+          },
+          {
+            "encoding": "4154",
+            "text": "pushq\t%r12"
+          },
+          {
+            "encoding": "53",
+            "text": "pushq\t%rbx"
+          },
+          {
+            "encoding": "f30f6f07",
+            "text": "movdqu\t(%rdi), %xmm0"
+          },
+          {
+            "encoding": "0fb6470c",
+            "text": "movzbl\t0xc(%rdi), %eax"
+          },
+          {
+            "encoding": "0fb64f08",
+            "text": "movzbl\t0x8(%rdi), %ecx"
+          },
+          {
+            "encoding": "440fb607",
+            "text": "movzbl\t(%rdi), %r8d"
+          },
+          {
+            "encoding": "0fb65704",
+            "text": "movzbl\t0x4(%rdi), %edx"
+          },
+          {
+            "encoding": "660f6fc8",
+            "text": "movdqa\t%xmm0, %xmm1"
+          },
+          {
+            "encoding": "660fc5f807",
+            "text": "pextrw\t$0x7, %xmm0, %edi"
+          },
+          {
+            "encoding": "66440fc5c805",
+            "text": "pextrw\t$0x5, %xmm0, %r9d"
+          },
+          {
+            "encoding": "66440fc5d003",
+            "text": "pextrw\t$0x3, %xmm0, %r10d"
+          },
+          {
+            "encoding": "660f6fd0",
+            "text": "movdqa\t%xmm0, %xmm2"
+          },
+          {
+            "encoding": "66440fc5d801",
+            "text": "pextrw\t$0x1, %xmm0, %r11d"
+          },
+          {
+            "encoding": "660f72d008",
+            "text": "psrld\t$0x8, %xmm0"
+          },
+          {
+            "encoding": "660f73d90d",
+            "text": "psrldq\t$0xd, %xmm1             # xmm1 = xmm1[13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero"
+          },
+          {
+            "encoding": "660f7ecb",
+            "text": "movd\t%xmm1, %ebx"
+          },
+          {
+            "encoding": "660f70c8ee",
+            "text": "pshufd\t$0xee, %xmm0, %xmm1     # xmm1 = xmm0[2,3,2,3]"
+          },
+          {
+            "encoding": "66410f7ece",
+            "text": "movd\t%xmm1, %r14d"
+          },
+          {
+            "encoding": "660f73d228",
+            "text": "psrlq\t$0x28, %xmm2"
+          },
+          {
+            "encoding": "66410f7ed7",
+            "text": "movd\t%xmm2, %r15d"
+          },
+          {
+            "encoding": "66410f7ec4",
+            "text": "movd\t%xmm0, %r12d"
+          },
+          {
+            "encoding": "448806",
+            "text": "movb\t%r8b, (%rsi)"
+          },
+          {
+            "encoding": "44886601",
+            "text": "movb\t%r12b, 0x1(%rsi)"
+          },
+          {
+            "encoding": "44885e02",
+            "text": "movb\t%r11b, 0x2(%rsi)"
+          },
+          {
+            "encoding": "885603",
+            "text": "movb\t%dl, 0x3(%rsi)"
+          },
+          {
+            "encoding": "44887e04",
+            "text": "movb\t%r15b, 0x4(%rsi)"
+          },
+          {
+            "encoding": "44885605",
+            "text": "movb\t%r10b, 0x5(%rsi)"
+          },
+          {
+            "encoding": "884e06",
+            "text": "movb\t%cl, 0x6(%rsi)"
+          },
+          {
+            "encoding": "44887607",
+            "text": "movb\t%r14b, 0x7(%rsi)"
+          },
+          {
+            "encoding": "44884e08",
+            "text": "movb\t%r9b, 0x8(%rsi)"
+          },
+          {
+            "encoding": "884609",
+            "text": "movb\t%al, 0x9(%rsi)"
+          },
+          {
+            "encoding": "885e0a",
+            "text": "movb\t%bl, 0xa(%rsi)"
+          },
+          {
+            "encoding": "40887e0b",
+            "text": "movb\t%dil, 0xb(%rsi)"
+          },
+          {
+            "encoding": "5b",
+            "text": "popq\t%rbx"
+          },
+          {
+            "encoding": "415c",
+            "text": "popq\t%r12"
+          },
+          {
+            "encoding": "415e",
+            "text": "popq\t%r14"
+          },
+          {
+            "encoding": "415f",
+            "text": "popq\t%r15"
+          },
+          {
+            "encoding": "5d",
+            "text": "popq\t%rbp"
+          },
+          {
+            "encoding": "c3",
+            "text": "retq"
+          }
+        ]
+      },
+      "after": {
+        "symbol": "store",
+        "artifact_sha256": "3aef2cca81245b3cfc5fde85619a9bcb77ccfe0d9d26c8ca477d25da4109e678",
+        "code_bytes": 153,
+        "opcodes": {
+          "pushq": 5,
+          "movq": 1,
+          "movdqu": 1,
+          "movzbl": 4,
+          "movdqa": 2,
+          "pextrw": 4,
+          "psrld": 1,
+          "psrldq": 1,
+          "movd": 4,
+          "pshufd": 1,
+          "psrlq": 1,
+          "movb": 12,
+          "popq": 5,
+          "retq": 1
+        },
+        "instructions": [
+          {
+            "encoding": "55",
+            "text": "pushq\t%rbp"
+          },
+          {
+            "encoding": "4889e5",
+            "text": "movq\t%rsp, %rbp"
+          },
+          {
+            "encoding": "4157",
+            "text": "pushq\t%r15"
+          },
+          {
+            "encoding": "4156",
+            "text": "pushq\t%r14"
+          },
+          {
+            "encoding": "4154",
+            "text": "pushq\t%r12"
+          },
+          {
+            "encoding": "53",
+            "text": "pushq\t%rbx"
+          },
+          {
+            "encoding": "f30f6f07",
+            "text": "movdqu\t(%rdi), %xmm0"
+          },
+          {
+            "encoding": "0fb6470c",
+            "text": "movzbl\t0xc(%rdi), %eax"
+          },
+          {
+            "encoding": "0fb64f08",
+            "text": "movzbl\t0x8(%rdi), %ecx"
+          },
+          {
+            "encoding": "440fb607",
+            "text": "movzbl\t(%rdi), %r8d"
+          },
+          {
+            "encoding": "0fb65704",
+            "text": "movzbl\t0x4(%rdi), %edx"
+          },
+          {
+            "encoding": "660f6fc8",
+            "text": "movdqa\t%xmm0, %xmm1"
+          },
+          {
+            "encoding": "660fc5f807",
+            "text": "pextrw\t$0x7, %xmm0, %edi"
+          },
+          {
+            "encoding": "66440fc5c805",
+            "text": "pextrw\t$0x5, %xmm0, %r9d"
+          },
+          {
+            "encoding": "66440fc5d003",
+            "text": "pextrw\t$0x3, %xmm0, %r10d"
+          },
+          {
+            "encoding": "660f6fd0",
+            "text": "movdqa\t%xmm0, %xmm2"
+          },
+          {
+            "encoding": "66440fc5d801",
+            "text": "pextrw\t$0x1, %xmm0, %r11d"
+          },
+          {
+            "encoding": "660f72d008",
+            "text": "psrld\t$0x8, %xmm0"
+          },
+          {
+            "encoding": "660f73d90d",
+            "text": "psrldq\t$0xd, %xmm1             # xmm1 = xmm1[13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero"
+          },
+          {
+            "encoding": "660f7ecb",
+            "text": "movd\t%xmm1, %ebx"
+          },
+          {
+            "encoding": "660f70c8ee",
+            "text": "pshufd\t$0xee, %xmm0, %xmm1     # xmm1 = xmm0[2,3,2,3]"
+          },
+          {
+            "encoding": "66410f7ece",
+            "text": "movd\t%xmm1, %r14d"
+          },
+          {
+            "encoding": "660f73d228",
+            "text": "psrlq\t$0x28, %xmm2"
+          },
+          {
+            "encoding": "66410f7ed7",
+            "text": "movd\t%xmm2, %r15d"
+          },
+          {
+            "encoding": "66410f7ec4",
+            "text": "movd\t%xmm0, %r12d"
+          },
+          {
+            "encoding": "448806",
+            "text": "movb\t%r8b, (%rsi)"
+          },
+          {
+            "encoding": "44886601",
+            "text": "movb\t%r12b, 0x1(%rsi)"
+          },
+          {
+            "encoding": "44885e02",
+            "text": "movb\t%r11b, 0x2(%rsi)"
+          },
+          {
+            "encoding": "885603",
+            "text": "movb\t%dl, 0x3(%rsi)"
+          },
+          {
+            "encoding": "44887e04",
+            "text": "movb\t%r15b, 0x4(%rsi)"
+          },
+          {
+            "encoding": "44885605",
+            "text": "movb\t%r10b, 0x5(%rsi)"
+          },
+          {
+            "encoding": "884e06",
+            "text": "movb\t%cl, 0x6(%rsi)"
+          },
+          {
+            "encoding": "44887607",
+            "text": "movb\t%r14b, 0x7(%rsi)"
+          },
+          {
+            "encoding": "44884e08",
+            "text": "movb\t%r9b, 0x8(%rsi)"
+          },
+          {
+            "encoding": "884609",
+            "text": "movb\t%al, 0x9(%rsi)"
+          },
+          {
+            "encoding": "885e0a",
+            "text": "movb\t%bl, 0xa(%rsi)"
+          },
+          {
+            "encoding": "40887e0b",
+            "text": "movb\t%dil, 0xb(%rsi)"
+          },
+          {
+            "encoding": "5b",
+            "text": "popq\t%rbx"
+          },
+          {
+            "encoding": "415c",
+            "text": "popq\t%r12"
+          },
+          {
+            "encoding": "415e",
+            "text": "popq\t%r14"
+          },
+          {
+            "encoding": "415f",
+            "text": "popq\t%r15"
+          },
+          {
+            "encoding": "5d",
+            "text": "popq\t%rbp"
+          },
+          {
+            "encoding": "c3",
+            "text": "retq"
+          }
+        ]
+      }
+    },
+    "baseline+ssse3": {
+      "before": {
+        "symbol": "store",
+        "artifact_sha256": "3f8f2515943932473f279f2aabc02e0d92c1b6a213df9e75dd1b9e90e261d727",
+        "code_bytes": 108,
+        "opcodes": {
+          "pushq": 1,
+          "movq": 2,
+          "movdqu": 1,
+          "movdqa": 3,
+          "pshufb": 6,
+          "punpcklbw": 3,
+          "psrld": 1,
+          "palignr": 1,
+          "movd": 1,
+          "popq": 1,
+          "retq": 1
+        },
+        "instructions": [
+          {
+            "encoding": "55",
+            "text": "pushq\t%rbp"
+          },
+          {
+            "encoding": "4889e5",
+            "text": "movq\t%rsp, %rbp"
+          },
+          {
+            "encoding": "f30f6f07",
+            "text": "movdqu\t(%rdi), %xmm0"
+          },
+          {
+            "encoding": "660f6fc8",
+            "text": "movdqa\t%xmm0, %xmm1"
+          },
+          {
+            "encoding": "660f38000d00000000",
+            "text": "pshufb\t(%rip), %xmm1           # 0x15 <u24.store+0x15>"
+          },
+          {
+            "encoding": "660f6fd0",
+            "text": "movdqa\t%xmm0, %xmm2"
+          },
+          {
+            "encoding": "660f38001500000000",
+            "text": "pshufb\t(%rip), %xmm2           # 0x22 <u24.store+0x22>"
+          },
+          {
+            "encoding": "660f6fd9",
+            "text": "movdqa\t%xmm1, %xmm3"
+          },
+          {
+            "encoding": "660f60da",
+            "text": "punpcklbw\t%xmm2, %xmm3    # xmm3 = xmm3[0],xmm2[0],xmm3[1],xmm2[1],xmm3[2],xmm2[2],xmm3[3],xmm2[3],xmm3[4],xmm2[4],xmm3[5],xmm2[5],xmm3[6],xmm2[6],xmm3[7],xmm2[7]"
+          },
+          {
+            "encoding": "660f38001d00000000",
+            "text": "pshufb\t(%rip), %xmm3           # 0x33 <u24.store+0x33>"
+          },
+          {
+            "encoding": "660f72d010",
+            "text": "psrld\t$0x10, %xmm0"
+          },
+          {
+            "encoding": "660f60d8",
+            "text": "punpcklbw\t%xmm0, %xmm3    # xmm3 = xmm3[0],xmm0[0],xmm3[1],xmm0[1],xmm3[2],xmm0[2],xmm3[3],xmm0[3],xmm3[4],xmm0[4],xmm3[5],xmm0[5],xmm3[6],xmm0[6],xmm3[7],xmm0[7]"
+          },
+          {
+            "encoding": "660f38001d00000000",
+            "text": "pshufb\t(%rip), %xmm3           # 0x45 <u24.store+0x45>"
+          },
+          {
+            "encoding": "660fd61e",
+            "text": "movq\t%xmm3, (%rsi)"
+          },
+          {
+            "encoding": "660f3a0fc808",
+            "text": "palignr\t$0x8, %xmm0, %xmm1      # xmm1 = xmm0[8,9,10,11,12,13,14,15],xmm1[0,1,2,3,4,5,6,7]"
+          },
+          {
+            "encoding": "660f38000d00000000",
+            "text": "pshufb\t(%rip), %xmm1           # 0x58 <u24.store+0x58>"
+          },
+          {
+            "encoding": "660f60ca",
+            "text": "punpcklbw\t%xmm2, %xmm1    # xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1],xmm1[2],xmm2[2],xmm1[3],xmm2[3],xmm1[4],xmm2[4],xmm1[5],xmm2[5],xmm1[6],xmm2[6],xmm1[7],xmm2[7]"
+          },
+          {
+            "encoding": "660f38000d00000000",
+            "text": "pshufb\t(%rip), %xmm1           # 0x65 <u24.store+0x65>"
+          },
+          {
+            "encoding": "660f7e4e08",
+            "text": "movd\t%xmm1, 0x8(%rsi)"
+          },
+          {
+            "encoding": "5d",
+            "text": "popq\t%rbp"
+          },
+          {
+            "encoding": "c3",
+            "text": "retq"
+          }
+        ]
+      },
+      "after": {
+        "symbol": "store",
+        "artifact_sha256": "af3da1a9d85942bf58f6bd3dad453f5f5ea40e395336e7259ac6357360d2578f",
+        "code_bytes": 33,
+        "opcodes": {
+          "pushq": 1,
+          "movq": 2,
+          "movdqu": 1,
+          "pshufb": 1,
+          "pshufd": 1,
+          "movd": 1,
+          "popq": 1,
+          "retq": 1
+        },
+        "instructions": [
+          {
+            "encoding": "55",
+            "text": "pushq\t%rbp"
+          },
+          {
+            "encoding": "4889e5",
+            "text": "movq\t%rsp, %rbp"
+          },
+          {
+            "encoding": "f30f6f07",
+            "text": "movdqu\t(%rdi), %xmm0"
+          },
+          {
+            "encoding": "660f38000500000000",
+            "text": "pshufb\t(%rip), %xmm0           # 0x11 <u24.store+0x11>"
+          },
+          {
+            "encoding": "660fd606",
+            "text": "movq\t%xmm0, (%rsi)"
+          },
+          {
+            "encoding": "660f70c0ee",
+            "text": "pshufd\t$0xee, %xmm0, %xmm0     # xmm0 = xmm0[2,3,2,3]"
+          },
+          {
+            "encoding": "660f7e4608",
+            "text": "movd\t%xmm0, 0x8(%rsi)"
+          },
+          {
+            "encoding": "5d",
+            "text": "popq\t%rbp"
+          },
+          {
+            "encoding": "c3",
+            "text": "retq"
+          }
+        ]
+      }
+    },
+    "x86_64_v2": {
+      "before": {
+        "symbol": "store",
+        "artifact_sha256": "d44d05cb83a3d4cd69094a5cd1af315861ac8c9c62308e61914a00eb995b7d57",
+        "code_bytes": 110,
+        "opcodes": {
+          "pushq": 1,
+          "movq": 2,
+          "movdqu": 1,
+          "movdqa": 3,
+          "pshufb": 7,
+          "punpcklbw": 4,
+          "movd": 1,
+          "popq": 1,
+          "retq": 1
+        },
+        "instructions": [
+          {
+            "encoding": "55",
+            "text": "pushq\t%rbp"
+          },
+          {
+            "encoding": "4889e5",
+            "text": "movq\t%rsp, %rbp"
+          },
+          {
+            "encoding": "f30f6f07",
+            "text": "movdqu\t(%rdi), %xmm0"
+          },
+          {
+            "encoding": "660f6fc8",
+            "text": "movdqa\t%xmm0, %xmm1"
+          },
+          {
+            "encoding": "660f38000d00000000",
+            "text": "pshufb\t(%rip), %xmm1           # 0x15 <u24.store+0x15>"
+          },
+          {
+            "encoding": "660f6fd0",
+            "text": "movdqa\t%xmm0, %xmm2"
+          },
+          {
+            "encoding": "660f38001500000000",
+            "text": "pshufb\t(%rip), %xmm2           # 0x22 <u24.store+0x22>"
+          },
+          {
+            "encoding": "660f38000500000000",
+            "text": "pshufb\t(%rip), %xmm0           # 0x2b <u24.store+0x2b>"
+          },
+          {
+            "encoding": "660f6fd9",
+            "text": "movdqa\t%xmm1, %xmm3"
+          },
+          {
+            "encoding": "660f60da",
+            "text": "punpcklbw\t%xmm2, %xmm3    # xmm3 = xmm3[0],xmm2[0],xmm3[1],xmm2[1],xmm3[2],xmm2[2],xmm3[3],xmm2[3],xmm3[4],xmm2[4],xmm3[5],xmm2[5],xmm3[6],xmm2[6],xmm3[7],xmm2[7]"
+          },
+          {
+            "encoding": "660f38001d00000000",
+            "text": "pshufb\t(%rip), %xmm3           # 0x3c <u24.store+0x3c>"
+          },
+          {
+            "encoding": "660f60d8",
+            "text": "punpcklbw\t%xmm0, %xmm3    # xmm3 = xmm3[0],xmm0[0],xmm3[1],xmm0[1],xmm3[2],xmm0[2],xmm3[3],xmm0[3],xmm3[4],xmm0[4],xmm3[5],xmm0[5],xmm3[6],xmm0[6],xmm3[7],xmm0[7]"
+          },
+          {
+            "encoding": "660f38001d00000000",
+            "text": "pshufb\t(%rip), %xmm3           # 0x49 <u24.store+0x49>"
+          },
+          {
+            "encoding": "660fd61e",
+            "text": "movq\t%xmm3, (%rsi)"
+          },
+          {
+            "encoding": "660f60c1",
+            "text": "punpcklbw\t%xmm1, %xmm0    # xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]"
+          },
+          {
+            "encoding": "660f38000500000000",
+            "text": "pshufb\t(%rip), %xmm0           # 0x5a <u24.store+0x5a>"
+          },
+          {
+            "encoding": "660f60c2",
+            "text": "punpcklbw\t%xmm2, %xmm0    # xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1],xmm0[2],xmm2[2],xmm0[3],xmm2[3],xmm0[4],xmm2[4],xmm0[5],xmm2[5],xmm0[6],xmm2[6],xmm0[7],xmm2[7]"
+          },
+          {
+            "encoding": "660f38000500000000",
+            "text": "pshufb\t(%rip), %xmm0           # 0x67 <u24.store+0x67>"
+          },
+          {
+            "encoding": "660f7e4608",
+            "text": "movd\t%xmm0, 0x8(%rsi)"
+          },
+          {
+            "encoding": "5d",
+            "text": "popq\t%rbp"
+          },
+          {
+            "encoding": "c3",
+            "text": "retq"
+          }
+        ]
+      },
+      "after": {
+        "symbol": "store",
+        "artifact_sha256": "49fbfcf8fff614ab6eeb4678fd0e11444f89da1c57a6f5d5ac503d3fec9a5684",
+        "code_bytes": 30,
+        "opcodes": {
+          "pushq": 1,
+          "movq": 2,
+          "movdqu": 1,
+          "pshufb": 1,
+          "pextrd": 1,
+          "popq": 1,
+          "retq": 1
+        },
+        "instructions": [
+          {
+            "encoding": "55",
+            "text": "pushq\t%rbp"
+          },
+          {
+            "encoding": "4889e5",
+            "text": "movq\t%rsp, %rbp"
+          },
+          {
+            "encoding": "f30f6f07",
+            "text": "movdqu\t(%rdi), %xmm0"
+          },
+          {
+            "encoding": "660f38000500000000",
+            "text": "pshufb\t(%rip), %xmm0           # 0x11 <u24.store+0x11>"
+          },
+          {
+            "encoding": "660fd606",
+            "text": "movq\t%xmm0, (%rsi)"
+          },
+          {
+            "encoding": "660f3a16460802",
+            "text": "pextrd\t$0x2, %xmm0, 0x8(%rsi)"
+          },
+          {
+            "encoding": "5d",
+            "text": "popq\t%rbp"
+          },
+          {
+            "encoding": "c3",
+            "text": "retq"
+          }
+        ]
+      }
+    },
+    "x86_64_v3": {
+      "before": {
+        "symbol": "store",
+        "artifact_sha256": "8873e33fcfd08faafed6f8e7e026c1471d51fa8f8a5afee64e01e9e91135bce4",
+        "code_bytes": 94,
+        "opcodes": {
+          "pushq": 1,
+          "movq": 1,
+          "vmovdqu": 1,
+          "vpshufb": 6,
+          "vpsrld": 1,
+          "vpor": 1,
+          "vpunpcklbw": 2,
+          "vmovq": 1,
+          "vpunpckhbw": 1,
+          "vmovd": 1,
+          "popq": 1,
+          "retq": 1
+        },
+        "instructions": [
+          {
+            "encoding": "55",
+            "text": "pushq\t%rbp"
+          },
+          {
+            "encoding": "4889e5",
+            "text": "movq\t%rsp, %rbp"
+          },
+          {
+            "encoding": "c5fa6f07",
+            "text": "vmovdqu\t(%rdi), %xmm0"
+          },
+          {
+            "encoding": "c4e279000d00000000",
+            "text": "vpshufb\t(%rip), %xmm0, %xmm1    # 0x11 <u24.store+0x11>"
+          },
+          {
+            "encoding": "c5e972d010",
+            "text": "vpsrld\t$0x10, %xmm0, %xmm2"
+          },
+          {
+            "encoding": "c4e279001d00000000",
+            "text": "vpshufb\t(%rip), %xmm0, %xmm3    # 0x1f <u24.store+0x1f>"
+          },
+          {
+            "encoding": "c4e271002500000000",
+            "text": "vpshufb\t(%rip), %xmm1, %xmm4    # 0x28 <u24.store+0x28>"
+          },
+          {
+            "encoding": "c5e1ebdc",
+            "text": "vpor\t%xmm4, %xmm3, %xmm3"
+          },
+          {
+            "encoding": "c5e160da",
+            "text": "vpunpcklbw\t%xmm2, %xmm3, %xmm3 # xmm3 = xmm3[0],xmm2[0],xmm3[1],xmm2[1],xmm3[2],xmm2[2],xmm3[3],xmm2[3],xmm3[4],xmm2[4],xmm3[5],xmm2[5],xmm3[6],xmm2[6],xmm3[7],xmm2[7]"
+          },
+          {
+            "encoding": "c4e261001d00000000",
+            "text": "vpshufb\t(%rip), %xmm3, %xmm3    # 0x39 <u24.store+0x39>"
+          },
+          {
+            "encoding": "c5f9d61e",
+            "text": "vmovq\t%xmm3, (%rsi)"
+          },
+          {
+            "encoding": "c5e968c0",
+            "text": "vpunpckhbw\t%xmm0, %xmm2, %xmm0 # xmm0 = xmm2[8],xmm0[8],xmm2[9],xmm0[9],xmm2[10],xmm0[10],xmm2[11],xmm0[11],xmm2[12],xmm0[12],xmm2[13],xmm0[13],xmm2[14],xmm0[14],xmm2[15],xmm0[15]"
+          },
+          {
+            "encoding": "c4e279000500000000",
+            "text": "vpshufb\t(%rip), %xmm0, %xmm0    # 0x4a <u24.store+0x4a>"
+          },
+          {
+            "encoding": "c5f960c1",
+            "text": "vpunpcklbw\t%xmm1, %xmm0, %xmm0 # xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]"
+          },
+          {
+            "encoding": "c4e279000500000000",
+            "text": "vpshufb\t(%rip), %xmm0, %xmm0    # 0x57 <u24.store+0x57>"
+          },
+          {
+            "encoding": "c5f97e4608",
+            "text": "vmovd\t%xmm0, 0x8(%rsi)"
+          },
+          {
+            "encoding": "5d",
+            "text": "popq\t%rbp"
+          },
+          {
+            "encoding": "c3",
+            "text": "retq"
+          }
+        ]
+      },
+      "after": {
+        "symbol": "store",
+        "artifact_sha256": "8dfd6c01d5cf585e756e769466a2a0fb858975eb129d2d3481753ae4953585b7",
+        "code_bytes": 30,
+        "opcodes": {
+          "pushq": 1,
+          "movq": 1,
+          "vmovdqu": 1,
+          "vpshufb": 1,
+          "vmovq": 1,
+          "vpextrd": 1,
+          "popq": 1,
+          "retq": 1
+        },
+        "instructions": [
+          {
+            "encoding": "55",
+            "text": "pushq\t%rbp"
+          },
+          {
+            "encoding": "4889e5",
+            "text": "movq\t%rsp, %rbp"
+          },
+          {
+            "encoding": "c5fa6f07",
+            "text": "vmovdqu\t(%rdi), %xmm0"
+          },
+          {
+            "encoding": "c4e279000500000000",
+            "text": "vpshufb\t(%rip), %xmm0, %xmm0    # 0x11 <u24.store+0x11>"
+          },
+          {
+            "encoding": "c5f9d606",
+            "text": "vmovq\t%xmm0, (%rsi)"
+          },
+          {
+            "encoding": "c4e37916460802",
+            "text": "vpextrd\t$0x2, %xmm0, 0x8(%rsi)"
+          },
+          {
+            "encoding": "5d",
+            "text": "popq\t%rbp"
+          },
+          {
+            "encoding": "c3",
+            "text": "retq"
+          }
+        ]
+      }
+    }
+  },
+  "consumer": {
+    "xmm_base": {
+      "symbol": "codecs.png.decode.indexed.zev_forward_gather_experiment.xmmEightBase",
+      "artifact_sha256": "04b8b06a2b36a5ac7fe52194cd673a042a10af71d75b656d47ee8a5f355e8a99",
+      "code_bytes": 214,
+      "opcodes": {
+        "pushq": 1,
+        "movq": 1,
+        "vpmovzxbd": 2,
+        "vpcmpeqd": 2,
+        "vpxor": 2,
+        "vpgatherdd": 2,
+        "vmovd": 5,
+        "vpshufb": 12,
+        "vpsrld": 2,
+        "vmovq": 5,
+        "vpor": 2,
+        "vpunpcklbw": 4,
+        "vpunpckhbw": 2,
+        "popq": 1,
+        "retq": 1
+      },
+      "instructions": [
+        {
+          "encoding": "55",
+          "text": "pushq\t%rbp"
+        },
+        {
+          "encoding": "4889e5",
+          "text": "movq\t%rsp, %rbp"
+        },
+        {
+          "encoding": "c4e2793107",
+          "text": "vpmovzxbd\t(%rdi), %xmm0"
+        },
+        {
+          "encoding": "c5f176c9",
+          "text": "vpcmpeqd\t%xmm1, %xmm1, %xmm1"
+        },
+        {
+          "encoding": "c5e976d2",
+          "text": "vpcmpeqd\t%xmm2, %xmm2, %xmm2"
+        },
+        {
+          "encoding": "c5e1efdb",
+          "text": "vpxor\t%xmm3, %xmm3, %xmm3"
+        },
+        {
+          "encoding": "c4e269901c82",
+          "text": "vpgatherdd\t%xmm2, (%rdx,%xmm0,4), %xmm3"
+        },
+        {
+          "encoding": "c5f9efc0",
+          "text": "vpxor\t%xmm0, %xmm0, %xmm0"
+        },
+        {
+          "encoding": "c5f96e158954f9ff",
+          "text": "vmovd\t-0x6ab77(%rip), %xmm2   # 0x1020d50 <__anon_9160+0x30>"
+        },
+        {
+          "encoding": "c4e26100e2",
+          "text": "vpshufb\t%xmm2, %xmm3, %xmm4"
+        },
+        {
+          "encoding": "c5d172d310",
+          "text": "vpsrld\t$0x10, %xmm3, %xmm5"
+        },
+        {
+          "encoding": "c5fa7e35f753f9ff",
+          "text": "vmovq\t-0x6ac09(%rip), %xmm6   # 0x1020cd0 <__anon_26814+0x20>"
+        },
+        {
+          "encoding": "c4e26100fe",
+          "text": "vpshufb\t%xmm6, %xmm3, %xmm7"
+        },
+        {
+          "encoding": "c57a7e05aa50f9ff",
+          "text": "vmovq\t-0x6af56(%rip), %xmm8   # 0x1020990 <__anon_24948+0x20>"
+        },
+        {
+          "encoding": "c4425900c8",
+          "text": "vpshufb\t%xmm8, %xmm4, %xmm9"
+        },
+        {
+          "encoding": "c5b1ebff",
+          "text": "vpor\t%xmm7, %xmm9, %xmm7"
+        },
+        {
+          "encoding": "c5c160fd",
+          "text": "vpunpcklbw\t%xmm5, %xmm7, %xmm7 # xmm7 = xmm7[0],xmm5[0],xmm7[1],xmm5[1],xmm7[2],xmm5[2],xmm7[3],xmm5[3],xmm7[4],xmm5[4],xmm7[5],xmm5[5],xmm7[6],xmm5[6],xmm7[7],xmm5[7]"
+        },
+        {
+          "encoding": "c57a7e0d1550f9ff",
+          "text": "vmovq\t-0x6afeb(%rip), %xmm9   # 0x1020910 <__anon_22047+0x8>"
+        },
+        {
+          "encoding": "c4c24100f9",
+          "text": "vpshufb\t%xmm9, %xmm7, %xmm7"
+        },
+        {
+          "encoding": "c5f9d639",
+          "text": "vmovq\t%xmm7, (%rcx)"
+        },
+        {
+          "encoding": "c5d168db",
+          "text": "vpunpckhbw\t%xmm3, %xmm5, %xmm3 # xmm3 = xmm5[8],xmm3[8],xmm5[9],xmm3[9],xmm5[10],xmm3[10],xmm5[11],xmm3[11],xmm5[12],xmm3[12],xmm5[13],xmm3[13],xmm5[14],xmm3[14],xmm5[15],xmm3[15]"
+        },
+        {
+          "encoding": "c5f96e2d6055f9ff",
+          "text": "vmovd\t-0x6aaa0(%rip), %xmm5   # 0x1020e70 <__anon_71004+0x20>"
+        },
+        {
+          "encoding": "c4e26100dd",
+          "text": "vpshufb\t%xmm5, %xmm3, %xmm3"
+        },
+        {
+          "encoding": "c5e160dc",
+          "text": "vpunpcklbw\t%xmm4, %xmm3, %xmm3 # xmm3 = xmm3[0],xmm4[0],xmm3[1],xmm4[1],xmm3[2],xmm4[2],xmm3[3],xmm4[3],xmm3[4],xmm4[4],xmm3[5],xmm4[5],xmm3[6],xmm4[6],xmm3[7],xmm4[7]"
+        },
+        {
+          "encoding": "c5f96e254f54f9ff",
+          "text": "vmovd\t-0x6abb1(%rip), %xmm4   # 0x1020d70 <__anon_67836+0x10>"
+        },
+        {
+          "encoding": "c4e26100dc",
+          "text": "vpshufb\t%xmm4, %xmm3, %xmm3"
+        },
+        {
+          "encoding": "c5f97e5908",
+          "text": "vmovd\t%xmm3, 0x8(%rcx)"
+        },
+        {
+          "encoding": "c4e279315f04",
+          "text": "vpmovzxbd\t0x4(%rdi), %xmm3"
+        },
+        {
+          "encoding": "c4e27190049a",
+          "text": "vpgatherdd\t%xmm1, (%rdx,%xmm3,4), %xmm0"
+        },
+        {
+          "encoding": "c4e27900ca",
+          "text": "vpshufb\t%xmm2, %xmm0, %xmm1"
+        },
+        {
+          "encoding": "c5e972d010",
+          "text": "vpsrld\t$0x10, %xmm0, %xmm2"
+        },
+        {
+          "encoding": "c4e27900de",
+          "text": "vpshufb\t%xmm6, %xmm0, %xmm3"
+        },
+        {
+          "encoding": "c4c27100f0",
+          "text": "vpshufb\t%xmm8, %xmm1, %xmm6"
+        },
+        {
+          "encoding": "c5e1ebde",
+          "text": "vpor\t%xmm6, %xmm3, %xmm3"
+        },
+        {
+          "encoding": "c5e160da",
+          "text": "vpunpcklbw\t%xmm2, %xmm3, %xmm3 # xmm3 = xmm3[0],xmm2[0],xmm3[1],xmm2[1],xmm3[2],xmm2[2],xmm3[3],xmm2[3],xmm3[4],xmm2[4],xmm3[5],xmm2[5],xmm3[6],xmm2[6],xmm3[7],xmm2[7]"
+        },
+        {
+          "encoding": "c4c26100d9",
+          "text": "vpshufb\t%xmm9, %xmm3, %xmm3"
+        },
+        {
+          "encoding": "c5f9d6590c",
+          "text": "vmovq\t%xmm3, 0xc(%rcx)"
+        },
+        {
+          "encoding": "c5e968c0",
+          "text": "vpunpckhbw\t%xmm0, %xmm2, %xmm0 # xmm0 = xmm2[8],xmm0[8],xmm2[9],xmm0[9],xmm2[10],xmm0[10],xmm2[11],xmm0[11],xmm2[12],xmm0[12],xmm2[13],xmm0[13],xmm2[14],xmm0[14],xmm2[15],xmm0[15]"
+        },
+        {
+          "encoding": "c4e27900c5",
+          "text": "vpshufb\t%xmm5, %xmm0, %xmm0"
+        },
+        {
+          "encoding": "c5f960c1",
+          "text": "vpunpcklbw\t%xmm1, %xmm0, %xmm0 # xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]"
+        },
+        {
+          "encoding": "c4e27900c4",
+          "text": "vpshufb\t%xmm4, %xmm0, %xmm0"
+        },
+        {
+          "encoding": "c5f97e4114",
+          "text": "vmovd\t%xmm0, 0x14(%rcx)"
+        },
+        {
+          "encoding": "5d",
+          "text": "popq\t%rbp"
+        },
+        {
+          "encoding": "c3",
+          "text": "retq"
+        }
+      ]
+    },
+    "xmm4": {
+      "symbol": "codecs.png.decode.indexed.zev_forward_gather_experiment.xmmEight",
+      "artifact_sha256": "04b8b06a2b36a5ac7fe52194cd673a042a10af71d75b656d47ee8a5f355e8a99",
+      "code_bytes": 86,
+      "opcodes": {
+        "pushq": 1,
+        "movq": 1,
+        "vpmovzxbd": 2,
+        "vpcmpeqd": 2,
+        "vpxor": 2,
+        "vpgatherdd": 2,
+        "vmovdqa": 1,
+        "vpshufb": 2,
+        "vmovq": 2,
+        "vpextrd": 2,
+        "popq": 1,
+        "retq": 1
+      },
+      "instructions": [
+        {
+          "encoding": "55",
+          "text": "pushq\t%rbp"
+        },
+        {
+          "encoding": "4889e5",
+          "text": "movq\t%rsp, %rbp"
+        },
+        {
+          "encoding": "c4e2793107",
+          "text": "vpmovzxbd\t(%rdi), %xmm0"
+        },
+        {
+          "encoding": "c5f176c9",
+          "text": "vpcmpeqd\t%xmm1, %xmm1, %xmm1"
+        },
+        {
+          "encoding": "c5e9efd2",
+          "text": "vpxor\t%xmm2, %xmm2, %xmm2"
+        },
+        {
+          "encoding": "c4e271901482",
+          "text": "vpgatherdd\t%xmm1, (%rdx,%xmm0,4), %xmm2"
+        },
+        {
+          "encoding": "c5f96f056154f9ff",
+          "text": "vmovdqa\t-0x6ab9f(%rip), %xmm0   # 0x1020cc0 <__anon_26814+0x10>"
+        },
+        {
+          "encoding": "c4e26900c8",
+          "text": "vpshufb\t%xmm0, %xmm2, %xmm1"
+        },
+        {
+          "encoding": "c5f9d609",
+          "text": "vmovq\t%xmm1, (%rcx)"
+        },
+        {
+          "encoding": "c4e37916490802",
+          "text": "vpextrd\t$0x2, %xmm1, 0x8(%rcx)"
+        },
+        {
+          "encoding": "c5f176c9",
+          "text": "vpcmpeqd\t%xmm1, %xmm1, %xmm1"
+        },
+        {
+          "encoding": "c5e9efd2",
+          "text": "vpxor\t%xmm2, %xmm2, %xmm2"
+        },
+        {
+          "encoding": "c4e279315f04",
+          "text": "vpmovzxbd\t0x4(%rdi), %xmm3"
+        },
+        {
+          "encoding": "c4e27190149a",
+          "text": "vpgatherdd\t%xmm1, (%rdx,%xmm3,4), %xmm2"
+        },
+        {
+          "encoding": "c4e26900c0",
+          "text": "vpshufb\t%xmm0, %xmm2, %xmm0"
+        },
+        {
+          "encoding": "c5f9d6410c",
+          "text": "vmovq\t%xmm0, 0xc(%rcx)"
+        },
+        {
+          "encoding": "c4e37916411402",
+          "text": "vpextrd\t$0x2, %xmm0, 0x14(%rcx)"
+        },
+        {
+          "encoding": "5d",
+          "text": "popq\t%rbp"
+        },
+        {
+          "encoding": "c3",
+          "text": "retq"
+        }
+      ]
+    },
+    "fixed8": {
+      "symbol": "codecs.png.decode.indexed.zev_forward_gather_experiment.fixedEight",
+      "artifact_sha256": "04b8b06a2b36a5ac7fe52194cd673a042a10af71d75b656d47ee8a5f355e8a99",
+      "code_bytes": 58,
+      "opcodes": {
+        "pushq": 1,
+        "movq": 1,
+        "vpmovzxbd": 1,
+        "vpcmpeqd": 1,
+        "vpxor": 1,
+        "vpgatherdd": 1,
+        "vpshufb": 1,
+        "vextracti128": 1,
+        "vpblendd": 1,
+        "vmovdqu": 1,
+        "vmovq": 1,
+        "popq": 1,
+        "vzeroupper": 1,
+        "retq": 1
+      },
+      "instructions": [
+        {
+          "encoding": "55",
+          "text": "pushq\t%rbp"
+        },
+        {
+          "encoding": "4889e5",
+          "text": "movq\t%rsp, %rbp"
+        },
+        {
+          "encoding": "c4e27d3107",
+          "text": "vpmovzxbd\t(%rdi), %ymm0"
+        },
+        {
+          "encoding": "c5f576c9",
+          "text": "vpcmpeqd\t%ymm1, %ymm1, %ymm1"
+        },
+        {
+          "encoding": "c5e9efd2",
+          "text": "vpxor\t%xmm2, %xmm2, %xmm2"
+        },
+        {
+          "encoding": "c4e275901482",
+          "text": "vpgatherdd\t%ymm1, (%rdx,%ymm0,4), %ymm2"
+        },
+        {
+          "encoding": "c4e26d00059035f2ff",
+          "text": "vpshufb\t-0xdca70(%rip), %ymm2, %ymm0 # 0x1020760 <__anon_68403+0x20>"
+        },
+        {
+          "encoding": "c4e37d39c101",
+          "text": "vextracti128\t$0x1, %ymm0, %xmm1"
+        },
+        {
+          "encoding": "c4e37902c108",
+          "text": "vpblendd\t$0x8, %xmm1, %xmm0, %xmm0 # xmm0 = xmm0[0,1,2],xmm1[3]"
+        },
+        {
+          "encoding": "c5fa7f01",
+          "text": "vmovdqu\t%xmm0, (%rcx)"
+        },
+        {
+          "encoding": "c5f9d64910",
+          "text": "vmovq\t%xmm1, 0x10(%rcx)"
+        },
+        {
+          "encoding": "5d",
+          "text": "popq\t%rbp"
+        },
+        {
+          "encoding": "c5f877",
+          "text": "vzeroupper"
+        },
+        {
+          "encoding": "c3",
+          "text": "retq"
+        }
+      ]
+    }
+  }
+}
