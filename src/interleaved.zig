@@ -75,6 +75,11 @@ pub fn Of(comptime D: type) type {
             }
             var rows: [channels]V = undefined;
             inline for (0..channels) |row| rows[row] = D.load(src[first + row * N ..]);
+            if (!@inComptime() and comptime nativeAvx2(channels)) {
+                const x86 = @import("interleaved/x86.zig");
+                const planes = if (@sizeOf(T) == 1) x86.unpack3x32(@bitCast(rows)) else x86.unpack3x16Words(@bitCast(rows));
+                return @bitCast(planes);
+            }
             if (comptime channels != 3) return unzip(channels, rows);
             var result: [channels]V = undefined;
             inline for (0..channels) |channel| {

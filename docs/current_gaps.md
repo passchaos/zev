@@ -24,6 +24,8 @@
 
 本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据，RGB/立体声吞吐和完整工程集成待测。Linux 的新增交错步骤已通过；起初 Wasm Debug 超出校验器的局部变量限制，修正后两种模块各 33 项本机实际执行通过，远端需按同版本复核。
 
+AVX2 的 RGB8/RGB16 解交错读取在 640–3840 像素行分别达到 Highway 的 1.063–1.146× 和 1.117–1.309×。更大工作集的部分非对齐用例仍由 Highway 领先。 [两核读取对照](evidence/rgb_load_x86.md)
+
 Linux x86 拓扑探测失败后仅保留编译基线。[亲和性切换验证](evidence/thread_affinity.md)
 
 imx 的隔离实验已在完整 PNG 解码中验证 `9357c77` 与 `c9b59bc`。全宽查表优化的预制表展开几何平均为 1.030451×，完整解码为 1.000161×。随后三通道写入的展开几何平均为 1.388244×，完整解码为 1.018704×。同一路径发现的 Debug LLVM intrinsic 调用故障已修复，完整 Debug 消费通过像素与索引校验。[imx 查表证据](evidence/imx_png_lookup.md) · [imx 写入证据](evidence/imx_png_rgb_store.md)

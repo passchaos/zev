@@ -200,6 +200,40 @@ test "layout interleaved floating tails preserve signaling NaNs and channel fill
     }
 }
 
+test "layout interleaved three-channel loads read only the declared frames" {
+    const builtin = @import("builtin");
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 3, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const live = mapping[page..][0..page];
+    if (std.posix.system.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }) != 0)
+        return error.ProtectFailed;
+
+    inline for (.{ u8, i8, u16, i16 }) |T| {
+        const D = z.Block(T, .{ .fixed = 32 / @sizeOf(T) });
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const folded = comptime D.loadInterleaved(3, &([_]T{ 1, 2, 3 } ** D.N));
+        for (folded, 1..) |plane, channel|
+            try std.testing.expectEqual(D.splat(@intCast(channel)), plane);
+        for (0..2) |offset| {
+            const bytes = (D.N + offset) * 3 * @sizeOf(T);
+            for ([_][]u8{ live[0..bytes], live[page - bytes ..] }) |span| {
+                const src: []T = @ptrCast(@alignCast(span));
+                for (src, 0..) |*value, i| value.* = @bitCast(@as(Bits, @truncate(i * 1013 + 127)));
+                std.mem.doNotOptimizeAway(src.ptr);
+                const block: D.Full = .{ .offset = offset };
+                const planes = block.loadInterleaved(3, src);
+                for (planes, 0..) |plane, channel| {
+                    const values: [D.N]T = plane;
+                    for (values, 0..) |value, lane|
+                        try std.testing.expectEqual(src[3 * (offset + lane) + channel], value);
+                }
+            }
+        }
+    }
+}
+
 test "layout interleaved full and tail stores stay within protected pages" {
     const builtin = @import("builtin");
     if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
