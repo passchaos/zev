@@ -1,6 +1,6 @@
 # 整数极值归约与 AVIF 消费证据
 
-`minMaxInt(T, src)` 同时计算整数切片的最小值和最大值。长输入用两组累加器处理完整向量。末尾的完整向量可与已处理元素重叠，所有读取都落在输入内。短输入在可用时使用 128 位向量。保护页测试覆盖 `i32` 和 `u16` 的两侧页边界。
+`minMaxInt(T, src)` 同时计算整数切片的最小值和最大值。本报告验证 `269aabc`。长输入用两组累加器处理完整向量。末尾的完整向量可与已处理元素重叠，所有读取都落在输入内。短输入在可用时使用 128 位向量。保护页测试覆盖 `i32` 和 `u16` 的两侧页边界。
 
 ## 原语性能
 
@@ -13,6 +13,8 @@ i9-13900K CPU 6，Zig 0.16 LLVM ReleaseFast x86-64-v3 和 GCC 13.3。三个元�
 | `u16` | 1.102–1.789× | 1.469× | 12.973× |
 
 短长度仍有差距。单元素输入比标量慢，`u16` 的 4、7 和 64 元素行分别是最快 Highway 对照的 0.834×、0.846× 和 0.920×。16–65 元素测量行的几何平均分别为 `i32` 1.177×、`u8` 1.537× 和 `u16` 1.135×。 [原语汇总](integer_extrema/primitive_summary.json.gz) · [原始样本](integer_extrema/primitive_samples.ndjson.gz)
+
+后续 Zev 在同 ELF 加入了字节和半字的短路径，并加强了 Highway 短输入对照。 [两核短切片复测](integer_extrema_short.md)
 
 ## 完整 AVIF 解码
 
@@ -31,7 +33,7 @@ i9-13900K CPU 6，Zig 0.16 LLVM ReleaseFast x86-64-v3 和 GCC 13.3。三个元�
 
 核心和保护页测试分别在 x86-64-v3 Debug 和基线 x86-64 ReleaseSafe 通过。AArch64 和 RISC-V 64 的 ReleaseSafe 核心测试在 QEMU 下各通过 38 项。
 
-用 Zig 0.16.0 和 Highway `cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66`。从 Zev 根目录运行原语基准，输出目录需为新目录。
+用 Zig 0.16.0 和 Highway `cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66`。在 Zev `269aabc` 的工作树根目录运行原语基准，输出目录需为新目录。
 
 ```sh
 systemd-run --user --scope -p MemoryMax=25G -p MemorySwapMax=0 --collect -- \

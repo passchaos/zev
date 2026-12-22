@@ -16,7 +16,7 @@ test "integer extrema read only the declared slice at protected pages" {
     defer std.posix.munmap(mapping);
     const middle = mapping[page..][0..page];
     try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(middle.ptr)), page, .{ .READ = true, .WRITE = true }));
-    inline for (.{ i32, u16 }) |T| {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
         const live: []T = @ptrCast(@alignCast(middle));
         for (0..131) |len| {
             for ([_][]T{ live[0..len], live[live.len - len ..] }) |src| {
