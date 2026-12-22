@@ -1,0 +1,102 @@
+{
+  "schema": "zev.thread-tls-regression-ci/1",
+  "source_commit": "cd298965ddfe8dbdb6b6f3b8334bb56be3084cb9",
+  "run_id": 51019265259,
+  "jobs": [
+    {
+      "target": "linux_x86_64",
+      "optimize": "ReleaseFast",
+      "job_id": 157514826104,
+      "url": "https://github.com/passchaos/zev/actions/runs/51019265259/job/157514826104",
+      "steps": {
+        "Native thread migration during real probe I/O": "success",
+        "Thread Plan final ISA isolation": "success",
+        "Real Linux affinity transitions and changed topology rejection": "success"
+      },
+      "reports": [
+        "thread_affinity cpus=0,1 same_tid=yes restored=yes selected=x86_v2 process_calls=3 thread_calls=3 changed_online=injected fallback_calls=1 force=rejected facts=floor id=7e72084a7ba77ddd9435d2ef517c0d130e7da4c25db54091d2313b3b6ebf9c45 thread_build=6f6cd6772f351de7a198434d30a914abd8f6914d7f971a643046227789e5ab6b",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=4e47139a7a4c8d8090ac136704f40285ee98fba29416efac269590f6a89aa0a7",
+        "thread_migration wrong_thread entries=0 id=4e47139a7a4c8d8090ac136704f40285ee98fba29416efac269590f6a89aa0a7"
+      ]
+    },
+    {
+      "target": "linux_x86_64",
+      "optimize": "ReleaseSafe",
+      "job_id": 157514826277,
+      "url": "https://github.com/passchaos/zev/actions/runs/51019265259/job/157514826277",
+      "steps": {
+        "Native thread migration during real probe I/O": "success",
+        "Thread Plan final ISA isolation": "success",
+        "Real Linux affinity transitions and changed topology rejection": "success"
+      },
+      "reports": [
+        "thread_affinity cpus=0,1 same_tid=yes restored=yes selected=x86_v2 process_calls=3 thread_calls=3 changed_online=injected fallback_calls=1 force=rejected facts=floor id=afca93907d4d89e9f15092255435591a19d2b5da5cc77b469b2b54998a3c88c9 thread_build=cb6d36e744179eb45fe490ce623724f8238725e9216587aa81bd1b12b50877a6",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=68d9b824a7027ad88b25dc1cf9551875bca95a4b05ce21b2e6ad1ba25bc3dfdc",
+        "thread_migration wrong_thread entries=0 id=68d9b824a7027ad88b25dc1cf9551875bca95a4b05ce21b2e6ad1ba25bc3dfdc"
+      ]
+    },
+    {
+      "target": "linux_aarch64",
+      "optimize": "ReleaseSafe",
+      "job_id": 157514826189,
+      "url": "https://github.com/passchaos/zev/actions/runs/51019265259/job/157514826189",
+      "steps": {
+        "Native thread migration during real probe I/O": "success",
+        "Thread Plan final ISA isolation": "success"
+      },
+      "reports": [
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=0c06f30f294e4deedabe8ad2d5cc0dca2aa4e0ea74dc18656b074afdfcfe0499",
+        "thread_migration wrong_thread entries=0 id=0c06f30f294e4deedabe8ad2d5cc0dca2aa4e0ea74dc18656b074afdfcfe0499"
+      ]
+    },
+    {
+      "target": "linux_aarch64",
+      "optimize": "ReleaseFast",
+      "job_id": 157514826343,
+      "url": "https://github.com/passchaos/zev/actions/runs/51019265259/job/157514826343",
+      "steps": {
+        "Native thread migration during real probe I/O": "success",
+        "Thread Plan final ISA isolation": "success"
+      },
+      "reports": [
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=91c3560578d929e2d1b2ed2f323c01f0d6dc28095044ef0751592baadaa69a7d",
+        "thread_migration wrong_thread entries=0 id=91c3560578d929e2d1b2ed2f323c01f0d6dc28095044ef0751592baadaa69a7d"
+      ]
+    },
+    {
+      "target": "riscv64_linux_guest",
+      "optimize": "ReleaseSafe",
+      "job_id": 157514826183,
+      "url": "https://github.com/passchaos/zev/actions/runs/51019265259/job/157514826183",
+      "steps": {
+        "Compile and execute actual probe I/O migration in Linux": "success"
+      },
+      "reports": [
+        "thread_migration guest status=passed bad_entries=0 id=9bdf8c103dda2571af422927610bb9c8b092d40cc2f8501a269465cec31451cf cpu=rv64,v=false",
+        "thread_migration guest status=passed bad_entries=0 id=9bdf8c103dda2571af422927610bb9c8b092d40cc2f8501a269465cec31451cf cpu=rv64,v=true,vlen=128,elen=64",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=9bdf8c103dda2571af422927610bb9c8b092d40cc2f8501a269465cec31451cf cpu=rv64,v=false",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=9bdf8c103dda2571af422927610bb9c8b092d40cc2f8501a269465cec31451cf cpu=rv64,v=true,vlen=128,elen=64",
+        "thread_migration wrong_thread entries=0 id=9bdf8c103dda2571af422927610bb9c8b092d40cc2f8501a269465cec31451cf cpu=rv64,v=false",
+        "thread_migration wrong_thread entries=0 id=9bdf8c103dda2571af422927610bb9c8b092d40cc2f8501a269465cec31451cf cpu=rv64,v=true,vlen=128,elen=64"
+      ]
+    },
+    {
+      "target": "riscv64_linux_guest",
+      "optimize": "ReleaseFast",
+      "job_id": 157514826210,
+      "url": "https://github.com/passchaos/zev/actions/runs/51019265259/job/157514826210",
+      "steps": {
+        "Compile and execute actual probe I/O migration in Linux": "success"
+      },
+      "reports": [
+        "thread_migration guest status=passed bad_entries=0 id=122312410557e0d083c8324625ea4b99d2dbbcd2f73a4a7578bff0f8310c6682 cpu=rv64,v=false",
+        "thread_migration guest status=passed bad_entries=0 id=122312410557e0d083c8324625ea4b99d2dbbcd2f73a4a7578bff0f8310c6682 cpu=rv64,v=true,vlen=128,elen=64",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=122312410557e0d083c8324625ea4b99d2dbbcd2f73a4a7578bff0f8310c6682 cpu=rv64,v=false",
+        "thread_migration mode=probe native_changed=yes hook=dirOpenFile selected=base source_plan=valid foreign_host=rejected foreign_plan=rejected calls=1 id=122312410557e0d083c8324625ea4b99d2dbbcd2f73a4a7578bff0f8310c6682 cpu=rv64,v=true,vlen=128,elen=64",
+        "thread_migration wrong_thread entries=0 id=122312410557e0d083c8324625ea4b99d2dbbcd2f73a4a7578bff0f8310c6682 cpu=rv64,v=false",
+        "thread_migration wrong_thread entries=0 id=122312410557e0d083c8324625ea4b99d2dbbcd2f73a4a7578bff0f8310c6682 cpu=rv64,v=true,vlen=128,elen=64"
+      ]
+    }
+  ],
+  "scope": "public job-step outcomes and execution annotations for the migration and affinity fixtures"
+}
