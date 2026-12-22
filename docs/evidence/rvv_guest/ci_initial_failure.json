@@ -1,0 +1,15 @@
+{
+  "schema": "zev.rvv-guest-ci/1",
+  "status": "failed_before_boot",
+  "commit": "34677b7",
+  "run_id": 50978533535,
+  "url": "https://github.com/passchaos/zev/actions/runs/50978533535",
+  "optimize": [
+    "ReleaseSafe",
+    "ReleaseFast"
+  ],
+  "error": "FileNotFoundError: [Errno 2] No such file or directory: 'qemu-system-riscv64'",
+  "cause": "Ubuntu separates qemu-system-riscv from qemu-system-misc",
+  "fix": "Install qemu-system-riscv and check qemu-system-riscv64 --version before execution",
+  "scope": "No guest boot or actual RVV execution evidence from this run"
+}

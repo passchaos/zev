@@ -309,7 +309,8 @@ jobs:
       - name: Install complete RISC-V system emulator
         run: |
           python tools/report_ci.py -- sudo apt-get update
-          python tools/report_ci.py -- sudo apt-get install -y qemu-system-misc opensbi libarchive-tools llvm
+          python tools/report_ci.py -- sudo apt-get install -y qemu-system-riscv opensbi libarchive-tools llvm
+          python tools/report_ci.py -- qemu-system-riscv64 --version
       - name: Prepare checksum-pinned stock Linux kernel
         run: python tools/report_ci.py -- python tools/prepare_rvv_kernel.py --output zig-out/rvv-guest/kernel
       - name: Compile baseline guest and separate RVV object
