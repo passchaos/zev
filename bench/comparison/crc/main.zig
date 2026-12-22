@@ -17,13 +17,22 @@ pub fn main(init: std.process.Init) !void {
     var args = try init.minimal.args.iterateAllocator(init.gpa);
     defer args.deinit();
     _ = args.skip();
+    var trace_args = args;
+    if (trace_args.next()) |mode| if (std.mem.eql(u8, mode, "trace")) {
+        const path = trace_args.next() orelse return error.MissingTrace;
+        const rounds = try number(&trace_args, 28);
+        const sample_ns = try number(&trace_args, 400_000);
+        if (trace_args.next() != null) return error.InvalidArguments;
+        return @import("trace.zig").run(init, path, rounds, sample_ns);
+    };
     const length = try number(&args, 4096);
     const polynomial = try number(&args, 0);
     const rounds = try number(&args, 22);
     const target_ns = try number(&args, 200_000);
     const offset = try number(&args, 1);
     const previous = try number(&args, 0xdeadbeef);
-    if (length > 1 << 28 or polynomial > 1 or rounds == 0 or target_ns == 0 or offset > 63 or previous > std.math.maxInt(u32)) return error.InvalidArguments;
+    const verify_inputs = try number(&args, 1);
+    if (length > 1 << 28 or polynomial > 1 or rounds == 0 or target_ns == 0 or offset > 63 or previous > std.math.maxInt(u32) or verify_inputs > 1 or args.next() != null) return error.InvalidArguments;
     const kind: shared.Kind = @enumFromInt(polynomial);
     var output_buffer: [8192]u8 = undefined;
     var output = std.Io.File.Writer.init(.stdout(), io, &output_buffer);
@@ -35,7 +44,7 @@ pub fn main(init: std.process.Init) !void {
     const planned = try text.resolve(io, .{});
     var calls = shared.Calls{ .baseline = baseline, .available = available, .planned = planned };
     calls.retarget(length);
-    const verified_inputs = try @import("verify.zig").run(&calls);
+    const verified_inputs = if (verify_inputs != 0) try @import("verify.zig").run(&calls) else 0;
     const memory = try init.gpa.alloc(u8, length + offset + 64);
     defer init.gpa.free(memory);
     for (memory, 0..) |*byte, i| byte.* = @truncate(i *% 73 +% 11);
@@ -43,10 +52,13 @@ pub fn main(init: std.process.Init) !void {
     const expected = shared.Calls.scalar(kind, @intCast(previous), bytes);
     for (shared.modes) |mode| if (calls.batch(mode, kind, @intCast(previous), bytes, 4) != @as(usize, expected) * 4) return error.IncorrectComparison;
     const probe_iterations = @max(1, @min(1000, (1 << 20) / @max(1, length)));
-    const start = now(io);
-    const result = calls.batch(.baseline_object, kind, @intCast(previous), bytes, probe_iterations);
-    const probe_ns = @max(1, now(io) - start);
-    std.mem.doNotOptimizeAway(result);
+    var probe_ns: i96 = std.math.maxInt(i96);
+    const probes: []const shared.Mode = if (config.has_vort) &.{ .plan_available, .native_inline, .highway_native, .vort } else &.{.baseline_object};
+    for (probes) |mode| {
+        const start = now(io);
+        std.mem.doNotOptimizeAway(calls.batch(mode, kind, @intCast(previous), bytes, probe_iterations));
+        probe_ns = @min(probe_ns, @max(1, now(io) - start));
+    }
     const iterations: usize = @intCast(@max(1, @min(1_000_000, @divTrunc(@as(i96, @intCast(target_ns)) * probe_iterations, probe_ns))));
     const selected = if (kind == .ieee) available.explain(.ieee, length).selected else available.explain(.castagnoli, length).selected;
     const probe_source = if (kind == .ieee) available.explain(.ieee, length).probe_source else available.explain(.castagnoli, length).probe_source;
@@ -78,7 +90,7 @@ pub fn main(init: std.process.Init) !void {
         .object_ids = text.object_ids,
         .selected = selected,
         .planned_selected = planned_selected,
-        .prefer_from = @as(?usize, null),
+        .prefer_from = config.prefer_from,
         .probe_source = probe_source,
         .highway_selected = std.mem.span(shared.zev_hwy_crc_target()),
         .first_resolve_ns = first_resolve_ns,

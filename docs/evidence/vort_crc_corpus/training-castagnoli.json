@@ -1,0 +1,64 @@
+{
+  "schema": "zev.vort-crc-corpus/1",
+  "source_commit": "e3146d052d12469dee4a54a6524ccc883a14225b",
+  "split": "training",
+  "polynomial": "castagnoli",
+  "sha256": "deed2f82f3c8df544623a11853a0a9ae77a2486d154f1cf76b2e8a7f3ddf717a",
+  "compressed_sha256": "2a9783ca5a450b1a1985a6f7143bf413a34d1ca37ff475e82b3eaddb231ead23",
+  "groups": [
+    {
+      "source": {
+        "path": "docs/checksum-dispatch.md",
+        "sha256": "7516da3d923dbc3a6a2a01455b4740aff1e2f527a7e776ff5f83c792f7028f79",
+        "wire_sha256": "af81018c67b5c2c742c62888f8561918610f427c4ffecf62be1a280b9f599668"
+      },
+      "lengths": [
+        4,
+        4,
+        4088
+      ],
+      "offsets_mod64": [
+        0,
+        0,
+        8
+      ],
+      "digest": 1824728816
+    },
+    {
+      "source": {
+        "path": "docs/checksum-dispatch.md",
+        "sha256": "7516da3d923dbc3a6a2a01455b4740aff1e2f527a7e776ff5f83c792f7028f79",
+        "wire_sha256": "af81018c67b5c2c742c62888f8561918610f427c4ffecf62be1a280b9f599668"
+      },
+      "lengths": [
+        4,
+        4,
+        4088
+      ],
+      "offsets_mod64": [
+        0,
+        0,
+        8
+      ],
+      "digest": 3995530392
+    },
+    {
+      "source": {
+        "path": "docs/checksum-dispatch.md",
+        "sha256": "7516da3d923dbc3a6a2a01455b4740aff1e2f527a7e776ff5f83c792f7028f79",
+        "wire_sha256": "af81018c67b5c2c742c62888f8561918610f427c4ffecf62be1a280b9f599668"
+      },
+      "lengths": [
+        4,
+        4,
+        65528
+      ],
+      "offsets_mod64": [
+        0,
+        0,
+        8
+      ],
+      "digest": 608514966
+    }
+  ]
+}
