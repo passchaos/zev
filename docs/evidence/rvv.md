@@ -22,6 +22,8 @@ Apple Command Line Tools 的 llvm-objdump 缺少 RISC-V target。本机采用已
 
 已检查 QEMU 9.2 的 linux-user RISC-V target_prctl.h，它没有 RVV 专用控制支持；无法查询时必须保持 unknown，不据 HWCAP 强行把观察改成当前许可。后续完整 Linux guest 或硬件执行需验证正向许可、RVV 多 VL 结果和线程作用域。当前证据仍缺：RVV 实际内核执行、最终产物隔离、线程绑定 Plan、真实部署收益。默认 RISC-V auto 继续使用 direct，不开放未经验证的 process runtime 候选。
 
+为下一步完整 Linux guest 取得固定的 Alpine 3.23.3 RISC-V 镜像，官方 ISO SHA-256 已核对；提取 Linux 6.18.7-0-lts 内核和配置再次校验。配置启用 RVV、默认用户态向量许可、initrd、proc 和串口控制台。`tools/prepare_rvv_kernel.py` 可从镜像准备约 22 MiB 的原始 Image，不重编译内核或工具链；本机流程通过，摘要见 [guest_kernel.json](rvv/guest_kernel.json)。当前只完成准备，guest boot 与 RVV 执行仍为未验证。
+
 ```sh
 zig build rvv-intrinsics-artifact rvv-intrinsics-audit test-rvv-negative rvv-state-artifact -Doptimize=ReleaseSafe -Drvv-objdump=llvm-objdump -j1 --summary all
 python3 tools/check_rvv_state_execution.py --artifact zig-out/bin/zev-rvv-state --output zig-out/rvv-evidence/state.json

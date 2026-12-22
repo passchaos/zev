@@ -1,0 +1,12 @@
+{
+  "schema": "zev.rvv-guest-kernel/1",
+  "status": "prepared",
+  "linux": "6.18.7-0-lts",
+  "iso_url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/riscv64/alpine-standard-3.23.3-riscv64.iso",
+  "iso_sha256": "3944efd920cdfb34d7f0b03b766ee549c6a82bac582315cfee55993490f2455f",
+  "compressed_kernel_sha256": "c24db98813fb34a0585b538994f6e360bbc757065f0edc50da968ffa04a79879",
+  "config_sha256": "b4e6559d6138a0bb25cb4784e30636d3fba3e4c01cd513b64f721f735b9df1cf",
+  "image_sha256": "87d0f3ea28a0891efaffaff03735caeca00dd8fe8b581e87a2d9ab335d007c64",
+  "image_bytes": 22380032,
+  "scope": "prebuilt kernel preparation only; guest boot, RVV execution and thread permission remain unverified"
+}

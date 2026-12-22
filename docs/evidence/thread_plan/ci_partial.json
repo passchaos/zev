@@ -1,0 +1,31 @@
+{
+  "schema": "zev.thread-plan-ci/1",
+  "status": "partial",
+  "commit": "20b0d98",
+  "run_id": 50972658966,
+  "url": "https://github.com/passchaos/zev/actions/runs/50972658966",
+  "reports": [
+    "thread_plan mode=runtime selected=x86_v2 cases=4128 foreign_host=rejected shared=passed calls=1 id=fcd43ec1ea6905a9bfb988d259ab701fb195c1cbe67321519c71f19d3d53da68",
+    "thread_plan mode=runtime selected=x86_v2 cases=4128 foreign_host=rejected shared=passed calls=1 id=1bb737ef02fde2797fda38b22cd5f1e74a30e012659d18d9577e944293912b1d",
+    "thread_plan mode=direct selected=base cases=4128 foreign_host=rejected shared=passed calls=1 id=bbd4db4005e0432a2e54fd513f6129f57b21d6c94bd4088fe5e2ba929058e02c",
+    "thread_plan mode=direct selected=base cases=4128 foreign_host=rejected shared=passed calls=1 id=5db338eb8882781927f9a9cfc516ddb8291f822e36da2a496dab83f9bea602a0",
+    "thread_plan mode=runtime selected=arm_neon cases=4128 foreign_host=rejected shared=passed calls=1 id=e481fde5e142d743403ed507b654fc5811035784a48db19a37b0c7222358b305"
+  ],
+  "rejections": [
+    "bad-direct: thread_plan wrong_thread entries=0 id=fcd43ec1ea6905a9bfb988d259ab701fb195c1cbe67321519c71f19d3d53da68",
+    "bad: thread_plan wrong_thread entries=0 id=fcd43ec1ea6905a9bfb988d259ab701fb195c1cbe67321519c71f19d3d53da68",
+    "bad-direct: thread_plan wrong_thread entries=0 id=1bb737ef02fde2797fda38b22cd5f1e74a30e012659d18d9577e944293912b1d",
+    "bad: thread_plan wrong_thread entries=0 id=1bb737ef02fde2797fda38b22cd5f1e74a30e012659d18d9577e944293912b1d",
+    "bad-direct: thread_plan wrong_thread entries=0 id=bbd4db4005e0432a2e54fd513f6129f57b21d6c94bd4088fe5e2ba929058e02c",
+    "bad: thread_plan wrong_thread entries=0 id=bbd4db4005e0432a2e54fd513f6129f57b21d6c94bd4088fe5e2ba929058e02c",
+    "bad-direct: thread_plan wrong_thread entries=0 id=5db338eb8882781927f9a9cfc516ddb8291f822e36da2a496dab83f9bea602a0",
+    "bad: thread_plan wrong_thread entries=0 id=5db338eb8882781927f9a9cfc516ddb8291f822e36da2a496dab83f9bea602a0",
+    "bad-direct: thread_plan wrong_thread entries=0 id=e481fde5e142d743403ed507b654fc5811035784a48db19a37b0c7222358b305",
+    "bad: thread_plan wrong_thread entries=0 id=e481fde5e142d743403ed507b654fc5811035784a48db19a37b0c7222358b305"
+  ],
+  "completed_report_sets": 5,
+  "expected_report_sets": 6,
+  "remaining": "thread-plan (macos-latest, ReleaseFast) queued",
+  "source": "public run matrix showed 5/6 jobs complete and queued; APIs rate limited",
+  "scope": "Five actual behavior/rejection report sets; complete six-job and whole native CI not certified"
+}
