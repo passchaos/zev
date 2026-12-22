@@ -14,6 +14,8 @@
 
 CI 使用同一个 baseline Linux 程序分别执行 QEMU 的 `max,sve-max-vq=1/2/4` 与 `cortex-a53`，要求真实报告 16/32/64 字节和无 SVE 回退。ReleaseSafe、ReleaseFast 两个独立任务归档程序、ISA JSON 与原始执行报告。本机没有 qemu-aarch64，当前目标执行仍待 CI，不能将交叉编译计为执行成功。QEMU 只证明行为，不提供硬件吞吐证据。
 
+[103298a 的初次 CI](https://github.com/passchaos/zev/actions/runs/50959228620) 在两个优化等级都通过编译与 ISA 检查，但首次 128-bit 执行报 `FalseVectorPermission`。该保护页程序链接 libc，startup auxv 由 libc 初始化，而 `std.os.linux.getauxval` 在原版 Zig 0.16 的该路径读取未初始化的内部 `elf_aux_maybe` 并返回零。验证程序改用 `std.c.getauxval` 独立读取真实 startup HWCAP；库的 `/proc/self/auxv` 探测与全部准入断言保留。原始失败及原因见 [ci_initial_failure.json](sve/ci_initial_failure.json)。修正后的目标执行仍待 CI。
+
 候选没有 `prefer_from`，默认 planned 策略保留基线，未依据本批提升性能策略。SVE2、RVV、线程绑定计划与真实 SVE 硬件收益仍待后续实现和验证。
 
 ```sh

@@ -1,11 +1,11 @@
 {
   "schema": "zev.audit/2",
   "status": "passed",
-  "build_id": "305970d211e3be74ee1a7c6537d4e0e23591e14fc37d03c57e8a0756b455add3",
+  "build_id": "6a342ce0316f2762bd598b9325455a459449c9bbcc6c518627c898b14820ea89",
   "build_ids": [
-    "305970d211e3be74ee1a7c6537d4e0e23591e14fc37d03c57e8a0756b455add3"
+    "6a342ce0316f2762bd598b9325455a459449c9bbcc6c518627c898b14820ea89"
   ],
-  "artifact_sha256": "273b77815b15caf6fab1d274ffe70341fc7d26e6daf2d3bfe9e9a3eff7270b90",
+  "artifact_sha256": "92b9b64b79e3ccd3f569f682e3774a3bf063d8c6d9b3f7500b3d2615cf696905",
   "configuration": {
     "schema": "zev.audit/2",
     "arch": "aarch64",
@@ -90,8 +90,8 @@
   "linked": [
     {
       "profile": "base",
-      "functions": 761,
-      "instructions": 106027
+      "functions": 763,
+      "instructions": 106209
     },
     {
       "group": 0,
