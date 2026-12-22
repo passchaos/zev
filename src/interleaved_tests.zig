@@ -210,8 +210,9 @@ test "layout interleaved three-channel loads read only the declared frames" {
     if (std.posix.system.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }) != 0)
         return error.ProtectFailed;
 
-    inline for (.{ u8, i8, u16, i16 }) |T| {
-        const D = z.Block(T, .{ .fixed = 32 / @sizeOf(T) });
+    inline for (.{ .{ u8, 16 }, .{ i8, 16 }, .{ u8, 32 }, .{ i8, 32 }, .{ u16, 16 }, .{ i16, 16 } }) |layout| {
+        const T, const lanes = layout;
+        const D = z.Block(T, .{ .fixed = lanes });
         const Bits = @Int(.unsigned, @bitSizeOf(T));
         const folded = comptime D.loadInterleaved(3, &([_]T{ 1, 2, 3 } ** D.N));
         for (folded, 1..) |plane, channel|
