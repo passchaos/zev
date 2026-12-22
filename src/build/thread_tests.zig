@@ -35,6 +35,14 @@ fn addFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin
     run.addFileArg(exe.getEmittedBin());
     b.step("test-thread-plan", "Verify real thread ownership and rejection before entering a kernel").dependOn(&run.step);
     if (target.result.os.tag == .linux and target.result.cpu.arch == .x86_64) {
+        const hotplug = b.addExecutable(.{ .name = "zev-x86-hotplug-guest", .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/thread_plan/hotplug_guest.zig"),
+            .target = baseline,
+            .optimize = optimize,
+            .imports = &.{ .{ .name = "scoped", .module = scoped }, .{ .name = "shared", .module = shared } },
+        }), .use_llvm = true });
+        b.step("x86-hotplug-guest-artifact", "Install the isolated Linux CPU hotplug guest init").dependOn(&b.addInstallArtifact(hotplug, .{}).step);
+        b.step("test-x86-hotplug-guest-audit", "Audit ISA isolation in the Linux CPU hotplug guest init").dependOn(&kernels.auditKernelGroups(b, hotplug, &.{ scoped, shared }).step);
         const affinity = b.addSystemCommand(&.{"python3"});
         affinity.addFileArg(b.path("tools/check_thread_affinity.py"));
         affinity.addArg("--artifact");

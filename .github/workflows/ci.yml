@@ -319,6 +319,45 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
+  x86-hotplug-guest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        optimize: [ReleaseSafe, ReleaseFast]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install x86 guest and ISA tools
+        run: |
+          python tools/report_ci.py -- sudo apt-get update
+          python tools/report_ci.py -- sudo apt-get install -y qemu-system-x86 libarchive-tools llvm
+          python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
+      - name: Build and audit generated hotplug Plans
+        run: python tools/report_ci.py -- zig build x86-hotplug-guest-artifact test-x86-hotplug-guest-audit -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=${{ matrix.optimize }} -Daudit-objdump=llvm-objdump -Daudit-python=python -j1 --summary all
+      - name: Execute Linux CPU hotplug while probing
+        run: |
+          python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --arch x86_64 --artifact zig-out/bin/zev-x86-hotplug-guest --output zig-out/x86-hotplug/initramfs.gz
+          python tools/report_ci.py -- python tools/check_x86_hotplug_guest.py --artifact zig-out/bin/zev-x86-hotplug-guest --initramfs zig-out/x86-hotplug/initramfs.gz --output zig-out/x86-hotplug/execution.json
+      - name: Archive x86 CPU hotplug evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: x86-hotplug-guest-${{ matrix.optimize }}
+          path: |
+            zig-out/bin/zev-x86-hotplug-guest
+            zig-out/x86-hotplug/*.json
+            zig-out/x86-hotplug/initramfs.gz
+            .zig-cache/o/*/instruction_audit.json
+          include-hidden-files: true
+          if-no-files-found: warn
+
   rvv-guest:
     runs-on: ubuntu-latest
     timeout-minutes: 15

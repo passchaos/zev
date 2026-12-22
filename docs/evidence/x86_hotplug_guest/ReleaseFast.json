@@ -1,0 +1,121 @@
+{
+  "schema": "zev.x86-hotplug-execution/1",
+  "status": "passed",
+  "kernel": {
+    "release": "6.18.7-0-virt",
+    "iso_url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/x86_64/alpine-virt-3.23.3-x86_64.iso",
+    "iso_sha256": "d91fb5c7a73528c89e0a1aa9a7d959f9deb9ca3dc5211e39bd73fd7df0d9070e",
+    "image_sha256": "53a7ac3ed9d850039e0b0102149b346c631ea4d32d2c5dfabcbfd5e852ed7a28",
+    "config_sha256": "ab93744611b1aa4dea6e2a3eadb1ff67d578e5a561d04a69c59471d97b08b94c"
+  },
+  "initramfs": {
+    "schema": "zev.x86-hotplug-initramfs/1",
+    "status": "prepared",
+    "entries": [
+      ".",
+      "proc",
+      "sys",
+      "dev",
+      "dev/console",
+      "init",
+      "TRAILER!!!"
+    ],
+    "artifact_sha256": "521d14b2e52f6ee452d9938d59cad17a4647add24f612acd77e56210720d2bc9",
+    "archive_sha256": "93fd4f1f337aece9a0f5300656c4a57a7bd92857a9a28219779f1a2bd2ceb195",
+    "scope": "deterministic image preparation; does not prove guest boot or execution"
+  },
+  "runner": "QEMU emulator version 11.2.0\nCopyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers\n",
+  "cases": [
+    {
+      "cpu": "max",
+      "command": [
+        "qemu-system-x86_64",
+        "-machine",
+        "q35",
+        "-cpu",
+        "max",
+        "-smp",
+        "2",
+        "-m",
+        "256M",
+        "-accel",
+        "tcg,thread=single",
+        "-display",
+        "none",
+        "-serial",
+        "stdio",
+        "-monitor",
+        "none",
+        "-nic",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/tmp/zev-x86-hotplug/ReleaseFast/kernel/vmlinuz",
+        "-initrd",
+        "/tmp/zev-x86-hotplug/ReleaseFast/initramfs.gz",
+        "-append",
+        "console=ttyS0 quiet panic=-1 rdinit=/init -- v2"
+      ],
+      "exit_code": 0,
+      "output": "thread_hotplug stable online=0-1 selected=x86_v2 process_calls=1 thread_calls=1\nthread_hotplug transition point=before_final_online online=0 scope=process stage=online_after reason=scope_changed selected=base fallback_calls=1 force=rejected\nthread_hotplug stable online=0 selected=x86_v2 process_calls=1 thread_calls=1\nthread_hotplug transition point=before_final_online online=0-1 scope=thread stage=online_after reason=scope_changed selected=base fallback_calls=1 force=rejected\nthread_hotplug stable online=0-1 selected=x86_v2 process_calls=1 thread_calls=1\nthread_hotplug transition point=before_cpuinfo online=0 scope=thread stage=cpuinfo reason=incomplete_data selected=base fallback_calls=1 force=rejected\nthread_hotplug stable online=0 selected=x86_v2 process_calls=1 thread_calls=1\nthread_hotplug transition point=before_cpuinfo online=0-1 scope=process stage=cpuinfo reason=incomplete_data selected=base fallback_calls=1 force=rejected\nthread_hotplug stable online=0-1 selected=x86_v2 process_calls=1 thread_calls=1\nthread_hotplug status=passed stable=5 interrupted=4 selected=x86_v2 online=0-1 id=59d49181558b3d925e243773facd31dbe7c6cfaebfb5a7f022b9c40a39c80d03 thread_build=33a12de89f13e58171fe66ccf6252db31d60516d5eed9d31d2fca41fb88cd93f\n[    1.472719] reboot: Power down\n",
+      "reports": [
+        "thread_hotplug stable online=0-1 selected=x86_v2 process_calls=1 thread_calls=1",
+        "thread_hotplug transition point=before_final_online online=0 scope=process stage=online_after reason=scope_changed selected=base fallback_calls=1 force=rejected",
+        "thread_hotplug stable online=0 selected=x86_v2 process_calls=1 thread_calls=1",
+        "thread_hotplug transition point=before_final_online online=0-1 scope=thread stage=online_after reason=scope_changed selected=base fallback_calls=1 force=rejected",
+        "thread_hotplug stable online=0-1 selected=x86_v2 process_calls=1 thread_calls=1",
+        "thread_hotplug transition point=before_cpuinfo online=0 scope=thread stage=cpuinfo reason=incomplete_data selected=base fallback_calls=1 force=rejected",
+        "thread_hotplug stable online=0 selected=x86_v2 process_calls=1 thread_calls=1",
+        "thread_hotplug transition point=before_cpuinfo online=0-1 scope=process stage=cpuinfo reason=incomplete_data selected=base fallback_calls=1 force=rejected",
+        "thread_hotplug stable online=0-1 selected=x86_v2 process_calls=1 thread_calls=1",
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=x86_v2 online=0-1 id=59d49181558b3d925e243773facd31dbe7c6cfaebfb5a7f022b9c40a39c80d03 thread_build=33a12de89f13e58171fe66ccf6252db31d60516d5eed9d31d2fca41fb88cd93f"
+      ]
+    },
+    {
+      "cpu": "max,-sse4.2",
+      "command": [
+        "qemu-system-x86_64",
+        "-machine",
+        "q35",
+        "-cpu",
+        "max,-sse4.2",
+        "-smp",
+        "2",
+        "-m",
+        "256M",
+        "-accel",
+        "tcg,thread=single",
+        "-display",
+        "none",
+        "-serial",
+        "stdio",
+        "-monitor",
+        "none",
+        "-nic",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/tmp/zev-x86-hotplug/ReleaseFast/kernel/vmlinuz",
+        "-initrd",
+        "/tmp/zev-x86-hotplug/ReleaseFast/initramfs.gz",
+        "-append",
+        "console=ttyS0 quiet panic=-1 rdinit=/init -- base"
+      ],
+      "exit_code": 0,
+      "output": "thread_hotplug stable online=0-1 selected=base process_calls=1 thread_calls=1\nthread_hotplug transition point=before_final_online online=0 scope=process stage=online_after reason=scope_changed selected=base fallback_calls=1 force=rejected\nthread_hotplug stable online=0 selected=base process_calls=1 thread_calls=1\nthread_hotplug transition point=before_final_online online=0-1 scope=thread stage=online_after reason=scope_changed selected=base fallback_calls=1 force=rejected\nthread_hotplug stable online=0-1 selected=base process_calls=1 thread_calls=1\nthread_hotplug transition point=before_cpuinfo online=0 scope=thread stage=cpuinfo reason=incomplete_data selected=base fallback_calls=1 force=rejected\nthread_hotplug stable online=0 selected=base process_calls=1 thread_calls=1\nthread_hotplug transition point=before_cpuinfo online=0-1 scope=process stage=cpuinfo reason=incomplete_data selected=base fallback_calls=1 force=rejected\nthread_hotplug stable online=0-1 selected=base process_calls=1 thread_calls=1\nthread_hotplug status=passed stable=5 interrupted=4 selected=base online=0-1 id=59d49181558b3d925e243773facd31dbe7c6cfaebfb5a7f022b9c40a39c80d03 thread_build=33a12de89f13e58171fe66ccf6252db31d60516d5eed9d31d2fca41fb88cd93f\n[    1.496522] reboot: Power down\n",
+      "reports": [
+        "thread_hotplug stable online=0-1 selected=base process_calls=1 thread_calls=1",
+        "thread_hotplug transition point=before_final_online online=0 scope=process stage=online_after reason=scope_changed selected=base fallback_calls=1 force=rejected",
+        "thread_hotplug stable online=0 selected=base process_calls=1 thread_calls=1",
+        "thread_hotplug transition point=before_final_online online=0-1 scope=thread stage=online_after reason=scope_changed selected=base fallback_calls=1 force=rejected",
+        "thread_hotplug stable online=0-1 selected=base process_calls=1 thread_calls=1",
+        "thread_hotplug transition point=before_cpuinfo online=0 scope=thread stage=cpuinfo reason=incomplete_data selected=base fallback_calls=1 force=rejected",
+        "thread_hotplug stable online=0 selected=base process_calls=1 thread_calls=1",
+        "thread_hotplug transition point=before_cpuinfo online=0-1 scope=process stage=cpuinfo reason=incomplete_data selected=base fallback_calls=1 force=rejected",
+        "thread_hotplug stable online=0-1 selected=base process_calls=1 thread_calls=1",
+        "thread_hotplug status=passed stable=5 interrupted=4 selected=base online=0-1 id=59d49181558b3d925e243773facd31dbe7c6cfaebfb5a7f022b9c40a39c80d03 thread_build=33a12de89f13e58171fe66ccf6252db31d60516d5eed9d31d2fca41fb88cd93f"
+      ]
+    }
+  ],
+  "scope": "full guest kernel CPU online/offline; CPU models apply uniformly within each boot"
+}

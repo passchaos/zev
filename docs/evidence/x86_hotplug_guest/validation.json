@@ -1,0 +1,57 @@
+{
+  "schema": "zev.x86-hotplug-validation/1",
+  "status": "passed",
+  "checks": [
+    {
+      "optimize": "ReleaseSafe",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "x86-hotplug-guest-artifact",
+        "test-x86-hotplug-guest-audit",
+        "thread-plan-artifact",
+        "test-thread-plan-audit",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dcpu=baseline",
+        "-Doptimize=ReleaseSafe",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "--prefix",
+        "/tmp/zev-x86-hotplug/ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "output": "Build Summary: 40/40 steps succeeded\nx86-hotplug-guest-artifact cached\ntest-x86-hotplug-guest-audit cached\nthread-plan-artifact cached\ntest-thread-plan-audit cached\n\n"
+    },
+    {
+      "optimize": "ReleaseFast",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "x86-hotplug-guest-artifact",
+        "test-x86-hotplug-guest-audit",
+        "thread-plan-artifact",
+        "test-thread-plan-audit",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dcpu=baseline",
+        "-Doptimize=ReleaseFast",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "--prefix",
+        "/tmp/zev-x86-hotplug/ReleaseFast",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "output": "Build Summary: 40/40 steps succeeded\nx86-hotplug-guest-artifact success\ntest-x86-hotplug-guest-audit success\nthread-plan-artifact success\ntest-thread-plan-audit success\n\n"
+    }
+  ],
+  "rvv_initramfs_unchanged_sha256": "056534abd4e9f673b026a0e83d95ca1ba76e999009403ffa0ddee38702216311"
+}
