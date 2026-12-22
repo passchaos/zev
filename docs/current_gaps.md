@@ -1,0 +1,34 @@
+# 完整设计的当前差距
+
+本页按 [design.md](design.md) 的要求核对代码与证据，审查基准为 `0648229`（2026-12-22）。[implementation.md](implementation.md) 保留逐项清单与历史批次；本页集中描述当前仍需完成的工作。编译、目标执行、最终 ISA 与硬件性能分别判断。
+
+普通 Zig 内核、Block/mask/尾部、标准标量与切片 ABI、多版本对象、具名 Plan、长度策略、真实探测、explain、对象身份、外部归档消费和优化撤销均已有实现及验证。当前不能把整个设计标记为完成。
+
+`0648229` 的 [CI](https://github.com/passchaos/zev/actions/runs/50984328565) 两个 RVV guest 任务已成功：真正的生成 thread Plan 在 VLEN 128/256/512 与无 V 下共验证 131,328 输入，包含保护页、OFF/ON 后重新解析和实际 build_id，见 [ci.json](evidence/rvv_runtime/ci.json)。本项目标执行缺口已经关闭；整个 native 矩阵仍未完成，QEMU 不证明硬件吞吐。
+
+## 需要收口的验收
+
+| 范围 | 已完成 | 当前差距与完成条件 |
+|---|---|---|
+| 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、错误线程在进入内核前拒绝；x86 在线 CPU 集合在探测前后核对 | 迁移 I/O 拒绝路径缺专门执行实验。亲和性、许可、依赖的 VL 或执行域改变后由调用方重新解析；解析后拓扑变化、fork 与异构执行范围的保证及负例仍需核对。设计不要求库自动修改亲和性或向量状态。 |
+| 同版本平台矩阵 | 历史 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV 专项各有执行证据 | 新线程矩阵和当前完整 native CI 尚未归档为全部成功。此前 macOS ReleaseFast 线程任务因未取得 Runner 取消，不算执行。需要对指定发布配置逐项关联源码、对象/最终产物、执行及 ISA。 |
+| 指令和链接配置 | x86/ARM 对象与最终产物、裁剪、ELF full/thin LTO，以及当前 RISC-V guest 最终 ISA 已验证 | RISC-V 的裁剪/LTO、特殊 PC-relative/间接控制流归属和更多配置仍需负例；严格 x86 baseline Debug 的部分 compiler_rt TZCNT 已被审计拒绝，Mach-O LTO 被原版 Zig 0.16 拒绝。这些配置不能宣称已认证。 |
+| 发布门禁 | CI 分别执行核心、线程、SVE/RVV、真实负载与 ISA；release-gate 验证核心/内核/包/Wasm 和 count 归档决定 | release-gate 尚未聚合线程 Plan 与 SVE/RVV 专项结果；bench-gate 只复算冻结 count 决定。需要定义各平台发布所需证据，并拒绝漏项、旧提交或未运行报告；不能仅凭单个 release-gate 通过宣布完整设计完成。 |
+| 真实负载与性能 | count/lexical 有真实 Highway/Fearless 对照；CRC 有真实 Highway 对照；真实 FSE/Huffman 保留单版本负证据 | 冻结 Vort CRC、Hetu lexical 和更多部署分布的完整 Plan 复验仍为 not_run；实际消费工程集成与收益还未证明。补齐同契约对照、独立复验、冷启动/体积/构建预算及关键负载退化检查。ARM Linux/SVE/RVV 的 QEMU 不提供硬件吞吐证据。 |
+
+性能验收不要求每个候选胜出。冻结 count 的候选相对最佳合法对照加速比为 0.880，95% 区间 0.877–0.892，关键长度还出现超过 3% 的重复退化，因此保留基线是正确的准入决定。其他入口需要同样完成复验；普通 lexical native/Plan 在部分形状落后于 Fearless，不能将固定宽度局部收益解释为整体领先。
+
+## 原语成本与后续平台扩展
+
+参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。仍有实际成本差距：32/64-byte 全宽查表、compress/expand、gather/scatter 当前包含逐 lane 实现，某些 64-bit 高位乘法也可能逐 lane 展开。专用替换须保持精确语义，并提供真实调用方、逐档差分、ISA 与收益证据；函数存在不等于硬件加速。
+
+SVE2、Windows runtime/PE 最终 ISA、其他 OS 的 RVV 和依赖固定 VL 的专用计划属于继续扩展的能力。设计 §5.2 明确首版保留固定宽度、其他目标先用 direct；这些能力不能被列为首版缺失功能，也不能提前标为已支持。自动热插拔/亲和性监控不属于当前 API 的保证。
+
+## 推进顺序
+
+1. 补执行范围变化、迁移 I/O 与旧计划的针对性负例。
+2. 完成同版本线程/native 发布矩阵，补齐指定 RISC-V 发布配置的链接/ISA 证据。
+3. 让发布门禁聚合所需证据，更新平台状态，明确工具链拒绝的配置。
+4. 验证真实消费场景并完成冻结 CRC/lexical 等负载复验；根据成本和调用方证据逐个替换原语后端，再决定性能 case 的顺序和 prefer_from。
+
+保持原版 Zig 0.16.0；默认 planned 不因未经校准的额外档位而改变。

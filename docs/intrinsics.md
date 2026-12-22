@@ -77,7 +77,7 @@ PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u
 
 `intrinsics.rvv.countStarts(bytes)` 用 VSETVLI 的实际返回值推进切片，VLE8.V 只加载当前有效元素，VAND.VX、VMSNE.VX 和 VCPOP.M 统计非 UTF-8 continuation 字节。`intrinsics.rvv.vectorBytes()` 读取 VLENB，返回硬件 VLEN 的字节数。两个接口都要求 RISC-V 64+v、原版 LLVM 后端与调用线程的真实执行许可；使用普通标量 ABI，VL/VTYPE 与向量寄存器保留在内核内部。
 
-当前已验证两个优化等级的独立对象、全部对象指令、实际低报拒绝及编译特性/后端拒绝。RISC-V 的 OS 控制观察单独区分当前、下一次 exec 和继承字段，未确认许可时保持 unknown。RVV 尚未作为通用 runtime Profile 开放：实际内核执行、最终产物 ISA 隔离和线程绑定 Plan 仍待完成，见 [rvv.md](evidence/rvv.md)。
+当前已验证两个优化等级的独立对象、全部对象指令、实际低报拒绝及编译特性/后端拒绝。`riscv_v` 仅在 Linux `.scope = .thread` 编入，真实 ThreadHost、生成 Plan 与最终 ISA 已接入；0648229 的新生成 Plan 在完整 guest 的两优化等级、多 VLEN/无 V 和真实许可转换中共 131,328 输入执行通过，见 [rvv_runtime.md](evidence/rvv_runtime.md)。OS 控制分别记录 current、next-exec 和 inherit，未知或关闭的当前许可不被其他字段授权。process scope 不编入 RVV。
 
 ## 数值转换与消费验证
 
@@ -89,4 +89,4 @@ PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u
 
 这些接口采用 Zig 编译器自身的 inline assembly，不需要外部 C/C++ 依赖。原语与直接指令的测试分开：`test-core` 验证可移植语义，`test-ops-extension` 可单独执行本批操作；`test-intrinsics-examples` 检查真实切片消费内核；`test-intrinsics` 仅执行当前编译目标支持的直接指令，`test-intrinsics-negative` 和 `test-ops-extension-negative` 分别验证 ISA 特性和元素类别拒绝。未执行的 ISA 单独记录，不计为硬件验证通过。
 
-首批验证见 [core_intrinsics.md](evidence/core_intrinsics.md)。本批查表、整数和数值转换的默认/LLVM 后端、实际 Wasm 执行与指令记录见 [intrinsics_extension.md](evidence/intrinsics_extension.md)；新增 x86 直接接口的硬件差分等待 CI。
+首批验证见 [core_intrinsics.md](evidence/core_intrinsics.md)。查表、整数和数值转换的默认/LLVM 后端、实际 Wasm 执行与指令记录见 [intrinsics_extension.md](evidence/intrinsics_extension.md)；31b8c49 的 x86 native 扩展步骤及 528 组 packed 实际差分已通过，不作为吞吐证据。
