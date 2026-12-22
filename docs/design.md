@@ -120,7 +120,7 @@ Zev 不做张量框架、任务调度器、GPU 运行时或自动改写任意 Zi
 
 `D.T`、`D.N`、`D.V = @Vector(D.N, T)`、`D.Mask` 分别表示元素、逻辑宽度、值和条件。`D.Mask` 绑定描述符，比较产生它；布尔代数、`select`、`count`、`first` 不泄露物理表示。只有显式 `toBits` 才承诺 lane 0 对应低位，越过 `N` 的位为零。`D.rebind(U)` 保留元素数，`D.repartition(U)` 保留总位宽；不整除或结果超出支持范围时编译失败。
 
-算法层先提供 `map`、`zip`、`countIf`、`findFirst`、`filterInto`。回调必须是可内联、逐 lane 独立的编译期函数；不能依赖调用次数、lane 号或块宽。默认尾部用同一回调的单 lane 实例；需要跨 lane 操作时用显式块循环。算法不分配，输出和临时空间由调用者提供。
+算法层先提供 `map`、`zip`、`countIf`、`findFirst`、`filterInto`。回调必须是可内联、逐 lane 独立的编译期函数；不能依赖调用次数、lane 号或块宽。尾部根据目标使用同一回调的较窄块或单 lane 实例；需要跨 lane 操作时用显式块循环。算法不分配，输出和临时空间由调用者提供。
 
 - `map` / `zip` 对等长输入输出逐元素变换，长度错误在写入前返回 `error.LengthMismatch`。允许输出完全覆盖某一输入，不允许部分重叠。
 - `countIf` 返回命中数，`findFirst` 返回最小命中下标或 `null`。谓词对 `D.V` 返回 `D.Mask`。

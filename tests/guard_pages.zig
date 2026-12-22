@@ -55,7 +55,7 @@ test "SIMD tails never read or write a neighboring protected page" {
     try std.testing.expectEqual(@as(usize, 0), D.compressStore(output_mapping[0..0], D.Mask.splat(false), D.splat(1)));
 }
 
-test "compressStore preserves all 16-lane masks at an exact destination boundary" {
+test "compressStore preserves all 8 and 16-lane masks at an exact destination boundary" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const use_neon = comptime builtin.cpu.arch == .aarch64 and builtin.zig_backend == .stage2_llvm and
         std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
@@ -64,33 +64,107 @@ test "compressStore preserves all 16-lane masks at an exact destination boundary
     defer std.posix.munmap(mapping);
     try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(mapping.ptr, page, .{ .READ = true, .WRITE = true }));
     const bytes = mapping[0..page];
-    inline for (.{ u8, i8 }) |T| {
-        const D = z.Block(T, .{ .fixed = 16 });
+    inline for (.{ u8, i8 }) |T| inline for (.{ 8, 16 }) |lanes| {
+        const D = z.Block(T, .{ .fixed = lanes });
         const input: [16]u8 = .{ 153, 1, 250, 32, 0, 255, 9, 200, 77, 8, 131, 4, 20, 35, 65, 127 };
-        for (0..65_536) |bits| {
+        for (0..(@as(usize, 1) << lanes)) |bits| {
             const count: usize = @popCount(bits);
             const start = page - count;
             bytes[start - 1] = 84;
             @memset(bytes[start..], 0xa5);
             const dst = std.mem.bytesAsSlice(T, bytes[start..]);
             const mask = D.Mask.fromBits(bits);
-            const value: D.V = @bitCast(input);
-            const written = if (use_neon)
+            const value: D.V = @bitCast(input[0..lanes].*);
+            const written = if (use_neon and lanes == 16)
                 D.compressStoreNeon(dst, mask, value)
             else
                 D.compressStore(dst, mask, value);
             try std.testing.expectEqual(count, written);
             try std.testing.expectEqual(@as(u8, 84), bytes[start - 1]);
-            var expected: [16]u8 = @splat(0);
+            var expected: [lanes]u8 = @splat(0);
             var i: usize = 0;
-            for (input, 0..) |byte, lane| {
+            for (input[0..lanes], 0..) |byte, lane| {
                 if ((bits >> @intCast(lane)) & 1 == 0) continue;
                 expected[i] = byte;
                 i += 1;
             }
             try std.testing.expectEqualSlices(u8, expected[0..count], bytes[start..]);
-            try std.testing.expectEqual(expected, @as([16]u8, @bitCast(D.compress(mask, value))));
+            try std.testing.expectEqual(expected, @as([lanes]u8, @bitCast(D.compress(mask, value))));
         }
+    };
+}
+
+test "AVX2 compressStore writes only its stable 32-lane prefix" {
+    if (comptime (builtin.os.tag != .linux and builtin.os.tag != .macos) or builtin.cpu.arch != .x86_64 or
+        builtin.zig_backend != .stage2_llvm or !std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .avx2, .popcnt }))
+        return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(mapping.ptr, page, .{ .READ = true, .WRITE = true }));
+    const bytes = mapping[0..page];
+    inline for (.{ u8, i8 }) |T| {
+        const D = z.Block(T, .{ .fixed = 32 });
+        var input: [32]u8 = undefined;
+        for (&input, 0..) |*byte, lane| byte.* = @truncate(0xb7 + 13 * lane);
+        std.mem.doNotOptimizeAway(&input);
+        for (0..65_537) |seed| {
+            const bits: u32 = if (seed == 65_536) std.math.maxInt(u32) else @as(u32, @intCast(seed)) | (@as(u32, @as(u16, @intCast(seed)) *% 0x9e37) << 16);
+            const count: usize = @popCount(bits);
+            const start = page - count;
+            bytes[start - 1] = 0x81;
+            @memset(bytes[start..], 0xa5);
+            const dst = std.mem.bytesAsSlice(T, bytes[start..]);
+            const actual = D.compressStore(dst, D.Mask.fromBits(bits), @bitCast(input));
+            try std.testing.expectEqual(count, actual);
+            try std.testing.expectEqual(@as(u8, 0x81), bytes[start - 1]);
+            var offset: usize = 0;
+            for (input, 0..) |byte, lane| {
+                if ((bits >> @intCast(lane)) & 1 == 0) continue;
+                try std.testing.expectEqual(byte, bytes[start + offset]);
+                offset += 1;
+            }
+        }
+    }
+}
+
+fn removeSpace(comptime D: type, value: D.V) D.Mask {
+    return D.ne(value, D.splat(' '));
+}
+
+test "native byte filter resumes at the first unwritten hit for every capacity" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(mapping.ptr, page, .{ .READ = true, .WRITE = true }));
+    const bytes = mapping[0..page];
+    var src: [103]u8 = undefined;
+    var indices: [src.len]usize = undefined;
+    var total: usize = 0;
+    for (&src, 0..) |*byte, i| {
+        byte.* = if ((i * 7 + i / 4) % 13 < 5) ' ' else @intCast(i + 65);
+        if (byte.* != ' ') {
+            indices[total] = i;
+            total += 1;
+        }
+    }
+    std.mem.doNotOptimizeAway(&src);
+    for (0..total + 1) |capacity| {
+        const start = page - capacity;
+        bytes[start - 1] = 0x81;
+        @memset(bytes[start..], 0xa5);
+        const dst = bytes[start..];
+        const result = z.filterInto(u8, &src, dst, removeSpace);
+        try std.testing.expectEqual(capacity, result.written);
+        try std.testing.expectEqual(if (capacity == total) src.len else indices[capacity], result.consumed);
+        for (dst, indices[0..capacity]) |byte, index| try std.testing.expectEqual(src[index], byte);
+        try std.testing.expectEqual(@as(u8, 0x81), bytes[start - 1]);
+        var resumed: [src.len]u8 = undefined;
+        const tail = z.filterInto(u8, src[result.consumed..], &resumed, removeSpace);
+        try std.testing.expectEqual(src.len - result.consumed, tail.consumed);
+        try std.testing.expectEqual(total - capacity, tail.written);
+        for (resumed[0..tail.written], indices[capacity..total]) |byte, index| try std.testing.expectEqual(src[index], byte);
     }
 }
 

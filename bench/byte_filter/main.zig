@@ -1,11 +1,15 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const current = @import("zev");
 
-const Mode = enum { scalar, portable, neon, highway };
+const x86 = builtin.cpu.arch == .x86_64;
+const Mode = if (x86) enum { scalar, portable, adaptive, highway, highway32, highway32_scratch } else enum { scalar, portable, neon, highway };
 const Result = current.FilterResult;
 const Entry = *const fn ([*]const u8, usize, [*]u8, usize, *usize) callconv(.c) usize;
 
 extern fn zev_filter_highway([*]const u8, usize, [*]u8, usize, *usize) usize;
+extern fn zev_filter_highway32([*]const u8, usize, [*]u8, usize, *usize) usize;
+extern fn zev_filter_highway32_scratch([*]const u8, usize, [*]u8, usize, *usize) usize;
 
 fn isKept(comptime D: type, x: D.V) D.Mask {
     return D.ne(x, D.splat(' ')).andWith(D.gt(x -% D.splat('\t'), D.splat('\r' - '\t')));
@@ -29,12 +33,19 @@ export fn zev_filter_scalar(src: [*]const u8, len: usize, dst: [*]u8, cap: usize
 }
 
 export fn zev_filter_portable(src: [*]const u8, len: usize, dst: [*]u8, cap: usize, consumed: *usize) usize {
+    const baseline = if (x86) @import("zev_before") else current;
+    const result = baseline.filterInto(u8, src[0..len], dst[0..cap], isKept);
+    consumed.* = result.consumed;
+    return result.written;
+}
+
+fn filterAdaptive(src: [*]const u8, len: usize, dst: [*]u8, cap: usize, consumed: *usize) callconv(.c) usize {
     const result = current.filterInto(u8, src[0..len], dst[0..cap], isKept);
     consumed.* = result.consumed;
     return result.written;
 }
 
-export fn zev_filter_neon(input: [*]const u8, len: usize, output: [*]u8, cap: usize, consumed: *usize) usize {
+fn filterNeon(input: [*]const u8, len: usize, output: [*]u8, cap: usize, consumed: *usize) callconv(.c) usize {
     const D = current.Block(u8, .{ .fixed = 16 });
     const src = input[0..len];
     const dst = output[0..cap];
@@ -52,11 +63,27 @@ export fn zev_filter_neon(input: [*]const u8, len: usize, output: [*]u8, cap: us
     return written + tail.written;
 }
 
+comptime {
+    if (x86) {
+        @export(&filterAdaptive, .{ .name = "zev_filter_adaptive" });
+    } else {
+        @export(&filterNeon, .{ .name = "zev_filter_neon" });
+    }
+}
+
 fn entry(mode: Mode) Entry {
+    if (x86) return switch (mode) {
+        .scalar => zev_filter_scalar,
+        .portable => zev_filter_portable,
+        .adaptive => filterAdaptive,
+        .highway => zev_filter_highway,
+        .highway32 => zev_filter_highway32,
+        .highway32_scratch => zev_filter_highway32_scratch,
+    };
     return switch (mode) {
         .scalar => zev_filter_scalar,
         .portable => zev_filter_portable,
-        .neon => zev_filter_neon,
+        .neon => filterNeon,
         .highway => zev_filter_highway,
     };
 }
