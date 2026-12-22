@@ -1,0 +1,106 @@
+{
+  "schema": "zev.audit/2",
+  "status": "passed",
+  "build_id": "dbfb3342f6cb2b5b82f71754ab6985c2fba48d891d1948586466b3360616dd39",
+  "build_ids": [
+    "dbfb3342f6cb2b5b82f71754ab6985c2fba48d891d1948586466b3360616dd39"
+  ],
+  "artifact_sha256": "cb189ba922fa6a70fc1a5c8eecbaa74a58c512eddf40f7ea12342ada146ed0a9",
+  "configuration": {
+    "schema": "zev.audit/2",
+    "zig": "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+    "arch": "aarch64",
+    "os": "linux",
+    "baseline_features": [
+      "enable_select_opt",
+      "ete",
+      "fp_armv8",
+      "fuse_adrp_add",
+      "fuse_aes",
+      "neon",
+      "trbe",
+      "use_postra_scheduler"
+    ],
+    "baseline_llvm_features": [
+      "enable-select-opt",
+      "ete",
+      "fp-armv8",
+      "fuse-adrp-add",
+      "fuse-aes",
+      "neon",
+      "trbe",
+      "use-postra-scheduler"
+    ],
+    "groups": [
+      {
+        "identity_symbol": "zev_build_id_002268667734c769c9d79e0d",
+        "components": [
+          {
+            "profile": "arm_neon",
+            "features": [
+              "enable_select_opt",
+              "ete",
+              "fp_armv8",
+              "fuse_adrp_add",
+              "fuse_aes",
+              "neon",
+              "trbe",
+              "use_postra_scheduler"
+            ],
+            "llvm_features": [
+              "enable-select-opt",
+              "ete",
+              "fp-armv8",
+              "fuse-adrp-add",
+              "fuse-aes",
+              "neon",
+              "trbe",
+              "use-postra-scheduler"
+            ],
+            "symbols": [
+              "zev_abi1_002268667734c769c9d79e0d_3c422c0d0da4a73b_851659620325cb7d"
+            ]
+          }
+        ]
+      }
+    ],
+    "optimize": "ReleaseSafe",
+    "pic": null,
+    "strip": false,
+    "lto": "none",
+    "link_gc_sections": null
+  },
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "46b15380db2873726e9998f917da704d45f64b55d7f02c7032186365f5f906a9",
+      "instructions": 30
+    },
+    {
+      "group": 0,
+      "profile": "arm_neon",
+      "sha256": "93e8b45545faa68e4e54e39d02f0e8e128ad263433f4748fad60861bf8900bdb",
+      "instructions": 636
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 498,
+      "instructions": 88323
+    },
+    {
+      "group": 0,
+      "profile": "arm_neon",
+      "functions": 54,
+      "instructions": 3010
+    }
+  ],
+  "probe_guard": {
+    "xgetbv": 0,
+    "guarded_edges": 0
+  },
+  "low_report": null,
+  "symbol_companion": null
+}

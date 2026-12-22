@@ -88,5 +88,6 @@
   "scope": "cold inherited Host rejection and stale Plan rejection after child reinitialization; no automatic hot fork detection",
   "source_commit": "16e2e364aa2d841b25a0d4b1de2563bcd5b3f78f",
   "ci_evidence": "ci.json",
-  "public_ci_reports": "partial_pending_reporting_fix"
+  "public_ci_reports": "complete",
+  "reporting_ci_evidence": "reporting_ci.json"
 }

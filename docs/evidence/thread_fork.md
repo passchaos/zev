@@ -23,6 +23,8 @@
 
 本次公开注释没有保留全部逐配置行：RVV 每配置输出三份证据，一步共十二份，公开页面保留十份；原生构建步骤只公开成功而未展示逐个 fork 行。完整 JSON 已由 CI 上传，但尚未在本机下载。后续按 RVV build_id 合并为单份多行注释，并让 native CI 直接执行报告器，保留原有四模式验证。新完整公开报告待后续 CI，不能用旧报告补造缺失行。
 
+[1c11ff8 CI](https://github.com/passchaos/zev/actions/runs/50989471464) 的两个 Linux native 与两个 RVV guest 任务均成功。两个 native 任务各保留八行 fork 证据；两个 guest 各保留十二行，包含四个配置的 kernel/child/parent 报告及实际 build_id。完整公开行与精确提交步骤见 [reporting_ci.json](thread_fork/reporting_ci.json)，未以旧报告补造缺失行。
+
 ## 门禁与剩余范围
 
 release-gate 已纳入存在于当前目标的 test-thread-plan、Host 类型负例和 test-thread-fork；已支持的 Linux/macOS 最终 ISA 范围另纳入 test-thread-plan-audit。此次只运行受改动影响的行为、交叉链接和最终 ISA/CFG 步骤，不将其计作完整 release-gate 已通过。

@@ -275,6 +275,11 @@ jobs:
       - name: Fork execution domain and stale Plan rejection
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- python tools/check_thread_fork.py --artifact zig-out/bin/zev-thread-plan --output zig-out/thread-fork/execution.json
+      - name: Native thread migration during real probe I/O
+        if: runner.os != 'Windows'
+        run: |
+          python tools/report_ci.py -- zig build thread-migration-artifact -Doptimize=${{ matrix.optimize }} -j1 --summary all
+          python tools/report_ci.py -- python tools/check_thread_migration.py --artifact zig-out/bin/zev-thread-migration --expect-mode=${{ runner.os == 'Linux' && 'probe' || 'driver' }} --output zig-out/thread-migration/execution.json
       - name: Install thread Plan ISA tools
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
@@ -283,7 +288,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y llvm clang
       - name: Thread Plan final ISA isolation
         if: runner.os != 'Windows'
-        run: python tools/report_ci.py -- zig build test-thread-plan-audit -Doptimize=${{ matrix.optimize }} -Daudit-python=python -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-thread-plan-audit test-thread-migration-audit -Doptimize=${{ matrix.optimize }} -Daudit-python=python -j1 --summary all
       - name: Archive thread Plan evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -292,6 +297,8 @@ jobs:
           path: |
             zig-out/bin/zev-thread-plan*
             zig-out/thread-fork/
+            zig-out/thread-migration/
+            zig-out/bin/zev-thread-migration*
             .zig-cache/o/*/thread_fork.json
             .zig-cache/o/*/instruction_audit.json
           include-hidden-files: true
@@ -328,6 +335,11 @@ jobs:
         run: python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --artifact zig-out/bin/zev-rvv-guest --output zig-out/rvv-guest/initramfs.gz
       - name: Execute real Linux permission and RVV kernels
         run: python tools/report_ci.py -- python tools/check_rvv_guest.py --kernel-directory zig-out/rvv-guest/kernel --initramfs zig-out/rvv-guest/initramfs.gz --output zig-out/rvv-guest/execution.json
+      - name: Compile and execute actual probe I/O migration in Linux
+        run: |
+          python tools/report_ci.py -- zig build thread-migration-guest-artifact test-thread-migration-guest-audit -Doptimize=${{ matrix.optimize }} -Daudit-objdump=llvm-objdump -Daudit-python=python -j1 --summary all
+          python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --artifact zig-out/bin/zev-thread-migration-guest --output zig-out/rvv-guest/migration/initramfs.gz
+          python tools/report_ci.py -- python tools/check_thread_migration_guest.py --kernel-directory zig-out/rvv-guest/kernel --initramfs zig-out/rvv-guest/migration/initramfs.gz --output zig-out/rvv-guest/migration/execution.json
       - name: Archive complete RVV guest evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -336,6 +348,7 @@ jobs:
           path: |
             zig-out/rvv-guest/
             zig-out/bin/zev-rvv-guest
+            zig-out/bin/zev-thread-migration-guest
             .zig-cache/o/*/rvv_object_audit.json
             .zig-cache/o/*/instruction_audit.json
           include-hidden-files: true

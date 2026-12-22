@@ -218,8 +218,19 @@ def normalized(function, architecture):
         return tuple(result)
     result = []
     for line in function.instructions:
+        if architecture == "riscv64" and len(line.raw) == 4:
+            word = int.from_bytes(line.raw, "little")
+            opcode, funct3 = word & 0x7f, (word >> 12) & 7
+            # Link-time low relocations change ADDI's mv/li aliases and JALR's
+            # omitted zero offset. Preserve the encoded registers and operation
+            # while treating the address immediate like other link fixups.
+            if opcode in (0x13, 0x67) and funct3 == 0:
+                result.append(("addi" if opcode == 0x13 else "jalr", (word >> 7) & 31, (word >> 15) & 31, "IMM"))
+                continue
         text = re.sub(r"\s*<[^>]*>", "", line.text.split(";")[0])
         text = re.sub(r"#?-?0x[0-9a-fA-F]+|#-?[0-9]+", "IMM", text)
+        if architecture == "riscv64":
+            text = re.sub(r"(?<![\w])[-+]?\d+(?![\w])", "IMM", text)
         result.append(" ".join(text.split()))
     while result and result[-1] == "nop": result.pop()
     return tuple(result)
