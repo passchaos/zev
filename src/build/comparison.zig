@@ -6,7 +6,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     const highway = b.option([]const u8, "comparison-highway-archive", "Real Highway comparison archive");
     const native_highway = b.option([]const u8, "comparison-highway-native", "Native Highway comparison object");
     const fearless = b.option([]const u8, "comparison-fearless-archive", "Real Fearless comparison archive");
-    @import("crc_comparison.zig").add(b, target, optimize, highway, native_highway);
+    @import("crc_comparison.zig").add(b, target, optimize, highway, native_highway, preferred);
     const step = b.step("comparison-artifact", "Install the host-only real-library workload comparison executable");
     if (highway == null or native_highway == null or fearless == null) {
         step.dependOn(&b.addSystemCommand(&.{ "python3", "-c", "raise SystemExit('Use tools/benchmark_workloads.py to supply real Highway/Fearless archives')" }).step);

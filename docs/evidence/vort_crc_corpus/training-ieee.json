@@ -1,0 +1,60 @@
+{
+  "schema": "zev.vort-crc-corpus/1",
+  "source_commit": "e3146d052d12469dee4a54a6524ccc883a14225b",
+  "split": "training",
+  "polynomial": "ieee",
+  "sha256": "53d0eca20c6b7b74bcf8baa5d129088c095de1826e3ed691beedaee234a16eed",
+  "compressed_sha256": "3875bed75f62e3cd26feee32b7868771d4d574699494af4142210a6d11105326",
+  "groups": [
+    {
+      "source": {
+        "path": "docs/checksum-dispatch.md",
+        "sha256": "7516da3d923dbc3a6a2a01455b4740aff1e2f527a7e776ff5f83c792f7028f79",
+        "wire_sha256": "c510f15fe1bee531f590f5edf48efb8f87cf619f105930ce0a679630c20ac7ce"
+      },
+      "lengths": [
+        3223
+      ],
+      "offsets_mod64": [
+        15
+      ],
+      "digest": 4156118324
+    },
+    {
+      "source": {
+        "path": "docs/formats/zip.md",
+        "sha256": "89608fd995b93fae1e83575063b12b819994d77dcd1d4a59611ffa2f7fd3d89d",
+        "wire_sha256": "29dfcbc74ee5d1c243c6b276ddc577eac19aba89ba2bbfd844cfd648e0fff248"
+      },
+      "lengths": [
+        65535,
+        5292
+      ],
+      "offsets_mod64": [
+        15,
+        19
+      ],
+      "digest": 1080723324
+    },
+    {
+      "source": {
+        "path": "docs/performance.md",
+        "sha256": "8b80b2b421b707ea7e1e503575b6c49bce9a0b987920b7a67d5d3615a4925844",
+        "wire_sha256": "421d133783794ce6947e1763b86312e79f7bb90e05c64bfb57832e8b0af398da"
+      },
+      "lengths": [
+        65535,
+        65535,
+        65535,
+        41644
+      ],
+      "offsets_mod64": [
+        15,
+        19,
+        23,
+        27
+      ],
+      "digest": 713276534
+    }
+  ]
+}

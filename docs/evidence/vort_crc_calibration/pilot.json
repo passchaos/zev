@@ -1,0 +1,75 @@
+{
+  "status": "discarded_short_timing_batches",
+  "scope": "diagnostic only; the final faster-path probe and larger paired batches replaced these timings",
+  "results": {
+    "ieee": {
+      "decision": {
+        "threshold": 0,
+        "reference": "specialized_object",
+        "against_baseline": {
+          "median_speedup": 85.18678915616312,
+          "ci95": [
+            84.28692729138018,
+            85.78425903197733
+          ],
+          "pairs": 5,
+          "bootstrap_resamples": 2000
+        },
+        "against_best": {
+          "median_speedup": 1.0334062263052055,
+          "ci95": [
+            1.020452709929496,
+            1.0404507619972292
+          ],
+          "pairs": 5,
+          "bootstrap_resamples": 2000
+        },
+        "critical_regressions": [],
+        "eligible": true
+      },
+      "validation_iterations": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "castagnoli": {
+      "decision": {
+        "threshold": 0,
+        "reference": "specialized_object",
+        "against_baseline": {
+          "median_speedup": 82.78846153846153,
+          "ci95": [
+            82.67731580556405,
+            84.1181652490887
+          ],
+          "pairs": 5,
+          "bootstrap_resamples": 2000
+        },
+        "against_best": {
+          "median_speedup": 1.0,
+          "ci95": [
+            0.9872307692307692,
+            1.0447692307692307
+          ],
+          "pairs": 5,
+          "bootstrap_resamples": 2000
+        },
+        "critical_regressions": [
+          0,
+          7
+        ],
+        "eligible": false
+      },
+      "validation_iterations": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ]
+    }
+  }
+}

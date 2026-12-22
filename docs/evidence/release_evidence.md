@@ -16,3 +16,5 @@ CI 汇总六个目标任务组的 19 个配置。每个配置在完成相应构�
 标签与手动发布入口依赖 `release-evidence`，之后分别执行现有的 `publish-gate` 与 `release-gate`。标签必须指向被验证的提交并通过签名校验。日常本地 `zig build release-gate` 继续执行本机可验证的项目，远端矩阵由 CI 汇总。Windows 记录 direct 构建和原生执行，PE ISA 审计仍未开放。SVE/RVV/热插拔的 guest 证据验证行为和指令，性能仍需实际硬件和冻结业务分布。
 
 `python3 tools/test_release_evidence.py` 覆盖其他提交或工作流、检查跳过、缺行、额外配置、错误 ELF 和优化等级、缺失 guest 运行以及 Wasm SIMD 模块未被拒绝等负例。其中 x86 guest 和 Wasm 回归使用真实归档作为通过样本。
+
+`1128d38` 的首轮矩阵中，macOS 原生任务因未取得托管 runner 而取消。汇总任务运行了验证器测试和同运行产物下载，随后在 `Verify same-commit execution and ISA evidence` 步骤报告 `required matrix jobs did not succeed: test`。通过报告上传步骤被跳过。这次运行验证了拒绝路径，19 项完整矩阵仍需成功执行。[macOS 任务](https://github.com/passchaos/zev/actions/runs/51026649420/job/157539877559) · [汇总任务](https://github.com/passchaos/zev/actions/runs/51026649420/job/157554922252)

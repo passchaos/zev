@@ -1,11 +1,12 @@
 const std = @import("std");
 const kernels = @import("kernels.zig");
 const signature = fn (u32, []const u8) u32;
-const entries = .{
-    .ieee = .{ .signature = signature, .length_arg = 1, .cases = .{ .{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128 }, .{ .profile = .arm_pmull, .entry = "ieeePmull", .requires_len = 128 } } },
-    .castagnoli = .{ .signature = signature, .length_arg = 1, .cases = .{ .{ .profile = .x86_pclmul, .entry = "castagnoliPclmul", .requires_len = 128 }, .{ .profile = .x86_sse42, .entry = "castagnoliSse42" }, .{ .profile = .arm_pmull, .entry = "castagnoliPmull", .requires_len = 128 }, .{ .profile = .arm_crc32, .entry = "castagnoliArm" } } },
-};
-pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, highway: ?[]const u8, native_highway: ?[]const u8) void {
+pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, highway: ?[]const u8, native_highway: ?[]const u8, comptime preferred: ?usize) void {
+    const entries = .{
+        .ieee = .{ .signature = signature, .length_arg = 1, .cases = .{ .{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128, .prefer_from = preferred }, .{ .profile = .arm_pmull, .entry = "ieeePmull", .requires_len = 128, .prefer_from = preferred } } },
+        .castagnoli = .{ .signature = signature, .length_arg = 1, .cases = .{ .{ .profile = .x86_pclmul, .entry = "castagnoliPclmul", .requires_len = 128, .prefer_from = preferred }, .{ .profile = .x86_sse42, .entry = "castagnoliSse42", .prefer_from = preferred }, .{ .profile = .arm_pmull, .entry = "castagnoliPmull", .requires_len = 128, .prefer_from = preferred }, .{ .profile = .arm_crc32, .entry = "castagnoliArm", .prefer_from = preferred } } },
+    };
+    const vort = b.option([]const u8, "comparison-vort-checksum", "Vort checksum.zig for the frozen CRC replay comparator");
     const step = b.step("comparison-crc-artifact", "Install streaming CRC comparison against real Highway");
     if (highway == null or native_highway == null) {
         step.dependOn(&b.addSystemCommand(&.{ "python3", "-c", "raise SystemExit('Use tools/benchmark_crc.py to supply real Highway archives')" }).step);
@@ -55,6 +56,13 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     }), .use_llvm = true });
     exe.lto = .none;
     const options = b.addOptions();
+    options.addOption(?usize, "prefer_from", preferred);
+    options.addOption(bool, "has_vort", vort != null);
+    if (vort) |path| {
+        const checksum = b.createModule(.{ .root_source_file = .{ .cwd_relative = path }, .target = native, .optimize = optimize });
+        object.root_module.addImport("vort_checksum", checksum);
+    }
+    object.root_module.addOptions("comparison_config", options);
     options.addOption([]const u8, "baseline_cpu", baseline.result.cpu.model.name);
     options.addOption([]const u8, "native_cpu", native.result.cpu.model.name);
     var features: std.ArrayList([]const u8) = .empty;

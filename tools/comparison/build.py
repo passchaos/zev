@@ -26,10 +26,10 @@ def text_size(path):
     return sum(sections)
 
 
-def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=None, workload="count", audit_python=None):
+def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=None, workload="count", audit_python=None, vort=None):
     if workload not in {"count", "lexical", "crc"}:
         raise ValueError("unknown comparison workload")
-    if workload != "count" and prefer_from is not None:
+    if workload == "lexical" and prefer_from is not None:
         raise ValueError(workload + " policy has not been calibrated")
     directory.mkdir(parents=True, exist_ok=True)
     records = []
@@ -95,9 +95,10 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
         steps.append(f"comparison-{workload}-audit")
         audit_args = ["-Daudit-python=" + audit_python]
     rust_args = ["-Dcomparison-fearless-archive=" + str(rust_archive)] if rust_archive else []
+    vort_args = ["-Dcomparison-vort-checksum=" + str(vort / "src/checksum.zig")] if vort else []
     command([zig, "build", *steps, "-Doptimize=ReleaseFast", "-j1", "--summary", "all",
              "-Dcomparison-highway-archive=" + str(archive), "-Dcomparison-highway-native=" + str(native),
-             *rust_args, "--prefix", str(prefix),
+             *rust_args, *vort_args, "--prefix", str(prefix),
              "--build-file", str(project / "build.zig"), "--cache-dir", str(directory / "zig-cache"), *audit_args], env=zig_env)
     executable = prefix / ("bin/zev-workload-comparison" if workload == "count" else f"bin/zev-{workload}-comparison")
     snapshots = directory / "snapshots"
@@ -108,6 +109,9 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
     metadata = {"commands": records, "artifact": str(snapshot), "artifact_sha256": digest, "workload": workload,
                 "foreign": {"highway": sha(archive), "highway_native": sha(native), "fearless": sha(rust_archive) if rust_archive else "not_run: no CRC adapter"},
                 "cache": "isolated Zig local cache and shared global cache; local Cargo target per build directory"}
+    if vort:
+        metadata["vort"] = {"commit": subprocess.check_output(["git", "-C", str(vort), "rev-parse", "HEAD"], text=True).strip(),
+                            "files": {path: sha(vort / path) for path in ("src/checksum.zig", "src/checksum/adler.zig", "src/cpu_features.zig")}}
     sources = set(subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard"], cwd=repo, text=True).splitlines())
     metadata["source_file_sha256"] = {path: sha(repo / path) for path in sorted(sources)
                                       if Path(path).suffix in {".zig", ".zon", ".rs", ".cc", ".py"}}
@@ -121,5 +125,15 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
     metadata["sizes"].update({"direct_text": text_size(direct), second + "_text": text_size(runtime),
                               second + "_text_delta": text_size(runtime) - text_size(direct),
                               "direct_execution": command([str(direct)]), second + "_execution": command([str(runtime)])})
+    if vort and audit_python:
+        audited = {}
+        digests = {sha(direct): "direct", sha(runtime): second}
+        for path in sorted((directory / "zig-cache" / "o").glob("*/instruction_audit.json")):
+            report = json.loads(path.read_text())
+            if report.get("artifact_sha256") in digests:
+                audited[digests[report["artifact_sha256"]]] = report
+        if set(audited) != {"direct", second}:
+            raise RuntimeError("missing ISA report for the exact CRC consumer")
+        metadata["consumer_audits"] = audited
     (directory / "build.json").write_text(json.dumps(metadata, indent=2) + "\n")
     return snapshot, metadata

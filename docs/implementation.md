@@ -22,7 +22,7 @@ ad50073 的公开 CI 记录见 [ci_native_steps.json](evidence/ci_native_steps.j
 
 Windows tag 参数拆分与 Linux ELF 伴随身份误判的具体修正见 [ci_platform_fixes.md](evidence/ci_platform_fixes.md)。9f0fb77 的 Windows/macOS 全任务通过，Linux 已越过裁剪/LTO/Wasm 检查，停在 QEMU 安装，见 [ci_9f0fb77_status.json](evidence/ci_9f0fb77_status.json)。词向量的 14 路径真实 Highway/Fearless 对照、54 份独立进程归档、全部 BF16 位模式和独立消费程序 ISA 审计见 [comparison_lexical.md](evidence/comparison_lexical.md)；默认继续保留基线。
 
-IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更新和初始单版本 auto 行为见 [comparison_crc.md](evidence/comparison_crc.md)。该批 table 路径的差距推动后续 PMULL/CRC 后端，冻结实际 CRC 分布与默认准入仍未执行。
+IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更新和初始单版本 auto 行为见 [comparison_crc.md](evidence/comparison_crc.md)。后续用真实 Vort 格式 API 冻结 gzip stored 和 VHDX 校验序列，完成完整 Plan 的训练、独立留出与关键长度复验。两种多项式相对基线均大幅改善，相对训练选出的最快合法对照均未通过默认准入；116 份原始样本已纳入 `bench-gate`。[冻结 Vort CRC 复验](evidence/vort_crc_calibration.md)
 
 后续原语及独立候选见 [polynomial_intrinsics.md](evidence/polynomial_intrinsics.md)：补齐 AArch64 PMULL 和两种架构的 CRC 字/字节更新，两种多项式各自折叠；默认仍未提升。c81b0c8/c38c6b1 的三平台 CI 已成功，见 [ci_qemu_success.json](evidence/ci_qemu_success.json)，新原语的后续 native CI 仍需确认。
 

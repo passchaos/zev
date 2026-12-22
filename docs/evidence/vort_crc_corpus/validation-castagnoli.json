@@ -1,0 +1,64 @@
+{
+  "schema": "zev.vort-crc-corpus/1",
+  "source_commit": "e3146d052d12469dee4a54a6524ccc883a14225b",
+  "split": "validation",
+  "polynomial": "castagnoli",
+  "sha256": "3b311b7ed6a2d468cb3eebaff4365f7d77807b29089cbdd6d4d4bec220ab3cc6",
+  "compressed_sha256": "2505d626314a491f24571bd3a5c297ead5abf39c297e65028b811f9db6590066",
+  "groups": [
+    {
+      "source": {
+        "path": "src/vhdx/testdata/qemu-9.2-dynamic.vhdx.bz2.b64",
+        "sha256": "ff559e335c99ad6d983fcfc157b6c22acac15a2399591933efe8e41147fff62f",
+        "wire_sha256": "e80721dc35569be346e1f97a5a8d525b348e9f0d775359faac9e5236d3786149"
+      },
+      "lengths": [
+        4,
+        4,
+        4088
+      ],
+      "offsets_mod64": [
+        0,
+        0,
+        8
+      ],
+      "digest": 3091793174
+    },
+    {
+      "source": {
+        "path": "src/vhdx/testdata/qemu-9.2-dynamic.vhdx.bz2.b64",
+        "sha256": "ff559e335c99ad6d983fcfc157b6c22acac15a2399591933efe8e41147fff62f",
+        "wire_sha256": "e80721dc35569be346e1f97a5a8d525b348e9f0d775359faac9e5236d3786149"
+      },
+      "lengths": [
+        4,
+        4,
+        4088
+      ],
+      "offsets_mod64": [
+        0,
+        0,
+        8
+      ],
+      "digest": 2821048327
+    },
+    {
+      "source": {
+        "path": "src/vhdx/testdata/qemu-9.2-dynamic.vhdx.bz2.b64",
+        "sha256": "ff559e335c99ad6d983fcfc157b6c22acac15a2399591933efe8e41147fff62f",
+        "wire_sha256": "e80721dc35569be346e1f97a5a8d525b348e9f0d775359faac9e5236d3786149"
+      },
+      "lengths": [
+        4,
+        4,
+        65528
+      ],
+      "offsets_mod64": [
+        0,
+        0,
+        8
+      ],
+      "digest": 745524867
+    }
+  ]
+}
