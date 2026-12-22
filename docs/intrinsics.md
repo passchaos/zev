@@ -13,6 +13,8 @@
 | saturatingAdd、saturatingSub、saturatingAbs | 饱和整数运算；最小负数的绝对值为最大正数 | Zig 饱和运算与 select |
 | widen、wideningMul、pairwiseWideningAdd | 保持整数符号性；乘法至少双宽；相邻两元素加到更宽结果 | 显式提升与运算 |
 | mulHigh | 完整整数乘积的高半部；有符号乘积按算术右移语义向负无穷取整 | 双宽整数向量组合；64-bit lane 使用内部 128-bit 乘法，可能逐 lane 展开 |
+| mulQ15RoundSat | `i16` 逐 lane 计算 `(a*b + 16384) >> 15` 并饱和到 `i16`，正负半值都向正无穷取整 | x86-64 LLVM AVX2 16 lane 使用 VPMULHRSW，并修正 `-32768 * -32768`。AArch64 LLVM NEON 4 或 8 lane 使用 SQRDMULH。其他路径使用 `i32` 乘积 |
+| mulAddPairs | `i16` 逐 lane 相乘，将相邻两个乘积按模 `2^32` 相加，返回半数 `i32` lane。至少需要两个输入 lane | x86-64 LLVM AVX2 16 lane 使用 VPMADDWD。通用路径使用 `i32` 乘积和重排 |
 | averageFloor、averageCeil | 无溢出的 `(a+b)/2`，分别向负无穷/正无穷取整；支持全部整数元素 | 位运算、移位与加法 |
 | narrowSat、narrowWrap、bitReinterpret | 分别饱和、保留低位、保留完整位模式 | 可移植组合与 builtin |
 | fusedMulAdd | 明确单次舍入，区别于普通乘加 | @mulAdd |
