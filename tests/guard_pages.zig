@@ -94,6 +94,28 @@ test "countIf preserves byte counts across accumulation batches at protected pag
     }
 }
 
+test "countIf covers every medium starting alignment and final length" {
+    const last_length = 1024;
+    const offsets = 32;
+    inline for (.{ u8, i8 }) |T| {
+        var data: [last_length + offsets - 1]T align(32) = undefined;
+        var prefix: [data.len + 1]usize = undefined;
+        prefix[0] = 0;
+        for (&data, 0..) |*value, i| {
+            const byte: u8 = @intCast(1 + (i * 73 + i / 7 + i / 31) % 255);
+            value.* = @bitCast(byte);
+            prefix[i + 1] = prefix[i] + @intFromBool(value.* > 90);
+        }
+        std.mem.doNotOptimizeAway(&data);
+        for (0..offsets) |start| {
+            for (129..last_length + 1) |len| {
+                const expected = prefix[start + len] - prefix[start];
+                try std.testing.expectEqual(expected, z.countIf(T, data[start..][0..len], countNonzeroGreaterThan90));
+            }
+        }
+    }
+}
+
 test "integer extrema read only the declared slice at protected pages" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const page = std.heap.pageSize();

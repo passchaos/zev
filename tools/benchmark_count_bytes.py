@@ -22,16 +22,22 @@ HIGHWAY = "cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66"
 HIGHWAY_MODES = ("highway_popcnt", "highway_sums8")
 MODES = ("previous_a", "previous_b", "current", *HIGHWAY_MODES)
 CORPORA = ("training", "validation")
-SHORT_CORPORA = {f"{name}-short": name for name in CORPORA}
-MAX_SHORT_LENGTH = 31
+CORPUS_SUBSETS = {
+    f"{name}-{kind}": (name, bounds)
+    for kind, bounds in (("short", (0, 31)), ("medium", (129, 1023)))
+    for name in CORPORA
+}
 LENGTHS = (
     0, 1, 2, 3, 4, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 65,
     127, 128, 129, 255, 256, 257,
     *(size + offset for size in (512, 1024, 8064, 8 << 10, 32640, 32 << 10, 1 << 20) for offset in (-1, 0, 1)),
 )
 DEFAULT_CASES = (*CORPORA, *map(str, LENGTHS))
-GROUP_BOUNDARIES = (95, 96, 97, 191, 192, 193, 383, 384, 385)
-CASES = (*CORPORA, *SHORT_CORPORA, *map(str, sorted({*LENGTHS, *range(MAX_SHORT_LENGTH + 1), *GROUP_BOUNDARIES})))
+GROUP_BOUNDARIES = (
+    95, 96, 97,
+    *(size + offset for size in range(128, 1025, 32) for offset in (-1, 0, 1)),
+)
+CASES = (*CORPORA, *CORPUS_SUBSETS, *map(str, sorted({*LENGTHS, *range(32), *GROUP_BOUNDARIES})))
 
 
 def run(*argv):
@@ -116,7 +122,7 @@ def write_bank(path, rows):
 
 
 def case_input(name, directory):
-    corpus = SHORT_CORPORA.get(name, name)
+    corpus, bounds = CORPUS_SUBSETS.get(name, (name, None))
     if corpus not in CORPORA:
         length = int(name)
         pattern = bytes((i * 73 + 11) & 0xff for i in range(256))
@@ -132,14 +138,15 @@ def case_input(name, directory):
     manifest_keys = ("sha256", "calls", "bytes", "expected_starts")
     if tuple(source[key] for key in keys) != tuple(manifest[key] for key in manifest_keys):
         raise ValueError(f"frozen corpus or scalar result drift in {corpus}")
-    if name == corpus:
+    if bounds is None:
         return path, source
 
-    selected = [row for row in rows if len(row) <= MAX_SHORT_LENGTH]
+    lower, upper = bounds
+    selected = [row for row in rows if lower <= len(row) <= upper]
     path, report = write_bank(directory / f"{name}.bank", selected)
     report["source"] = {
         "bank": str(relative), "sha256": source["input_sha256"], "manifest_commit": CORPUS_REF,
-        "row_length_bytes": [0, MAX_SHORT_LENGTH],
+        "row_length_bytes": [lower, upper],
     }
     return path, report
 
