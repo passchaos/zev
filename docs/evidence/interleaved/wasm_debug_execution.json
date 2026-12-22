@@ -1,0 +1,67 @@
+{
+  "schema": "zev.wasm-execution/1",
+  "status": "passed",
+  "runner": "wasmtime 52.0.0 (78604e5c0 2026-12-21)",
+  "optimize": "Debug",
+  "cases": [
+    {
+      "case": "scalar_without_simd",
+      "module_sha256": "5108b0ff6e73d699fa26b89ae9ebed337ebe27c763ba8120a6a840fcde47acc8",
+      "argv": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "-W",
+        "simd=n",
+        "-W",
+        "relaxed-simd=n",
+        "/tmp/zev-layout-cache/o/1e8c95753bbaa4ffae37d702f841c1af/zev-wasm32-wasi-scalar-tests.wasm"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "1/34 root.test_0...OK\n2/34 core_tests.test.Block width is measured in elements and respects native bounds...OK\n3/34 core_tests.test.mask bit order Boolean operations and selection...OK\n4/34 core_tests.test.all widths tails exact writes and element-aligned loads...OK\n5/34 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/34 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/34 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/34 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/34 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/34 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/34 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/34 core_tests.test.filterInto retries consume each selected value exactly once...OK\n13/34 core_tests.test.floating sums reproduce specified order for every odd and even length...OK\n14/34 core_tests.test.integer sums declare accumulator and overflow semantics...OK\n15/34 core_tests.test.floating comparisons preserve unordered and signed-zero semantics...OK\n16/34 core_tests.test.native vectors operate for every supported element type...OK\n17/34 ops_tests.test.interleave and deinterleave are inverse at every supported logical width...OK\n18/34 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK\n19/34 ops_tests.test.integer builtins and rotations match scalar bit semantics for every type...OK\n20/34 ops_tests.test.saturating and widening operations preserve integer boundaries...OK\n21/34 ops_tests.test.floating operations define fused rounding NaNs zeros and rounding direction...OK\n22/34 ops.extended_tests.test.extended byte lookup zeros every invalid index at every logical width...OK\n23/34 ops.extended_tests.test.extended high products and averages match wide scalar arithmetic...OK\n24/34 ops.extended_tests.test.extended eight-bit averages and products exhaust every operand pair...OK\n25/34 ops.extended_tests.test.extended single-lane unsigned shifts and averages retain the high bit...OK\n26/34 ops.extended_tests.test.extended shifts and rotations match scalar at every count and integer boundary...OK\n27/34 ops.extended_tests.test.extended ties-even preserves zeros NaN payloads and exact large values...OK\n28/34 ops.extended_tests.test.extended saturating conversions cover exact exclusive integer bounds...OK\n29/34 interleaved_tests.test.layout interleaved full memory has independent frame/channel order...OK\n30/34 interleaved_tests.test.layout interleaved supports fixed widths through sixty four lanes...OK\n31/34 interleaved_tests.test.layout interleaved chunk offsets tails and inactive fill are exact...OK\n32/34 interleaved_tests.test.layout interleaved preserves floating bit patterns...OK\n33/34 interleaved_tests.test.layout interleaved floating tails preserve signaling NaNs and channel fill...OK\n34/34 interleaved_tests.test.layout interleaved tail does not cross protected pages...SKIP\n33 passed; 1 skipped; 0 failed.\n",
+      "tests_passed": 33,
+      "tests_skipped": 1
+    },
+    {
+      "case": "simd_enabled",
+      "module_sha256": "7838087bfd51d8c0216be40d1b1cb46dac510fa373133a3fe7e6275318f2b3a3",
+      "argv": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "/tmp/zev-layout-cache/o/629c5c9c45d3393b172aeb5dce449548/zev-wasm32-wasi-simd-tests.wasm"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "1/34 root.test_0...OK\n2/34 core_tests.test.Block width is measured in elements and respects native bounds...OK\n3/34 core_tests.test.mask bit order Boolean operations and selection...OK\n4/34 core_tests.test.all widths tails exact writes and element-aligned loads...OK\n5/34 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/34 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/34 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/34 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/34 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/34 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/34 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/34 core_tests.test.filterInto retries consume each selected value exactly once...OK\n13/34 core_tests.test.floating sums reproduce specified order for every odd and even length...OK\n14/34 core_tests.test.integer sums declare accumulator and overflow semantics...OK\n15/34 core_tests.test.floating comparisons preserve unordered and signed-zero semantics...OK\n16/34 core_tests.test.native vectors operate for every supported element type...OK\n17/34 ops_tests.test.interleave and deinterleave are inverse at every supported logical width...OK\n18/34 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK\n19/34 ops_tests.test.integer builtins and rotations match scalar bit semantics for every type...OK\n20/34 ops_tests.test.saturating and widening operations preserve integer boundaries...OK\n21/34 ops_tests.test.floating operations define fused rounding NaNs zeros and rounding direction...OK\n22/34 ops.extended_tests.test.extended byte lookup zeros every invalid index at every logical width...OK\n23/34 ops.extended_tests.test.extended high products and averages match wide scalar arithmetic...OK\n24/34 ops.extended_tests.test.extended eight-bit averages and products exhaust every operand pair...OK\n25/34 ops.extended_tests.test.extended single-lane unsigned shifts and averages retain the high bit...OK\n26/34 ops.extended_tests.test.extended shifts and rotations match scalar at every count and integer boundary...OK\n27/34 ops.extended_tests.test.extended ties-even preserves zeros NaN payloads and exact large values...OK\n28/34 ops.extended_tests.test.extended saturating conversions cover exact exclusive integer bounds...OK\n29/34 interleaved_tests.test.layout interleaved full memory has independent frame/channel order...OK\n30/34 interleaved_tests.test.layout interleaved supports fixed widths through sixty four lanes...OK\n31/34 interleaved_tests.test.layout interleaved chunk offsets tails and inactive fill are exact...OK\n32/34 interleaved_tests.test.layout interleaved preserves floating bit patterns...OK\n33/34 interleaved_tests.test.layout interleaved floating tails preserve signaling NaNs and channel fill...OK\n34/34 interleaved_tests.test.layout interleaved tail does not cross protected pages...SKIP\n33 passed; 1 skipped; 0 failed.\n",
+      "tests_passed": 33,
+      "tests_skipped": 1
+    },
+    {
+      "case": "simd_disabled_rejection",
+      "module_sha256": "7838087bfd51d8c0216be40d1b1cb46dac510fa373133a3fe7e6275318f2b3a3",
+      "argv": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "-W",
+        "simd=n",
+        "-W",
+        "relaxed-simd=n",
+        "/tmp/zev-layout-cache/o/629c5c9c45d3393b172aeb5dce449548/zev-wasm32-wasi-simd-tests.wasm"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: failed to parse WebAssembly module\n\nCaused by:\n    SIMD support is not enabled (at offset 0xec)\n\n"
+    }
+  ],
+  "source_commit_before_fix": "abaf78148c48b720fb18fbf19e0dd4b5f5cf8f69",
+  "before": {
+    "module_sha256": "d4acd4371f71a46a424ff64d8f4a58d31c77da65fc0913e3dd737b8037aed192",
+    "exit_code": 1,
+    "stderr": "Error: failed to compile: wasm[0]::function[899]::interleaved_tests.test.layout?interleaved?supports?fixed?widths?through?sixty?four?lanes\n\nCaused by:\n    0: WebAssembly translation error\n    1: Invalid input WebAssembly code at offset 2363040: too many locals: locals exceed maximum\n\n",
+    "max_declared_locals": 70876
+  },
+  "after_test_split": {
+    "scalar_max_declared_locals": 43669,
+    "previous_verifier_rejected_summary": "33 passed; 1 skipped; 0 failed."
+  }
+}

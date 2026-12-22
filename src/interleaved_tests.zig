@@ -33,21 +33,24 @@ test "layout interleaved full memory has independent frame/channel order" {
     }
 }
 
+// Keep the scalar Wasm Debug lowering of each case in a separate function.
+noinline fn checkFixedWidth(comptime lanes: usize, comptime channels: usize) !void {
+    const D = z.Block(u8, .{ .fixed = lanes });
+    var frames_data: [lanes * channels]u8 = undefined;
+    for (&frames_data, 0..) |*v, i| v.* = @truncate(i * 37 + 11);
+    const planes = D.loadInterleaved(channels, &frames_data);
+    inline for (0..channels) |c| {
+        const values: [lanes]u8 = planes[c];
+        for (0..lanes) |lane| try std.testing.expectEqual(frames_data[lane * channels + c], values[lane]);
+    }
+    var out: [lanes * channels]u8 = undefined;
+    D.storeInterleaved(channels, &out, planes);
+    try std.testing.expectEqualSlices(u8, &frames_data, &out);
+}
+
 test "layout interleaved supports fixed widths through sixty four lanes" {
     inline for (.{ 1, 2, 8, 16, 32, 64 }) |lanes| {
-        const D = z.Block(u8, .{ .fixed = lanes });
-        inline for (.{ 2, 3, 4, 8 }) |channels| {
-            var frames_data: [lanes * channels]u8 = undefined;
-            for (&frames_data, 0..) |*v, i| v.* = @truncate(i * 37 + 11);
-            const planes = D.loadInterleaved(channels, &frames_data);
-            inline for (0..channels) |c| {
-                const values: [lanes]u8 = planes[c];
-                for (0..lanes) |lane| try std.testing.expectEqual(frames_data[lane * channels + c], values[lane]);
-            }
-            var out: [lanes * channels]u8 = undefined;
-            D.storeInterleaved(channels, &out, planes);
-            try std.testing.expectEqualSlices(u8, &frames_data, &out);
-        }
+        inline for (.{ 2, 3, 4, 8 }) |channels| try checkFixedWidth(lanes, channels);
     }
 }
 

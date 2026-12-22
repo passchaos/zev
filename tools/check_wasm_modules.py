@@ -27,9 +27,18 @@ def main():
         if expected_success != (result.returncode == 0):
             raise RuntimeError(name + ": " + result.stderr)
         if expected_success:
-            passed = re.search(r"All (\d+) tests passed", result.stdout + result.stderr)
-            if not passed or int(passed[1]) == 0: raise RuntimeError("module exited without executing its tests")
-            records[-1]["tests_passed"] = int(passed[1])
+            output = result.stdout + result.stderr
+            all_passed = re.search(r"^All (\d+) tests passed\.$", output, re.MULTILINE)
+            counted = re.search(r"^(\d+) passed; (\d+) skipped; (\d+) failed\.$", output, re.MULTILINE)
+            if all_passed:
+                passed, skipped, failed = int(all_passed[1]), 0, 0
+            elif counted:
+                passed, skipped, failed = map(int, counted.groups())
+            else:
+                raise RuntimeError(name + ": missing Zig test summary")
+            if not passed or failed:
+                raise RuntimeError(name + ": Zig test summary did not pass")
+            records[-1].update(tests_passed=passed, tests_skipped=skipped)
         if not expected_success and not any(word in result.stderr.lower() for word in ["simd", "v128"]):
             raise RuntimeError("SIMD-disabled failure did not identify a SIMD validation error")
     version = subprocess.check_output([args.runner, "--version"], text=True).strip()

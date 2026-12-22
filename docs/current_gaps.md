@@ -22,7 +22,7 @@
 
 参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。仍有实际成本差距：32/64-byte 全宽查表、compress/expand、gather/scatter 当前包含逐 lane 实现，某些 64-bit 高位乘法也可能逐 lane 展开。专用替换须保持精确语义，并提供真实调用方、逐档差分、ISA 与收益证据；函数存在不等于硬件加速。
 
-本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。它覆盖本机布局消费的收益，不证明其他 CPU、RGB/立体声吞吐或完整工程集成；通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据。新增 CI 步骤尚待本提交的远端执行报告。
+本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据，RGB/立体声吞吐和完整工程集成待测。Linux 的新增交错步骤已通过；起初 Wasm Debug 超出校验器的局部变量限制，修正后两种模块各 33 项本机实际执行通过，远端需按同版本复核。
 
 Linux x86 拓扑探测失败后仅保留编译基线。已加入原生绑核切换、线程重新解析和在线集合读取变化注入的验证入口，原生执行报告及异构机器或实际热插拔证据仍需归档，见 [thread_affinity.md](evidence/thread_affinity.md)。
 

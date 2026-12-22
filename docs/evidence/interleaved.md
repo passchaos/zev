@@ -61,6 +61,8 @@ AArch64+NEON 的 128-bit 通道向量直接使用 LD2/3/4、ST2/3/4；64-bit 通
 
 CI 增加 native 布局/消费、六项拒绝、归档复算、macOS 最终指令及执行、Linux 跨目标编译和 ARM 最终指令步骤；`test` 纳入消费与负例，release-gate 纳入归档复算，AArch64 另纳入最终指令及实际入口执行。远端本提交的结果仍待取得，本批没有执行整个 release-gate。
 
+`17ea10f` 的 Linux CI 已通过 native 交错测试与跨目标交错编译，后续 Wasm Debug 在校验 scalar 模块时失败。该函数在原版 Zig 0.16.0 下有 70,876 个局部变量，超过 Wasmtime 的限制。将测试按宽度和通道拆到独立函数后，scalar 模块的最大值降至 43,669，逐组校验保持一致。验证器也识别 Zig 的混合成功/跳过摘要，并要求失败数为零。本机 Wasmtime 52 的 scalar（禁用 SIMD）和 SIMD128 模块各 33 项通过，保护页检查各跳过 1 项。禁用 SIMD 的引擎在实例化前拒绝 SIMD128 模块。原始错误和修复后的产物摘要与执行结果见 [wasm_debug_execution.json](interleaved/wasm_debug_execution.json)。[Linux CI](https://github.com/passchaos/zev/actions/runs/51012447733/job/157491872531)
+
 RGB/立体声吞吐、其他 CPU 的布局性能、通用三/八通道和宽逻辑向量的消费成本、真实工程集成、冻结 CRC/lexical 分布以及完整目标设计的发布矩阵继续保留为未完成项，见 [current_gaps.md](../current_gaps.md)。
 
 ```sh
