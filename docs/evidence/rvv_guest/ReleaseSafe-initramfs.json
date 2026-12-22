@@ -1,0 +1,15 @@
+{
+  "schema": "zev.rvv-initramfs/1",
+  "status": "prepared",
+  "entries": [
+    ".",
+    "proc",
+    "dev",
+    "dev/console",
+    "init",
+    "TRAILER!!!"
+  ],
+  "artifact_sha256": "9dc39229b0dd32ea4cecc71078ca9bb8f5846731c3ff56ab42c4259bd4d49be4",
+  "archive_sha256": "bba18c9588010edb0e91cab793f847f1f17b1f19abcec8adc821375f31dda04b",
+  "scope": "deterministic image preparation; does not prove guest boot or execution"
+}

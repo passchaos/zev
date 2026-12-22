@@ -12,6 +12,16 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
     const install = b.addInstallFile(object.getEmittedBin(), "lib/zev-rvv-intrinsics.o");
     b.step("rvv-intrinsics-artifact", "Install actual-VL RVV count and VLEN CSR scalar ABI object").dependOn(&install.step);
     const baseline = b.resolveTargetQuery(.{ .cpu_arch = .riscv64, .os_tag = .linux, .abi = .musl, .cpu_model = .baseline });
+    const guest = b.addExecutable(.{ .name = "zev-rvv-guest", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/rvv/guest.zig"),
+        .target = baseline,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{.{ .name = "rvv_state", .module = b.createModule(.{ .root_source_file = b.path("src/dispatch/rvv_state.zig"), .target = baseline, .optimize = optimize }) }},
+    }), .use_llvm = true });
+    guest.root_module.addObject(object);
+    guest.lto = .none;
+    b.step("rvv-guest-artifact", "Install full Linux guest RVV differential and permission-transition checks").dependOn(&b.addInstallArtifact(guest, .{}).step);
     const state = b.addExecutable(.{ .name = "zev-rvv-state", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/rvv/state.zig"),
         .target = baseline,
