@@ -67,8 +67,9 @@ def run(args, directory):
             raise RuntimeError("Highway checkout must have clean tracked sources")
         before = directory / "zev-before"
         before.mkdir()
+        revision = command(["git", "rev-parse", "--verify", "--end-of-options", f"{args.zev_before}^{{commit}}"], text=True).strip()
         subprocess.run(["tar", "-xf", "-", "-C", before],
-                       input=command(["git", "archive", ZEV_BEFORE, "src"]), check=True, timeout=120)
+                       input=command(["git", "archive", revision, "src"]), check=True, timeout=120)
         dependencies += ["--dep", "zev_before"]
         baseline_modules = [*flags, f"-Mzev_before={before / 'src/root.zig'}"]
         adapter = "bench/palette_lookup/highway.cc"
@@ -77,13 +78,14 @@ def run(args, directory):
                "-DHWY_COMPILE_ONLY_STATIC", "-I", highway, "-c", adapter, "-o", highway_object]
         compile_highway = subprocess.run(cxx, cwd=repo, check=True, timeout=120)
         link_objects.append(str(highway_object))
-        files += [adapter, "src/ops/lookup_x86.zig", "src/interleaved.zig", "tools/benchmark_palette_lookup.py"]
+        files += [adapter, "src/ops/lookup_x86.zig", "src/interleaved.zig", "src/interleaved/x86.zig",
+                  "tools/benchmark_palette_lookup.py"]
         cpuinfo = Path("/proc/cpuinfo").read_text().splitlines()
         native = {
             "cpu": next(row.split(":", 1)[1].strip() for row in cpuinfo if row.startswith("model name")),
             "logical_cpu": args.cpu,
             "highway": command(["git", "-C", highway, "rev-parse", "HEAD"], text=True).strip(),
-            "zev_before": ZEV_BEFORE,
+            "zev_before": revision,
             "highway_build": list(map(str, compile_highway.args)),
             "cxx": command([args.cxx, "--version"], text=True).splitlines()[0],
         }
@@ -170,6 +172,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--imx", type=Path, required=True)
     parser.add_argument("--highway", type=Path, help="Highway checkout for Linux x86_64 AVX2")
+    parser.add_argument("--zev-before", default=ZEV_BEFORE, help="Git revision for the Linux baseline")
     parser.add_argument("--cpu", type=int, help="Logical CPU to pin on Linux")
     parser.add_argument("--cxx", default="g++")
     parser.add_argument("--zig", default="zig")

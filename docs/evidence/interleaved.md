@@ -16,6 +16,8 @@
 
 AArch64+NEON 的 128-bit 通道向量直接使用 LD2/3/4、ST2/3/4；64-bit 通道向量对不超过 32-bit 的元素使用对应结构指令。直接入口为 `intrinsics.aarch64.loadInterleaved128/storeInterleaved128/loadInterleaved64/storeInterleaved64`，在编译期拒绝错误架构、缺失 NEON、错误通道数与不可用的 64-bit 元素组合。逻辑宽度不提升对象的 ISA。
 
+x86-64 LLVM AVX2 对 32 lane 的 `u8`/`i8` 三通道写入使用独立重排网络。精确 96 字节写入、指令审计与 PNG 索引展开对照见 [AVX2 三通道字节交错写入](avx2_rgb_store.md)。
+
 ## 按消费方选择算法
 
 [examples/interleaved.zig](../../examples/interleaved.zig) 提供普通切片 RGB/RGBA 通道交换和立体声合并。RGB 使用三通道布局，立体声直接将两个平面向量写成两通道帧。RGB/RGBA 允许完全原地或不相交的处理范围，保留不完整尾帧及输出后缀；立体声输出须与两路处理输入不相交。

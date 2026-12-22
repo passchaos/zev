@@ -135,7 +135,7 @@ test "layout interleaved floating tails preserve signaling NaNs and channel fill
     }
 }
 
-test "layout interleaved tail does not cross protected pages" {
+test "layout interleaved full and tail stores stay within protected pages" {
     const builtin = @import("builtin");
     if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const page = std.heap.pageSize();
@@ -163,5 +163,27 @@ test "layout interleaved tail does not cross protected pages" {
         }
         var empty = D.chunks(0);
         try std.testing.expect(empty.full() == null and empty.tail() == null);
+    }
+
+    inline for (.{ u8, i8 }) |T| {
+        const D = z.Block(T, .{ .fixed = 32 });
+        var planes: [3]D.V = undefined;
+        for (&planes, 0..) |*plane, c| {
+            var lanes: [D.N]T = undefined;
+            for (&lanes, 0..) |*lane, i| lane.* = @bitCast(@as(u8, @truncate(0x89 + c * D.N + i)));
+            plane.* = lanes;
+        }
+        std.mem.doNotOptimizeAway(&planes);
+        const expected: [3][D.N]T = @bitCast(planes);
+        for (0..2) |gap| {
+            const bytes = 3 * D.N;
+            const start = page - gap - bytes;
+            @memset(output[0..page], 0xee);
+            const out: []T = @ptrCast(output[start..][0..bytes]);
+            D.storeInterleaved(3, out, planes);
+            for (out, 0..) |value, i| try std.testing.expectEqual(expected[i % 3][i / 3], value);
+            try std.testing.expectEqual(@as(u8, 0xee), output[start - 1]);
+            if (gap != 0) try std.testing.expectEqual(@as(u8, 0xee), output[page - gap]);
+        }
     }
 }

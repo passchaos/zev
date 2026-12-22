@@ -1,0 +1,615 @@
+{
+  "zig": "0.16.0",
+  "target": "x86_64-linux-musl",
+  "cpu": "x86_64_v3",
+  "optimize": "ReleaseFast",
+  "fixture_source": "const zev = @import(\"zev\");\nconst D = zev.Block(u8, .{ .fixed = 32 });\nexport fn zev_rgb32_store(red: *const [32]u8, green: *const [32]u8, blue: *const [32]u8, out: *[96]u8) callconv(.c) void {\n    D.storeInterleaved(3, out, .{ D.load(red), D.load(green), D.load(blue) });\n}\n",
+  "baseline": "9357c7738f367a2b891990b2ecf1c10b202842ca",
+  "before": {
+    "sha256": "b47103a5159ba315cfcc22719511b9e419129e7cb35791eb109ec0fc834b4dce",
+    "mnemonics": {
+      "pushq": 1,
+      "movq": 1,
+      "vmovq": 6,
+      "movzwl": 9,
+      "vmovd": 9,
+      "vpunpcklbw": 3,
+      "vmovdqa": 4,
+      "vpshufb": 9,
+      "vpermq": 6,
+      "vpinsrb": 6,
+      "vextracti128": 3,
+      "vinserti128": 3,
+      "vpbroadcastd": 3,
+      "vpblendd": 6,
+      "vpbroadcastw": 3,
+      "vpblendw": 3,
+      "vpblendvb": 3,
+      "vpbroadcastq": 3,
+      "vpor": 3,
+      "vmovdqu": 3,
+      "popq": 1,
+      "vzeroupper": 1,
+      "retq": 1
+    },
+    "instructions": [
+      {
+        "encoding": "55",
+        "text": "pushq\t%rbp"
+      },
+      {
+        "encoding": "4889e5",
+        "text": "movq\t%rsp, %rbp"
+      },
+      {
+        "encoding": "c5fa7e06",
+        "text": "vmovq\t(%rsi), %xmm0"
+      },
+      {
+        "encoding": "0fb74708",
+        "text": "movzwl\t0x8(%rdi), %eax"
+      },
+      {
+        "encoding": "c5f96ec8",
+        "text": "vmovd\t%eax, %xmm1"
+      },
+      {
+        "encoding": "c5f960c1",
+        "text": "vpunpcklbw\t%xmm1, %xmm0, %xmm0 # xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]"
+      },
+      {
+        "encoding": "c5f96f1500000000",
+        "text": "vmovdqa\t(%rip), %xmm2           # 0x1c <zev_rgb32_store+0x1c>"
+      },
+      {
+        "encoding": "c4e27900c2",
+        "text": "vpshufb\t%xmm2, %xmm0, %xmm0"
+      },
+      {
+        "encoding": "c4e3fd00c0d0",
+        "text": "vpermq\t$0xd0, %ymm0, %ymm0     # ymm0 = ymm0[0,0,1,3]"
+      },
+      {
+        "encoding": "c4e379204f0a0a",
+        "text": "vpinsrb\t$0xa, 0xa(%rdi), %xmm0, %xmm1"
+      },
+      {
+        "encoding": "c4e37d39c001",
+        "text": "vextracti128\t$0x1, %ymm0, %xmm0"
+      },
+      {
+        "encoding": "c4e37920460803",
+        "text": "vpinsrb\t$0x3, 0x8(%rsi), %xmm0, %xmm0"
+      },
+      {
+        "encoding": "c4e37538c001",
+        "text": "vinserti128\t$0x1, %xmm0, %ymm1, %ymm0"
+      },
+      {
+        "encoding": "0fb74609",
+        "text": "movzwl\t0x9(%rsi), %eax"
+      },
+      {
+        "encoding": "c5f96ec8",
+        "text": "vmovd\t%eax, %xmm1"
+      },
+      {
+        "encoding": "c4e27d58c9",
+        "text": "vpbroadcastd\t%xmm1, %ymm1"
+      },
+      {
+        "encoding": "c4e37d02c120",
+        "text": "vpblendd\t$0x20, %ymm1, %ymm0, %ymm0 # ymm0 = ymm0[0,1,2,3,4],ymm1[5],ymm0[6,7]"
+      },
+      {
+        "encoding": "0fb702",
+        "text": "movzwl\t(%rdx), %eax"
+      },
+      {
+        "encoding": "c5f96ec8",
+        "text": "vmovd\t%eax, %xmm1"
+      },
+      {
+        "encoding": "c4e27d79c9",
+        "text": "vpbroadcastw\t%xmm1, %ymm1"
+      },
+      {
+        "encoding": "c4e37d0ec108",
+        "text": "vpblendw\t$0x8, %ymm1, %ymm0, %ymm0 # ymm0 = ymm0[0,1,2],ymm1[3],ymm0[4,5,6,7,8,9,10],ymm1[11],ymm0[12,13,14,15]"
+      },
+      {
+        "encoding": "c5fa7e0f",
+        "text": "vmovq\t(%rdi), %xmm1"
+      },
+      {
+        "encoding": "c4e37d02c903",
+        "text": "vpblendd\t$0x3, %ymm1, %ymm0, %ymm1 # ymm1 = ymm1[0,1],ymm0[2,3,4,5,6,7]"
+      },
+      {
+        "encoding": "c4e3fd00d94e",
+        "text": "vpermq\t$0x4e, %ymm1, %ymm3     # ymm3 = ymm1[2,3,0,1]"
+      },
+      {
+        "encoding": "c5fd6f0500000000",
+        "text": "vmovdqa\t(%rip), %ymm0           # 0x7e <zev_rgb32_store+0x7e>"
+      },
+      {
+        "encoding": "c4e3654cd900",
+        "text": "vpblendvb\t%ymm0, %ymm1, %ymm3, %ymm3"
+      },
+      {
+        "encoding": "c5fd6f0d00000000",
+        "text": "vmovdqa\t(%rip), %ymm1           # 0x8c <zev_rgb32_store+0x8c>"
+      },
+      {
+        "encoding": "c4e26500e1",
+        "text": "vpshufb\t%ymm1, %ymm3, %ymm4"
+      },
+      {
+        "encoding": "c4e27d596a02",
+        "text": "vpbroadcastq\t0x2(%rdx), %ymm5"
+      },
+      {
+        "encoding": "c5fd6f1d00000000",
+        "text": "vmovdqa\t(%rip), %ymm3           # 0x9f <zev_rgb32_store+0x9f>"
+      },
+      {
+        "encoding": "c4e25500eb",
+        "text": "vpshufb\t%ymm3, %ymm5, %ymm5"
+      },
+      {
+        "encoding": "c5fa7e770b",
+        "text": "vmovq\t0xb(%rdi), %xmm6"
+      },
+      {
+        "encoding": "0fb74212",
+        "text": "movzwl\t0x12(%rdx), %eax"
+      },
+      {
+        "encoding": "c5f96ef8",
+        "text": "vmovd\t%eax, %xmm7"
+      },
+      {
+        "encoding": "c5c960f7",
+        "text": "vpunpcklbw\t%xmm7, %xmm6, %xmm6 # xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1],xmm6[2],xmm7[2],xmm6[3],xmm7[3],xmm6[4],xmm7[4],xmm6[5],xmm7[5],xmm6[6],xmm7[6],xmm6[7],xmm7[7]"
+      },
+      {
+        "encoding": "c4e24900f2",
+        "text": "vpshufb\t%xmm2, %xmm6, %xmm6"
+      },
+      {
+        "encoding": "c4e3fd00f6d0",
+        "text": "vpermq\t$0xd0, %ymm6, %ymm6     # ymm6 = ymm6[0,0,1,3]"
+      },
+      {
+        "encoding": "c4e349207a140a",
+        "text": "vpinsrb\t$0xa, 0x14(%rdx), %xmm6, %xmm7"
+      },
+      {
+        "encoding": "c4e37d39f601",
+        "text": "vextracti128\t$0x1, %ymm6, %xmm6"
+      },
+      {
+        "encoding": "c4e34920771303",
+        "text": "vpinsrb\t$0x3, 0x13(%rdi), %xmm6, %xmm6"
+      },
+      {
+        "encoding": "c4e34538f601",
+        "text": "vinserti128\t$0x1, %xmm6, %ymm7, %ymm6"
+      },
+      {
+        "encoding": "0fb74714",
+        "text": "movzwl\t0x14(%rdi), %eax"
+      },
+      {
+        "encoding": "c5f96ef8",
+        "text": "vmovd\t%eax, %xmm7"
+      },
+      {
+        "encoding": "c4e27d58ff",
+        "text": "vpbroadcastd\t%xmm7, %ymm7"
+      },
+      {
+        "encoding": "c4e34d02f720",
+        "text": "vpblendd\t$0x20, %ymm7, %ymm6, %ymm6 # ymm6 = ymm6[0,1,2,3,4],ymm7[5],ymm6[6,7]"
+      },
+      {
+        "encoding": "0fb7460b",
+        "text": "movzwl\t0xb(%rsi), %eax"
+      },
+      {
+        "encoding": "c5f96ef8",
+        "text": "vmovd\t%eax, %xmm7"
+      },
+      {
+        "encoding": "c4e27d79ff",
+        "text": "vpbroadcastw\t%xmm7, %ymm7"
+      },
+      {
+        "encoding": "c4e34d0ef708",
+        "text": "vpblendw\t$0x8, %ymm7, %ymm6, %ymm6 # ymm6 = ymm6[0,1,2],ymm7[3],ymm6[4,5,6,7,8,9,10],ymm7[11],ymm6[12,13,14,15]"
+      },
+      {
+        "encoding": "c5fa7e7a0a",
+        "text": "vmovq\t0xa(%rdx), %xmm7"
+      },
+      {
+        "encoding": "c4e34d02f703",
+        "text": "vpblendd\t$0x3, %ymm7, %ymm6, %ymm6 # ymm6 = ymm7[0,1],ymm6[2,3,4,5,6,7]"
+      },
+      {
+        "encoding": "c4e3fd00fe4e",
+        "text": "vpermq\t$0x4e, %ymm6, %ymm7     # ymm7 = ymm6[2,3,0,1]"
+      },
+      {
+        "encoding": "c4e3454cf600",
+        "text": "vpblendvb\t%ymm0, %ymm6, %ymm7, %ymm6"
+      },
+      {
+        "encoding": "c5ddebe5",
+        "text": "vpor\t%ymm5, %ymm4, %ymm4"
+      },
+      {
+        "encoding": "c4e24d00e9",
+        "text": "vpshufb\t%ymm1, %ymm6, %ymm5"
+      },
+      {
+        "encoding": "c4e27d59760d",
+        "text": "vpbroadcastq\t0xd(%rsi), %ymm6"
+      },
+      {
+        "encoding": "c4e24d00f3",
+        "text": "vpshufb\t%ymm3, %ymm6, %ymm6"
+      },
+      {
+        "encoding": "c5fa7e7a15",
+        "text": "vmovq\t0x15(%rdx), %xmm7"
+      },
+      {
+        "encoding": "0fb7461d",
+        "text": "movzwl\t0x1d(%rsi), %eax"
+      },
+      {
+        "encoding": "c5796ec0",
+        "text": "vmovd\t%eax, %xmm8"
+      },
+      {
+        "encoding": "c4c14160f8",
+        "text": "vpunpcklbw\t%xmm8, %xmm7, %xmm7 # xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1],xmm7[2],xmm8[2],xmm7[3],xmm8[3],xmm7[4],xmm8[4],xmm7[5],xmm8[5],xmm7[6],xmm8[6],xmm7[7],xmm8[7]"
+      },
+      {
+        "encoding": "c4e24100d2",
+        "text": "vpshufb\t%xmm2, %xmm7, %xmm2"
+      },
+      {
+        "encoding": "c4e3fd00d2d0",
+        "text": "vpermq\t$0xd0, %ymm2, %ymm2     # ymm2 = ymm2[0,0,1,3]"
+      },
+      {
+        "encoding": "c4e369207e1f0a",
+        "text": "vpinsrb\t$0xa, 0x1f(%rsi), %xmm2, %xmm7"
+      },
+      {
+        "encoding": "c5d5ebee",
+        "text": "vpor\t%ymm6, %ymm5, %ymm5"
+      },
+      {
+        "encoding": "c4e37d39d201",
+        "text": "vextracti128\t$0x1, %ymm2, %xmm2"
+      },
+      {
+        "encoding": "c4e36920521d03",
+        "text": "vpinsrb\t$0x3, 0x1d(%rdx), %xmm2, %xmm2"
+      },
+      {
+        "encoding": "0fb7421e",
+        "text": "movzwl\t0x1e(%rdx), %eax"
+      },
+      {
+        "encoding": "0fb75716",
+        "text": "movzwl\t0x16(%rdi), %edx"
+      },
+      {
+        "encoding": "c5fa7e7615",
+        "text": "vmovq\t0x15(%rsi), %xmm6"
+      },
+      {
+        "encoding": "c4627d594718",
+        "text": "vpbroadcastq\t0x18(%rdi), %ymm8"
+      },
+      {
+        "encoding": "c5fe7f21",
+        "text": "vmovdqu\t%ymm4, (%rcx)"
+      },
+      {
+        "encoding": "c5fe7f6920",
+        "text": "vmovdqu\t%ymm5, 0x20(%rcx)"
+      },
+      {
+        "encoding": "c4e34538d201",
+        "text": "vinserti128\t$0x1, %xmm2, %ymm7, %ymm2"
+      },
+      {
+        "encoding": "c5f96ee0",
+        "text": "vmovd\t%eax, %xmm4"
+      },
+      {
+        "encoding": "c4e27d58e4",
+        "text": "vpbroadcastd\t%xmm4, %ymm4"
+      },
+      {
+        "encoding": "c4e36d02d420",
+        "text": "vpblendd\t$0x20, %ymm4, %ymm2, %ymm2 # ymm2 = ymm2[0,1,2,3,4],ymm4[5],ymm2[6,7]"
+      },
+      {
+        "encoding": "c5f96ee2",
+        "text": "vmovd\t%edx, %xmm4"
+      },
+      {
+        "encoding": "c4e27d79e4",
+        "text": "vpbroadcastw\t%xmm4, %ymm4"
+      },
+      {
+        "encoding": "c4e36d0ed408",
+        "text": "vpblendw\t$0x8, %ymm4, %ymm2, %ymm2 # ymm2 = ymm2[0,1,2],ymm4[3],ymm2[4,5,6,7,8,9,10],ymm4[11],ymm2[12,13,14,15]"
+      },
+      {
+        "encoding": "c4e36d02d603",
+        "text": "vpblendd\t$0x3, %ymm6, %ymm2, %ymm2 # ymm2 = ymm6[0,1],ymm2[2,3,4,5,6,7]"
+      },
+      {
+        "encoding": "c4e3fd00e24e",
+        "text": "vpermq\t$0x4e, %ymm2, %ymm4     # ymm4 = ymm2[2,3,0,1]"
+      },
+      {
+        "encoding": "c4e35d4cc200",
+        "text": "vpblendvb\t%ymm0, %ymm2, %ymm4, %ymm0"
+      },
+      {
+        "encoding": "c4e27d00c1",
+        "text": "vpshufb\t%ymm1, %ymm0, %ymm0"
+      },
+      {
+        "encoding": "c4e23d00cb",
+        "text": "vpshufb\t%ymm3, %ymm8, %ymm1"
+      },
+      {
+        "encoding": "c5fdebc1",
+        "text": "vpor\t%ymm1, %ymm0, %ymm0"
+      },
+      {
+        "encoding": "c5fe7f4140",
+        "text": "vmovdqu\t%ymm0, 0x40(%rcx)"
+      },
+      {
+        "encoding": "5d",
+        "text": "popq\t%rbp"
+      },
+      {
+        "encoding": "c5f877",
+        "text": "vzeroupper"
+      },
+      {
+        "encoding": "c3",
+        "text": "retq"
+      }
+    ]
+  },
+  "after": {
+    "sha256": "1aeebe083c266e37efac36f2432e4f97f33253e9d5e377cc14fb3518a1c20043",
+    "mnemonics": {
+      "pushq": 1,
+      "movq": 1,
+      "vmovdqu": 6,
+      "movzwl": 1,
+      "vmovd": 3,
+      "vinserti128": 6,
+      "vpsllq": 1,
+      "vpblendw": 4,
+      "vpblendd": 3,
+      "vextracti128": 2,
+      "vpinsrb": 2,
+      "vpslldq": 1,
+      "vmovdqa": 1,
+      "vpblendvb": 1,
+      "vpbroadcastd": 1,
+      "vpalignr": 5,
+      "vbroadcasti128": 1,
+      "vpshufb": 3,
+      "vperm2i128": 1,
+      "popq": 1,
+      "vzeroupper": 1,
+      "retq": 1
+    },
+    "instructions": [
+      {
+        "encoding": "55",
+        "text": "pushq\t%rbp"
+      },
+      {
+        "encoding": "4889e5",
+        "text": "movq\t%rsp, %rbp"
+      },
+      {
+        "encoding": "c5fa6f07",
+        "text": "vmovdqu\t(%rdi), %xmm0"
+      },
+      {
+        "encoding": "0fb74710",
+        "text": "movzwl\t0x10(%rdi), %eax"
+      },
+      {
+        "encoding": "c5f96ec8",
+        "text": "vmovd\t%eax, %xmm1"
+      },
+      {
+        "encoding": "c4e37d38c901",
+        "text": "vinserti128\t$0x1, %xmm1, %ymm0, %ymm1"
+      },
+      {
+        "encoding": "c5f96e5712",
+        "text": "vmovd\t0x12(%rdi), %xmm2"
+      },
+      {
+        "encoding": "c5e973f210",
+        "text": "vpsllq\t$0x10, %xmm2, %xmm2"
+      },
+      {
+        "encoding": "c4e37d38d201",
+        "text": "vinserti128\t$0x1, %xmm2, %ymm0, %ymm2"
+      },
+      {
+        "encoding": "c4e3750eca06",
+        "text": "vpblendw\t$0x6, %ymm2, %ymm1, %ymm1 # ymm1 = ymm1[0],ymm2[1,2],ymm1[3,4,5,6,7,8],ymm2[9,10],ymm1[11,12,13,14,15]"
+      },
+      {
+        "encoding": "c4e37d02d1f0",
+        "text": "vpblendd\t$0xf0, %ymm1, %ymm0, %ymm2 # ymm2 = ymm0[0,1,2,3],ymm1[4,5,6,7]"
+      },
+      {
+        "encoding": "c4e37d39c901",
+        "text": "vextracti128\t$0x1, %ymm1, %xmm1"
+      },
+      {
+        "encoding": "c4e371204f1606",
+        "text": "vpinsrb\t$0x6, 0x16(%rdi), %xmm1, %xmm1"
+      },
+      {
+        "encoding": "c4e37d38c101",
+        "text": "vinserti128\t$0x1, %xmm1, %ymm0, %ymm0"
+      },
+      {
+        "encoding": "c5f96e4f17",
+        "text": "vmovd\t0x17(%rdi), %xmm1"
+      },
+      {
+        "encoding": "c5f173f907",
+        "text": "vpslldq\t$0x7, %xmm1, %xmm1      # xmm1 = zero,zero,zero,zero,zero,zero,zero,xmm1[0,1,2,3,4,5,6,7,8]"
+      },
+      {
+        "encoding": "c4e37d38c901",
+        "text": "vinserti128\t$0x1, %xmm1, %ymm0, %ymm1"
+      },
+      {
+        "encoding": "c5fd6f1d00000000",
+        "text": "vmovdqa\t(%rip), %ymm3           # 0x5d <zev_rgb32_store+0x5d>"
+      },
+      {
+        "encoding": "c4e3754cc030",
+        "text": "vpblendvb\t%ymm3, %ymm0, %ymm1, %ymm0"
+      },
+      {
+        "encoding": "c4e37d39c101",
+        "text": "vextracti128\t$0x1, %ymm0, %xmm1"
+      },
+      {
+        "encoding": "c4e371204f1b0b",
+        "text": "vpinsrb\t$0xb, 0x1b(%rdi), %xmm1, %xmm1"
+      },
+      {
+        "encoding": "c4e37d38c901",
+        "text": "vinserti128\t$0x1, %xmm1, %ymm0, %ymm1"
+      },
+      {
+        "encoding": "c4e27d585f1c",
+        "text": "vpbroadcastd\t0x1c(%rdi), %ymm3"
+      },
+      {
+        "encoding": "c4e37502cb80",
+        "text": "vpblendd\t$0x80, %ymm3, %ymm1, %ymm1 # ymm1 = ymm1[0,1,2,3,4,5,6],ymm3[7]"
+      },
+      {
+        "encoding": "c5fe6f1e",
+        "text": "vmovdqu\t(%rsi), %ymm3"
+      },
+      {
+        "encoding": "c5fe6f22",
+        "text": "vmovdqu\t(%rdx), %ymm4"
+      },
+      {
+        "encoding": "c4e3650fdb05",
+        "text": "vpalignr\t$0x5, %ymm3, %ymm3, %ymm3 # ymm3 = ymm3[5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,21,22,23,24,25,26,27,28,29,30,31,16,17,18,19,20]"
+      },
+      {
+        "encoding": "c4e35d0fe40a",
+        "text": "vpalignr\t$0xa, %ymm4, %ymm4, %ymm4 # ymm4 = ymm4[10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,26,27,28,29,30,31,16,17,18,19,20,21,22,23,24,25]"
+      },
+      {
+        "encoding": "c4e36d0ed438",
+        "text": "vpblendw\t$0x38, %ymm4, %ymm2, %ymm2 # ymm2 = ymm2[0,1,2],ymm4[3,4,5],ymm2[6,7,8,9,10],ymm4[11,12,13],ymm2[14,15]"
+      },
+      {
+        "encoding": "c4e36d0fd30b",
+        "text": "vpalignr\t$0xb, %ymm3, %ymm2, %ymm2 # ymm2 = ymm3[11,12,13,14,15],ymm2[0,1,2,3,4,5,6,7,8,9,10],ymm3[27,28,29,30,31],ymm2[16,17,18,19,20,21,22,23,24,25,26]"
+      },
+      {
+        "encoding": "c4e27d5a2d00000000",
+        "text": "vbroadcasti128\t(%rip), %ymm5   # ymm5 = mem[0,1,0,1]"
+      },
+      {
+        "encoding": "c4e26d00d5",
+        "text": "vpshufb\t%ymm5, %ymm2, %ymm2"
+      },
+      {
+        "encoding": "c4e3650ec038",
+        "text": "vpblendw\t$0x38, %ymm0, %ymm3, %ymm0 # ymm0 = ymm3[0,1,2],ymm0[3,4,5],ymm3[6,7,8,9,10],ymm0[11,12,13],ymm3[14,15]"
+      },
+      {
+        "encoding": "c4e37d0fc40b",
+        "text": "vpalignr\t$0xb, %ymm4, %ymm0, %ymm0 # ymm0 = ymm4[11,12,13,14,15],ymm0[0,1,2,3,4,5,6,7,8,9,10],ymm4[27,28,29,30,31],ymm0[16,17,18,19,20,21,22,23,24,25,26]"
+      },
+      {
+        "encoding": "c4e27d00c5",
+        "text": "vpshufb\t%ymm5, %ymm0, %ymm0"
+      },
+      {
+        "encoding": "c4e35d0edb38",
+        "text": "vpblendw\t$0x38, %ymm3, %ymm4, %ymm3 # ymm3 = ymm4[0,1,2],ymm3[3,4,5],ymm4[6,7,8,9,10],ymm3[11,12,13],ymm4[14,15]"
+      },
+      {
+        "encoding": "c4e3650fc90b",
+        "text": "vpalignr\t$0xb, %ymm1, %ymm3, %ymm1 # ymm1 = ymm1[11,12,13,14,15],ymm3[0,1,2,3,4,5,6,7,8,9,10],ymm1[27,28,29,30,31],ymm3[16,17,18,19,20,21,22,23,24,25,26]"
+      },
+      {
+        "encoding": "c4e27500cd",
+        "text": "vpshufb\t%ymm5, %ymm1, %ymm1"
+      },
+      {
+        "encoding": "c4e36d38d801",
+        "text": "vinserti128\t$0x1, %xmm0, %ymm2, %ymm3"
+      },
+      {
+        "encoding": "c4e37502d2f0",
+        "text": "vpblendd\t$0xf0, %ymm2, %ymm1, %ymm2 # ymm2 = ymm1[0,1,2,3],ymm2[4,5,6,7]"
+      },
+      {
+        "encoding": "c4e37d46c131",
+        "text": "vperm2i128\t$0x31, %ymm1, %ymm0, %ymm0 # ymm0 = ymm0[2,3],ymm1[2,3]"
+      },
+      {
+        "encoding": "c5fe7f19",
+        "text": "vmovdqu\t%ymm3, (%rcx)"
+      },
+      {
+        "encoding": "c5fe7f5120",
+        "text": "vmovdqu\t%ymm2, 0x20(%rcx)"
+      },
+      {
+        "encoding": "c5fe7f4140",
+        "text": "vmovdqu\t%ymm0, 0x40(%rcx)"
+      },
+      {
+        "encoding": "5d",
+        "text": "popq\t%rbp"
+      },
+      {
+        "encoding": "c5f877",
+        "text": "vzeroupper"
+      },
+      {
+        "encoding": "c3",
+        "text": "retq"
+      }
+    ]
+  }
+}
