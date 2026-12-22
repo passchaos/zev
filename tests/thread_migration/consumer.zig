@@ -24,6 +24,7 @@ fn onPanic(message: []const u8, _: ?usize) noreturn {
 
 const Records = struct {
     source_host: scoped.Host,
+    source_plan: scoped.Plan,
     worker_key: dispatch.probe.thread.Key = undefined,
     host: scoped.Host = undefined,
     plan: scoped.Plan = undefined,
@@ -41,6 +42,7 @@ const Records = struct {
 
     fn work(mover: *Mover) !void {
         const self = get(mover);
+        try self.source_plan.checkThread();
         // macOS probe uses synchronous sysctl, so it has no I/O suspension
         // point. Exercise only the real switch driver there; Linux must yield
         // inside the genuine probe's file-open callback.
@@ -76,6 +78,9 @@ const Records = struct {
             self.calls = scoped.observed(.countStarts, self.selected) - before;
             if (self.calls != 1 or (probe_io and scoped.observed(.countStarts, extra) != 0)) return error.WrongObservedEntry;
         }
+        if (self.source_plan.checkThread()) |_| return error.MigratedCallerRetainedSourceIdentity else |err| {
+            if (err != error.WrongThread) return err;
+        }
     }
 };
 
@@ -86,7 +91,7 @@ fn run(init: std.process.Init) !void {
     const mode = args.next() orelse "good";
     const source_host = scoped.probe(init.io);
     const source_plan = try scoped.resolveWith(source_host, .{ .pick = .available });
-    var records: Records = .{ .source_host = source_host, .bad_call = std.mem.eql(u8, mode, "bad") };
+    var records: Records = .{ .source_host = source_host, .source_plan = source_plan, .bad_call = std.mem.eql(u8, mode, "bad") };
     var mover: Mover = .{ .base_io = init.io, .context = &records, .initialize_worker = Records.worker, .body = Records.work };
     try mover.run();
     try source_host._owner.checkCold();

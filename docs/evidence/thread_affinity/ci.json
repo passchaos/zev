@@ -1,0 +1,30 @@
+{
+  "schema": "zev.thread-affinity-ci/1",
+  "source_commit": "abaf78148c48b720fb18fbf19e0dd4b5f5cf8f69",
+  "run_id": 51017429548,
+  "jobs": [
+    {
+      "optimize": "ReleaseSafe",
+      "job_id": 157508648181,
+      "url": "https://github.com/passchaos/zev/actions/runs/51017429548/job/157508648181",
+      "steps": {
+        "Real Linux affinity transitions and changed topology rejection": "success",
+        "Native thread migration during real probe I/O": "success",
+        "Thread Plan final ISA isolation": "success",
+        "Archive thread Plan evidence": "success"
+      }
+    },
+    {
+      "optimize": "ReleaseFast",
+      "job_id": 157508647966,
+      "url": "https://github.com/passchaos/zev/actions/runs/51017429548/job/157508647966",
+      "steps": {
+        "Real Linux affinity transitions and changed topology rejection": "success",
+        "Native thread migration during real probe I/O": "success",
+        "Thread Plan final ISA isolation": "success",
+        "Archive thread Plan evidence": "success"
+      }
+    }
+  ],
+  "scope": "steps from public job pages; per-call output is retained in the workflow artifact"
+}

@@ -20,4 +20,12 @@ RISC-V guest 使用真实 Linux 线程与 TLS，分别在有 V 与无 V 下运�
 
 [e958d80 CI](https://github.com/passchaos/zev/actions/runs/50999518079) 的 Linux native ReleaseSafe/ReleaseFast 两个任务均成功：mode=probe、原线程 Plan 有效、恢复线程仅执行 base、强选拒绝和错误线程零入口通过。RISC-V ReleaseFast 完整 guest 的有 V/无 V 两种配置也实际通过，包含独立 exec 子进程的错误线程调用。macOS ReleaseFast 的 mode=driver 单独记录。精确提交、成功步骤和完整报告见 [ci.json](thread_migration/ci.json)。
 
-当前公开记录未取得 RISC-V ReleaseSafe 的成功报告，不能把两个 guest 优化等级都计为已执行；ARM Linux 仍只有本机交叉编译/ISA 证据。本批检查已接入 thread-plan/rvv-guest 任务与适用目标的 release-gate；QEMU 只提供行为证据。
+本批检查已接入 thread-plan/rvv-guest 任务与适用目标的 release-gate；QEMU 只提供行为证据。历史 e958d80 的公开记录未取得 RISC-V ReleaseSafe 的成功报告。
+
+## Linux AArch64 TLS 回归
+
+`abaf781` 首次在 Linux AArch64 原生 CI 执行此用例，ReleaseSafe 和 ReleaseFast 都报 `WrongDestinationBinding`。最终反汇编显示 LLVM 在第一次 probe I/O 之前读取 `TPIDR_EL0`，从另一个原生线程恢复后仍使用原线程的 TLS 地址检查及写入身份。Linux x86 的两个原生亲和性任务已成功，ARM 的两个 fork 检查也已成功。原生失败和 AArch64 ReleaseFast 修复前后的指令节选见 [arm_tls_regression.json](thread_migration/arm_tls_regression.json)。
+
+冷路径在独立函数捕获当前线程的身份及 native TID。所有热绑定检查经禁止内联的 TLS 读取函数进行，volatile 读取防止同一个调用方在挂起前后复用读取结果。这个读取函数不进行系统调用、原子操作或分配；process Plan 不需要线程检查。测试在同一个 fiber 栈帧中用源 Plan 在挂起前检查成功，在另一原生线程恢复后检查失败，并验证原线程恢复后的 Plan 仍有效。修复提交需取得新的 ARM 原生执行证据。
+
+本机 ReleaseSafe/ReleaseFast 各 50/50 步骤通过，覆盖 driver、fork、错误线程调用和迁移产物 ISA。Linux AArch64 和 x86 每个优化等级的交叉构建和 ISA 审计为 49/49 步，RISC-V guest 各为 18/18 步。[构建与执行记录](thread_migration/arm_tls_validation.json)

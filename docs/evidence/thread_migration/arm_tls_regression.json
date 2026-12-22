@@ -1,0 +1,44 @@
+{
+  "schema": "zev.arm-tls-migration/1",
+  "before_commit": "abaf78148c48b720fb18fbf19e0dd4b5f5cf8f69",
+  "native_old_failures": [
+    {
+      "optimize": "ReleaseSafe",
+      "url": "https://github.com/passchaos/zev/actions/runs/51017429548/job/157508648103",
+      "annotation": "thread_migration failure=WrongDestinationBinding id=1057a85696339ab60328af4182262c9f6bbe6c962d12e91760eb24e16bbddb09"
+    },
+    {
+      "optimize": "ReleaseFast",
+      "url": "https://github.com/passchaos/zev/actions/runs/51017429548/job/157508648030",
+      "annotation": "thread_migration failure=WrongDestinationBinding id=4c72dfc51688ba65ac3019c88ed968241f56ea0c55bf597267a3bfc1f1ce7d26"
+    }
+  ],
+  "arm_linux_release_fast_disassembly": {
+    "before": {
+      "artifact_sha256": "72665e754f7924b2bbde005b43e19719ebae08f4658b613a4b45047aada52e21",
+      "instructions": [
+        "1044ea0:      \tmrs\tx10, TPIDR_EL0",
+        "1044ecc:      \tstr\tx10, [sp, #0x30]",
+        "1044f50:      \tblr\tx9",
+        "104526c:      \tldp\tx12, x11, [sp, #0x30]",
+        "10452d8:      \tsvc\t#0",
+        "104553c:      \tstr\tw10, [x19]",
+        "1045540:      \tstr\tx0, [x8]"
+      ]
+    },
+    "after": {
+      "artifact_sha256": "3405212b8818e7b3fd2f3e7072503d5705938fef9e5cde9dd1b817f1037ec68d",
+      "instructions": [
+        "000000000103f438 <thread_identity.currentIdentity>:",
+        "103f440:      \tmrs\tx8, TPIDR_EL0",
+        "000000000103ff1c <thread_identity.capture>:",
+        "103ff2c:      \tmrs\tx9, TPIDR_EL0",
+        "103ff7c:      \tbl\t0x10482d4 <thread_identity.claimIdentity>",
+        "0000000001045124 <probe.probeThread>:",
+        "104515c:      \tbl\t0x103ff1c <thread_identity.capture>",
+        "10454e0:      \tbl\t0x103f438 <thread_identity.currentIdentity>",
+        "1045540:      \tbl\t0x103ff1c <thread_identity.capture>"
+      ]
+    }
+  }
+}
