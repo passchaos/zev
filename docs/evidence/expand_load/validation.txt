@@ -1,0 +1,63 @@
+Running as unit: run-u21151.scope; invocation ID: e775e81b06f54261ad1b19d1963364fd
+1/3 root.test_0...OK
+2/3 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+3/3 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 3 tests passed.
+Running as unit: run-u21152.scope; invocation ID: 7f0b2d6bd515478a944643abb140b25d
+1/1 guard_pages.test.expandLoad reads only its dense prefix at protected pages...OK
+All 1 tests passed.
+1/1 guard_pages.test.expandLoad reads only its dense prefix at protected pages...OK
+All 1 tests passed.
+Running as unit: run-u21153.scope; invocation ID: 3772f22e89c94227938f240d2380c641
+1/3 root.test_0...OK
+2/3 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+3/3 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 3 tests passed.
+Running as unit: run-u21154.scope; invocation ID: 286ab070cd0b4f1fb3a648f967b1b883
+1/1 guard_pages.test.expandLoad reads only its dense prefix at protected pages...OK
+All 1 tests passed.
+1/1 guard_pages.test.expandLoad reads only its dense prefix at protected pages...OK
+All 1 tests passed.
+Running as unit: run-u21155.scope; invocation ID: 21aec8ac2ee9432d96d2ca613d0c5527
+Running as unit: run-u21156.scope; invocation ID: 3ce67441374a4799a6ed75080562f8a3
+1/3 root.test_0...OK
+2/3 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+3/3 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 3 tests passed.
+1/1 guard_pages.test.expandLoad reads only its dense prefix at protected pages...OK
+All 1 tests passed.
+Running as unit: run-u21159.scope; invocation ID: 36c45abd3a754296977f47f474d3ea66
+Running as unit: run-u21161.scope; invocation ID: 98e1d6e9c82040ba946491574f4fe563
+1/3 root.test_0...OK
+2/3 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+3/3 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 3 tests passed.
+1/1 guard_pages.test.expandLoad reads only its dense prefix at protected pages...OK
+All 1 tests passed.
+dict-i8 17 logical rows, 7 packed rows, 4 valid indices to null dictionary values
+dict-u8 17 logical rows, 8 packed rows, 5 valid indices to null dictionary values
+Verified reverse in-place restoration across widths 1, 2, 4, 8, 16, 32, 64.
+Running as unit: run-u21162.scope; invocation ID: bcc7a276588f42b2b19e946dce1a9b1c
+Verified two Arrow dictionary fixtures at seven portable expansion widths.
+Running as unit: run-u21163.scope; invocation ID: 89f009113bde4261849f276d272d3f42
+Verified two Arrow dictionary fixtures at seven portable expansion widths.
+Running as unit: run-u21165.scope; invocation ID: 6d7a9f57188447c2a47bc548d9a99f09
+Verified two Arrow dictionary fixtures at seven portable expansion widths.
+Running as unit: run-u21166.scope; invocation ID: 9985cf8e473042c3922514f1c5614233
+/tmp/zev-expand-load-next/verified/expand-x86_64-windows-gnu.o: Intel amd64 COFF object file, not stripped, 7 sections, symbol offset=0x1ce2, 19 symbols, 1st section name ".text"
+Running as unit: run-u21167.scope; invocation ID: 4b6a9ee0b22e4b429a4c2750f4e18eb9
+/tmp/zev-expand-load-next/verified/expand-x86_64-macos.o: Mach-O 64-bit x86_64 object, flags:<|SUBSECTIONS_VIA_SYMBOLS>
+Running as unit: run-u21168.scope; invocation ID: 2cf06862642945fc94a3b5527eddca9b
+/tmp/zev-expand-load-next/verified/expand-wasm32-freestanding.o: WebAssembly (wasm) binary module version 0x1 (MVP)
+Running as unit: run-u21169.scope; invocation ID: 2c056cdca6d34dadaa8400336f71f0fb
+Running as unit: run-u21170.scope; invocation ID: b90df7bfb60b4acd8d65c3fb6d859def
+6905877dada852762fe371d176dfb32375da93c112b90aa8eb4d13f153753cbc  /tmp/zev-expand-load-next/verified/register-old.text
+6905877dada852762fe371d176dfb32375da93c112b90aa8eb4d13f153753cbc  /tmp/zev-expand-load-next/verified/register-new.text
+Running as unit: run-u21174.scope; invocation ID: 15904f3c64cf4bb78ed4293646524501
+/tmp/zev-expand-load-next/verified/expand-x86_64-windows-gnu.o: Intel amd64 COFF object file, not stripped, 7 sections, symbol offset=0x1ce2, 19 symbols, 1st section name ".text"
+Running as unit: run-u21175.scope; invocation ID: eef292064c264f16bace16a6042b6804
+/tmp/zev-expand-load-next/verified/expand-x86_64-macos.o: Mach-O 64-bit x86_64 object, flags:<|SUBSECTIONS_VIA_SYMBOLS>
+Running as unit: run-u21176.scope; invocation ID: 4096dd78a3b74250b193210fdadb8869
+/tmp/zev-expand-load-next/verified/expand-wasm32-freestanding.o: WebAssembly (wasm) binary module version 0x1 (MVP)
+Running as unit: run-u21177.scope; invocation ID: 93b657ab2bd345eaad2da9874d07639e
+/tmp/zev-expand-load-next/verified/expand-aarch64-linux-musl.o: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), with debug_info, not stripped

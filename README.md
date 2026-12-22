@@ -60,6 +60,8 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 
 所有显式宽度以元素数计：`.native`、`.{ .cap = 8 }`、`.{ .fixed = 4 }`。完整块只要求元素对齐；尾块精确读写有效长度，不要求额外 padding。输出与输入的处理范围必须完全相同或不相交。
 
+`Block.expandLoad(src, mask, fill)` 要求 `src.len >= mask.count()`，仅此前缀需要可读。它按 lane 下标递增将前缀元素填入掩码选中的位置，其余位置填入 `fill`，并保留源元素和填充值的位模式。空掩码不访问源内存。所有 `Block` 支持的元素和宽度均使用通用实现。[保护页与 Arrow 字典索引复验](docs/evidence/expand_load.md)
+
 `map`、`zip` 在写入前检查长度；`filterInto` 返回 `{ consumed, written }`，输出容量不足时停在第一个无法写出的命中元素之前。回调必须逐元素独立，不能依赖调用次数或向量宽度。
 
 浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。

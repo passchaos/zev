@@ -75,6 +75,7 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         pub const deinterleaveOdd = ops.deinterleaveOdd;
         pub const compress = ops.compress;
         pub const expand = ops.expand;
+        pub const expandLoad = ops.expandLoad;
         const integer_ops = @import("ops/integer.zig").Of(Self);
         pub const mulHigh = integer_ops.mulHigh;
         pub const mulQ15RoundSat = integer_ops.mulQ15RoundSat;
