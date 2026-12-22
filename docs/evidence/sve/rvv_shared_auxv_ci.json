@@ -1,0 +1,24 @@
+{
+  "schema": "zev.sve-rvv-regression-ci/1",
+  "status": "passed",
+  "commit": "56322c4",
+  "run_id": 50967676403,
+  "matrix": {
+    "id": "group-_-sve-_",
+    "text": "Matrix: sve 2 jobs completed Show all jobs",
+    "labels": [
+      "completed successfully:"
+    ]
+  },
+  "reports": [
+    "sve execution hwcap=0x8fb vl_bytes=0 selected=base inputs=16416 protected_tails=33 vl_changes=0 calls=1 backend=stage2_llvm id=78831cb6b07ec91b06a6f824beeb908f3d10b2dbedda3ae5f4845bf198d01323",
+    "sve execution hwcap=0x1effffffb vl_bytes=64 selected=arm_sve inputs=16416 protected_tails=129 vl_changes=3 calls=1 backend=stage2_llvm id=78831cb6b07ec91b06a6f824beeb908f3d10b2dbedda3ae5f4845bf198d01323",
+    "sve execution hwcap=0x1effffffb vl_bytes=32 selected=arm_sve inputs=16416 protected_tails=65 vl_changes=2 calls=1 backend=stage2_llvm id=78831cb6b07ec91b06a6f824beeb908f3d10b2dbedda3ae5f4845bf198d01323",
+    "sve execution hwcap=0x1effffffb vl_bytes=16 selected=arm_sve inputs=16416 protected_tails=33 vl_changes=0 calls=1 backend=stage2_llvm id=78831cb6b07ec91b06a6f824beeb908f3d10b2dbedda3ae5f4845bf198d01323",
+    "sve execution hwcap=0x8fb vl_bytes=0 selected=base inputs=16416 protected_tails=33 vl_changes=0 calls=1 backend=stage2_llvm id=4e4d6454a33fdc45ba81e09a52e5c147d515992ad5b88c24d309e7a49a48a52e",
+    "sve execution hwcap=0x1effffffb vl_bytes=64 selected=arm_sve inputs=16416 protected_tails=129 vl_changes=3 calls=1 backend=stage2_llvm id=4e4d6454a33fdc45ba81e09a52e5c147d515992ad5b88c24d309e7a49a48a52e",
+    "sve execution hwcap=0x1effffffb vl_bytes=32 selected=arm_sve inputs=16416 protected_tails=65 vl_changes=2 calls=1 backend=stage2_llvm id=4e4d6454a33fdc45ba81e09a52e5c147d515992ad5b88c24d309e7a49a48a52e",
+    "sve execution hwcap=0x1effffffb vl_bytes=16 selected=arm_sve inputs=16416 protected_tails=33 vl_changes=0 calls=1 backend=stage2_llvm id=4e4d6454a33fdc45ba81e09a52e5c147d515992ad5b88c24d309e7a49a48a52e"
+  ],
+  "scope": "Both SVE matrices passed after shared auxv reader changes; full native matrix still in progress at snapshot"
+}
