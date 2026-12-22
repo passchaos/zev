@@ -40,7 +40,9 @@ c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qem
 
 完整标准标量 ABI 正例覆盖 12 种标量参数/结果和对应切片，增加参数寄存器溢出、整数/浮点混合类、交错切片、void 和逐位浮点传参检查。本机 Debug/ReleaseSafe 的 direct 与独立对象路径各 6/6 测试通过；32 位 Wasm 两个模块各 3/3 实际执行通过，x86/AArch64 Linux 各 20/20 编译/链接步骤通过；d701b61 的三平台 native ABI 步骤、Linux 完整任务和独立 Linux AArch64 QEMU ABI 均已通过，公开注释记录 x86_v3/arm_i8mm 命中，见 [scalar_abi.md](evidence/scalar_abi.md)。
 
-x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须有完整 flags，并与前后稳定的在线 CPU 集合逐一对应。缺失、重复、损坏或变化时不给 process 授权。本机 Debug/ReleaseSafe 各 18/18 dispatch 测试及 x86 ReleaseSafe 24/24 编译/最终 ISA 审计通过，改后 x86 实际执行待新 CI，见 [cpu_snapshot.md](evidence/cpu_snapshot.md)。
+x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须有完整 flags，并与前后稳定的在线 CPU 集合逐一对应。缺失、重复、损坏或变化时不给 process 授权。本机 Debug/ReleaseSafe 各 18/18 dispatch 测试及 x86 ReleaseSafe 24/24 编译/最终 ISA 审计通过；ab31760 的 Linux 完整 CI、原生四档实际执行与 qemu64 回退均通过，见 [cpu_snapshot.md](evidence/cpu_snapshot.md)。
+
+补齐发布归档消费路径：原版 Zig 从 URL/hash 解析到独立项目的 zig-pkg，native、baseline 与清空候选各实际验证 8,320 组输入，业务源码摘要不变；公开 GitHub 归档与本地 Git 归档各 24,960 组通过，Zig 包哈希相同。test-kernels-archive 的 2/2 步骤通过并纳入 CI/release-gate，见 [archive_package.md](evidence/archive_package.md)。各目标的构建、执行、ISA 与性能状态分列于 [platforms.md](platforms.md)；新的归档入口仍待三平台 CI。
 
 ## 实现与证据
 
@@ -64,7 +66,7 @@ x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须
 | §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、独立子集/OS 状态和四个档位实际执行通过 | 其他目标及更多低报负例 |
-| §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复，完整 processor/flags 与稳定在线集合核对及 18 项 dispatch、最终 ISA 审计通过；55b4c2d Linux 原生命中 v3/PCLMUL/SSE4.2，qemu64 保守回退 | 改后完整快照的 x86 实际执行及更多优化矩阵 |
+| §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；完整 processor/flags 与稳定在线集合核对的 18 项 dispatch、最终 ISA 审计及 ab31760 原生四档/qemu64 实际执行通过 | 更多优化矩阵与计划创建后的拓扑变化验证 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 与原生 auxv、PMULL/CRC 的 4,112 组 QEMU 实际执行及对象/最终 ISA 审计通过 | Linux 硬件吞吐与更多部署环境验证 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；SVE/RVV 待扩展 | 可伸缩专用后端与其他宿主分别验证 |
 | §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照重新探测 seal 和 x86 冷启动在线集合稳定性验证通过，见 scope_contract.md/cpu_snapshot.md | 线程绑定、VL 状态、亲和性变化与计划创建后的热插拔保证仍待实现 |
@@ -78,7 +80,7 @@ x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须
 | §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数/词向量已接入 Highway/Fearless；CRC 两种多项式接入真实 Highway，13 长度×三进程、增量校验、体积与独立 ISA 审计通过 | CRC Fearless 适配器、Huffman 对照及真实调用分布复验 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 文档行计数的真实完整 Plan 已完成独立冻结复验并拒绝默认提升，原始区间及退化验证通过 | 其他负载和部署场景复验 |
 | §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例与真实 Huffman 单版本组通过本机语义/路径、独立参考、保护页与 ISA；Windows 真实 FSE 步骤通过；本机 18 份和 x86 CI 30 份性能归档复算通过 | 完整工程集成与冻结分布复验 |
-| §8 外部包使用、CI、平台状态、可撤销优化 | 独立消费包、README 示例、三平台 CI、按入口撤销/保留单版本及部分真实平台证据已实现 | 发布归档消费路径、完整平台状态和剩余 CI 证据 |
+| §8 外部包使用、CI、平台状态、可撤销优化 | URL/hash 发布归档的独立消费、三种部署/撤销配置各 8,320 组、公开与本地归档同哈希、README、平台四类状态及原有三平台 CI 已实现 | 新归档验收入口的三平台执行及剩余平台/性能证据 |
 | 附录 原版 Zig 多对象验证程序 | 三个源文件与设计逐字一致；原版 0.16 本机 8320 输入匹配两个对象，x86 baseline/v3 交叉链接通过 | 见 appendix_proof.md；该私有程序不提供运行时准入或吞吐证据 |
 
 ## 参考与取舍

@@ -1,0 +1,82 @@
+{
+  "schema": "zev.scalar-abi-reporting-ci/1",
+  "run_id": 50939934945,
+  "head": "ab317604ba17ef26a69c425590bf1cb899dffbce",
+  "platforms": [
+    {
+      "platform": "linux",
+      "job_id": 157253216058,
+      "job_conclusion": "success",
+      "annotations": [
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+          "start_line": 63,
+          "start_column": null,
+          "end_line": 63,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "scalar_abi mode=runtime types=12 cases=15120 profiles=u8:arm_i8mm,i8:arm_i8mm,u16:arm_i8mm,i16:arm_i8mm,u32:arm_i8mm,i32:arm_i8mm,u64:arm_i8mm,i64:arm_i8mm,usize:arm_i8mm,isize:arm_i8mm,f32:arm_i8mm,f64:arm_i8mm backends=stage2_llvm id=09f14f5abae258c44d1797276355a42c07fc6da9b352ef3f90c3e1894cee2dd5",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+          "start_line": 74,
+          "start_column": null,
+          "end_line": 74,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "scalar_abi mode=runtime types=12 cases=15120 profiles=u8:x86_v3,i8:x86_v3,u16:x86_v3,i16:x86_v3,u32:x86_v3,i32:x86_v3,u64:x86_v3,i64:x86_v3,usize:x86_v3,isize:x86_v3,f32:x86_v3,f64:x86_v3 backends=stage2_llvm id=f356c5e238805ea5399a0765f8b0664dbd12ca6bb42e04073bbdd05855190860",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+          "start_line": 73,
+          "start_column": null,
+          "end_line": 73,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "scalar_abi mode=direct types=12 cases=15120 profiles=u8:base,i8:base,u16:base,i16:base,u32:base,i32:base,u64:base,i64:base,usize:base,isize:base,f32:base,f64:base backends=stage2_llvm id=10196c17df4f538b2e9c2761343c913ed96981014f8190e0f18c12dafc1c11ca",
+          "raw_details": ""
+        }
+      ]
+    },
+    {
+      "platform": "windows",
+      "job_id": 157253215767,
+      "job_conclusion": "success",
+      "annotations": [
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+          "start_line": 68,
+          "start_column": null,
+          "end_line": 68,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "scalar_abi mode=direct types=12 cases=15120 profiles=u8:base,i8:base,u16:base,i16:base,u32:base,i32:base,u64:base,i64:base,usize:base,isize:base,f32:base,f64:base backends=stage2_llvm id=d6f14a696b3a4cf5f543453490a4c1a6ddf3614a788c1e4a8cffb7e4029d84c4",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+          "start_line": 67,
+          "start_column": null,
+          "end_line": 67,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "scalar_abi mode=direct types=12 cases=15120 profiles=u8:base,i8:base,u16:base,i16:base,u32:base,i32:base,u64:base,i64:base,usize:base,isize:base,f32:base,f64:base backends=stage2_llvm id=aebf05c72b8a9a3005bca9b01411d426aaebcc225f7af373521baa27c56d41be",
+          "raw_details": ""
+        }
+      ]
+    }
+  ],
+  "scope": "all twelve type selections survive public notices; native x86 and QEMU AArch64 extras, Windows direct behavior"
+}

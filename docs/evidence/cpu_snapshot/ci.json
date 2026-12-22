@@ -1,0 +1,157 @@
+{
+  "schema": "zev.cpu-snapshot-ci/1",
+  "run_id": 50939934945,
+  "head": "ab317604ba17ef26a69c425590bf1cb899dffbce",
+  "url": "https://github.com/passchaos/zev/actions/runs/50939934945",
+  "job_id": 157253216058,
+  "job_conclusion": "success",
+  "steps": [
+    {
+      "name": "Complete scalar ABI matrix",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12,
+      "started_at": "2026-12-22T00:59:29Z",
+      "completed_at": "2026-12-22T00:59:43Z"
+    },
+    {
+      "name": "Baseline-limited and native x86 execution",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 36,
+      "started_at": "2026-12-22T01:06:20Z",
+      "completed_at": "2026-12-22T01:06:36Z"
+    },
+    {
+      "name": "Independent x86 profile execution",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 37,
+      "started_at": "2026-12-22T01:06:36Z",
+      "completed_at": "2026-12-22T01:06:51Z"
+    }
+  ],
+  "annotations": [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 78,
+      "start_column": null,
+      "end_line": 78,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profiles available=0 mode=limited id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 77,
+      "start_column": null,
+      "end_line": 77,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v4_vpopcntdq status=unavailable mode=limited id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 76,
+      "start_column": null,
+      "end_line": 76,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v4 status=unavailable mode=limited id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 75,
+      "start_column": null,
+      "end_line": 75,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v3 status=unavailable mode=limited id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 74,
+      "start_column": null,
+      "end_line": 74,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v2 status=unavailable mode=limited id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 68,
+      "start_column": null,
+      "end_line": 68,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profiles available=4 mode=native id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 67,
+      "start_column": null,
+      "end_line": 67,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v4_vpopcntdq status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 66,
+      "start_column": null,
+      "end_line": 66,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v4 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 65,
+      "start_column": null,
+      "end_line": 65,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v3 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/ab317604ba17ef26a69c425590bf1cb899dffbce/.github",
+      "start_line": 64,
+      "start_column": null,
+      "end_line": 64,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "profile=x86_v2 status=passed inputs=4112 mode=native backend=stage2_llvm calls=1 id=2a1869678198cd339395701d0f648a65b7d212426a1679d0634e717bafc82d01",
+      "raw_details": ""
+    }
+  ],
+  "scope": "real native process-scoped selection requires complete stable online CPU snapshot; four extra profiles actually execute; qemu64 rejects all forced extras; no throughput claim"
+}

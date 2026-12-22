@@ -1,0 +1,10 @@
+{
+  "schema": "zev.archive-package-sources/1",
+  "sources": {
+    "tools/check_archive_package.py": "77e0b4538ea85d24b6eaa3b68491132eb0c403dd6be6ff80cda34629b61cb052",
+    "tools/check_kernel_package.py": "9aa1de1f4b952417ed71bc80ee6dc173a5f30f836b6a8ec65d3f21df774ea6c2",
+    "src/build/tests.zig": "beacbbdf54714d3bad179bed6881b9a369c853840375129a0f8d60362284175c",
+    "build.zig": "d325d7a5938eca354e7a999149bb76102a2298a73dee12c367f1909d2108b199"
+  },
+  "scope": "archive consumer tool, templates and registered gate; local/public archive reports describe the ab31760 package snapshot"
+}
