@@ -457,8 +457,11 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     release_gate_step.dependOn(&b.top_level_steps.get("test-proof-cross").?.step);
     for ([_][]const u8{ "test-kernels", "test-scalar-abi", "test-dispatch", "test-kernels-negative", "test-kernels-import-graph-negative", "test-kernels-package", "test-kernels-archive", "test-kernels-static", "test-kernels-static-negative", "test-workloads", "test-workloads-memory" }) |name|
         release_gate_step.dependOn(&b.top_level_steps.get(name).?.step);
+    for ([_][]const u8{ "test-thread-plan", "test-thread-plan-negative", "test-thread-fork" }) |name| {
+        if (b.top_level_steps.get(name)) |entry| release_gate_step.dependOn(&entry.step);
+    }
     if ((target.result.cpu.arch == .x86_64 or target.result.cpu.arch == .aarch64) and (target.result.os.tag == .linux or target.result.os.tag == .macos)) {
-        for ([_][]const u8{ "test-kernels-audit", "test-kernels-static-audit", "test-workloads-audit" }) |name|
+        for ([_][]const u8{ "test-kernels-audit", "test-kernels-static-audit", "test-workloads-audit", "test-thread-plan-audit" }) |name|
             release_gate_step.dependOn(&b.top_level_steps.get(name).?.step);
         if ((target.result.cpu.arch == .x86_64 and target.result.os.tag == .linux) or target.result.cpu.arch == .aarch64) {
             release_gate_step.dependOn(&b.top_level_steps.get("test-hotpath").?.step);

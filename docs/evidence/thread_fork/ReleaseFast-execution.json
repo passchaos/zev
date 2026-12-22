@@ -1,0 +1,27 @@
+{
+  "schema": "zev.thread-fork/1",
+  "status": "passed",
+  "artifact_sha256": "16f6d8baf1982fccd9237abd4125ee7d05cdf442e8c1c30d26f79f858d093383",
+  "cases": [
+    {
+      "mode": "fork",
+      "exit_code": 0,
+      "output": "thread_plan fork child cached_std=fresh old_host=rejected old_plan=rejected fresh=passed id=0ab65075569c6ec16c1cdee92714c3435921ae0b3e98ebe23264ee4d2da626e3\nthread_plan fork mode=runtime stale_call=skipped parent=passed id=0ab65075569c6ec16c1cdee92714c3435921ae0b3e98ebe23264ee4d2da626e3\n"
+    },
+    {
+      "mode": "fork-direct",
+      "exit_code": 0,
+      "output": "thread_plan fork child cached_std=fresh old_host=rejected old_plan=rejected fresh=passed id=20ea60b1d26d7c6226de8da0b050a4604b7517bffe36a5ebe169e3f80971f088\nthread_plan fork mode=direct stale_call=skipped parent=passed id=20ea60b1d26d7c6226de8da0b050a4604b7517bffe36a5ebe169e3f80971f088\n"
+    },
+    {
+      "mode": "fork-bad",
+      "exit_code": 0,
+      "output": "thread_plan wrong_thread entries=0 id=0ab65075569c6ec16c1cdee92714c3435921ae0b3e98ebe23264ee4d2da626e3\nthread_plan fork mode=runtime stale_call=blocked parent=passed id=0ab65075569c6ec16c1cdee92714c3435921ae0b3e98ebe23264ee4d2da626e3\n"
+    },
+    {
+      "mode": "fork-bad-direct",
+      "exit_code": 0,
+      "output": "thread_plan wrong_thread entries=0 id=20ea60b1d26d7c6226de8da0b050a4604b7517bffe36a5ebe169e3f80971f088\nthread_plan fork mode=direct stale_call=blocked parent=passed id=20ea60b1d26d7c6226de8da0b050a4604b7517bffe36a5ebe169e3f80971f088\n"
+    }
+  ]
+}

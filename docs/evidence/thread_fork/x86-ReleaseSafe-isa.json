@@ -1,0 +1,255 @@
+{
+  "schema": "zev.audit/2",
+  "status": "passed",
+  "build_id": "74751392859d70f1b447a98ed817ffc24914938d0ee8d6b942b88a56f72ff118",
+  "build_ids": [
+    "7c34e5afd1f07f85ad377298993c653cf598bc4c8bc9b51bff48e8712df0ce3f",
+    "31182d7e9e268f95f5bcb905c5f2d33844c557d150089f1be0e66d3f8cbd0231",
+    "654431d48925d3d6847258d19af2d748a2dd39d03f4564ea28f2c21d668d51d0"
+  ],
+  "artifact_sha256": "375a57ac8c918c0e9dc91c86280c749fb71fc0d87112826464cb47d12bee4cd1",
+  "configuration": {
+    "schema": "zev.audit/2",
+    "zig": "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+    "arch": "x86_64",
+    "os": "linux",
+    "baseline_features": [
+      "64bit",
+      "cmov",
+      "cx8",
+      "fxsr",
+      "idivq_to_divl",
+      "macrofusion",
+      "mmx",
+      "nopl",
+      "slow_3ops_lea",
+      "slow_incdec",
+      "sse",
+      "sse2",
+      "vzeroupper",
+      "x87"
+    ],
+    "baseline_llvm_features": [
+      "64bit",
+      "cmov",
+      "cx8",
+      "fxsr",
+      "idivq-to-divl",
+      "macrofusion",
+      "mmx",
+      "nopl",
+      "slow-3ops-lea",
+      "slow-incdec",
+      "sse",
+      "sse2",
+      "vzeroupper",
+      "x87"
+    ],
+    "groups": [
+      {
+        "identity_symbol": "zev_build_id_b7744e8933da3da6c58af796",
+        "components": [
+          {
+            "profile": "x86_v2",
+            "features": [
+              "64bit",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "false_deps_popcnt",
+              "fast_15bytenop",
+              "fast_scalar_fsqrt",
+              "fast_shld_rotate",
+              "fxsr",
+              "idivq_to_divl",
+              "macrofusion",
+              "mmx",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow_3ops_lea",
+              "slow_unaligned_mem_32",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4_1",
+              "sse4_2",
+              "ssse3",
+              "vzeroupper",
+              "x87"
+            ],
+            "llvm_features": [
+              "64bit",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "false-deps-popcnt",
+              "fast-15bytenop",
+              "fast-scalar-fsqrt",
+              "fast-shld-rotate",
+              "fxsr",
+              "idivq-to-divl",
+              "macrofusion",
+              "mmx",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow-3ops-lea",
+              "slow-unaligned-mem-32",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4.1",
+              "sse4.2",
+              "ssse3",
+              "vzeroupper",
+              "x87"
+            ],
+            "symbols": [
+              "zev_abi1_b7744e8933da3da6c58af796_3c422c0d0da4a73b_778efef64046d169"
+            ]
+          }
+        ]
+      },
+      {
+        "identity_symbol": "zev_build_id_21a9bef2db4f4c84d9cd3f12",
+        "components": [
+          {
+            "profile": "x86_v2",
+            "features": [
+              "64bit",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "false_deps_popcnt",
+              "fast_15bytenop",
+              "fast_scalar_fsqrt",
+              "fast_shld_rotate",
+              "fxsr",
+              "idivq_to_divl",
+              "macrofusion",
+              "mmx",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow_3ops_lea",
+              "slow_unaligned_mem_32",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4_1",
+              "sse4_2",
+              "ssse3",
+              "vzeroupper",
+              "x87"
+            ],
+            "llvm_features": [
+              "64bit",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "false-deps-popcnt",
+              "fast-15bytenop",
+              "fast-scalar-fsqrt",
+              "fast-shld-rotate",
+              "fxsr",
+              "idivq-to-divl",
+              "macrofusion",
+              "mmx",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow-3ops-lea",
+              "slow-unaligned-mem-32",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4.1",
+              "sse4.2",
+              "ssse3",
+              "vzeroupper",
+              "x87"
+            ],
+            "symbols": [
+              "zev_abi1_21a9bef2db4f4c84d9cd3f12_3c422c0d0da4a73b_778efef64046d169"
+            ]
+          }
+        ]
+      },
+      {
+        "identity_symbol": "zev_build_id_46654b4228d0b0174a3350c7",
+        "components": []
+      }
+    ],
+    "optimize": "ReleaseSafe",
+    "pic": null,
+    "strip": false,
+    "lto": "none",
+    "link_gc_sections": null
+  },
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "87dcd729a09688beb0c2006e1b55925826f0d8c85943fb69a6f9cd051082722c",
+      "instructions": 42
+    },
+    {
+      "group": 1,
+      "profile": "base",
+      "sha256": "e94766573d95ae1fa1b3193602b8cb3fb1fba4a79ce40e19ae44b4ac179bf340",
+      "instructions": 42
+    },
+    {
+      "group": 2,
+      "profile": "base",
+      "sha256": "8c6e40554f62c10e465ee2c7fdf9a3e720a65fe929b12be5bb0b35103393cfdf",
+      "instructions": 42
+    },
+    {
+      "group": 0,
+      "profile": "x86_v2",
+      "sha256": "446dc5744b95ea2cf35661fa03d54f750aaca965fd02eae38d1f6a54a7a7228c",
+      "instructions": 656
+    },
+    {
+      "group": 1,
+      "profile": "x86_v2",
+      "sha256": "69e1384448abd1287be636e7d6e3eed9dc56f83cc4f5e92f3aa811f8a6fa09d0",
+      "instructions": 656
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 517,
+      "instructions": 99200
+    },
+    {
+      "group": 0,
+      "profile": "x86_v2",
+      "functions": 65,
+      "instructions": 3564
+    },
+    {
+      "group": 1,
+      "profile": "x86_v2",
+      "functions": 65,
+      "instructions": 3564
+    }
+  ],
+  "probe_guard": {
+    "xgetbv": 1,
+    "guarded_edges": 1
+  },
+  "low_report": {
+    "profile": "x86_v2",
+    "feature": "popcnt",
+    "rejected": true
+  },
+  "symbol_companion": null
+}

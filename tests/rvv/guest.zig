@@ -91,6 +91,7 @@ fn run(init: std.process.Init) !void {
     const host = plans.probe(init.io);
     const plan = try plans.resolveWith(host, .{ .pick = .available });
     const planned = try plans.resolveWith(host, .{});
+    try @import("fork_checks").check(plans, host, plan, false);
     const vector = observed.isa == .yes and observed.permission == .yes;
     if ((plan.explain(.countStarts, 1025).selected == .riscv_v) != vector) return error.IncorrectPlanAdmission;
     if (plan.explain(.countStarts, 1025).scope != .thread or plan.explain(.countStarts, 1025).rvv_control != host._evidence.rvv_control) return error.IncorrectPlanDiagnostic;

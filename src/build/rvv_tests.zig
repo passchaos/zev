@@ -24,7 +24,7 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
         .target = baseline,
         .optimize = optimize,
         .link_libc = true,
-        .imports = &.{ .{ .name = "dispatch", .module = runtime.import_table.get("dispatch").? }, .{ .name = "rvv_plan", .module = runtime } },
+        .imports = &.{ .{ .name = "dispatch", .module = runtime.import_table.get("dispatch").? }, .{ .name = "rvv_plan", .module = runtime }, .{ .name = "fork_checks", .module = b.createModule(.{ .root_source_file = b.path("tests/support/thread_fork.zig"), .target = baseline, .optimize = optimize }) } },
     }), .use_llvm = true });
     guest.lto = .none;
     b.step("rvv-guest-artifact", "Install full Linux guest RVV differential and permission-transition checks").dependOn(&b.addInstallArtifact(guest, .{}).step);

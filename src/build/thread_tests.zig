@@ -22,7 +22,7 @@ fn addFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin
         .root_source_file = b.path("tests/thread_plan/consumer.zig"),
         .target = baseline,
         .optimize = optimize,
-        .imports = &.{ .{ .name = "scoped", .module = scoped }, .{ .name = "shared", .module = shared }, .{ .name = "thread_direct", .module = direct } },
+        .imports = &.{ .{ .name = "scoped", .module = scoped }, .{ .name = "shared", .module = shared }, .{ .name = "thread_direct", .module = direct }, .{ .name = "fork_checks", .module = b.createModule(.{ .root_source_file = b.path("tests/support/thread_fork.zig"), .target = baseline, .optimize = optimize }) } },
     }), .use_llvm = true });
     b.step("thread-plan-artifact", "Install real thread-bound and process Plan behavior checks").dependOn(&b.addInstallArtifact(exe, .{}).step);
     const run = b.addSystemCommand(&.{"python3"});
@@ -30,6 +30,15 @@ fn addFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin
     run.addArg("--artifact");
     run.addFileArg(exe.getEmittedBin());
     b.step("test-thread-plan", "Verify real thread ownership and rejection before entering a kernel").dependOn(&run.step);
+    if (target.result.os.tag == .linux or target.result.os.tag == .macos) {
+        const lifecycle = b.addSystemCommand(&.{"python3"});
+        lifecycle.addFileArg(b.path("tools/check_thread_fork.py"));
+        lifecycle.addArg("--artifact");
+        lifecycle.addFileArg(exe.getEmittedBin());
+        lifecycle.addArg("--output");
+        _ = lifecycle.addOutputFileArg("thread_fork.json");
+        b.step("test-thread-fork", "Reject inherited Hosts and stale calls after fork reinitialization").dependOn(&lifecycle.step);
+    }
     b.step("test-thread-plan-audit", "Audit thread-bound and process kernel ISA boundaries").dependOn(&kernels.auditKernelGroups(b, exe, &.{ scoped, shared, direct }).step);
     const negative = b.step("test-thread-plan-negative", "Reject process and thread Host interchange at compile time");
     for (0..2) |operation| {

@@ -23,6 +23,8 @@ const count = plan.countStarts(bytes);
 
 调用方改变亲和性、向量许可或依赖的 VL 后仍须重新 probe/resolve；库不改变系统向量状态。fork 创建新的执行域，使用者须在子进程重新初始化，不能依赖旧绑定自动刷新；冷绑定检查 native id，重新 capture 会生成新 ID。热身份比较不轮询 kernel id、VL 或拓扑。因此本批不提供自动热插拔/亲和性监控，也不提供固定 VL 不变的独立保证。
 
+后续发现原版 Zig 0.16 在 Linux 缓存 TID，fork 子进程继承缓存，使原冷检查可能误收父 Host。现改为 Linux 冷路径直接读取 gettid，并增加四种真实 runtime/direct fork 生命周期及完整 RVV guest 检查；热路径保持 TLS 检查，见 [thread_fork.md](thread_fork.md)。新执行证据单独归档，旧线程报告不替代 fork 验证。
+
 本机原版 Zig 0.16.0 下，30/30 dispatch 测试通过。ReleaseSafe 的线程行为/ISA 为 36/36 步，两个 Host 类型负例为 26/26 步；ReleaseFast 为 44/44 步、30/30 dispatch。每种优化等级各核对 4,128 组输入，覆盖安全与性能分界；另一个线程可重新 probe 并调用自身 Plan，也可共享 process Plan。
 
 两个独立错误调用进程分别调用 runtime/direct 线程 Plan。自定义 panic 验证所有实际入口计数为零并退出 77；若缺少守卫或内核被调用则退出 78。因此测试实际调用，不只测试 `checkThread`。三组对象及最终程序 ISA 审计通过；process Plan 的 direct/pointer/length 最终 CFG、入口来源和 ISA 检查为 35/35 步通过，未插入线程检查。
