@@ -95,7 +95,9 @@ jobs:
       - name: Fetched archive package and optimization withdrawal
         id: fetched_archive
         timeout-minutes: 10
-        run: python tools/report_ci.py -- python tools/check_archive_package.py --zig zig --repo . --candidate zig-out/release-source --output zig-out/archive-package.json
+        run: |
+          python tools/report_ci.py -- python tools/test_release_evidence.py ReleaseEvidenceTests.test_generated_business_source_uses_lf_bytes_on_every_host
+          python tools/report_ci.py -- python tools/check_archive_package.py --zig zig --repo . --candidate zig-out/release-source --output zig-out/archive-package.json
       - name: Install ISA decoder
         run: python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
       - name: Install LLVM instruction tools
