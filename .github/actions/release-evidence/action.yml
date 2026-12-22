@@ -1,0 +1,23 @@
+name: Capture release evidence
+description: Validate this job's release configuration and upload its reports
+inputs:
+  configuration:
+    description: Matrix configuration name
+    required: true
+  steps:
+    description: Caller step outcomes as JSON
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ZEV_RELEASE_CONFIG: ${{ inputs.configuration }}
+        ZEV_RELEASE_STEPS: ${{ inputs.steps }}
+      run: python tools/release_evidence.py capture --configuration "$ZEV_RELEASE_CONFIG" --output zig-out/release-evidence/receipt.json
+    - uses: actions/upload-artifact@v4
+      with:
+        name: release-evidence-${{ inputs.configuration }}
+        path: zig-out/release-evidence/receipt.json
+        if-no-files-found: error
+        overwrite: true

@@ -31,7 +31,7 @@ Before tagging a release:
 1. Run `zig build check-release-tag -Drelease-tag=v<version>`.
 2. Create a cryptographically signed tag: `git tag -s v<version>`.
 3. Run `zig build check-signed-tag -Drelease-tag=v<version>` and confirm `git tag -v` succeeds.
-4. Run `zig build publish-gate -Doptimize=ReleaseFast -Dhighway-path=/path/to/highway -Drelease-tag=v<version>` on the release machine.
+4. Run `zig build publish-gate -Doptimize=ReleaseFast -Drelease-tag=v<version>` and confirm the tag workflow passed its [release evidence matrix](evidence/release_evidence.md).
 5. Append a `docs/benchmark-history.md` entry when the benchmark corpus, thresholds, or release baseline changes.
 6. Review `docs/highway-feature-matrix.md` and `docs/highway-gap.md` for stale status.
 

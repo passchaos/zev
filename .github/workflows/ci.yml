@@ -21,12 +21,14 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
+          use-cache: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Frozen corpus checkout identity
         run: python tools/report_ci.py -- python tools/check_corpus_checkout.py
       - name: Unit tests
+        id: unit_tests
         run: python tools/report_ci.py -- zig build test -j1 --summary all
       - name: Stock Zig multi-object appendix
         run: python tools/report_ci.py -- zig build test-proof test-proof-cross -j1 --summary all
@@ -35,21 +37,26 @@ jobs:
       - name: Native extended intrinsics and slice consumers
         run: python tools/report_ci.py -- zig build test-ops-extension test-intrinsics-examples -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
       - name: Exact interleaved layouts and consumer kernels
+        id: layouts
         run: python tools/report_ci.py -- zig build test-interleaved test-interleaved-examples test-interleaved-negative test-interleaved-evidence -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
       - name: Final NEON structure instruction arrangements
+        id: neon
         if: runner.os == 'macOS'
-        run: python tools/report_ci.py -- zig build test-interleaved-codegen test-interleaved-codegen-run -Doptimize=ReleaseSafe -Dinterleaved-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump -j1 --summary all
+        run: python tools/report_ci.py -- zig build interleaved-codegen-artifact interleaved-codegen-report test-interleaved-codegen-run -Doptimize=ReleaseSafe -Dinterleaved-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump -j1 --summary all
       - name: Kernel generation and dispatch contracts
+        id: kernel_contracts
         timeout-minutes: 10
-        run: zig build test-kernels test-dispatch test-kernels-negative test-kernels-import-graph-negative -Doptimize=ReleaseSafe --summary all -j1
+        run: zig build test-kernels test-dispatch test-kernels-negative test-kernels-import-graph-negative kernel-audit-artifacts -Doptimize=ReleaseSafe --summary all -j1
       - name: Generated object backend contracts
         run: python tools/report_ci.py -- zig build test-object-backends -Dtest-consumer-backend=llvm -Doptimize=Debug -j1 --summary all
       - name: Complete scalar ABI matrix
+        id: scalar_abi
         run: python tools/report_ci.py -- zig build test-scalar-abi -Doptimize=ReleaseSafe -j1 --summary all
       - name: Native self-hosted and LLVM object coexistence
         if: runner.os == 'Linux'
         run: python tools/report_ci.py -- zig build test-object-backends -Dtest-object-backend=self_hosted -Dtest-consumer-backend=llvm -Doptimize=Debug -j1 --summary all
       - name: Real workload contracts and immutable plan sharing
+        id: workloads
         timeout-minutes: 10
         run: python tools/report_ci.py -- zig build test-workloads test-workloads-paths test-workloads-memory -Doptimize=ReleaseSafe -j1 --summary all
       - name: Real Huffman literals and single-version contracts
@@ -59,6 +66,7 @@ jobs:
         timeout-minutes: 10
         run: zig build test-kernels-package --summary all -j1
       - name: Fetched archive package and optimization withdrawal
+        id: fetched_archive
         timeout-minutes: 10
         run: python tools/report_ci.py -- zig build test-kernels-archive -j1 --summary all
       - name: Install ISA decoder
@@ -75,12 +83,14 @@ jobs:
           python tools/test_report_ci.py
           python tools/test_hotpath.py
       - name: Release Plan hot paths without counters
+        id: hotpath
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-hotpath test-hotpath-audit -Doptimize=ReleaseSafe -Dhotpath-python=python -j1 --summary all
       - name: x86 self-hosted release Plan hot paths
         if: runner.os == 'Linux'
         run: python tools/report_ci.py -- zig build test-hotpath test-hotpath-audit -Doptimize=ReleaseSafe -Dhotpath-python=python -Dhotpath-consumer-backend=self_hosted -j1 --summary all
       - name: Kernel objects and linked ISA audit
+        id: linked_isa
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-kernels-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
       - name: Generated object backend ISA audit
@@ -106,15 +116,18 @@ jobs:
           path: zig-out/huffman-evidence/
           if-no-files-found: ignore
       - name: Static kernel library instances
+        id: static_libraries
         run: python tools/report_ci.py -- zig build test-kernels-static test-kernels-static-negative -Doptimize=ReleaseSafe -j1 --summary all
       - name: Static kernel library ISA audit
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-kernels-static-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
       - name: Stripped static kernels
+        id: stripped
         if: runner.os != 'Windows'
         timeout-minutes: 10
         run: python tools/report_ci.py -- zig build test-kernels-static-strip -Doptimize=ReleaseFast -Dkernel-lto=none -Daudit-python=python -j1 --summary all
       - name: Static kernels with consumer LTO
+        id: lto
         if: runner.os == 'Linux'
         timeout-minutes: 10
         run: |
@@ -141,17 +154,20 @@ jobs:
           curl -sSf https://wasmtime.dev/install.sh | bash
           echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
       - name: WASM/WASI run-on-target tests
+        id: wasm
         if: runner.os == 'Linux'
-        run: python tools/report_ci.py -- zig build test-wasm -Dwasm-runner=wasmtime -j1 --summary all
+        run: python tools/report_ci.py -- zig build test-wasm wasm-artifacts -Dwasm-runner=wasmtime -j1 --summary all
       - name: Install QEMU user-mode
         if: runner.os == 'Linux'
         run: |
           python tools/report_ci.py -- sudo apt-get update
           python tools/report_ci.py -- sudo apt-get install -y qemu-user
       - name: Linux QEMU run-on-target tests
+        id: qemu
         if: runner.os == 'Linux'
         run: python tools/report_ci.py -- zig build test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 -j1 --summary all
       - name: Baseline-limited and native x86 execution
+        id: restricted
         if: runner.os == 'Linux'
         timeout-minutes: 10
         run: |
@@ -159,6 +175,7 @@ jobs:
           python tools/report_ci.py -- zig-out/bin/zev-restricted-execution native
           python tools/report_ci.py -- qemu-x86_64 -cpu qemu64 zig-out/bin/zev-restricted-execution limited
       - name: Independent x86 profile execution
+        id: profiles
         if: runner.os == 'Linux' && !cancelled()
         timeout-minutes: 10
         run: |
@@ -166,18 +183,21 @@ jobs:
           python tools/report_ci.py -- zig-out/bin/zev-profile-execution native
           python tools/report_ci.py -- qemu-x86_64 -cpu qemu64 zig-out/bin/zev-profile-execution limited
       - name: Linux AArch64 HWCAP and specialized execution
+        id: arm_exec
         if: runner.os == 'Linux' && !cancelled()
         timeout-minutes: 10
         run: |
           python tools/report_ci.py -- zig build arm-linux-execution-artifact arm-linux-execution-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
           python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/bin/zev-arm-linux-execution
       - name: Linux AArch64 scalar ABI execution
+        id: arm_abi
         if: runner.os == 'Linux' && !cancelled()
         shell: bash
         run: |
           python tools/report_ci.py -- zig build scalar-abi-artifacts -Dtarget=aarch64-linux-musl -Doptimize=ReleaseSafe -j1 --summary all
           python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/bin/zev-scalar-abi-1
       - name: Linux AArch64 release Plan hot paths
+        id: arm_hotpath
         if: runner.os == 'Linux' && !cancelled()
         shell: bash
         run: |
@@ -187,6 +207,10 @@ jobs:
         run: python tools/report_ci.py -- zig build check-release-tag "-Drelease-tag=v0.1.0"
       - name: Signed tag diagnostic smoke check
         run: python tools/report_ci.py -- zig build check-signed-tag "-Drelease-tag=v0.1.0" "-Dsigned-tag-mode=diagnose"
+      - uses: ./.github/actions/release-evidence
+        with:
+          configuration: native-${{ matrix.os }}
+          steps: ${{ toJSON(steps) }}
 
   sve:
     runs-on: ubuntu-latest
@@ -200,6 +224,7 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
+          use-cache: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -209,8 +234,10 @@ jobs:
           python tools/report_ci.py -- sudo apt-get install -y qemu-user llvm clang
           python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
       - name: Compile SVE and audit baseline isolation
+        id: compile_audit
         run: python tools/report_ci.py -- zig build sve-execution-artifact sve-execution-audit test-sve-negative -Doptimize=${{ matrix.optimize }} -Daudit-python=python -j1 --summary all
       - name: Execute multiple SVE lengths and absent capability
+        id: execute
         run: python tools/report_ci.py -- python tools/check_sve_execution.py --artifact zig-out/bin/zev-sve-execution --output zig-out/sve-evidence/execution.json
       - name: Archive SVE target evidence
         if: always()
@@ -223,6 +250,10 @@ jobs:
             .zig-cache/o/*/instruction_audit.json
           include-hidden-files: true
           if-no-files-found: warn
+      - uses: ./.github/actions/release-evidence
+        with:
+          configuration: sve-${{ matrix.optimize }}
+          steps: ${{ toJSON(steps) }}
 
   rvv-foundation:
     runs-on: ubuntu-latest
@@ -236,6 +267,7 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
+          use-cache: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -249,8 +281,10 @@ jobs:
           python tools/report_ci.py -- python tools/test_rvv_audit.py
           python tools/report_ci.py -- python tools/test_disassembly_bounds.py
       - name: Compile RVV object and real thread state fixture
+        id: compile_audit
         run: python tools/report_ci.py -- zig build rvv-intrinsics-artifact rvv-intrinsics-audit test-rvv-negative rvv-state-artifact -Doptimize=${{ matrix.optimize }} -Drvv-objdump=llvm-objdump -j1 --summary all
       - name: RISC-V actual HWCAP and thread control observations
+        id: execute
         run: python tools/report_ci.py -- python tools/check_rvv_state_execution.py --artifact zig-out/bin/zev-rvv-state --output zig-out/rvv-evidence/state.json
       - name: Archive RVV foundation evidence
         if: always()
@@ -264,6 +298,10 @@ jobs:
             .zig-cache/o/*/rvv_object_audit.json
           include-hidden-files: true
           if-no-files-found: warn
+      - uses: ./.github/actions/release-evidence
+        with:
+          configuration: rvv-foundation-${{ matrix.optimize }}
+          steps: ${{ toJSON(steps) }}
 
   thread-plan:
     timeout-minutes: 15
@@ -278,18 +316,25 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
+          use-cache: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Real thread ownership and zero-entry rejection
-        run: python tools/report_ci.py -- zig build test-thread-plan test-thread-plan-negative test-dispatch thread-plan-artifact -Doptimize=${{ matrix.optimize }} -j1 --summary all
+        id: ownership
+        run: |
+          python tools/report_ci.py -- zig build test-thread-plan-negative test-dispatch thread-plan-artifact -Doptimize=${{ matrix.optimize }} -j1 --summary all
+          python tools/report_ci.py -- python tools/check_thread_plan.py --artifact zig-out/bin/zev-thread-plan${{ runner.os == 'Windows' && '.exe' || '' }} --output zig-out/thread-plan/execution.json
       - name: Fork execution domain and stale Plan rejection
+        id: fork
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- python tools/check_thread_fork.py --artifact zig-out/bin/zev-thread-plan --output zig-out/thread-fork/execution.json
       - name: Real Linux affinity transitions and changed topology rejection
+        id: affinity
         if: runner.os == 'Linux' && runner.arch == 'X64'
         run: python tools/report_ci.py -- python tools/check_thread_affinity.py --artifact zig-out/bin/zev-thread-plan --output zig-out/thread-affinity/execution.json
       - name: Native thread migration during real probe I/O
+        id: migration
         if: runner.os != 'Windows'
         run: |
           python tools/report_ci.py -- zig build thread-migration-artifact -Doptimize=${{ matrix.optimize }} -j1 --summary all
@@ -301,6 +346,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y llvm clang
       - name: Thread Plan final ISA isolation
+        id: thread_isa
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-thread-plan-audit test-thread-migration-audit -Doptimize=${{ matrix.optimize }} -Daudit-python=python -j1 --summary all
       - name: Archive thread Plan evidence
@@ -310,14 +356,18 @@ jobs:
           name: thread-plan-${{ matrix.os }}-${{ matrix.optimize }}
           path: |
             zig-out/bin/zev-thread-plan*
+            zig-out/thread-plan/
             zig-out/thread-fork/
             zig-out/thread-affinity/
             zig-out/thread-migration/
             zig-out/bin/zev-thread-migration*
-            .zig-cache/o/*/thread_fork.json
             .zig-cache/o/*/instruction_audit.json
           include-hidden-files: true
           if-no-files-found: warn
+      - uses: ./.github/actions/release-evidence
+        with:
+          configuration: thread-${{ matrix.os }}-${{ matrix.optimize }}
+          steps: ${{ toJSON(steps) }}
 
   x86-hotplug-guest:
     runs-on: ubuntu-latest
@@ -331,6 +381,7 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
+          use-cache: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -340,8 +391,10 @@ jobs:
           python tools/report_ci.py -- sudo apt-get install -y qemu-system-x86 libarchive-tools llvm
           python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
       - name: Build and audit generated hotplug Plans
+        id: compile_audit
         run: python tools/report_ci.py -- zig build x86-hotplug-guest-artifact test-x86-hotplug-guest-audit -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=${{ matrix.optimize }} -Daudit-objdump=llvm-objdump -Daudit-python=python -j1 --summary all
       - name: Execute Linux CPU hotplug while probing
+        id: execute
         run: |
           python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --arch x86_64 --artifact zig-out/bin/zev-x86-hotplug-guest --output zig-out/x86-hotplug/initramfs.gz
           python tools/report_ci.py -- python tools/check_x86_hotplug_guest.py --artifact zig-out/bin/zev-x86-hotplug-guest --initramfs zig-out/x86-hotplug/initramfs.gz --output zig-out/x86-hotplug/execution.json
@@ -357,6 +410,10 @@ jobs:
             .zig-cache/o/*/instruction_audit.json
           include-hidden-files: true
           if-no-files-found: warn
+      - uses: ./.github/actions/release-evidence
+        with:
+          configuration: x86-hotplug-${{ matrix.optimize }}
+          steps: ${{ toJSON(steps) }}
 
   rvv-guest:
     runs-on: ubuntu-latest
@@ -370,6 +427,7 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
+          use-cache: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -381,6 +439,7 @@ jobs:
       - name: Prepare checksum-pinned stock Linux kernel
         run: python tools/report_ci.py -- python tools/prepare_rvv_kernel.py --output zig-out/rvv-guest/kernel
       - name: Compile baseline guest and separate RVV object
+        id: compile_audit
         run: |
           python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
           python tools/report_ci.py -- python tools/test_riscv_flow.py
@@ -388,8 +447,10 @@ jobs:
       - name: Prepare deterministic guest initramfs
         run: python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --artifact zig-out/bin/zev-rvv-guest --output zig-out/rvv-guest/initramfs.gz
       - name: Execute real Linux permission and RVV kernels
+        id: execute
         run: python tools/report_ci.py -- python tools/check_rvv_guest.py --kernel-directory zig-out/rvv-guest/kernel --initramfs zig-out/rvv-guest/initramfs.gz --output zig-out/rvv-guest/execution.json
       - name: Compile and execute actual probe I/O migration in Linux
+        id: migration
         run: |
           python tools/report_ci.py -- zig build thread-migration-guest-artifact test-thread-migration-guest-audit -Doptimize=${{ matrix.optimize }} -Daudit-objdump=llvm-objdump -Daudit-python=python -j1 --summary all
           python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --artifact zig-out/bin/zev-thread-migration-guest --output zig-out/rvv-guest/migration/initramfs.gz
@@ -407,9 +468,40 @@ jobs:
             .zig-cache/o/*/instruction_audit.json
           include-hidden-files: true
           if-no-files-found: warn
+      - uses: ./.github/actions/release-evidence
+        with:
+          configuration: rvv-guest-${{ matrix.optimize }}
+          steps: ${{ toJSON(steps) }}
+
+  release-evidence:
+    runs-on: ubuntu-latest
+    needs: [test, thread-plan, sve, rvv-foundation, x86-hotplug-guest, rvv-guest]
+    if: ${{ !cancelled() }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test release evidence validation
+        run: python tools/test_release_evidence.py
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-evidence-*
+          path: zig-out/release-receipts
+      - name: Verify same-commit execution and ISA evidence
+        env:
+          ZEV_RELEASE_NEEDS: ${{ toJSON(needs) }}
+        run: python tools/report_ci.py -- python tools/release_evidence.py verify --directory zig-out/release-receipts --output zig-out/release-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release-evidence
+          path: zig-out/release-evidence.json
+          if-no-files-found: error
+          overwrite: true
 
   benchmark-gate:
     runs-on: ubuntu-latest
+    needs: release-evidence
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     env:
       RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.1.0' }}
@@ -442,7 +534,8 @@ jobs:
           curl -sSf https://wasmtime.dev/install.sh | bash
           echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
       - name: Release gate
-        run: python tools/report_ci.py -- zig build release-gate -Doptimize=ReleaseFast -Daudit-python=python -Drelease-tag=${RELEASE_TAG} -j1 --summary all
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: python tools/report_ci.py -- zig build release-gate -Doptimize=ReleaseFast -Daudit-python=python "-Drelease-tag=${RELEASE_TAG}" -j1 --summary all
       - name: Signed release tag verification
         if: startsWith(github.ref, 'refs/tags/v')
-        run: zig build check-signed-tag -Drelease-tag=${RELEASE_TAG}
+        run: python tools/report_ci.py -- zig build publish-gate -Doptimize=ReleaseFast -Daudit-python=python "-Drelease-tag=${RELEASE_TAG}" -j1 --summary all
