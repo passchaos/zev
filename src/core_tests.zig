@@ -1,5 +1,36 @@
 const std = @import("std");
 const z = @import("root.zig");
+
+noinline fn checkIntegerExtrema(comptime T: type) !void {
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    var words: [165]T = undefined;
+    for (&words, 0..) |*word, i| word.* = @bitCast(@as(U, @truncate(@as(u64, i) *% 0x9e37_79b9_21a3_cdef)));
+    words[164] = std.math.maxInt(T);
+    words[163] = std.math.minInt(T);
+    std.mem.doNotOptimizeAway(&words);
+    for (0..4) |offset| {
+        try std.testing.expect(z.minMaxInt(T, words[offset..][0..0]) == null);
+        for (1..words.len - offset + 1) |len| {
+            const src = words[offset..][0..len];
+            var minimum = src[0];
+            var maximum = minimum;
+            for (src[1..]) |value| {
+                minimum = @min(minimum, value);
+                maximum = @max(maximum, value);
+            }
+            const extrema = z.minMaxInt(T, src).?;
+            try std.testing.expectEqual(minimum, extrema.minimum);
+            try std.testing.expectEqual(maximum, extrema.maximum);
+        }
+    }
+}
+
+test "integer extrema match a single scalar pass for every boundary length" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| try checkIntegerExtrema(T);
+    const known = comptime z.minMaxInt(i32, &.{ 4, -2, 3, -1, 1, 0, 8, 9, -40 }).?;
+    try std.testing.expectEqual(@as(i32, -40), known.minimum);
+    try std.testing.expectEqual(@as(i32, 9), known.maximum);
+}
 const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const slices = std.testing.expectEqualSlices;

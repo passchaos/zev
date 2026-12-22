@@ -64,6 +64,8 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 
 浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。
 
+`minMaxInt(T, src)` 在一次遍历中返回整数切片的 `{ minimum, maximum }`，空切片返回 `null`。接受有符号和无符号的 8、16、32、64 位元素以及仅按元素对齐的输入，无需尾部填充。参见 [Highway 对照与 AVIF 消费证据](docs/evidence/integer_extrema.md)。
+
 ## 构建与选择内核
 
 消费包在 `build.zig` 中导入 Zev 的构建 API，并声明公开签名：

@@ -1,0 +1,33 @@
+diff --git a/examples/bench_avif_i420_real.zig b/examples/bench_avif_i420_real.zig
+index 2dd839e0a599fa340c0303cf860cdd211e7cd583..776bffe6179a760301bd7f13fa8da785c5fa00f7 100644
+--- a/examples/bench_avif_i420_real.zig
++++ b/examples/bench_avif_i420_real.zig
+@@ -4,0 +5 @@ const harnessz = @import("harnessz");
++const extrema_trial = imx.avifExtremaTrial;
+@@ -30,0 +32,4 @@ pub fn main(init: std.process.Init) !void {
++    const extrema_mode = if (args.next()) |name|
++        std.meta.stringToEnum(extrema_trial.Mode, name) orelse return error.InvalidExtremaMode
++    else
++        .scalar;
+@@ -31,0 +37 @@ pub fn main(init: std.process.Init) !void {
++    extrema_trial.setMode(extrema_mode);
+@@ -44,0 +51 @@ pub fn main(init: std.process.Init) !void {
++    extrema_trial.beginAudit();
+@@ -45,0 +53 @@ pub fn main(init: std.process.Init) !void {
++    const into_extrema = extrema_trial.endAudit();
+@@ -50,0 +59 @@ pub fn main(init: std.process.Init) !void {
++        extrema_trial.beginAudit();
+@@ -51,0 +61 @@ pub fn main(init: std.process.Init) !void {
++        const extrema = extrema_trial.endAudit();
+@@ -56,0 +67 @@ pub fn main(init: std.process.Init) !void {
++            .extrema = extrema,
+@@ -87,0 +99,3 @@ pub fn main(init: std.process.Init) !void {
++        .extrema_mode = @tagName(extrema_mode),
++        .into_extrema = into_extrema,
++        .owned_extrema = owned.extrema,
+diff --git a/src/root.zig b/src/root.zig
+index 052c204cffc060e08071a0c334ef6d8e825470e1..78aeee8d9921a634ed81edf13c19393c900a22e2 100644
+--- a/src/root.zig
++++ b/src/root.zig
+@@ -49869,0 +49870 @@ pub const i420AuditBlocks = &@import("kernels/color/yuv420_rgba8.zig").audited_b
++pub const avifExtremaTrial = @import("meridian_av1").extrema_trial;
