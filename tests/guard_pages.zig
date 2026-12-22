@@ -275,6 +275,57 @@ test "AVX2 compressStore writes only its stable 32-lane prefix" {
     }
 }
 
+test "expandLoad reads only its dense prefix at protected pages" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 3, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const live = mapping[page..][0..page];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }));
+
+    inline for (.{ u8, u64 }) |T| {
+        const cells: []T = @ptrCast(@alignCast(mapping));
+        const page_elements = page / @sizeOf(T);
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |lanes| {
+            if (lanes <= 8) {
+                for (0..(@as(usize, 1) << lanes)) |bits| {
+                    try checkExpandLoadEdges(T, lanes, cells, page_elements, bits);
+                }
+            } else {
+                const all: u64 = std.math.maxInt(@Int(.unsigned, lanes));
+                const high = @as(u64, 1) << (lanes - 1);
+                for ([_]u64{ 0, 1, high, high | 1, 0xf00f_9669_c33c_a55a & all, all - 1, all }) |bits| {
+                    try checkExpandLoadEdges(T, lanes, cells, page_elements, bits);
+                }
+            }
+        }
+    }
+}
+
+fn checkExpandLoadEdges(comptime T: type, comptime lanes: usize, cells: []T, page: usize, bits: u64) !void {
+    const D = z.Block(T, .{ .fixed = lanes });
+    var dense: [lanes]T = undefined;
+    for (&dense, 0..) |*v, i| v.* = @intCast(128 + i);
+    const count: usize = @popCount(bits);
+    const first = cells[page..][0..count];
+    const last = cells[2 * page - count ..][0..count];
+    @memcpy(first, dense[0..count]);
+    @memcpy(last, dense[0..count]);
+    // The declared suffix extends into the protected page. An empty mask makes it entirely unreadable.
+    const protected_suffix = cells[2 * page - count ..][0..lanes];
+    const fill: T = 97;
+    var expected: [lanes]T = @splat(fill);
+    for (&expected, 0..) |*value, lane| {
+        const bit = @as(u64, 1) << @intCast(lane);
+        if (bits & bit != 0) value.* = dense[@popCount(bits & (bit - 1))];
+    }
+    for ([_][]const T{ first, last, protected_suffix }) |src| {
+        std.mem.doNotOptimizeAway(src.ptr);
+        const actual: [lanes]T = D.expandLoad(src, D.Mask.fromBits(bits), fill);
+        try std.testing.expectEqualSlices(T, &expected, &actual);
+    }
+}
+
 fn removeSpace(comptime D: type, value: D.V) D.Mask {
     return D.ne(value, D.splat(' '));
 }

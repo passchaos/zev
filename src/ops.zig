@@ -244,10 +244,22 @@ pub fn Of(comptime D: type) type {
         pub inline fn expand(mask: D.Mask, compacted: V, fill: T) V {
             const selected: [N]bool = mask.lanes;
             const values: [N]T = compacted;
+            return expandSelected(selected, values, fill);
+        }
+
+        /// Reads the first mask.count() elements into selected lanes in lane order.
+        /// The source must contain that many readable elements. Unselected lanes
+        /// receive fill. Source and fill bit patterns are preserved.
+        /// An empty mask performs no source access.
+        pub inline fn expandLoad(src: []const T, mask: D.Mask, fill: T) V {
+            return expandSelected(mask.lanes, src, fill);
+        }
+
+        inline fn expandSelected(selected: [N]bool, src: anytype, fill: T) V {
             var result: [N]T = @splat(fill);
             var read: usize = 0;
             for (0..N) |i| if (selected[i]) {
-                result[i] = values[read];
+                result[i] = src[read];
                 read += 1;
             };
             return result;

@@ -35,6 +35,50 @@ test "compress expand preserve order signed zeros and NaN payload bits" {
     try std.testing.expectEqualSlices(u32, &.{ 0x80000000, 0, 0x7fc12345, 0 }, &restored_bits);
 }
 
+test "expandLoad matches scalar lane ranks for every element type and width" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try verifyExpandLoad(T, n);
+    }
+}
+
+noinline fn verifyExpandLoad(comptime T: type, comptime n: usize) !void {
+    const D = z.Block(T, .{ .fixed = n });
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
+    const sign_bit = @as(Bits, 1) << (@bitSizeOf(T) - 1);
+    const second_bits: Bits = switch (T) {
+        f32 => 0x7fc1_2345,
+        f64 => 0x7ff8_0000_0001_2345,
+        else => std.math.maxInt(Bits),
+    };
+    const fill_bits: Bits = switch (T) {
+        f32 => 0xffc5_4321,
+        f64 => 0xfff8_0000_0005_4321,
+        else => std.math.maxInt(Bits) / 3,
+    };
+    var src_bits: [n]Bits = undefined;
+    for (&src_bits, 0..) |*value, i| {
+        value.* = switch (i) {
+            0 => sign_bit,
+            1 => second_bits,
+            else => @truncate(@as(u64, i) *% 0x9e37_79b9_21a3_cdef),
+        };
+    }
+    const src: [n]T = @bitCast(src_bits);
+    const all = std.math.maxInt(@Int(.unsigned, n));
+    const highest = @as(u64, 1) << (n - 1);
+    for ([_]u64{ 0, 1, highest, 0xa55a_c33c_9669_f005 & all, all }) |bits| {
+        const count: usize = @popCount(bits);
+        var expected: [n]Bits = undefined;
+        for (&expected, 0..) |*value, lane| {
+            const bit = @as(u64, 1) << @intCast(lane);
+            const rank: usize = @popCount(bits & (bit - 1));
+            value.* = if (bits & bit != 0) src_bits[rank] else fill_bits;
+        }
+        const actual: [n]Bits = @bitCast(D.expandLoad(src[0..count], D.Mask.fromBits(bits), @bitCast(fill_bits)));
+        try std.testing.expectEqualSlices(Bits, &expected, &actual);
+    }
+}
+
 test "integer builtins and rotations match scalar bit semantics for every type" {
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
         inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try verifyIntegerWidth(T, n);
