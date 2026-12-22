@@ -105,6 +105,13 @@ def run(args, root, repo):
         "late_hit_zero_capacity": (b" " * 1023 + b"x", 0),
         "late_hit_with_capacity": (b" " * 997 + b"x" + mixed[:155], 128),
     }
+    if args.short_capacities:
+        for length in range(2, 8):
+            cases[f"short_one_late_{length}"] = (b" " * (length - 1) + b"x", 1)
+            cases[f"short_two_late_{length}"] = (b" " * (length - 2) + b"xY", 1)
+            cases[f"short_two_apart_{length}"] = (b"x" + b" " * (length - 2) + b"Y", 1)
+        for length in range(5, 8):
+            cases[f"short_capacity_two_{length}"] = (b"xy zw t"[:length], 2)
     raw, results = [], {}
     for name, (data, capacity) in cases.items():
         text = root / "text"
@@ -148,7 +155,7 @@ def run(args, root, repo):
         "vort": VORT, "highway": highway,
         "vort_inputs": {path: sha(data) for path, data in sources.items()},
         "source_sha256": {path: sha((repo / path).read_bytes()) for path in (
-            "src/ops/compact_neon.zig", "src/ops/compact_x86.zig", "src/ops/compact_bytes.zig", "src/block.zig", "src/mask.zig", "src/algorithms.zig", "tools/benchmark_byte_filter.py",
+            "src/ops/compact_neon.zig", "src/ops/compact_x86.zig", "src/ops/compact_bytes.zig", "src/block.zig", "src/mask.zig", "src/algorithms.zig", "src/intrinsics/x86_avx2.zig", "tools/benchmark_byte_filter.py",
             "bench/byte_filter/main.zig", "bench/byte_filter/highway.cc")},
         "compilation_seconds": build_seconds, "builds": builds,
         "artifact_sha256": sha(binary.read_bytes()), "artifact_text_bytes": text_bytes,
@@ -168,6 +175,7 @@ def main():
     parser.add_argument("--cxx")
     parser.add_argument("--zev-before", default=ZEV_BEFORE)
     parser.add_argument("--aa", action="store_true", help="repeat the same Zev baseline as a separate timed label on x86")
+    parser.add_argument("--short-capacities", action="store_true", help="also measure sparse and late matches with one or two output slots")
     args = parser.parse_args()
     host = (platform.system(), platform.machine())
     if host == ("Linux", "x86_64"):

@@ -1,3 +1,4 @@
+const std = @import("std");
 const blocks = @import("block.zig");
 const memory = @import("memory.zig");
 
@@ -94,10 +95,10 @@ inline fn firstKeptInBatches(comptime T: type, src: []const T, comptime predicat
 }
 
 inline fn filterBytesX86(comptime T: type, comptime lanes: usize, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
-    // With one output slot, a tiny scalar scan can stop on the second match.
-    if (src.len < 8 and (src.len < 4 or dst.len == 1)) {
-        if (src.len == 1) return filterOneByteX86(T, src[0], dst, predicate);
-        return filterScalarBytesX86(T, src, dst, predicate, 0, 0);
+    if (src.len < 8) {
+        if (src.len <= 1)
+            return if (src.len == 0) .{ .consumed = 0, .written = 0 } else filterOneByteX86(T, src[0], dst, predicate);
+        return if (src.len >= 4) filterShortBytesX86(T, 4, src, dst, predicate) else filterShortBytesX86(T, 2, src, dst, predicate);
     }
     if (lanes == 32 and src.len >= 128) {
         @branchHint(.unlikely);
@@ -128,38 +129,44 @@ noinline fn filterLongBytesX86(comptime T: type, src: []const T, dst: []T, compt
     return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
 }
 
-inline fn filterShortBytesX86(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
+inline fn filterShortBytesX86(comptime T: type, comptime width: usize, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
     const x86 = @import("ops/compact_x86.zig");
     const D = blocks.Block(T, .{ .fixed = 16 });
-    const values = x86.loadShort(T, src);
-    const selected = x86.maskBits(D.N, predicate(D, values).lanes);
+    const values = x86.loadShort(T, width, src);
+    const head_mask: u32 = (1 << width) - 1;
+    const tail_mask = head_mask << width;
+    const full_mask = head_mask | tail_mask;
+    const selected = x86.maskBits(D.N, predicate(D, values).lanes) & full_mask;
     if (selected == 0) return .{ .consumed = src.len, .written = 0 };
-    if (selected == 0xffff) {
+    if (selected == full_mask) {
         const count = @min(src.len, dst.len);
         x86.copyPartialBlock(T, 8, dst[0..count], src);
         return .{ .consumed = count, .written = count };
     }
 
-    const active = (@as(u32, 1) << @as(u5, @intCast(src.len))) - 1;
-    // Padding duplicates lane zero, so a nonempty selection has an active bit.
-    var kept = selected & active;
-    const first: usize = @ctz(kept);
-    if (dst.len == 0) return .{ .consumed = first, .written = 0 };
-    const after_first = kept & (kept - 1);
-    if (after_first == 0 or dst.len == 1) {
+    const overlap: u5 = @intCast(2 * width - src.len);
+    if (dst.len <= 1) {
+        const kept = (selected & head_mask) | ((selected >> overlap) & tail_mask);
+        const first: usize = @ctz(kept);
+        if (dst.len == 0) return .{ .consumed = first, .written = 0 };
         dst[0] = src[first];
-        return .{ .consumed = if (after_first == 0) src.len else @ctz(after_first), .written = 1 };
+        const after_first = kept & (kept - 1);
+        return .{ .consumed = @min(src.len, @ctz(after_first)), .written = 1 };
     }
 
+    // Keep original lane positions for compaction, discarding the repeated bytes.
+    const physical: u8 = @truncate(selected & (head_mask | (tail_mask << overlap)));
+    const control = @import("ops/compact_bytes.zig").permutations[physical];
+    const count: usize = @popCount(physical);
+    const written = @min(count, dst.len);
     var consumed = src.len;
-    if (@popCount(kept) > dst.len) {
-        var remaining = kept;
-        for (0..dst.len) |_| remaining &= remaining - 1;
-        consumed = @ctz(remaining);
-        kept ^= remaining;
+    if (written != count) {
+        // The first index beyond the writable prefix is the next input to retry.
+        const next: usize = @as(u8, @truncate(control >> @as(u6, @intCast(8 * written))));
+        consumed = if (next < width) next else next - overlap;
     }
     const low = @shuffle(T, values, undefined, [8]i32{ 0, 1, 2, 3, 4, 5, 6, 7 });
-    const written = x86.tryStoreBits(T, 8, dst, kept, low) orelse unreachable;
+    x86.storeSelected8(T, dst[0..written], control, low);
     return .{ .consumed = consumed, .written = written };
 }
 
@@ -177,11 +184,16 @@ inline fn filterBlocksX86(
     inline for (.{ 32, 16, 8 }) |width| {
         if (comptime width <= lanes) {
             const D = blocks.Block(T, .{ .fixed = width });
+            const P = blocks.Block(T, .{ .fixed = @max(width, 16) });
+            const full_mask: u32 = std.math.maxInt(@Int(.unsigned, width));
             while (src.len - consumed >= width) : (consumed += width) {
                 const values = D.load(src[consumed..]);
-                const mask = predicate(D, values);
-                const count = x86.tryStore(T, width, dst[written..], mask.lanes, values) orelse {
-                    if (copy_partial and mask.all()) {
+                // Repeat the eight input bytes before the predicate so the
+                // low movemask needs no vector padding or repacking.
+                const input = if (comptime width == 8) std.simd.repeat(P.N, values) else values;
+                const bits = x86.maskBits(P.N, predicate(P, input).lanes) & full_mask;
+                const count = x86.tryStoreBits(T, width, dst[written..], bits, values) orelse {
+                    if (copy_partial and bits == full_mask) {
                         // Every byte in the block is selected. The first unwritten byte follows the copy.
                         const tail = dst[written..];
                         x86.copyPartialBlock(T, width, tail, src[consumed..]);
@@ -200,8 +212,11 @@ inline fn filterBlocksX86(
         const tail = filterOneByteX86(T, src[consumed], dst[written..], predicate);
         return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
     }
-    if (remaining >= 4 and remaining < 8) {
-        const tail = filterShortBytesX86(T, src[consumed..], dst[written..], predicate);
+    if (remaining < 8) {
+        const tail = if (remaining >= 4)
+            filterShortBytesX86(T, 4, src[consumed..], dst[written..], predicate)
+        else
+            filterShortBytesX86(T, 2, src[consumed..], dst[written..], predicate);
         return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
     }
     return filterScalarBytesX86(T, src, dst, predicate, consumed, written);
@@ -240,7 +255,6 @@ inline fn filterScalarBytesX86(
 /// Stable resumable filtering. src and dst must not overlap.
 /// Stops before the first matching element which cannot fit, including with empty dst.
 pub fn filterInto(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
-    const std = @import("std");
     const x86 = @import("ops/compact_x86.zig");
     std.debug.assert(memory.disjoint(T, src, dst));
     const D = blocks.Block(T, .native);
