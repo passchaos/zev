@@ -54,13 +54,16 @@ static void Extrema(D d, const T* data, size_t length, T* result) {
 template <typename T, size_t Width>
 static void ShortExtrema(const T* data, size_t length, T* result) {
   const hn::FixedTag<T, Width> d;
-  // Width <= length < 2 * Width, so two exact loads cover the input.
+  // Width <= length <= 2 * Width, so two exact loads cover the input.
   const auto first = hn::LoadU(d, data);
   const auto last = hn::LoadU(d, data + length - Width);
   if constexpr (sizeof(T) == 1 && Width == 8) {
     const hn::Rebind<hwy::MakeWide<T>, decltype(d)> wide;
     result[0] = static_cast<T>(hn::ReduceMin(wide, hn::PromoteTo(wide, hn::Min(first, last))));
     result[1] = static_cast<T>(hn::ReduceMax(wide, hn::PromoteTo(wide, hn::Max(first, last))));
+  } else if constexpr (sizeof(T) == 2 && Width == 8) {
+    result[0] = hn::ReduceMin(d, hn::Min(first, last));
+    result[1] = hn::ReduceMax(d, hn::Max(first, last));
   } else {
     const hn::FixedTag<T, 2 * Width> joined;
     const auto values = hn::Combine(joined, last, first);
@@ -79,6 +82,9 @@ static void ShortExtrema(const T* data, size_t length, T* result) {
 template <typename T, size_t Accumulators>
 static void CompareExtrema(const T* data, size_t length, T* result) {
   const hn::ScalableTag<T> d;
+  if constexpr (Accumulators == 2 && sizeof(T) == 2) {
+    if (length == 16) return ShortExtrema<T, 8>(data, length, result);
+  }
   if (length >= hn::Lanes(d)) return Extrema<T, Accumulators>(d, data, length, result);
   constexpr size_t lanes128 = 16 / sizeof(T);
   if constexpr (Accumulators == 2 && lanes128 >= 8) {

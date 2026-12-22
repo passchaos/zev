@@ -33,10 +33,10 @@ fn Kernel(comptime T: type) type {
     };
 }
 
-fn measure(comptime T: type, init: std.process.Init, len: usize, rounds: usize) !void {
+fn measure(comptime T: type, init: std.process.Init, len: usize, rounds: usize, element_offset: usize) !void {
     const K = Kernel(T);
-    const storage = try init.arena.allocator().alloc(T, len + 1);
-    const data = storage[1..];
+    const storage = try init.arena.allocator().alignedAlloc(T, .@"64", try std.math.add(usize, len, element_offset));
+    const data = storage[element_offset..];
     var rand = std.Random.DefaultPrng.init(0x45ce);
     for (data) |*value| value.* = rand.random().int(T);
     var expected: [2]T = undefined;
@@ -73,6 +73,7 @@ fn measure(comptime T: type, init: std.process.Init, len: usize, rounds: usize) 
             .ns = elapsed,
             .minimum = result[0],
             .maximum = result[1],
+            .line_offset = @intFromPtr(data.ptr) % 64,
         }, .{}, &stdout.interface);
         try stdout.interface.writeByte('\n');
     };
@@ -81,12 +82,13 @@ fn measure(comptime T: type, init: std.process.Init, len: usize, rounds: usize) 
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    if (args.len != 4) return error.ExpectedTypeSizeRounds;
+    if (args.len < 4 or args.len > 5) return error.ExpectedTypeSizeRoundsAndOptionalOffset;
     const len = try std.fmt.parseInt(usize, args[2], 10);
     const rounds = try std.fmt.parseInt(usize, args[3], 10);
+    const element_offset = if (args.len == 5) try std.fmt.parseInt(usize, args[4], 10) else 1;
     if (len == 0 or rounds == 0) return error.InvalidSize;
-    if (std.mem.eql(u8, args[1], "i32")) return measure(i32, init, len, rounds);
-    if (std.mem.eql(u8, args[1], "u8")) return measure(u8, init, len, rounds);
-    if (std.mem.eql(u8, args[1], "u16")) return measure(u16, init, len, rounds);
+    if (std.mem.eql(u8, args[1], "i32")) return measure(i32, init, len, rounds, element_offset);
+    if (std.mem.eql(u8, args[1], "u8")) return measure(u8, init, len, rounds, element_offset);
+    if (std.mem.eql(u8, args[1], "u16")) return measure(u16, init, len, rounds, element_offset);
     return error.InvalidType;
 }
