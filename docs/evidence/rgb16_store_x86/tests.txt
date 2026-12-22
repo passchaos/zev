@@ -1,0 +1,57 @@
+Build Summary: 111/111 steps succeeded; 63/68 tests passed (5 skipped)
++- run test zev-core-tests 41 pass (41 total) 4ms MaxRSS:12M
++- run test zev-demo-tests 1 pass (1 total) 2ms MaxRSS:12M
++- run test zev-package-tests 1 pass (1 total) 2ms MaxRSS:14M
++- run test zev-signed-tag-tests 2 pass (2 total) 7ms MaxRSS:13M
++- test-core-negative success
+|  +- compile obj core-negative-0 ReleaseSafe native-native success 44ms MaxRSS:81M
+|  +- compile obj core-negative-1 ReleaseSafe native-native success 40ms MaxRSS:89M
+|  +- compile obj core-negative-2 ReleaseSafe native-native success 44ms MaxRSS:81M
+|  +- compile obj core-negative-3 ReleaseSafe native-native success 47ms MaxRSS:81M
+|  +- compile obj core-negative-4 ReleaseSafe native-native success 45ms MaxRSS:81M
+|  +- compile obj core-negative-5 ReleaseSafe native-native success 47ms MaxRSS:82M
+|  +- compile obj core-negative-6 ReleaseSafe native-native success 45ms MaxRSS:82M
+|  +- compile obj core-negative-7 ReleaseSafe native-native success 44ms MaxRSS:82M
+|  +- compile obj core-negative-8 ReleaseSafe native-native success 44ms MaxRSS:81M
+|  +- run test zev-memory-tests 8 pass (8 total) 71ms MaxRSS:13M
+|  +- run test zev-intrinsics-tests 2 pass, 4 skip (6 total) 2ms MaxRSS:12M
+|     +- run test zev-polynomial-tests 2 pass, 1 skip (3 total) 2ms MaxRSS:12M
++- test-intrinsics-negative success
+|  +- compile obj extended-intrinsics-negative-0 ReleaseSafe x86_64-linux-musl success 68ms MaxRSS:84M
+|  +- compile obj extended-intrinsics-negative-1 ReleaseSafe x86_64-linux-musl success 67ms MaxRSS:84M
+|  +- compile obj extended-intrinsics-negative-2 ReleaseSafe x86_64-linux-musl success 71ms MaxRSS:84M
+|  +- compile obj extended-intrinsics-negative-3 ReleaseSafe x86_64-linux-musl success 67ms MaxRSS:84M
+|  +- compile obj extended-intrinsics-negative-4 ReleaseSafe x86_64-linux-musl success 68ms MaxRSS:84M
+|  +- compile obj extended-intrinsics-negative-5 ReleaseSafe aarch64-linux-musl success 66ms MaxRSS:84M
+|  +- compile obj extended-intrinsics-negative-6 ReleaseSafe x86_64-linux-musl success 66ms MaxRSS:83M
+|  +- compile obj packed-self-hosted-negative-0 Debug x86_64-linux-musl success 67ms MaxRSS:84M
+|  +- compile obj packed-self-hosted-negative-6 Debug x86_64-linux-musl success 50ms MaxRSS:88M
+|  +- compile obj intrinsics-negative-x86_64 ReleaseSafe x86_64-linux-musl success 54ms MaxRSS:89M
+|  +- compile obj intrinsics-negative-aarch64 ReleaseSafe aarch64-linux-musl success 65ms MaxRSS:85M
+|  +- compile obj pmull-negative ReleaseSafe aarch64-linux-musl success 67ms MaxRSS:83M
+|  +- compile obj crc32c-word-negative ReleaseSafe aarch64-linux-musl success 66ms MaxRSS:84M
+|  +- compile obj neon-sum-negative ReleaseSafe aarch64-linux-musl success 66ms MaxRSS:83M
+|  +- compile obj crc-negative-x86_64-word ReleaseSafe x86_64-linux-musl success 66ms MaxRSS:84M
+|  +- compile obj crc-negative-x86_64-byte ReleaseSafe x86_64-linux-musl success 66ms MaxRSS:84M
+|  +- compile obj crc-negative-aarch64-word ReleaseSafe aarch64-linux-musl success 67ms MaxRSS:83M
+|  +- compile obj crc-negative-aarch64-byte ReleaseSafe aarch64-linux-musl success 71ms MaxRSS:83M
+|  +- run test zev-intrinsics-examples-tests 2 pass (2 total) 2ms MaxRSS:13M
++- test-ops-extension-negative success
+|  +- compile obj extended-ops-negative-0 ReleaseSafe native-native success 335ms MaxRSS:109M
+|  +- compile obj extended-ops-negative-1 ReleaseSafe native-native success 45ms MaxRSS:82M
+|  +- compile obj extended-ops-negative-2 ReleaseSafe native-native success 37ms MaxRSS:89M
+|  +- compile obj extended-ops-negative-3 ReleaseSafe native-native success 48ms MaxRSS:89M
+|  +- compile obj extended-ops-negative-4 ReleaseSafe native-native success 46ms MaxRSS:89M
+|  +- compile obj extended-ops-negative-5 ReleaseSafe native-native success 57ms MaxRSS:89M
+|  +- compile obj extended-ops-negative-6 ReleaseSafe native-native success 45ms MaxRSS:83M
+|  +- compile obj extended-ops-negative-7 ReleaseSafe native-native success 47ms MaxRSS:89M
+|  +- compile obj extended-ops-negative-8 ReleaseSafe native-native success 49ms MaxRSS:82M
+|  +- compile obj extended-ops-negative-9 ReleaseSafe native-native success 47ms MaxRSS:89M
+|  +- run test zev-interleaved-consumers 4 pass (4 total) 1ms MaxRSS:13M
++- test-interleaved-negative success
+   +- compile obj interleaved-negative-0 ReleaseSafe x86_64-linux-musl success 46ms MaxRSS:82M
+   +- compile obj interleaved-negative-1 ReleaseSafe aarch64-linux-musl success 48ms MaxRSS:89M
+   +- compile obj interleaved-negative-2 ReleaseSafe aarch64-linux-musl success 50ms MaxRSS:89M
+   +- compile obj interleaved-negative-3 ReleaseSafe aarch64-linux-musl success 48ms MaxRSS:89M
+   +- compile obj interleaved-negative-4 ReleaseSafe aarch64-linux-musl success 48ms MaxRSS:89M
+   +- compile obj interleaved-negative-5 ReleaseSafe aarch64-linux-musl success 388ms MaxRSS:108M
