@@ -442,7 +442,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     prototype_release_gate.dependOn(tag_check_step);
     prototype_release_gate.dependOn(bench_gate_step);
 
-    const current_performance_gate = b.step("bench-gate", "Validate the frozen count and Vort CRC policy decisions");
+    const current_performance_gate = b.step("bench-gate", "Validate the frozen count, Vort CRC, and Hetu lexical policy decisions");
     const performance_check = b.addSystemCommand(&.{"python3"});
     performance_check.addFileArg(b.path("tools/check_performance_evidence.py"));
     for ([_][]const u8{ "tools/comparison/stats.py", "tools/comparison/__init__.py", "docs/evidence/count_calibration/summary.json", "docs/evidence/count_calibration/samples.tar.gz", "docs/evidence/count_corpus/training.bank", "docs/evidence/count_corpus/training.json", "docs/evidence/count_corpus/validation.bank", "docs/evidence/count_corpus/validation.json" }) |path|
@@ -460,6 +460,16 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     }
     b.step("test-vort-crc-evidence", "Verify the frozen Vort CRC corpus and measured policy decisions").dependOn(&crc_evidence.step);
     current_performance_gate.dependOn(&crc_evidence.step);
+    const lexical_evidence = b.addSystemCommand(&.{"python3"});
+    lexical_evidence.addFileArg(b.path("tools/check_hetu_lexical_calibration.py"));
+    for ([_][]const u8{ "tools/comparison/lexical_replay.py", "tools/comparison/stats.py", "tools/comparison/__init__.py", "tools/freeze_hetu_lexical.py", "docs/evidence/hetu_lexical_calibration/environment.json", "docs/evidence/hetu_lexical_calibration/summary.json", "docs/evidence/hetu_lexical_calibration/samples.tar.gz" }) |path|
+        lexical_evidence.addFileInput(b.path(path));
+    inline for (.{ "training", "validation" }) |split| {
+        lexical_evidence.addFileInput(b.path("docs/evidence/hetu_lexical_corpus/" ++ split ++ ".bin.gz"));
+        lexical_evidence.addFileInput(b.path("docs/evidence/hetu_lexical_corpus/" ++ split ++ ".json"));
+    }
+    b.step("test-hetu-lexical-evidence", "Verify the frozen Hetu model rows and measured lexical policy").dependOn(&lexical_evidence.step);
+    current_performance_gate.dependOn(&lexical_evidence.step);
     const release_gate_step = b.step("release-gate", "Validate current kernels, packages, Wasm execution and archived count-policy decisions");
     release_gate_step.dependOn(test_step);
     release_gate_step.dependOn(check_cross_step);

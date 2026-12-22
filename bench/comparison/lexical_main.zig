@@ -20,6 +20,14 @@ pub fn main(init: std.process.Init) !void {
     var args = try init.minimal.args.iterateAllocator(init.gpa);
     defer args.deinit();
     _ = args.skip();
+    var trace_args = args;
+    if (trace_args.next()) |mode| if (std.mem.eql(u8, mode, "trace")) {
+        const path = trace_args.next() orelse return error.MissingTrace;
+        const rounds = try number(&trace_args, 28);
+        const sample_ns = try number(&trace_args, 400_000);
+        if (!config.lexical_replay or trace_args.next() != null) return error.InvalidArguments;
+        return @import("lexical_trace.zig").run(init, path, rounds, sample_ns);
+    };
     const width = try number(&args, 768);
     const token_len = try number(&args, 32);
     const rows = try number(&args, 1024);
@@ -59,12 +67,15 @@ pub fn main(init: std.process.Init) !void {
         try verify.equal(expected_output, actual[1..][0..width]);
     }
     const probe_iterations = @max(1, @min(1000, (1 << 20) / @max(1, width * token_len)));
-    const probe_start = now(io);
-    const probe_result = calls.batch(.baseline_object, input, actual[1..][0..width], probe_iterations);
-    const probe_ns = @max(1, now(io) - probe_start);
-    std.mem.doNotOptimizeAway(probe_result);
+    var probe_ns: i96 = std.math.maxInt(i96);
+    const probes: []const shared.Mode = if (config.lexical_replay) &.{ .plan_available, .native_fixed8, .highway_native, .fearless_dynamic } else &.{.baseline_object};
+    for (probes) |mode| {
+        const start = now(io);
+        std.mem.doNotOptimizeAway(calls.batch(mode, input, actual[1..][0..width], probe_iterations));
+        probe_ns = @min(probe_ns, @max(1, now(io) - start));
+    }
     const iterations: usize = @intCast(@max(1, @min(1_000_000, @divTrunc(@as(i96, @intCast(target_ns)) * probe_iterations, probe_ns))));
-    const report = available.explain(.lexicalMeans, 0);
+    const report = available.explain(.lexicalMeans, token_len);
     try emit(writer, .{
         .type = "metadata",
         .schema = "zev.comparison/1",
@@ -90,8 +101,8 @@ pub fn main(init: std.process.Init) !void {
         .build_id = text.build_id,
         .object_ids = text.object_ids,
         .selected = report.selected,
-        .planned_selected = planned.explain(.lexicalMeans, 0).selected,
-        .prefer_from = @as(?usize, null),
+        .planned_selected = planned.explain(.lexicalMeans, token_len).selected,
+        .prefer_from = config.lexical_prefer_from,
         .probe_source = report.probe_source,
         .highway_selected = std.mem.span(shared.zev_hwy_target()),
         .first_resolve_ns = first_resolve_ns,

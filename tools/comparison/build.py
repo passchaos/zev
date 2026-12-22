@@ -26,10 +26,10 @@ def text_size(path):
     return sum(sections)
 
 
-def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=None, workload="count", audit_python=None, vort=None):
+def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=None, workload="count", audit_python=None, vort=None, lexical_replay=False):
     if workload not in {"count", "lexical", "crc"}:
         raise ValueError("unknown comparison workload")
-    if workload == "lexical" and prefer_from is not None:
+    if workload == "lexical" and prefer_from is not None and not lexical_replay:
         raise ValueError(workload + " policy has not been calibrated")
     directory.mkdir(parents=True, exist_ok=True)
     records = []
@@ -96,9 +96,10 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
         audit_args = ["-Daudit-python=" + audit_python]
     rust_args = ["-Dcomparison-fearless-archive=" + str(rust_archive)] if rust_archive else []
     vort_args = ["-Dcomparison-vort-checksum=" + str(vort / "src/checksum.zig")] if vort else []
+    replay_args = ["-Dcomparison-lexical-replay"] if lexical_replay else []
     command([zig, "build", *steps, "-Doptimize=ReleaseFast", "-j1", "--summary", "all",
              "-Dcomparison-highway-archive=" + str(archive), "-Dcomparison-highway-native=" + str(native),
-             *rust_args, *vort_args, "--prefix", str(prefix),
+             *rust_args, *vort_args, *replay_args, "--prefix", str(prefix),
              "--build-file", str(project / "build.zig"), "--cache-dir", str(directory / "zig-cache"), *audit_args], env=zig_env)
     executable = prefix / ("bin/zev-workload-comparison" if workload == "count" else f"bin/zev-{workload}-comparison")
     snapshots = directory / "snapshots"
@@ -125,7 +126,7 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
     metadata["sizes"].update({"direct_text": text_size(direct), second + "_text": text_size(runtime),
                               second + "_text_delta": text_size(runtime) - text_size(direct),
                               "direct_execution": command([str(direct)]), second + "_execution": command([str(runtime)])})
-    if vort and audit_python:
+    if (vort or lexical_replay) and audit_python:
         audited = {}
         digests = {sha(direct): "direct", sha(runtime): second}
         for path in sorted((directory / "zig-cache" / "o").glob("*/instruction_audit.json")):
@@ -133,7 +134,7 @@ def build(repo, directory, highway, fearless, zig, clang, cargo, prefer_from=Non
             if report.get("artifact_sha256") in digests:
                 audited[digests[report["artifact_sha256"]]] = report
         if set(audited) != {"direct", second}:
-            raise RuntimeError("missing ISA report for the exact CRC consumer")
+            raise RuntimeError("missing ISA report for the exact comparison consumer")
         metadata["consumer_audits"] = audited
     (directory / "build.json").write_text(json.dumps(metadata, indent=2) + "\n")
     return snapshot, metadata
