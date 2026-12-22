@@ -8,12 +8,18 @@ const build_identity = @import("identity.zig");
 const audit = @import("audit.zig");
 const backend = @import("backend.zig");
 
+fn threadSupported(target: std.Target) bool {
+    const architecture = target.cpu.arch == .x86_64 or target.cpu.arch == .aarch64 or target.cpu.arch == .riscv64;
+    return architecture and (target.os.tag == .linux or target.os.tag == .macos or target.os.tag == .windows);
+}
+
 pub const Options = struct {
     name: []const u8,
     source: std.Build.LazyPath,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
     mode: m.Mode = .auto,
+    scope: m.Scope = .process,
     namespace: ?[]const u8 = null,
     imports: []const std.Build.Module.Import = &.{},
     pic: ?bool = null,
@@ -101,7 +107,7 @@ fn collect(b: *std.Build, options: Options, comptime api: anytype) []Entry {
         const bare = @TypeOf(value) == type;
         const Signature = if (bare) value else value.signature;
         entries[i] = .{ .name = field.name, .sig = abi.parse(b, Signature), .length_arg = if (!bare and @hasField(@TypeOf(value), "length_arg")) value.length_arg else null };
-        inline for (.{ "direct", "Plan", "Policy", "Manifest", "Kernel", "resolve", "resolveWith", "probe", "explain", "Profile", "manifest_id", "build_id", "object_ids", "backendFor" }) |reserved|
+        inline for (.{ "direct", "Plan", "Policy", "Host", "Manifest", "Kernel", "resolve", "resolveWith", "probe", "explain", "checkThread", "Profile", "manifest_id", "build_id", "object_ids", "backendFor" }) |reserved|
             if (std.mem.eql(u8, field.name, reserved)) std.debug.panic("zev reserved kernel name: {s}", .{field.name});
         if (entries[i].length_arg) |arg| {
             if (arg >= entries[i].sig.params.len or !entries[i].sig.params[arg].slice)
@@ -180,16 +186,16 @@ fn featureSource(out: *text.Text, features: m.Features) void {
     out.add("})");
 }
 
-fn caseSource(out: *text.Text, c: Case) void {
+fn caseSource(out: *text.Text, c: Case, scope: m.Scope) void {
     out.print(".{{ .profile = .{s}, .arch = .{s}, .os = .{s}, .abi = .{s}, .need = ", .{ @tagName(c.profile), @tagName(c.target.result.cpu.arch), @tagName(c.target.result.os.tag), @tagName(c.target.result.abi) });
     featureSource(out, c.need);
     const x = c.target.result.cpu.arch == .x86_64;
     out.print(", .need_xsave = {}, .need_avx = {}, .need_avx512 = {}, .requires_len = {d}, .prefer_from = ", .{ x and std.Target.x86.featureSetHas(c.need, .xsave), x and std.Target.x86.featureSetHas(c.need, .avx), x and std.Target.x86.featureSetHas(c.need, .avx512f), c.requires_len });
     if (c.prefer_from) |len| out.print("{d}", .{len}) else out.add("null");
-    out.print(", .need_sve = {} }},\n", .{c.target.result.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(c.need, .sve)});
+    out.print(", .need_sve = {}, .scope = .{s} }},\n", .{ c.target.result.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(c.need, .sve), @tagName(scope) });
 }
 
-fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []const u8, instance: []const u8, observer: ?[]const u8) void {
+fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, scope: m.Scope, target: []const u8, instance: []const u8, observer: ?[]const u8) void {
     const runtime = mode == .runtime;
     if (runtime) for (entries, 0..) |entry, i| {
         out.print("const Entry_{d} = ", .{i});
@@ -197,22 +203,25 @@ fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []c
         out.add(";\n");
         wrapper(out, entry, i, entry.name, .base, 0, "base", observer);
         out.print("const candidates_{d}: [{d}]d.model.Candidate = .{{\n", .{ i, entry.cases.items.len });
-        for (entry.cases.items) |c| caseSource(out, c);
+        for (entry.cases.items) |c| caseSource(out, c, scope);
         out.add("};\n");
         out.print("const functions_{d}: [{d}]Entry_{d} = .{{", .{ i, entry.cases.items.len, i });
         for (entry.cases.items) |c| out.print("@extern(Entry_{d}, .{{ .name = {s} }}),", .{ i, text.quoted(out.b, symbol(out.b, instance, entry, c.profile)) });
         out.add("};\n");
     };
     out.add("pub const Plan = struct {\n");
+    if (scope == .thread) out.add("owner: d.probe.thread.Key,\n");
     if (runtime) {
         out.add("host: d.model.Evidence, policy: Policy,\n");
         for (entries, 0..) |entry, i| out.print("route_{d}: d.selector.Routes(Entry_{d}, {d}), meta_{d}: d.selector.Selection({d}),\n", .{ i, i, entry.cases.items.len, i, entry.cases.items.len });
     }
+    if (scope == .thread) out.add("pub inline fn checkThread(self: *const Plan) error{WrongThread}!void { return self.owner.check(); }\n");
     for (entries, 0..) |entry, i| {
         out.print("pub inline fn {s}(self: *const Plan", .{text.identifier(out.b, entry.name)});
         if (entry.sig.params.len != 0) out.add(", ");
         entry.sig.parameters(out, false, true);
         out.print(") {s} {{ ", .{entry.sig.result});
+        if (scope == .thread) out.add("self.owner.assertCurrent(); ");
         if (runtime) {
             out.print("return self.route_{d}.", .{i});
             if (entry.length_arg) |arg| out.print("function(a{d}.len)", .{arg}) else out.add("entries[0]");
@@ -220,14 +229,17 @@ fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []c
             entry.sig.arguments(out, .pack);
             out.add("); }\n");
         } else {
-            out.print("_ = self; return direct.{s}(", .{text.identifier(out.b, entry.name)});
+            if (scope == .process) out.add("_ = self; ");
+            out.print("return direct.{s}(", .{text.identifier(out.b, entry.name)});
             entry.sig.arguments(out, .normal);
             out.add("); }\n");
         }
     }
     out.add("pub fn explain(self: *const Plan, comptime kernel: Kernel, len: usize) switch (kernel) {");
     for (entries) |entry| out.print(".{s} => d.diagnostic.Explanation({d}),", .{ text.identifier(out.b, entry.name), if (runtime) entry.cases.items.len else @as(usize, 0) });
-    out.add("} { switch (kernel) {\n");
+    out.add("} { ");
+    if (scope == .thread) out.add("self.owner.assertCurrent(); ");
+    out.add("switch (kernel) {\n");
     for (entries, 0..) |entry, i| {
         _ = i;
         out.print(".{s} => {{\n", .{text.identifier(out.b, entry.name)});
@@ -241,9 +253,14 @@ fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []c
             out.print("for (candidates_{d}, 0..) |c, j| {{ if (chosen == j) selected = c.profile; if (reasons[j] == .eligible) {{ if (len < c.requires_len) {{ reasons[j] = .below_required_length; }} else if (self.policy.require.{s} == null and self.policy.pick == .planned and len < (c.prefer_from orelse 0)) {{ reasons[j] = .below_preferred_length; }} else if (chosen != j) {{ reasons[j] = .lower_priority; }} }} }}\n", .{ index, text.identifier(out.b, entry.name) });
             out.print("return .{{ .kernel = {s}, .mode = .runtime, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{ .base,", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
             for (entry.cases.items) |c| out.print(".{s},", .{@tagName(c.profile)});
-            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .probe_failure = self.host.failure, .sve_vector_bytes = self.host.sve_vector_bytes, .build_id = build_id, .backend = backendFor(selected) };\n");
+            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .probe_failure = self.host.failure, .sve_vector_bytes = self.host.sve_vector_bytes, .build_id = build_id, .backend = backendFor(selected)");
+            if (scope == .thread) out.add(", .scope = .thread, .thread_owner = self.owner.id");
+            out.add(" };\n");
         } else {
-            out.print("_ = self; return .{{ .kernel = {s}, .mode = .direct, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{.base}}, .reasons = .{{}}, .selected = .base, .probe_source = \"baseline\", .build_id = build_id, .backend = backendFor(.base) }};\n", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
+            if (scope == .process) out.add("_ = self; ");
+            out.print("return .{{ .kernel = {s}, .mode = .direct, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{.base}}, .reasons = .{{}}, .selected = .base, .probe_source = \"baseline\", .build_id = build_id, .backend = backendFor(.base)", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
+            if (scope == .thread) out.add(", .scope = .thread, .thread_owner = self.owner.id");
+            out.add(" };\n");
         }
         out.add("},\n");
     }
@@ -262,21 +279,30 @@ fn observationSource(out: *text.Text, entries: []const Entry, observer: []const 
     out.add("}; return counts[entry][@intFromEnum(profile)].load(.monotonic); }\n");
 }
 
-fn resolveSource(out: *text.Text, entries: []const Entry, runtime: bool) void {
-    out.add("pub const probe = d.probe.probe;\n");
+fn resolveSource(out: *text.Text, entries: []const Entry, runtime: bool, scope: m.Scope) void {
+    out.print("pub const Host = d.probe.{s};\npub const probe = d.probe.{s};\n", .{ if (scope == .thread) "ThreadHost" else "Host", if (scope == .thread) "probeThread" else "probe" });
     if (runtime) {
-        out.add("pub fn resolve(io: std.Io, policy: Policy) !Plan { return resolveWith(probe(io), policy); }\npub fn resolveWith(host: d.probe.Host, policy: Policy) !Plan { const evidence = try d.probe.inspect(host); var plan: Plan = undefined; plan.host = evidence; plan.policy = policy;\n");
+        out.add("pub fn resolve(io: std.Io, policy: Policy) !Plan { return resolveWith(probe(io), policy); }\n");
+        out.print("pub fn resolveWith(host: Host, policy: Policy) !Plan {{ const evidence = try d.probe.{s}(host); var plan: Plan = undefined; plan.host = evidence; plan.policy = policy;\n", .{if (scope == .thread) "inspectThread" else "inspect"});
+        if (scope == .thread) out.add("plan.owner = host._owner;\n");
         for (entries, 0..) |entry, i| out.print("const selection_{d} = try d.selector.select({d}, candidates_{d}, evidence, .{{ .pick = policy.pick, .deny = policy.deny, .require = policy.require.{s} }}); plan.route_{d} = .bind(selection_{d}, &base_{d}, functions_{d}); plan.meta_{d} = selection_{d};\n", .{ i, entry.cases.items.len, i, text.identifier(out.b, entry.name), i, i, i, i, i, i });
         out.add("return plan; }\n");
     } else {
         out.add("pub fn resolve(io: std.Io, policy: Policy) error{UnavailableProfile}!Plan { _ = io;\n");
         for (entries) |entry| out.print("if (policy.require.{s} != null) return error.UnavailableProfile;\n", .{text.identifier(out.b, entry.name)});
-        out.add("return .{}; }\npub fn resolveWith(host: d.probe.Host, policy: Policy) error{UnavailableProfile}!Plan { _ = host; return resolve(undefined, policy); }\n");
+        out.add(if (scope == .thread) "return .{ .owner = d.probe.thread.capture() }; }\n" else "return .{}; }\n");
+        if (scope == .thread) {
+            out.add("pub fn resolveWith(host: Host, policy: Policy) error{InvalidHost,WrongThread,UnavailableProfile}!Plan { _ = try d.probe.inspectThread(host);\n");
+            for (entries) |entry| out.print("if (policy.require.{s} != null) return error.UnavailableProfile;\n", .{text.identifier(out.b, entry.name)});
+            out.add("return .{ .owner = host._owner }; }\n");
+        } else out.add("pub fn resolveWith(host: Host, policy: Policy) error{UnavailableProfile}!Plan { _ = host; return resolve(undefined, policy); }\n");
     }
 }
 
 pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, comptime api: anytype) *std.Build.Module {
     if (options.name.len == 0) std.debug.panic("zev kernel group needs a name", .{});
+    if (options.scope == .unknown) std.debug.panic("zev kernel scope must be process or thread", .{});
+    if (options.scope == .thread and !threadSupported(options.target.result)) std.debug.panic("zev thread scope requires a supported 64-bit Linux, macOS or Windows target", .{});
     const entries = collect(b, options, api);
     var has_candidates = false;
     for (entries) |entry| has_candidates = has_candidates or entry.cases.items.len != 0;
@@ -297,12 +323,12 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
     var source: text.Text = .{ .b = b };
     header(&source);
     source.add("const d = @import(\"dispatch\");\n");
-    source.print("pub const Manifest = struct {{ pub const mode = d.model.Mode.{s}; pub const reason = d.model.ModeReason.{s}; pub const group = {s}; pub const target = {s}; pub const observe_calls = {}; pub const object_backend = {s}; }};\n", .{ @tagName(mode), @tagName(reason), text.quoted(b, options.name), text.quoted(b, triple), options.observe_calls, text.quoted(b, @tagName(options.object_backend)) });
+    source.print("pub const Manifest = struct {{ pub const mode = d.model.Mode.{s}; pub const reason = d.model.ModeReason.{s}; pub const scope = d.model.Scope.{s}; pub const group = {s}; pub const target = {s}; pub const observe_calls = {}; pub const object_backend = {s}; }};\n", .{ @tagName(mode), @tagName(reason), @tagName(options.scope), text.quoted(b, options.name), text.quoted(b, triple), options.observe_calls, text.quoted(b, @tagName(options.object_backend)) });
     directSource(&source, entries, options.observe_calls);
     policySource(&source, entries);
     backend.emitPlan(&source, instance, entries, mode == .runtime);
-    planSource(&source, entries, mode, triple, instance, observer);
-    resolveSource(&source, entries, mode == .runtime);
+    planSource(&source, entries, mode, options.scope, triple, instance, observer);
+    resolveSource(&source, entries, mode == .runtime, options.scope);
     if (mode == .runtime) {
         source.add("fn forwardPanic(p: [*]const u8, n: usize) callconv(.c) noreturn { std.debug.panic(\"{s}\", .{p[0..n]}); }\n");
         source.print("comptime {{ @export(&forwardPanic, .{{ .name = {s} }}); }}\n", .{text.quoted(b, panic_symbol)});

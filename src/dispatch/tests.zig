@@ -359,6 +359,46 @@ test "real probe snapshots are copyable and edited seals are rejected" {
     try std.testing.expectError(error.InvalidHost, probe.inspect(edited));
 }
 
+test "real thread hosts seal owner and scope without promoting synthetic facts" {
+    const real = probe.probeThread(std.testing.io);
+    const copy = real;
+    _ = try probe.inspectThread(copy);
+    var edited = real;
+    edited._owner.id ^= 1;
+    try std.testing.expectError(error.InvalidHost, probe.inspectThread(edited));
+    edited = real;
+    edited._owner.native ^= 1;
+    try std.testing.expectError(error.InvalidHost, probe.inspectThread(edited));
+    edited = real;
+    edited._evidence.scope = if (real._evidence.scope == .thread) .process else .thread;
+    try std.testing.expectError(error.InvalidHost, probe.inspectThread(edited));
+    try real._owner.check();
+}
+
+test "thread identity rejects foreign hosts and never reuses exited thread keys" {
+    const identity = @import("thread_identity.zig");
+    const parent = identity.capture();
+    const host_snapshot = probe.probeThread(std.testing.io);
+    const Worker = struct {
+        fn run(old: identity.Key, foreign: probe.ThreadHost, result: *identity.Key) void {
+            std.testing.expectError(error.WrongThread, old.check()) catch @panic("foreign owner accepted");
+            std.testing.expectError(error.WrongThread, probe.inspectThread(foreign)) catch @panic("foreign Host accepted");
+            result.* = identity.capture();
+            result.checkCold() catch @panic("own identity rejected");
+        }
+    };
+    var last = parent;
+    for (0..32) |_| {
+        var current: identity.Key = undefined;
+        const worker = try std.Thread.spawn(.{}, Worker.run, .{ last, host_snapshot, &current });
+        worker.join();
+        try std.testing.expect(current.id > last.id);
+        try std.testing.expectError(error.WrongThread, current.check());
+        last = current;
+    }
+    try parent.checkCold();
+}
+
 test "cpuinfo parser consumes newlines and intersects all CPU records" {
     var reader = std.Io.Reader.fixed("processor : 0\nflags : avx avx2 bmi1 sse4_2\n\nprocessor : 1\nflags : avx bmi1 sse4_2");
     var common = std.Target.x86.featureSet(&.{ .avx, .avx2, .bmi, .sse4_2, .crc32 });

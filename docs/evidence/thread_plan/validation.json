@@ -1,0 +1,68 @@
+{
+  "schema": "zev.thread-plan-validation/1",
+  "toolchain": "stock Zig 0.16.0",
+  "host": "aarch64-macos",
+  "checks": [
+    {
+      "name": "ThreadHost seal, foreign thread and 32 exited thread identities",
+      "tests": 30,
+      "status": "passed"
+    },
+    {
+      "name": "actual runtime/direct wrong-thread zero-entry rejection and correct counts",
+      "input_cases_per_optimize": 4128,
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "status": "passed"
+    },
+    {
+      "name": "thread behavior and final ISA",
+      "optimize": "ReleaseSafe",
+      "steps": 36,
+      "status": "passed"
+    },
+    {
+      "name": "process/thread Host type negatives",
+      "optimize": "ReleaseSafe",
+      "steps": 26,
+      "status": "passed"
+    },
+    {
+      "name": "thread behavior, negatives, final ISA and dispatch",
+      "optimize": "ReleaseFast",
+      "steps": 44,
+      "tests": 30,
+      "status": "passed"
+    },
+    {
+      "name": "process hot-path CFG, entry provenance and final ISA",
+      "steps": 35,
+      "status": "passed"
+    },
+    {
+      "name": "x86 Linux thread artifact, Host negatives and final ISA",
+      "steps": 39,
+      "status": "passed",
+      "execution": "not_run"
+    },
+    {
+      "name": "Windows direct thread artifact and executable Host type negatives",
+      "steps": 30,
+      "status": "passed",
+      "execution": "not_run"
+    },
+    {
+      "name": "native executable Host type negatives after COFF harness correction",
+      "steps": 26,
+      "status": "passed"
+    }
+  ],
+  "native_ci": "pending",
+  "migration_io": "not_run",
+  "affinity_hotplug_monitor": "not_implemented",
+  "fixed_vl_guarantee": "not_implemented",
+  "rvv_thread_integration": "not_implemented",
+  "hardware_performance": "not_measured"
+}

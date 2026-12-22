@@ -13,6 +13,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     @import("hotpath_tests.zig").add(b, target, optimize);
     @import("sve_tests.zig").add(b, optimize);
     @import("rvv_tests.zig").add(b, optimize);
+    @import("thread_tests.zig").add(b, target, optimize);
     const dep = b.allocator.create(std.Build.Dependency) catch @panic("OOM");
     dep.* = .{ .builder = b };
     const helper = @import("fixture_graph.zig").helper(b, dep, target, optimize);

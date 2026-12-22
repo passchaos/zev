@@ -1,0 +1,50 @@
+const std = @import("std");
+
+// Assigned only during cold initialization. IDs are never reused, including
+// when an OS thread id or a TLS allocation is reused by a later thread.
+var next_identity = std.atomic.Value(u64).init(1);
+threadlocal var identity: u64 = 0;
+threadlocal var native_id: std.Thread.Id = 0;
+
+pub const Key = struct {
+    id: u64,
+    native: std.Thread.Id,
+
+    pub inline fn isCurrent(self: Key) bool {
+        return self.id != 0 and identity == self.id;
+    }
+
+    pub inline fn check(self: Key) error{WrongThread}!void {
+        if (!self.isCurrent()) return error.WrongThread;
+    }
+
+    pub inline fn assertCurrent(self: Key) void {
+        if (!self.isCurrent()) @panic("zev thread plan used by a different thread");
+    }
+
+    // Native identity is checked only at cold binding boundaries. Hot calls
+    // read the already initialized TLS identity and perform no syscall/atomic.
+    pub fn checkCold(self: Key) error{WrongThread}!void {
+        try self.check();
+        if (self.native != std.Thread.getCurrentId()) return error.WrongThread;
+    }
+};
+
+fn claimIdentity() u64 {
+    var next = next_identity.load(.monotonic);
+    while (next != std.math.maxInt(u64)) {
+        if (next_identity.cmpxchgWeak(next, next + 1, .monotonic, .monotonic)) |changed| {
+            next = changed;
+        } else return next;
+    }
+    @panic("zev thread identity capacity exhausted");
+}
+
+pub fn capture() Key {
+    const current = std.Thread.getCurrentId();
+    if (identity == 0 or native_id != current) {
+        identity = claimIdentity();
+        native_id = current;
+    }
+    return .{ .id = identity, .native = native_id };
+}
