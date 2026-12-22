@@ -24,7 +24,7 @@
 | shuffle | 编译期 lane 索引，越界为编译错误 | @shuffle |
 | interleaveLow/High、deinterleaveEven/Odd | 按逻辑 lane 交织与反交织，支持单 lane | @shuffle |
 | loadInterleaved、storeInterleaved | 连续帧与 2/3/4/8 个通道向量互换；元素对齐、逐位保留；Full/Tail 的 offset 和 len 按帧计，尾部 fill 按通道提供 | 2/4/8 通道用 zip/unzip 网络，3 通道用静态 shuffle；128/64-bit NEON 向量用 LD2/3/4、ST2/3/4；尾部递归使用精确较窄块 |
-| tableLookup、tableLookup2 | `u8` 向量的运行时全宽查表；分别从一个表或 a 后接 b 的表取值，越界一律为零；索引类型与值向量相同 | 16-byte NEON 目标用 TBL，SSSE3 目标用索引清理加 PSHUFB；其余宽度/目标逐 lane |
+| tableLookup、tableLookup2 | `u8` 向量的运行时全宽查表；分别从一个表或 a 后接 b 的表取值，越界一律为零；索引类型与值向量相同 | NEON 用 TBL，AArch64 LLVM 的 32/64 字节表用多寄存器 TBL。SSSE3 的 16 字节表用索引清理加 PSHUFB。其余目标和编译期求值用逐 lane 实现 |
 | compress、expand | 稳定压缩到低 lane，再按 mask 展开；保留 NaN payload 与符号零 | 逐 lane 可移植实现 |
 | compressStore、gather、scatter | 精确写入、失活 lane 不访问地址、重复下标按 lane 升序提交 | 逐 lane 可移植实现 |
 
@@ -62,7 +62,7 @@ const zeroing = z.intrinsics.aarch64.tableLookup(bytes, indices);
 | aarch64.loadInterleaved128 / storeInterleaved128 | LD2/3/4、ST2/3/4，NEON，每通道 128 bit | 支持十种标准元素与 2/3/4 通道，只要求元素对齐，精确访问 channels×16 字节 |
 | aarch64.loadInterleaved64 / storeInterleaved64 | LD2/3/4、ST2/3/4，NEON，每通道 64 bit | 支持不超过 32 bit 的标准元素与 2/3/4 通道，精确访问 channels×8 字节 |
 
-PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u8, ...).tableLookup` 对所有架构统一越界清零；尤其 32/64-byte 的可移植接口跨越整个逻辑向量，不会在 128-bit 块内循环索引。更宽的逻辑表当前逐 lane 实现，不能据函数名宣称使用 AVX2/AVX-512 全宽重排。
+PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u8, ...).tableLookup` 按整个逻辑向量索引，所有越界索引清零。AArch64 LLVM 在每 16 个结果 lane 使用一条 TBL2 或 TBL4；两份 64 字节表先分别用 TBL4 查找，再合并结果。x86 的宽表仍使用逐 lane 实现。[指令与调色板对照](evidence/palette_lookup.md)
 
 本批 x86 packed 直接接口需要原版 Zig 的 LLVM 后端：PAVGB/PAVGW 在 0.16 的自托管 x86 Debug 编码器中被拒绝。直接调用在该后端上给出明确的 `-fllvm` 编译错误；独立 `b.addObject` 可设置 `use_llvm = true`。`test-intrinsics` 的 x86 产物明确选择原版 LLVM，包含 Debug 优化等级。可移植 `Block` 操作继续支持默认 Debug 后端，字节查表在该后端采用逐 lane 实现。编译器没有修改，直接接口没有换成标量算法。
 

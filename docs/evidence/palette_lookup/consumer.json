@@ -1,0 +1,27 @@
+{
+  "artifact_sha256": "cdbb0d4b60129311c1c13606349f1f68494e456c31795ffde2e2ebb8025c8255",
+  "kernels": [
+    {
+      "symbols": [
+        "main.expand__anon_2927"
+      ],
+      "instructions": 157,
+      "tbl_counts": {
+        "1": 3,
+        "2": 3,
+        "4": 3
+      }
+    },
+    {
+      "symbols": [
+        "main.expand__anon_2917"
+      ],
+      "instructions": 189,
+      "tbl_counts": {
+        "1": 21,
+        "2": 0,
+        "4": 0
+      }
+    }
+  ]
+}
