@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -112,6 +113,24 @@ def run(args, root, repo):
             cases[f"short_two_apart_{length}"] = (b"x" + b" " * (length - 2) + b"Y", 1)
         for length in range(5, 8):
             cases[f"short_capacity_two_{length}"] = (b"xy zw t"[:length], 2)
+    if args.batch_boundaries:
+        for length in (127, 130, 135, 136, 143, 255, 256, 257, 511, 512, 513):
+            cases[f"all_{length}"] = (b"0" * length, length)
+        cases.update({
+            "all_129_capacity_128": (b"0" * 129, 128),
+            "all_135_capacity_129": (b"0" * 135, 129),
+            "all_255_capacity_191": (b"0" * 255, 191),
+            "drop_final_byte": (b"0" * 128 + b" ", 128),
+            "drop_batch_tail_hit": (b" " * 128 + b"x", 129),
+            "drop_batch_tail_hit_zero": (b" " * 128 + b"x", 0),
+            "kept_then_dropped_batch": (b"0" * 128 + b" " * 128 + b"x", 257),
+            "late_first_block": (b" " * 96 + b"x" + mixed[:160], 257),
+        })
+    if args.case:
+        missing = set(args.case) - cases.keys()
+        if missing:
+            raise ValueError(f"unknown benchmark cases: {', '.join(sorted(missing))}")
+        cases = {name: cases[name] for name in dict.fromkeys(args.case)}
     raw, results = [], {}
     for name, (data, capacity) in cases.items():
         text = root / "text"
@@ -146,7 +165,7 @@ def run(args, root, repo):
     archive = gzip.compress(encoded, mtime=0)
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / "samples.ndjson.gz").write_bytes(archive)
-    (args.output / "compare").write_bytes(binary.read_bytes())
+    shutil.copy2(binary, args.output / "compare")
     (args.output / "summary.json").write_text(json.dumps({
         "schema": "zev.byte-filter/1", "host": platform.platform(),
         "cpu": cpu, "logical_cpu": args.cpu, "baseline": baseline_rev,
@@ -176,6 +195,8 @@ def main():
     parser.add_argument("--zev-before", default=ZEV_BEFORE)
     parser.add_argument("--aa", action="store_true", help="repeat the same Zev baseline as a separate timed label on x86")
     parser.add_argument("--short-capacities", action="store_true", help="also measure sparse and late matches with one or two output slots")
+    parser.add_argument("--batch-boundaries", action="store_true", help="also measure tails and capacities around 128-byte batches")
+    parser.add_argument("--case", action="append", help="measure only the named case (repeat for more cases)")
     args = parser.parse_args()
     host = (platform.system(), platform.machine())
     if host == ("Linux", "x86_64"):
