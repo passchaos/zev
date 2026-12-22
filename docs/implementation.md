@@ -54,6 +54,8 @@ RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独�
 
 新增 `.scope = .thread` 的真实线程 Plan、独立密封 ThreadHost 与不复用 TLS 身份；调用和 explain 在进入内核前检查线程。30/30 dispatch、两个优化等级各 4,128 输入、错误线程零入口拒绝、Host 编译互换拒绝和三组最终 ISA 通过；process 热路径/ISA 35/35 步通过。20b0d98 的 Linux/Windows 两种优化及 macOS ReleaseSafe 共五套实际线程报告通过，macOS ReleaseFast 因未取得托管 Runner 取消，不计整个矩阵全部成功。自动亲和性/热插拔、固定 VL 保证和 RVV 状态集成仍待完成，见 [thread_plan.md](evidence/thread_plan.md)。下一步完整 RVV Linux guest 的预编译内核已固定摘要并准备，尚未启动或执行。
 
+完整 RVV Linux guest 已新增基线 PID 1、独立对象入口计数、16,416 组差分、保护页尾部和真实 exec/off/on 许可转换验证程序；固定 initramfs 不需要宿主 root，独立归档工具核对 ELF 与设备节点、确定性通过。ReleaseSafe 10/10、ReleaseFast 8/8 编译/原语对象审计通过，完整系统 QEMU CI 已接入，实际 boot/执行仍待结果，见 [rvv_guest.md](evidence/rvv_guest.md)。它不替代最终 RISC-V ISA 隔离和 ThreadHost/runtime 接入。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |

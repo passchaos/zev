@@ -1,0 +1,29 @@
+{
+  "schema": "zev.rvv-guest-validation/1",
+  "toolchain": "stock Zig 0.16.0",
+  "host": "aarch64-macos",
+  "checks": [
+    {
+      "optimize": "ReleaseSafe",
+      "steps": 10,
+      "status": "passed",
+      "artifact_sha256": "9dc39229b0dd32ea4cecc71078ca9bb8f5846731c3ff56ab42c4259bd4d49be4",
+      "initramfs_sha256": "bba18c9588010edb0e91cab793f847f1f17b1f19abcec8adc821375f31dda04b"
+    },
+    {
+      "optimize": "ReleaseFast",
+      "steps": 8,
+      "status": "passed",
+      "artifact_sha256": "bb2e8afcd2c3db91d243fa7d3f790f78f6e7dbac177245d9283127720913682d",
+      "initramfs_sha256": "97837782c06dc06e17820c8ca35114d481a7ef9e57853eed057d36fa006216bf"
+    }
+  ],
+  "independent_archive_payload": "passed",
+  "deterministic_initramfs": "passed",
+  "guest_boot": "pending_ci",
+  "kernel_execution": "pending_ci",
+  "permission_transitions": "pending_ci",
+  "final_riscv_isa": "not_run",
+  "generated_runtime_profile": "not_open",
+  "hardware_throughput": "not_measured"
+}
