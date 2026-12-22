@@ -1,0 +1,5 @@
+{
+  "schema": "zev.audit/2",
+  "status": "unverified",
+  "error": "base: undeclared x86 ISA requirements: [{'function': ['Thread.spawn__anon_23820'], 'address': '0x1065893', 'instruction': 'tzcntq\\t%r14, %rcx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.alloc'], 'address': '0x106f96b', 'instruction': 'tzcntq\\t%rax, %rdx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.alloc'], 'address': '0x106f9c2', 'instruction': 'tzcntq\\t%rax, %rcx', 'missing': ['bmi']}, {'function': ['heap.c_allocator_impl.remap'], 'address': '0x106fa57', 'instruction': 'tzcntq\\t%rbx, %rcx', 'missing': ['bmi']}]"
+}

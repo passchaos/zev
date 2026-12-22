@@ -31,6 +31,25 @@ class ReportingTests(unittest.TestCase):
         self.assertIn("types=1 cases=9 profiles=f64:base", report)
         self.assertNotIn("types=12", report)
 
+    def test_rvv_fork_and_kernel_reports_fit_in_one_notice_per_plan(self):
+        lines = []
+        for identity in ["a" * 64, "b" * 64]:
+            for cpu in ["rv64,v=true,vlen=128", "rv64,v=true,vlen=256", "rv64,v=true,vlen=512", "rv64,v=false"]:
+                lines.extend([
+                    f"thread_plan fork child cached_std=stale old_host=rejected old_plan=rejected fresh=passed id={identity} cpu={cpu}",
+                    f"thread_plan fork mode=runtime stale_call=skipped parent=passed id={identity} cpu={cpu}",
+                    f"rvv guest status=passed plan=thread build_id={identity} cpu={cpu} id={'c' * 64}",
+                ])
+        reports = notice_messages("\n".join(lines))
+        self.assertEqual(2, len(reports))
+        for report, expected in zip(reports, [lines[:12], lines[12:]]):
+            self.assertEqual(expected, report.splitlines())
+
+    def test_native_fork_and_incomplete_rvv_reports_are_preserved(self):
+        native = "thread_plan fork mode=direct stale_call=blocked parent=passed id=" + "d" * 64
+        missing = "rvv guest status=passed cpu=rv64,v=false"
+        self.assertEqual([native], notice_messages(native + "\n" + missing))
+
 
 if __name__ == "__main__":
     unittest.main()

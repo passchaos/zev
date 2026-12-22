@@ -3,6 +3,10 @@ const kernels = @import("kernels.zig");
 const m = @import("../dispatch/model.zig");
 
 pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    switch (target.result.os.tag) {
+        .linux, .macos, .windows => {},
+        else => return,
+    }
     switch (target.result.cpu.arch) {
         .aarch64 => addFor(b, target, optimize, .arm_neon),
         .x86_64 => addFor(b, target, optimize, .x86_v2),
