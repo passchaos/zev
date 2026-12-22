@@ -217,7 +217,6 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         }
 
         /// Stable compaction. The destination must have at least mask.count() elements.
-        /// This portable implementation writes one selected lane at a time.
         pub inline fn compressStore(dst: []T, mask: Mask, value: V) usize {
             std.debug.assert(dst.len >= mask.count());
             const selected: [N]bool = mask.lanes;
@@ -230,6 +229,14 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
                 }
             }
             return written;
+        }
+
+        /// Opt in to exact NEON byte compaction. The destination must have
+        /// at least mask.count() elements. No padding is required.
+        pub inline fn compressStoreNeon(dst: []T, mask: Mask, value: V) usize {
+            if (comptime !@import("ops/compact_neon.zig").supported(T, N))
+                @compileError("compressStoreNeon requires 16 byte lanes and a little-endian AArch64 LLVM target with NEON");
+            return @import("ops/compact_neon.zig").store(T, dst, mask.lanes, value);
         }
 
         /// Indices are element offsets. Inactive lanes never form an address.

@@ -91,6 +91,7 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
         "zev intToFloat requires integer input and floating output",
         "zev intToFloat requires integer input and floating output",
         "zev floatToIntSat requires integer output",
+        "compressStoreNeon requires 16 byte lanes and a little-endian AArch64 LLVM target with NEON",
     };
     for (extension_errors, 0..) |message, operation| {
         const options = b.addOptions();

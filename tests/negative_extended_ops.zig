@@ -12,6 +12,7 @@ export fn force() void {
         4 => _ = F.intToFloat(f32, @splat(1)),
         5 => _ = I.intToFloat(i32, @splat(1)),
         6 => _ = F.floatToIntSat(f32, @splat(1)),
+        7 => _ = I.compressStoreNeon(&.{}, I.Mask.splat(false), @splat(1)),
         else => unreachable,
     }
 }
