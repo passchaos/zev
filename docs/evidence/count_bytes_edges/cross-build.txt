@@ -1,0 +1,4 @@
+Running as unit: run-u20333.scope; invocation ID: 2aeea04a9c4a4b1c8ddba30ee7b894c5
+/tmp/zev-count-edges-20261223/release/x86_64-windows-gnu.o: Intel amd64 COFF object file, not stripped, 8 sections, symbol offset=0x3cce, 23 symbols, 1st section name ".text"
+Running as unit: run-u20334.scope; invocation ID: c7ec4e1788924ddea2729d3f0d2321ec
+/tmp/zev-count-edges-20261223/release/x86_64-macos.o: Mach-O 64-bit x86_64 object, flags:<|SUBSECTIONS_VIA_SYMBOLS>
