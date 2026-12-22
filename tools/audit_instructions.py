@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from isa_audit import arm, riscv, x86
+from isa_audit import arm, riscv, riscv_flow, x86
 from isa_audit.disassembly import closure, disassemble, edges, normalized, program
 from isa_audit.sections import sections, verify_companion
 
@@ -103,14 +103,20 @@ def audit(manifest, artifact, groups, objects, symbol_companion=None, objdump=No
                     else: raise RuntimeError("actual-object low report was accepted")
                     break
     final = disassemble(symbols_path, objdump)
-    graph = edges(final, manifest["arch"])
+    roots = {part["key"]: {address for address, f in final.items() if f.names.intersection(part["symbols"])}
+             for part in components}
+    boundary = set().union(*roots.values())
+    if manifest["arch"] == "riscv64":
+        # Adjacent code can be reachable without belonging to the same object.
+        # Keep it in ISA checks, but never inherit specialization from layout.
+        attribution_graph, graph = riscv_flow.edges(final, boundary)
+    else:
+        attribution_graph = graph = edges(final, manifest["arch"])
     owners = {}
-    roots = {}
     for component in components:
-        component_roots = {address for address, f in final.items() if f.names.intersection(component["symbols"])}
+        component_roots = roots[component["key"]]
         if not component_roots:
             raise RuntimeError("final artifact is missing declared kernel entries")
-        roots[component["key"]] = component_roots
         attributed = set(component_roots)
         source_functions = object_functions[component["key"]]
         by_name = {}
@@ -130,17 +136,16 @@ def audit(manifest, artifact, groups, objects, symbol_companion=None, objdump=No
                 # targets. Only attribute orphan helpers when their entire call
                 # closure is legal for this component. ABI-root closures remain
                 # unconditional and fail the final audit on any ISA violation.
-                if all(legal_helper(node) for node in closure(graph, {address})):
+                if all(legal_helper(node) for node in closure(attribution_graph, {address})):
                     attributed.add(address)
-        owners[component["key"]] = closure(graph, attributed)
+        owners[component["key"]] = closure(attribution_graph, attributed)
     extra = set().union(*owners.values()) if owners else set()
-    boundary = set().union(*roots.values()) if roots else set()
     baseline_roots = set(final) - extra
     baseline_roots.update(address for address, f in final.items() if any(n.startswith("zev_panic_abi1_") or n.startswith("zev_observe_abi1_") for n in f.names))
     baseline_addresses = closure(graph, baseline_roots, boundary)
     linked_reports = [{"profile": "base", "functions": len(baseline_addresses), "instructions": check(final, baseline_addresses, manifest)}]
     for component in components:
-        addresses = owners[component["key"]]
+        addresses = closure(graph, owners[component["key"]])
         linked_reports.append({"group": component["group"], "profile": component["profile"], "functions": len(addresses), "instructions": check(final, addresses, manifest, component)})
     covered = baseline_addresses | extra
     if covered != set(final):
