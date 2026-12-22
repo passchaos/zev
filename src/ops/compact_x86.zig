@@ -29,7 +29,7 @@ pub inline fn loadShort(comptime T: type, src: []const T) @Vector(16, T) {
         0,
         0,
     };
-    return @bitCast(shuffle16(@bitCast(words), short_controls[bytes.len - 4]));
+    return @bitCast(avx2.shuffleBytes128(@bitCast(words), short_controls[bytes.len - 4]));
 }
 
 // The destination prefix fits in src and is shorter than lanes.
@@ -110,16 +110,9 @@ pub inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u3
 
 inline fn shuffleBytes(comptime lanes: usize, values: @Vector(lanes, u8), indices: @Vector(lanes, u8)) @Vector(lanes, u8) {
     if (lanes == 32) return avx2.shuffleBytes(values, indices);
-    if (lanes == 16) return shuffle16(values, indices);
+    if (lanes == 16) return avx2.shuffleBytes128(values, indices);
     const low = [8]i32{ 0, 1, 2, 3, 4, 5, 6, 7 };
     const extend = low ++ ([_]i32{undefined} ** 8);
-    const result = shuffle16(@shuffle(u8, values, undefined, extend), @shuffle(u8, indices, undefined, extend));
+    const result = avx2.shuffleBytes128(@shuffle(u8, values, undefined, extend), @shuffle(u8, indices, undefined, extend));
     return @shuffle(u8, result, undefined, low);
-}
-
-inline fn shuffle16(values: @Vector(16, u8), indices: @Vector(16, u8)) @Vector(16, u8) {
-    const Bytes = @Vector(16, u8);
-    return @extern(*const fn (Bytes, Bytes) callconv(.c) Bytes, .{
-        .name = "llvm.x86.ssse3.pshuf.b.128",
-    })(values, indices);
 }

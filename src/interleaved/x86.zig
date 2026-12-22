@@ -1,5 +1,6 @@
 const avx2 = @import("../intrinsics/x86_avx2.zig");
 
+const Bytes16 = @Vector(16, u8);
 const Bytes32 = @Vector(32, u8);
 const Words16 = @Vector(16, u16);
 const Words4 = @Vector(4, u64);
@@ -108,56 +109,51 @@ inline fn splitRgbSlices(rows: [3]Bytes32) [3]Bytes32 {
     };
 }
 
-fn inverseMask(comptime pack_pattern: [16]u8) Bytes32 {
+fn inverseMask(comptime pack_pattern: [16]u8) [16]u8 {
     const inverse = comptime blk: {
         var mask: [16]u8 = undefined;
         for (pack_pattern, 0..) |index, lane| mask[index] = @intCast(lane);
         break :blk mask;
     };
-    return inverse ++ inverse;
+    return inverse;
 }
 
-inline fn alignLanes(low: Bytes32, high: Bytes32, comptime count: usize) Bytes32 {
+inline fn alignLanes(low: anytype, high: @TypeOf(low), comptime count: u8) @TypeOf(low) {
     // Preserve the shared inverse shuffles instead of folding this into
     // separate byte shuffles for each output.
     return asm ("vpalignr %[count], %[low], %[high], %[result]"
-        : [result] "=x" (-> Bytes32),
+        : [result] "=x" (-> @TypeOf(low)),
         : [low] "x" (low),
           [high] "x" (high),
-          [count] "i" (@as(u8, count)),
+          [count] "i" (count),
     );
 }
 
-inline fn blendWords(first: Bytes32, second: Bytes32, comptime control: u8) Bytes32 {
+inline fn blendWords(first: anytype, second: @TypeOf(first), comptime control: u8) @TypeOf(first) {
     return asm ("vpblendw %[control], %[second], %[first], %[result]"
-        : [result] "=x" (-> Bytes32),
+        : [result] "=x" (-> @TypeOf(first)),
         : [first] "x" (first),
           [second] "x" (second),
           [control] "i" (control),
     );
 }
 
-inline fn blendLastFive(first: Bytes32, second: Bytes32) Bytes32 {
-    const mask: Bytes32 = comptime blk: {
-        var bytes: [32]u8 = undefined;
+inline fn blendLastFive(first: anytype, second: @TypeOf(first)) @TypeOf(first) {
+    const V = @TypeOf(first);
+    const mask: V = comptime blk: {
+        var bytes: [@typeInfo(V).vector.len]u8 = undefined;
         for (&bytes, 0..) |*value, i| value.* = if (i % 16 >= 11) 0x80 else 0;
         break :blk bytes;
     };
     return asm ("vpblendvb %[mask], %[second], %[first], %[result]"
-        : [result] "=x" (-> Bytes32),
+        : [result] "=x" (-> V),
         : [first] "x" (first),
           [second] "x" (second),
           [mask] "x" (mask),
     );
 }
 
-/// Separates 32 packed RGB byte triples into three planes.
-pub inline fn unpack3x32(rows: [3]Bytes32) [3]Bytes32 {
-    const x, const y, const z = splitRgbSlices(rows);
-    const mask = comptime inverseMask(byte_pack_pattern);
-    const a = avx2.shuffleBytes(x, mask);
-    const b = avx2.shuffleBytes(y, mask);
-    const c = avx2.shuffleBytes(z, mask);
+inline fn unpackByteSlices(a: anytype, b: @TypeOf(a), c: @TypeOf(a)) [3]@TypeOf(a) {
     // Red is already at its final positions. The other planes wrap at lane edges.
     return .{
         blendLastFive(blendWords(a, b, 0xf8), c),
@@ -166,13 +162,34 @@ pub inline fn unpack3x32(rows: [3]Bytes32) [3]Bytes32 {
     };
 }
 
+/// Separates 16 packed RGB byte triples into three planes.
+pub inline fn unpack3x16(rows: [3]Bytes16) [3]Bytes16 {
+    const mask = comptime inverseMask(byte_pack_pattern);
+    return unpackByteSlices(
+        avx2.shuffleBytes128(rows[0], mask),
+        avx2.shuffleBytes128(rows[1], mask),
+        avx2.shuffleBytes128(rows[2], mask),
+    );
+}
+
+/// Separates 32 packed RGB byte triples into three planes.
+pub inline fn unpack3x32(rows: [3]Bytes32) [3]Bytes32 {
+    const x, const y, const z = splitRgbSlices(rows);
+    const mask = comptime inverseMask(byte_pack_pattern);
+    return unpackByteSlices(
+        avx2.shuffleBytes(x, mask ++ mask),
+        avx2.shuffleBytes(y, mask ++ mask),
+        avx2.shuffleBytes(z, mask ++ mask),
+    );
+}
+
 /// Separates 16 packed RGB word triples into three planes.
 pub inline fn unpack3x16Words(rows: [3]Bytes32) [3]Bytes32 {
     const x, const y, const z = splitRgbSlices(rows);
     const mask = comptime inverseMask(word_pack_pattern);
-    const a = avx2.shuffleBytes(x, mask);
-    const b = avx2.shuffleBytes(y, mask);
-    const c = avx2.shuffleBytes(z, mask);
+    const a = avx2.shuffleBytes(x, mask ++ mask);
+    const b = avx2.shuffleBytes(y, mask ++ mask);
+    const c = avx2.shuffleBytes(z, mask ++ mask);
     const Dwords8 = @Vector(8, u32);
     // Words six and seven of each lane form the final doubleword.
     const green_start: Bytes32 = @bitCast(@shuffle(

@@ -69,12 +69,15 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn loadFull(comptime channels: usize, src: []const T, offset: usize) [channels]V {
             const first = start(channels, offset, N, src.len);
-            if (comptime nativeNeon(channels)) {
+            if (!@inComptime() and comptime nativeNeon(channels)) {
                 const isa = @import("intrinsics/aarch64_memory.zig");
                 return if (N * @sizeOf(T) == 16) isa.loadInterleaved128(T, channels, src[first..]) else isa.loadInterleaved64(T, channels, src[first..]);
             }
             var rows: [channels]V = undefined;
             inline for (0..channels) |row| rows[row] = D.load(src[first + row * N ..]);
+            if (!@inComptime() and comptime (channels == 3 and llvm_avx2 and N == 16 and @sizeOf(T) == 1)) {
+                return @bitCast(@import("interleaved/x86.zig").unpack3x16(@bitCast(rows)));
+            }
             if (!@inComptime() and comptime nativeAvx2(channels)) {
                 const x86 = @import("interleaved/x86.zig");
                 const planes = if (@sizeOf(T) == 1) x86.unpack3x32(@bitCast(rows)) else x86.unpack3x16Words(@bitCast(rows));

@@ -1,4 +1,4 @@
-"""Compare AVX2 RGB deinterleaving against pinned Zev and Highway in one ELF."""
+"""Compare x86 RGB deinterleaving against pinned Zev and Highway in one ELF."""
 import argparse
 import gzip
 import json
@@ -13,7 +13,10 @@ from benchmark_minmax import previous_source, sha
 from comparison.stats import paired
 
 
-BASELINE = "c5ccc75767bebe78dd7cb53646da301d74582194"
+BASELINES = {
+    16: "d89c48415f90b5f42dd33c4a9598e0df825989fd",
+    32: "c5ccc75767bebe78dd7cb53646da301d74582194",
+}
 HIGHWAY = "cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66"
 MODES = ("zev", "previous_a", "previous_b", "highway")
 ELEMENT_BYTES = {"u8": 1, "u16": 2}
@@ -31,7 +34,7 @@ def build(args, repo, directory):
     ):
         raise ValueError(f"use a clean Highway {HIGHWAY} checkout")
 
-    revision, baseline = previous_source(repo, directory, BASELINE)
+    revision, baseline = previous_source(repo, directory, args.baseline_ref)
     obj = directory / "highway.o"
     exe = args.output / "rgb-load"
     flags = ["-OReleaseFast", "-target", "x86_64-linux-gnu", "-mcpu=x86_64_v3"]
@@ -55,7 +58,7 @@ def measure(args, repo, exe, archive, dtype, length, offset, element_bytes):
     processes = []
     line_offsets = [offset * element_bytes] * 4
     for process in range(args.processes):
-        rows = run(repo, exe, str(dtype), str(length), str(args.rounds), str(offset)).splitlines()
+        rows = run(repo, exe, dtype, str(length), str(args.rounds), str(offset), str(args.vector_bytes)).splitlines()
         samples = list(map(json.loads, rows))
         if len(samples) != len(MODES) * args.rounds:
             raise ValueError("incomplete sample matrix")
@@ -70,8 +73,9 @@ def measure(args, repo, exe, archive, dtype, length, offset, element_bytes):
                 raise ValueError("invalid sample order")
             if iterations <= 0 or sample["iterations"] != iterations or sample["ns"] <= 0:
                 raise ValueError("invalid sample duration or iterations")
-            if sample["line_offsets"] != line_offsets or not sample["output_verified"]:
-                raise ValueError("alignment or output validation failed")
+            if (sample["vector_bytes"] != args.vector_bytes or
+                    sample["line_offsets"] != line_offsets or not sample["output_verified"]):
+                raise ValueError("vector width, alignment or output validation failed")
             if expected is None:
                 expected = sample["output_sha256"]
             if sample["output_sha256"] != expected:
@@ -88,7 +92,7 @@ def measure(args, repo, exe, archive, dtype, length, offset, element_bytes):
     medians = {mode: statistics.median(p["median_ns"][mode] for p in processes) for mode in MODES}
     print(dtype, length, offset, {mode: round(value, 2) for mode, value in medians.items()}, flush=True)
     return {
-        "dtype": dtype, "length": length, "element_offset": offset,
+        "dtype": dtype, "length": length, "element_offset": offset, "vector_bytes": args.vector_bytes,
         "working_set_bytes": 6 * length * element_bytes, "output_sha256": expected,
         "median_ns": medians, "processes": processes,
     }
@@ -100,11 +104,13 @@ def compare(args, repo, directory):
     sources = (
         "bench/interleaved/rgb_load.cc", "bench/interleaved/rgb_load.zig",
         "src/root.zig", "src/block.zig", "src/interleaved.zig", "src/interleaved/x86.zig",
+        "src/intrinsics/x86_avx2.zig",
         "tools/benchmark_rgb_load.py", "tools/benchmark_minmax.py", "tools/comparison/stats.py",
     )
     result = {
         "schema": "zev.rgb-load/1", "cpu": args.cpu, "highway_commit": HIGHWAY,
-        "baseline_commit": revision, "zev_head": run(repo, "git", "rev-parse", "HEAD").strip(),
+        "vector_bytes": args.vector_bytes, "baseline_ref": args.baseline_ref, "baseline_commit": revision,
+        "zev_head": run(repo, "git", "rev-parse", "HEAD").strip(),
         "zig": run(repo, args.zig, "version").strip(),
         "cxx": run(repo, args.cxx, "--version").splitlines()[0],
         "modes": MODES, "rounds": args.rounds, "processes_per_case": args.processes,
@@ -116,7 +122,9 @@ def compare(args, repo, directory):
         raw_path = args.output / "samples.ndjson.gz"
         with raw_path.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as archive:
             for dtype, element_bytes in ELEMENT_BYTES.items():
-                lanes = 32 // element_bytes
+                if args.vector_bytes == 16 and dtype != "u8":
+                    continue
+                lanes = args.vector_bytes // element_bytes
                 for length in (lanes, lanes + 1, *ROW_WIDTHS, *CACHE_WIDTHS):
                     for offset in (0, 1):
                         result["cases"].append(measure(args, repo, exe, archive, dtype, length, offset, element_bytes))
@@ -131,12 +139,17 @@ def main():
     parser.add_argument("--cpu", required=True, type=int)
     parser.add_argument("--rounds", default=16, type=int)
     parser.add_argument("--processes", default=5, type=int)
+    parser.add_argument("--vector-bytes", default=32, type=int, choices=tuple(BASELINES),
+                        help="16 runs RGB8 only, 32 runs RGB8 and RGB16")
+    parser.add_argument("--baseline-ref", help="Git baseline ref (default d89c484 at 16 bytes, c5ccc75 at 32 bytes)")
     parser.add_argument("--zig", default="zig")
     parser.add_argument("--cxx", default="g++")
     parser.add_argument("--build-only", action="store_true", help="emit the ELF without taking samples")
     args = parser.parse_args()
     args.output = args.output.resolve()
     args.highway = args.highway.resolve()
+    if args.baseline_ref is None:
+        args.baseline_ref = BASELINES[args.vector_bytes]
     cycle = 2 * len(MODES)
     if args.cpu not in os.sched_getaffinity(0) or args.rounds < cycle or args.rounds % cycle or args.processes < 1:
         parser.error(f"use an available CPU, positive processes and a positive multiple of {cycle} rounds")
