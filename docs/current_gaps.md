@@ -26,7 +26,7 @@
 
 Linux x86 拓扑探测失败后仅保留编译基线。[亲和性切换验证](evidence/thread_affinity.md)
 
-imx 的局部实验已在完整 PNG 解码中验证 `9357c77`。四个目标的预制表展开几何平均为 1.030451×，完整解码为 1.000161×。同一路径发现的 Debug LLVM intrinsic 调用故障已修复，完整 Debug 消费通过像素与索引校验。[imx PNG 证据](evidence/imx_png_lookup.md)
+imx 的隔离实验已在完整 PNG 解码中验证 `9357c77` 与 `c9b59bc`。全宽查表优化的预制表展开几何平均为 1.030451×，完整解码为 1.000161×。随后三通道写入的展开几何平均为 1.388244×，完整解码为 1.018704×。同一路径发现的 Debug LLVM intrinsic 调用故障已修复，完整 Debug 消费通过像素与索引校验。[imx 查表证据](evidence/imx_png_lookup.md) · [imx 写入证据](evidence/imx_png_rgb_store.md)
 
 SVE2、Windows runtime/PE 最终 ISA、其他 OS 的 RVV 和依赖固定 VL 的专用计划属于继续扩展的能力。设计 §5.2 明确首版保留固定宽度、其他目标先用 direct；这些能力不能被列为首版缺失功能，也不能提前标为已支持。自动热插拔/亲和性监控不属于当前 API 的保证。
 
