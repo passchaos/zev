@@ -230,25 +230,26 @@ test "layout interleaved full and tail stores stay within protected pages" {
         try std.testing.expect(empty.full() == null and empty.tail() == null);
     }
 
-    inline for (.{ u8, i8 }) |T| {
-        const D = z.Block(T, .{ .fixed = 32 });
+    inline for (.{ u8, i8, u16, i16 }) |T| {
+        const D = z.Block(T, .{ .fixed = 32 / @sizeOf(T) });
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
         var planes: [3]D.V = undefined;
         for (&planes, 0..) |*plane, c| {
             var lanes: [D.N]T = undefined;
-            for (&lanes, 0..) |*lane, i| lane.* = @bitCast(@as(u8, @truncate(0x89 + c * D.N + i)));
+            for (&lanes, 0..) |*lane, i| lane.* = @bitCast(@as(Bits, @truncate(0xa731 + c * 0x6973 + i * 0x763)));
             plane.* = lanes;
         }
         std.mem.doNotOptimizeAway(&planes);
         const expected: [3][D.N]T = @bitCast(planes);
-        for (0..2) |gap| {
-            const bytes = 3 * D.N;
+        for ([_]usize{ 0, @sizeOf(T) }) |gap| {
+            const bytes = 3 * D.N * @sizeOf(T);
             const start = page - gap - bytes;
             @memset(output[0..page], 0xee);
-            const out: []T = @ptrCast(output[start..][0..bytes]);
+            const out: []T = @ptrCast(@alignCast(output[start..][0..bytes]));
             D.storeInterleaved(3, out, planes);
             for (out, 0..) |value, i| try std.testing.expectEqual(expected[i % 3][i / 3], value);
-            try std.testing.expectEqual(@as(u8, 0xee), output[start - 1]);
-            if (gap != 0) try std.testing.expectEqual(@as(u8, 0xee), output[page - gap]);
+            for (output[start - @sizeOf(T) .. start]) |byte| try std.testing.expectEqual(@as(u8, 0xee), byte);
+            for (output[page - gap .. page]) |byte| try std.testing.expectEqual(@as(u8, 0xee), byte);
         }
     }
 

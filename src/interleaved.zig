@@ -96,7 +96,8 @@ pub fn Of(comptime D: type) type {
                 return;
             }
             if (!@inComptime() and comptime nativeAvx2(channels)) {
-                const rows = @import("interleaved/x86.zig").pack3x32(@bitCast(values));
+                const x86 = @import("interleaved/x86.zig");
+                const rows = if (@sizeOf(T) == 1) x86.pack3x32(@bitCast(values)) else x86.pack3x16Words(@bitCast(values));
                 inline for (rows, 0..) |row, i| D.store(dst[first + i * N ..], @bitCast(row));
                 return;
             }
@@ -124,7 +125,7 @@ pub fn Of(comptime D: type) type {
         }
 
         fn nativeAvx2(comptime channels: usize) bool {
-            return channels == 3 and N == 32 and @sizeOf(T) == 1 and llvm_avx2;
+            return channels == 3 and llvm_avx2 and ((N == 32 and @sizeOf(T) == 1) or (N == 16 and @sizeOf(T) == 2));
         }
 
         inline fn unzip(comptime rows: usize, values: [rows]V) [rows]V {

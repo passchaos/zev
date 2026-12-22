@@ -1,6 +1,7 @@
 const avx2 = @import("../intrinsics/x86_avx2.zig");
 
 const Bytes32 = @Vector(32, u8);
+const Words16 = @Vector(16, u16);
 const Words4 = @Vector(4, u64);
 const Ints8 = @Vector(8, i32);
 const SignedWords16 = @Vector(16, i16);
@@ -31,6 +32,22 @@ inline fn mixLanes(first: Bytes32, middle: Bytes32, last: Bytes32) Bytes32 {
     return @select(u8, last_five, last, first_and_middle);
 }
 
+inline fn mixWordLanes(first: Words16, middle: Words16, last: Words16) Bytes32 {
+    // The immediate selects words 3 through 5 in each half. Naming VPBLENDW
+    // keeps LLVM from splitting a shared input load into scalar broadcasts.
+    const first_and_middle = asm ("vpblendw $0x38, %[middle], %[first], %[result]"
+        : [result] "=x" (-> Words16),
+        : [middle] "x" (middle),
+          [first] "x" (first),
+    );
+    // Doublewords 3 and 7 supply the last two words in each half.
+    return @bitCast(asm ("vpblendd $0x88, %[last], %[first_and_middle], %[result]"
+        : [result] "=x" (-> Words16),
+        : [last] "x" (last),
+          [first_and_middle] "x" (first_and_middle),
+    ));
+}
+
 inline fn joinLanes(first: Bytes32, last: Bytes32, comptime first_lane: i32, comptime last_lane: i32) Bytes32 {
     const first_word = first_lane * 2;
     const last_word = last_lane * 2;
@@ -40,6 +57,15 @@ inline fn joinLanes(first: Bytes32, last: Bytes32, comptime first_lane: i32, com
         @as(Words4, @bitCast(last)),
         [4]i32{ first_word, first_word + 1, ~last_word, ~(last_word + 1) },
     ));
+}
+
+inline fn joinRgbSlices(a: Bytes32, b: Bytes32, c: Bytes32) [3]Bytes32 {
+    // Emit the three low-half fragments before the three high-half fragments.
+    return .{
+        joinLanes(a, b, 0, 0),
+        joinLanes(c, a, 0, 1),
+        joinLanes(b, c, 1, 1),
+    };
 }
 
 /// Packs three byte planes into 32 consecutive RGB triples using LLVM's AVX2 backend.
@@ -54,12 +80,23 @@ pub inline fn pack3x32(values: [3]Bytes32) [3]Bytes32 {
     const b_slices = avx2.shuffleBytes(mixLanes(g, r, b), mask);
     const c_slices = avx2.shuffleBytes(mixLanes(b, g, r), mask);
 
-    // The lower lanes cover pixels 0–15 and the upper lanes cover pixels 16–31.
-    return .{
-        joinLanes(a_slices, b_slices, 0, 0),
-        joinLanes(c_slices, a_slices, 0, 1),
-        joinLanes(b_slices, c_slices, 1, 1),
-    };
+    return joinRgbSlices(a_slices, b_slices, c_slices);
+}
+
+/// Packs three 16-bit planes into 16 consecutive RGB triples.
+pub inline fn pack3x16Words(values: [3]Bytes32) [3]Bytes32 {
+    // Interleave the three word ranges within each half, keeping word bytes together.
+    const pattern = [16]u8{ 0, 1, 6, 7, 12, 13, 2, 3, 8, 9, 14, 15, 4, 5, 10, 11 };
+    const mask: Bytes32 = pattern ++ pattern;
+
+    const r: Words16 = @bitCast(values[0]);
+    const g: Words16 = @bitCast(rotateLanes(values[1], 5 * @sizeOf(u16)));
+    const b: Words16 = @bitCast(rotateLanes(values[2], 2 * @sizeOf(u16)));
+    const a_slices = avx2.shuffleBytes(mixWordLanes(r, g, b), mask);
+    const b_slices = avx2.shuffleBytes(mixWordLanes(b, r, g), mask);
+    const c_slices = avx2.shuffleBytes(mixWordLanes(g, b, r), mask);
+
+    return joinRgbSlices(a_slices, b_slices, c_slices);
 }
 
 inline fn packSignedWords(a: Ints8, b: Ints8) SignedWords16 {
