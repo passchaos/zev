@@ -4,7 +4,7 @@
 
 线程身份在冷初始化分配单调、不复用的 ID。TLS 保存当前 ID 和 native thread id；重新探测和绑定时还核对真实 native id。ThreadHost 的 seal 包含能力、作用域与两项身份字段。32 个依次退出的线程证明后续线程无法使用旧身份，包括 OS thread id/TLS 分配可能被复用的情形。多个同配置内核组共享探测模块和身份域。
 
-线程 Plan 的每个方法及 explain 在进入内核前检查 TLS 身份。错误线程触发明确 panic；`checkThread()` 可先返回 `error.WrongThread`，`resolveWith` 拒绝来自其他线程的 Host。runtime/direct 两种线程 Plan 都检查，普通 process Plan 不增加该检查。有效热调用不调用 native-id syscall，不初始化身份，不进行身份分配或 atomic 更新；TLS 地址获取成本依赖平台 ABI，不能据此宣称额外调用为零。
+线程 Plan 的每个方法及 explain 在进入内核前检查 TLS 身份。错误线程触发明确 panic；`checkThread()` 可先返回 `error.WrongThread`，`resolveWith` 拒绝来自其他线程的 Host。runtime/direct 两种线程 Plan 都检查，普通 process Plan 不增加该检查。有效热调用通过一个独立函数读取 TLS，不调用 native-id syscall，不初始化身份，不进行身份分配或 atomic 更新。独立函数避免 Linux AArch64 在迁移调用栈中复用挂起前的 TLS 基址，见 [thread_migration.md](thread_migration.md#linux-aarch64-tls-回归)。
 
 线程 scope 可用于受支持的 64-bit Linux/macOS/Windows 目标；runtime 仍受既有探测平台和 baseline 条件约束。direct 线程 Plan 在 resolve 时只捕获身份，不探测 CPU；进程 direct Plan 保持零状态。底层 `direct` 命名空间仍是直接编译入口，使用者负责其部署前提。
 

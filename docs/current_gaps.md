@@ -24,7 +24,7 @@
 
 本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据，RGB/立体声吞吐和完整工程集成待测。Linux 的新增交错步骤已通过；起初 Wasm Debug 超出校验器的局部变量限制，修正后两种模块各 33 项本机实际执行通过，远端需按同版本复核。
 
-Linux x86 拓扑探测失败后仅保留编译基线。已加入原生绑核切换、线程重新解析和在线集合读取变化注入的验证入口，原生执行报告及异构机器或实际热插拔证据仍需归档，见 [thread_affinity.md](evidence/thread_affinity.md)。
+Linux x86 拓扑探测失败后仅保留编译基线。`abaf781` 的两个 Linux x86 原生任务已通过绑核切换、线程重新解析以及在线集合变化注入。异构机器和实际热插拔证据仍待补齐，见 [thread_affinity.md](evidence/thread_affinity.md)。
 
 SVE2、Windows runtime/PE 最终 ISA、其他 OS 的 RVV 和依赖固定 VL 的专用计划属于继续扩展的能力。设计 §5.2 明确首版保留固定宽度、其他目标先用 direct；这些能力不能被列为首版缺失功能，也不能提前标为已支持。自动热插拔/亲和性监控不属于当前 API 的保证。
 

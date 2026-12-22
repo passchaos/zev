@@ -10,6 +10,8 @@ Linux x86 的 process Host 覆盖全部在线 CPU，即使当前线程只允许�
 
 Linux x86 CI 的 ReleaseSafe 和 ReleaseFast 都会生成运行报告。线程迁移的同版本矩阵增加 Linux AArch64 两个优化等级，运行同一个真实 probe I/O 迁移用例。构建产物的报告包括生成组的 build ID 和最终验证程序的 SHA-256。
 
+`abaf781` 的两个 Linux x86 原生任务已通过真实亲和性切换、在线读取变化注入、迁移和最终 ISA 检查。公开步骤见 [ci.json](thread_affinity/ci.json)。同一次 CI 的 AArch64 任务发现并复现了跨挂起的 TLS 基址缓存，见 [thread_migration.md](thread_migration.md#linux-aarch64-tls-回归)。
+
 原版 Zig 0.16.0 的本机 ReleaseSafe dispatch、线程归属、fork 和迁移验证共 50/50 步骤、31/31 测试通过。本机 macOS 的迁移仅验证 switch driver。Linux x86 和 AArch64 的 ReleaseSafe、ReleaseFast 线程 Plan 与迁移程序交叉链接及最终 ISA 审计分别为 51/51 步骤。命令和结果见 [validation.json](thread_affinity/validation.json)。
 
 ```sh
