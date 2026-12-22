@@ -142,6 +142,9 @@ jobs:
           zig build test-kernels-compile -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
           zig build test-kernels-compile -Dtarget=aarch64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
           python tools/report_ci.py -- zig build test-kernels-compile -Dtarget=x86_64-freebsd -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
+          for opt in ReleaseSafe Debug; do
+            python tools/report_ci.py -- zig build direct-c-consumer-audit -Dtarget=x86_64-freebsd -Dcpu=baseline -Doptimize="$opt" -Daudit-python=python -j1 --summary all
+          done
       - name: Cross-target exact layout compilation
         if: runner.os == 'Linux'
         run: |
