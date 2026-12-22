@@ -89,6 +89,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         const interleaved = @import("interleaved.zig").Of(Self);
         pub const loadInterleaved = interleaved.load;
         pub const storeInterleaved = interleaved.store;
+        /// Saturates each channel to a narrower integer U.
+        /// Writes exactly N * channels elements at the start of dst.
+        pub const storeInterleavedNarrowSat = interleaved.storeNarrowSat;
 
         pub fn rebind(comptime U: type) type {
             return Block(U, .{ .fixed = N });

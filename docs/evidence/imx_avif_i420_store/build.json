@@ -1,0 +1,79 @@
+{
+  "zig": "0.16.0",
+  "imx": "77391436fcf00c7bbcffd435ed26d4699114799b",
+  "zev_baseline": "b24460a3bc690f1dbf0e2cb0953e120ac12caa80",
+  "harnessz": "80117591603f35b1b084b9a5eafd040810ab4b3d",
+  "workdir": "/tmp/zev-imx-rgba-7Gc4F9/imx",
+  "patch_sha256": "0f2965c8b300b8fc706368038ebc1505bac7f85ea999dc3367bfd4ff03a8f0e0",
+  "candidate_source_sha256": {
+    "src/block.zig": "c78dd54a686c980e3a2b0de5d873d31ce0f2777ed95de636b291412485497464",
+    "src/interleaved.zig": "f9aa7982670608d527c93155e5000d3df1465f2dca83d1f65648a78af8e31a65",
+    "src/interleaved/x86.zig": "682628f864179dff239ef3d33681ab3cf057aabbbe7b53efa20c7581dfda73b2",
+    "src/intrinsics/x86_avx2.zig": "73a5bfa22817513f7732c1748777457cbbb56a5603ec0b1671d415abef460036",
+    "tools/benchmark_imx_i420.py": "c13bdbdf60609b8d3459d2483aab5ae8951f36685de5caf4663279073527c578"
+  },
+  "roles": {
+    "baseline": {
+      "argv": [
+        "zig",
+        "build-exe",
+        "-fllvm",
+        "-OReleaseFast",
+        "-target",
+        "x86_64-linux-gnu",
+        "-mcpu=x86_64_v3",
+        "-lc",
+        "--dep",
+        "harnessz",
+        "--dep",
+        "zev",
+        "-Mroot=src/bench_avif_yuv_paired.zig",
+        "-OReleaseFast",
+        "-target",
+        "x86_64-linux-gnu",
+        "-mcpu=x86_64_v3",
+        "-Mharnessz=/home/passchaos/project-z/harnessz/src/root.zig",
+        "-OReleaseFast",
+        "-target",
+        "x86_64-linux-gnu",
+        "-mcpu=x86_64_v3",
+        "-Mzev=/home/passchaos/project-z/zev/src/root.zig",
+        "--cache-dir",
+        "/tmp/zev-imx-rgba-7Gc4F9/worker-cache",
+        "-femit-bin=/tmp/zev-imx-rgba-7Gc4F9/baseline"
+      ],
+      "sha256": "38c4dc1fb4af2930b1b391bf755e2447804b977f8c239052a733910c9379682c"
+    },
+    "candidate": {
+      "argv": [
+        "zig",
+        "build-exe",
+        "-fllvm",
+        "-OReleaseFast",
+        "-target",
+        "x86_64-linux-gnu",
+        "-mcpu=x86_64_v3",
+        "-lc",
+        "--dep",
+        "harnessz",
+        "--dep",
+        "zev",
+        "-Mroot=src/bench_avif_yuv_paired.zig",
+        "-OReleaseFast",
+        "-target",
+        "x86_64-linux-gnu",
+        "-mcpu=x86_64_v3",
+        "-Mharnessz=/home/passchaos/project-z/harnessz/src/root.zig",
+        "-OReleaseFast",
+        "-target",
+        "x86_64-linux-gnu",
+        "-mcpu=x86_64_v3",
+        "-Mzev=/home/passchaos/project-z/zev-opt/src/root.zig",
+        "--cache-dir",
+        "/tmp/zev-imx-rgba-7Gc4F9/worker-cache",
+        "-femit-bin=/tmp/zev-imx-rgba-7Gc4F9/candidate"
+      ],
+      "sha256": "7e3ed8b033c9abf6b49809e816aaab22002ca7d32b5b2258f700131d1cf00980"
+    }
+  }
+}
