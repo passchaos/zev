@@ -26,7 +26,9 @@ CPU 6 制品的旧函数为 1,723 字节。候选入口含短路径和分发，�
 
 x86-64-v3 LLVM Debug 和 ReleaseSafe 在真机通过两项筛选核心测试和三项保护页测试，QEMU 各通过三项保护页测试。AArch64 ReleaseSafe 在 QEMU 通过三项保护页测试。新增测试对 127–257 字节的边界长度、输入输出两侧贴页、零与精确容量以及四种保留分布执行 576 组检查。
 
-从 Zev 仓库根目录重跑。
+后续用等宽 Highway 对照复验 1–7 字节短尾。 [短尾证据](byte_filter_short.md)
+
+从 Zev `9f108af` 的工作树根目录重跑。
 
 ```sh
 systemd-run --user --scope -p MemoryMax=25G -p MemorySwapMax=0 --collect -- \

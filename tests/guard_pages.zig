@@ -236,6 +236,57 @@ test "native byte filter short tails use only input values and exact memory" {
     }
 }
 
+test "native byte filter handles every short mask at both protected boundaries" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 5, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const source = mapping[page..][0..page];
+    const target = mapping[3 * page ..][0..page];
+    for ([_][]u8{ source, target }) |live| {
+        try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }));
+    }
+    const sentinel: u8 = 0xa5;
+    inline for (.{ u8, i8 }) |T| {
+        for (0..8) |len| {
+            for ([_][]u8{ source[0..len], source[page - len ..] }) |source_bytes| {
+                const src: []T = @ptrCast(source_bytes);
+                for (0..(@as(usize, 1) << @intCast(len))) |mask| {
+                    var positions: [7]usize = undefined;
+                    var count: usize = 0;
+                    for (src, 0..) |*value, index| {
+                        const keep = mask & (@as(usize, 1) << @intCast(index)) != 0;
+                        const other: T = @intCast(index + 1);
+                        value.* = if (keep) @intCast(97 + index) else if (T == i8) -other else other;
+                        if (keep) {
+                            positions[count] = index;
+                            count += 1;
+                        }
+                    }
+                    std.mem.doNotOptimizeAway(src.ptr);
+                    for (0..len + 2) |capacity| {
+                        const expected = @min(capacity, count);
+                        for ([_]usize{ 0, page - capacity }) |start| {
+                            const dst_bytes = target[start..][0..capacity];
+                            const dst: []T = @ptrCast(dst_bytes);
+                            @memset(dst_bytes, sentinel);
+                            if (start != 0) target[start - 1] = sentinel;
+                            if (start + capacity < page) target[start + capacity] = sentinel;
+                            const result = z.filterInto(T, src, dst, nonzeroGreaterThan90);
+                            try std.testing.expectEqual(expected, result.written);
+                            try std.testing.expectEqual(if (expected == count) len else positions[expected], result.consumed);
+                            for (0..expected) |index| try std.testing.expectEqual(src[positions[index]], dst[index]);
+                            try std.testing.expect(std.mem.allEqual(u8, dst_bytes[expected..], sentinel));
+                            if (start != 0) try std.testing.expectEqual(sentinel, target[start - 1]);
+                            if (start + capacity < page) try std.testing.expectEqual(sentinel, target[start + capacity]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 test "native byte filter crosses retained batches without overrunning either slice" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const page = std.heap.pageSize();
