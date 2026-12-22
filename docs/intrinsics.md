@@ -63,7 +63,7 @@ const zeroing = z.intrinsics.aarch64.tableLookup(bytes, indices);
 | aarch64.loadInterleaved128 / storeInterleaved128 | LD2/3/4、ST2/3/4，NEON，每通道 128 bit | 支持十种标准元素与 2/3/4 通道，只要求元素对齐，精确访问 channels×16 字节 |
 | aarch64.loadInterleaved64 / storeInterleaved64 | LD2/3/4、ST2/3/4，NEON，每通道 64 bit | 支持不超过 32 bit 的标准元素与 2/3/4 通道，精确访问 channels×8 字节 |
 
-PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u8, ...).tableLookup` 按整个逻辑向量索引，所有越界索引清零。AArch64 LLVM 每 16 个结果 lane 使用一条 TBL2 或 TBL4，两份 64 字节表分别查找后合并。x86 LLVM 在 AVX2 目标上每次处理 32 个结果 lane，先在每个 16 字节块内查找，再按索引高位选择。AVX-512 VBMI 对 64 个结果 lane 使用全宽排列，较窄的 VBMI 路径另需 AVX-512 VL。imx 的 PNG 调色板展开使用这套全宽索引语义。x86 基线和 AVX2 已验证 QEMU 执行，VBMI 已交叉构建，x86 硬件吞吐待测。[NEON 指令与调色板对照](evidence/palette_lookup.md)
+PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u8, ...).tableLookup` 按整个逻辑向量索引，所有越界索引清零。AArch64 LLVM 每 16 个结果 lane 使用一条 TBL2 或 TBL4，两份 64 字节表分别查找后合并。x86 LLVM 在 AVX2 目标上每次处理 32 个结果 lane，用饱和加法将越界检查合入 `VPSHUFB` 的零化位，再按原索引高位选择表块。AVX-512 VBMI 对 64 个结果 lane 使用全宽排列，较窄的 VBMI 路径另需 AVX-512 VL。x86 baseline 和 AVX2 已完成实际执行，VBMI 有最终 ISA 审计。两套目标均用 imx 的真实 PNG 索引面比较 RGB 展开，AVX2 实测同时包含 Highway 全宽和 gather 路径。[NEON 证据](evidence/palette_lookup.md) · [x86 证据](evidence/palette_lookup_x86.md)
 
 本批 x86 packed 直接接口需要原版 Zig 的 LLVM 后端：PAVGB/PAVGW 在 0.16 的自托管 x86 Debug 编码器中被拒绝。直接调用在该后端上给出明确的 `-fllvm` 编译错误；独立 `b.addObject` 可设置 `use_llvm = true`。`test-intrinsics` 的 x86 产物明确选择原版 LLVM，包含 Debug 优化等级。可移植 `Block` 操作继续支持默认 Debug 后端，字节查表在该后端采用逐 lane 实现。编译器没有修改，直接接口没有换成标量算法。
 

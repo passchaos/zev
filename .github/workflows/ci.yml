@@ -198,6 +198,17 @@ jobs:
         id: qemu
         if: runner.os == 'Linux'
         run: python tools/report_ci.py -- zig build test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 -j1 --summary all
+      - name: Final x86 full-width byte lookup instructions
+        if: runner.os == 'Linux'
+        run: |
+          for cpu in baseline x86_64_v3 x86_64_v4 x86_64_v3+avx512vbmi x86_64_v3+avx512vbmi+avx512vl; do
+            zig build-exe -fllvm -rdynamic -OReleaseFast -target x86_64-linux-musl -mcpu="$cpu" --dep zev -Mroot=tests/lookup_codegen.zig -OReleaseFast -target x86_64-linux-musl -mcpu="$cpu" -Mzev=src/root.zig -femit-bin=zig-out/zev-x86-lookup-codegen
+            python tools/report_ci.py -- python tools/check_lookup_codegen.py --artifact zig-out/zev-x86-lookup-codegen --os linux --x86-cpu "$cpu"
+            case "$cpu" in
+              baseline) python tools/report_ci.py -- qemu-x86_64 -cpu qemu64 zig-out/zev-x86-lookup-codegen ;;
+              x86_64_v3) python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-x86-lookup-codegen ;;
+            esac
+          done
       - name: Final NEON wide byte table instructions on Linux
         if: runner.os == 'Linux'
         run: |

@@ -11,6 +11,7 @@ fn apply(comptime n: usize, comptime two: bool) type {
 }
 
 const cases = .{
+    .{ 16, false, "zev_lookup16" },
     .{ 32, false, "zev_lookup32" },
     .{ 64, false, "zev_lookup64" },
     .{ 16, true, "zev_lookup2x16" },
@@ -45,5 +46,5 @@ pub fn main() !void {
             }
         }
     }
-    std.debug.print("lookup symbols=5 inputs=1280 all_indices=passed\n", .{});
+    std.debug.print("lookup symbols={d} inputs={d} all_indices=passed\n", .{ cases.len, cases.len * 256 });
 }
