@@ -1,6 +1,8 @@
 const std = @import("std");
 const zev = @import("zev");
-const Mode = enum { scalar, highway, highway2, highway4, zev_native };
+const previous_zev = @import("zev_previous");
+const Mode = enum { scalar, highway, highway2, highway4, zev_native, previous_a, previous_b };
+const has_previous = @hasDecl(previous_zev, "minMaxInt");
 
 fn Kernel(comptime T: type) type {
     return struct {
@@ -19,8 +21,13 @@ fn Kernel(comptime T: type) type {
             out.* = .{ lo, hi };
         }
 
-        pub noinline fn native(ptr: [*]const T, len: usize, out: *[2]T) callconv(.c) void {
+        pub noinline fn native(ptr: [*]const T, len: usize, out: *[2]T) align(64) callconv(.c) void {
             const result = zev.minMaxInt(T, ptr[0..len]).?;
+            out.* = .{ result.minimum, result.maximum };
+        }
+
+        pub noinline fn previous(ptr: [*]const T, len: usize, out: *[2]T) align(64) callconv(.c) void {
+            const result = previous_zev.minMaxInt(T, ptr[0..len]).?;
             out.* = .{ result.minimum, result.maximum };
         }
     };
@@ -36,7 +43,10 @@ fn measure(comptime T: type, init: std.process.Init, len: usize, rounds: usize) 
     K.scalar(data.ptr, len, &expected);
     var buf: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(init.io, &buf);
-    const modes = comptime std.meta.tags(Mode);
+    const modes = comptime blk: {
+        const tags = std.meta.tags(Mode);
+        break :blk if (has_previous) tags else tags[0..@intFromEnum(Mode.previous_a)];
+    };
     const iterations = @max(8, @min(100_000, 4_194_304 / len));
     for (0..rounds) |round| for (0..modes.len) |position| {
         const mode = modes[(round / 2 + if (round % 2 == 0) position else modes.len - 1 - position) % modes.len];
@@ -46,6 +56,7 @@ fn measure(comptime T: type, init: std.process.Init, len: usize, rounds: usize) 
             .highway2 => K.highway2,
             .highway4 => K.highway4,
             .zev_native => K.native,
+            .previous_a, .previous_b => if (has_previous) K.previous else unreachable,
         };
         var result: [2]T = undefined;
         const start = std.Io.Clock.Timestamp.now(init.io, .awake);
