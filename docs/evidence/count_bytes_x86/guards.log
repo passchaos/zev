@@ -1,0 +1,25 @@
+Running as unit: run-u19168.scope; invocation ID: a00fad5430a945169da5f3c5c77712e3
+1/2 root.test_0...OK
+2/2 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK
+All 2 tests passed.
+1/2 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/2 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+All 2 tests passed.
+1/2 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/2 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+All 2 tests passed.
+1/2 root.test_0...OK
+2/2 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK
+All 2 tests passed.
+1/2 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/2 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+All 2 tests passed.
+1/2 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/2 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+All 2 tests passed.
+1/2 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/2 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+All 2 tests passed.
+1/2 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/2 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+All 2 tests passed.
