@@ -52,7 +52,7 @@ Linux SVE 新增独立 `arm_sve` profile、HWCAP_SVE 与 PR_SVE_GET_VL 状态，
 
 RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独立 ELF/HWPROBE/当前线程 OS 控制模型。ReleaseSafe/ReleaseFast 各 13/13 编译/对象审计步骤、28/28 dispatch、六项 RVV 编码/CSR 负例和既有 27 项 ISA/边界回归通过；共享 auxv 读取后的 RVV/SVE 与最终 SVE ISA 回归为 33/33 步骤通过。56322c4 的两个 RVV 基础任务和两个 SVE 回归任务均成功，八份 RVV 状态报告正确识别硬件 V，并在未知 prctl 时不授予许可。RVV 内核实际执行、正向 OS 许可、最终 ISA 隔离和线程绑定 Plan 尚未完成，不能计为完整 runtime 后端，见 [rvv.md](evidence/rvv.md)。93e2b13 仅增加 LICENSE，其三个 native 任务及两个 SVE 任务全部成功，确认上一版代码的完整 CI。
 
-新增 `.scope = .thread` 的真实线程 Plan、独立密封 ThreadHost 与不复用 TLS 身份；调用和 explain 在进入内核前检查线程。30/30 dispatch、两个优化等级各 4,128 输入、实际错误线程零入口拒绝、process/thread Host 编译互换拒绝和三组最终 ISA 通过；process 原有热路径/ISA 35/35 步通过。三平台 CI 已接入，目标执行待确认。自动亲和性/热插拔、固定 VL 保证和 RVV 状态集成仍待完成，见 [thread_plan.md](evidence/thread_plan.md)。
+新增 `.scope = .thread` 的真实线程 Plan、独立密封 ThreadHost 与不复用 TLS 身份；调用和 explain 在进入内核前检查线程。30/30 dispatch、两个优化等级各 4,128 输入、错误线程零入口拒绝、Host 编译互换拒绝和三组最终 ISA 通过；process 热路径/ISA 35/35 步通过。20b0d98 的 Linux/Windows 两种优化及 macOS ReleaseSafe 共五套实际线程报告通过，macOS ReleaseFast 仍排队，不计整个矩阵完成。自动亲和性/热插拔、固定 VL 保证和 RVV 状态集成仍待完成，见 [thread_plan.md](evidence/thread_plan.md)。下一步完整 RVV Linux guest 的预编译内核已固定摘要并准备，尚未启动或执行。
 
 ## 实现与证据
 

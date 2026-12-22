@@ -59,10 +59,11 @@
       "status": "passed"
     }
   ],
-  "native_ci": "pending",
+  "native_ci": "partial_5_of_6",
   "migration_io": "not_run",
   "affinity_hotplug_monitor": "not_implemented",
   "fixed_vl_guarantee": "not_implemented",
   "rvv_thread_integration": "not_implemented",
-  "hardware_performance": "not_measured"
+  "hardware_performance": "not_measured",
+  "native_ci_evidence": "ci_partial.json"
 }
