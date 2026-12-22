@@ -4,6 +4,28 @@ import subprocess
 import sys
 
 
+def notice_messages(output):
+    messages = []
+    scalar = {}
+    for line in output.splitlines():
+        report = re.search(r"\bscalar_abi type=(\w+) mode=(\w+) selected=(\w+) backend=(\w+) cases=(\d+) id=([0-9a-f]{64})\b", line)
+        if report:
+            kind, mode, profile, backend, cases, identity = report.groups()
+            group = scalar.setdefault(identity, {"mode": mode, "types": {}})
+            group["types"][kind] = (profile, backend, int(cases))
+        elif re.match(r"^\w+ selected=\w+ calls=\d+ source=\w+", line) or re.search(r"\bid=[0-9a-f]{64}\b", line):
+            messages.append(line)
+    # GitHub limits annotations per step/job. Keep every scalar type's selected
+    # entry while using one notice per artifact instead of twelve or twenty-four.
+    for identity, group in scalar.items():
+        types = group["types"]
+        profiles = ",".join(kind + ":" + value[0] for kind, value in types.items())
+        backends = ",".join(dict.fromkeys(value[1] for value in types.values()))
+        cases = sum(value[2] for value in types.values())
+        messages.append(f"scalar_abi mode={group['mode']} types={len(types)} cases={cases} profiles={profiles} backends={backends} id={identity}")
+    return messages
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     argv = sys.argv[1:]
@@ -12,10 +34,9 @@ def main():
     result = subprocess.run(argv, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(result.stdout, end="", flush=True)
     if not result.returncode:
-        for line in result.stdout.splitlines():
-            if re.match(r"^\w+ selected=\w+ calls=\d+ source=\w+", line) or re.search(r"\bid=[0-9a-f]{64}\b", line):
-                message = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                print("::notice title=Zev workload execution::" + message, flush=True)
+        for line in notice_messages(result.stdout):
+            message = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print("::notice title=Zev workload execution::" + message, flush=True)
     if result.returncode:
         lines = result.stdout.splitlines()
         selected = []

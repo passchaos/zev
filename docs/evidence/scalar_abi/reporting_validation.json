@@ -1,0 +1,70 @@
+{
+  "schema": "zev.scalar-abi-reporting-validation/1",
+  "unit_tests": "passed: 3/3",
+  "native_abi": "passed: 6/6 tests, 19/19 build steps",
+  "command": [
+    "python3",
+    "tools/report_ci.py",
+    "--",
+    "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+    "build",
+    "test-scalar-abi",
+    "-Doptimize=ReleaseSafe",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "summaries": [
+    {
+      "mode": "direct",
+      "types": 12,
+      "cases": 15120,
+      "profiles": {
+        "u8": "base",
+        "i8": "base",
+        "u16": "base",
+        "i16": "base",
+        "u32": "base",
+        "i32": "base",
+        "u64": "base",
+        "i64": "base",
+        "usize": "base",
+        "isize": "base",
+        "f32": "base",
+        "f64": "base"
+      },
+      "backends": [
+        "stage2_llvm"
+      ],
+      "id": "9c3a97282c6e01115f5bcc891fffbaa019bdf1a24fa2465c42a9d365a631136e"
+    },
+    {
+      "mode": "runtime",
+      "types": 12,
+      "cases": 15120,
+      "profiles": {
+        "u8": "arm_i8mm",
+        "i8": "arm_i8mm",
+        "u16": "arm_i8mm",
+        "i16": "arm_i8mm",
+        "u32": "arm_i8mm",
+        "i32": "arm_i8mm",
+        "u64": "arm_i8mm",
+        "i64": "arm_i8mm",
+        "usize": "arm_i8mm",
+        "isize": "arm_i8mm",
+        "f32": "arm_i8mm",
+        "f64": "arm_i8mm"
+      },
+      "backends": [
+        "stage2_llvm"
+      ],
+      "id": "f50139e370bff1d874886022cd01271bd85c6ccf2734c9ac206e663a0373eb9e"
+    }
+  ],
+  "sources": {
+    "tools/report_ci.py": "f0c5fe7947653cfa98be4418c4dcbbbb772e5c8669d9d645af4d14c7d6a9e308",
+    "tools/test_report_ci.py": "c4e7cc17672af68a31a5c5571bf4025add074c62a0068c7c3820f6046f9c9e40"
+  },
+  "scope": "real native output grouped into two notices; new CI publication pending"
+}
