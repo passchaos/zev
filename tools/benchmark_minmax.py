@@ -14,11 +14,26 @@ from comparison.stats import paired
 
 HIGHWAY = "cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66"
 MODES = ("scalar", "highway", "highway2", "highway4", "zev_native")
+PREVIOUS_MODES = ("previous_a", "previous_b")
 SIZES = (1, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 128, 256, 512, 1024, 4096, 65536)
 
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def previous_source(repo, directory, ref):
+    if ref is None:
+        stub = directory / "previous.zig"
+        stub.write_text("")
+        return None, stub
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], cwd=repo, text=True).strip()
+    data = subprocess.check_output(["git", "archive", revision, "src"], cwd=repo)
+    previous = directory / "previous"
+    previous.mkdir()
+    subprocess.run(["tar", "-xf", "-", "-C", previous], input=data, check=True)
+    return revision, previous / "src/root.zig"
 
 
 def compare(args, directory, repo):
@@ -30,37 +45,42 @@ def compare(args, directory, repo):
         raise ValueError(f"use a clean Highway {HIGHWAY} checkout")
     obj = directory / "highway.o"
     exe = directory / "extrema"
+    revision, baseline = previous_source(repo, directory, args.baseline_ref)
+    modes = MODES + PREVIOUS_MODES if revision else MODES
+    lengths = sorted(set(SIZES).union(range(1, 34))) if revision else SIZES
     flags = ["-OReleaseFast", "-target", "x86_64-linux-gnu", "-mcpu=x86_64_v3"]
     builds = [
         [args.cxx, "-std=c++17", "-O3", "-DNDEBUG", "-march=x86-64-v3", "-fcf-protection=none",
          "-DHWY_DISABLE_PCLMUL_AES", "-DHWY_COMPILE_ONLY_STATIC", "-I", str(args.highway.resolve()),
          "-c", "bench/extrema/highway.cc", "-o", str(obj)],
-        [args.zig, "build-exe", "-fllvm", "-lc", str(obj), *flags, "--dep", "zev",
-         "-Mroot=bench/extrema/main.zig", *flags, "-Mzev=src/root.zig", f"-femit-bin={exe}",
+        [args.zig, "build-exe", "-fllvm", "-lc", str(obj), *flags, "--dep", "zev", "--dep", "zev_previous",
+         "-Mroot=bench/extrema/main.zig", *flags, "-Mzev=src/root.zig", *flags, f"-Mzev_previous={baseline}", f"-femit-bin={exe}",
          "--cache-dir", str(directory / "cache")],
     ]
     for command in builds:
         run(*command)
     os.sched_setaffinity(0, {args.cpu})
     args.output.mkdir(parents=True)
-    result = {"schema": "zev.integer-extrema/1", "cpu": args.cpu, "highway": HIGHWAY, "modes": MODES,
+    result = {"schema": "zev.integer-extrema/1", "cpu": args.cpu, "highway": HIGHWAY, "modes": modes,
               "zig": run(args.zig, "version").strip(), "cxx": run(args.cxx, "--version").splitlines()[0],
               "executable_sha256": sha(exe), "builds": builds, "rounds": args.rounds,
               "processes_per_case": args.processes, "cases": []}
+    if revision:
+        result["baseline_commit"] = revision
     raw_path = args.output / "samples.ndjson.gz"
     with raw_path.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as archive:
         for dtype in ("i32", "u8", "u16"):
-            for length in SIZES:
+            for length in lengths:
                 processes = []
                 expected = None
                 for process in range(args.processes):
                     samples = list(map(json.loads, run(exe, dtype, str(length), str(args.rounds)).splitlines()))
-                    if len(samples) != len(MODES) * args.rounds:
+                    if len(samples) != len(modes) * args.rounds:
                         raise ValueError("incomplete sample matrix")
-                    times = {name: [] for name in MODES}
+                    times = {name: [] for name in modes}
                     for i, sample in enumerate(samples):
-                        round_no, pos = divmod(i, len(MODES))
-                        mode = MODES[(round_no // 2 + (pos if round_no % 2 == 0 else len(MODES) - 1 - pos)) % len(MODES)]
+                        round_no, pos = divmod(i, len(modes))
+                        mode = modes[(round_no // 2 + (pos if round_no % 2 == 0 else len(modes) - 1 - pos)) % len(modes)]
                         if (sample["round"], sample["mode"]) != (round_no, mode) or min(sample["iterations"], sample["ns"]) <= 0:
                             raise ValueError("invalid sample ordering or duration")
                         extrema = (sample["minimum"], sample["maximum"])
@@ -70,10 +90,13 @@ def compare(args, directory, repo):
                             raise ValueError("inconsistent extrema across samples")
                         times[mode].append(sample["ns"] / sample["iterations"])
                         archive.write((json.dumps(dict(sample, dtype=dtype, length=length, process=process)) + "\n").encode())
-                    processes.append({"median_ns": {mode: statistics.median(values) for mode, values in times.items()},
-                                      "paired": {mode: paired(times[mode], times["zev_native"]) for mode in MODES[:-1]}})
+                    report = {"median_ns": {mode: statistics.median(values) for mode, values in times.items()},
+                              "paired": {mode: paired(times[mode], times["zev_native"]) for mode in modes if mode != "zev_native"}}
+                    if revision:
+                        report["aa"] = paired(times["previous_a"], times["previous_b"])
+                    processes.append(report)
                 result["cases"].append({"dtype": dtype, "length": length, "processes": processes})
-                print(dtype, length, {m: round(statistics.median(p["median_ns"][m] for p in processes), 2) for m in MODES}, flush=True)
+                print(dtype, length, {m: round(statistics.median(p["median_ns"][m] for p in processes), 2) for m in modes}, flush=True)
     result["sample_sha256"] = sha(raw_path)
     sources = ("src/reduce.zig", "src/block.zig", "src/root.zig", "bench/extrema/main.zig",
                "bench/extrema/highway.cc", "tools/benchmark_minmax.py", "tools/comparison/stats.py")
@@ -87,13 +110,17 @@ def main():
     p.add_argument("--highway", required=True, type=Path)
     p.add_argument("--output", required=True, type=Path)
     p.add_argument("--cpu", required=True, type=int)
-    p.add_argument("--rounds", default=20, type=int)
+    p.add_argument("--baseline-ref", help="pair against an earlier Git revision and measure duplicate baseline noise")
+    p.add_argument("--rounds", type=int)
     p.add_argument("--processes", default=5, type=int)
     p.add_argument("--zig", default="zig")
     p.add_argument("--cxx", default="g++")
     args = p.parse_args()
-    if args.cpu not in os.sched_getaffinity(0) or args.rounds < 10 or args.rounds % 10 or args.processes < 1:
-        p.error("use a CPU in the affinity mask, positive processes and a positive multiple of ten rounds")
+    cycle = 2 * (len(MODES) + (len(PREVIOUS_MODES) if args.baseline_ref else 0))
+    if args.rounds is None:
+        args.rounds = 2 * cycle
+    if args.cpu not in os.sched_getaffinity(0) or args.rounds < cycle or args.rounds % cycle or args.processes < 1:
+        p.error(f"use a CPU in the affinity mask, positive processes and a positive multiple of {cycle} rounds")
     with tempfile.TemporaryDirectory(prefix="zev-extrema-") as directory:
         compare(args, Path(directory), Path(__file__).resolve().parents[1])
 
