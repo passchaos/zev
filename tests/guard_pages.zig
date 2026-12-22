@@ -80,6 +80,16 @@ test "countIf preserves byte counts across accumulation batches at protected pag
                     @memset(src, miss);
                     try expectCountIfBytes(T, src);
 
+                    // Give every byte of a complete medium batch the only matching value.
+                    if (len >= 384 and len < 1024 and len % (4 * lanes) == 0) {
+                        for (src) |*value| {
+                            value.* = hit;
+                            std.mem.doNotOptimizeAway(src.ptr);
+                            try std.testing.expectEqual(@as(usize, 1), z.countIf(T, src, countNonzeroGreaterThan90));
+                            value.* = miss;
+                        }
+                    }
+
                     // Four different hit rates, with a rotating set of matching lanes per block.
                     const hits = [_]usize{ 32, 19, 7, 0 };
                     for (src, 0..) |*value, i| {
