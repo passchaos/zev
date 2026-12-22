@@ -261,12 +261,15 @@ test "layout interleaved full and tail stores stay within protected pages" {
     try std.testing.expectEqualSlices(u8, &([_]u8{ 0, 123, 255, 255 } ** 8), out);
     try std.testing.expectEqual(@as(u8, 0xee), output[page - 33]);
 
-    const Packed = z.Block(u32, .{ .fixed = 8 });
-    var words = Packed.splat(0xa0ff_8001);
-    std.mem.doNotOptimizeAway(&words);
-    @memset(output[0..page], 0xee);
-    const packed_out = output[page - 24 .. page];
-    Packed.storeU24Le(packed_out, words);
-    try std.testing.expectEqualSlices(u8, &([_]u8{ 1, 128, 255 } ** 8), packed_out);
-    try std.testing.expectEqual(@as(u8, 0xee), output[page - 25]);
+    inline for (.{ 4, 8 }) |lanes| {
+        const Packed = z.Block(u32, .{ .fixed = lanes });
+        var words = Packed.splat(0xa0ff_8001);
+        std.mem.doNotOptimizeAway(&words);
+        @memset(output[0..page], 0xee);
+        const bytes = 3 * lanes;
+        const packed_out = output[page - bytes .. page];
+        Packed.storeU24Le(packed_out, words);
+        try std.testing.expectEqualSlices(u8, &([_]u8{ 1, 128, 255 } ** lanes), packed_out);
+        try std.testing.expectEqual(@as(u8, 0xee), output[page - bytes - 1]);
+    }
 }

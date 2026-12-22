@@ -1,0 +1,127 @@
+--- a/src/bench_png_zev_gather.zig
++++ b/src/bench_png_zev_gather.zig
+@@ -26 +26 @@
+-    inline fn expandRows(self: *Work, comptime expand: anytype) void {
++    inline fn expandRows(self: *Work, expand: gather.Expand) void {
+@@ -29 +29 @@
+-            expand(self.indices[offset..][0..self.width], &self.words, self.out[offset * 3 ..][0 .. self.width * 3]);
++            @call(.never_inline, expand, .{ self.indices[offset..][0..self.width], &self.words, self.out[offset * 3 ..][0 .. self.width * 3] });
+@@ -40,4 +40 @@
+-                if (comptime gather.enabled) {
+-                    if (gather.eligible(self.width)) return self.expandRows(gather.expand);
+-                }
+-                self.expandRows(rgb8.expandRgbWords);
++                self.expandRows(gather.kernel(self.width));
+@@ -93,0 +91 @@
++    gather.mode = std.meta.stringToEnum(gather.Mode, args.next() orelse return error.MissingMode) orelse return error.BadMode;
+@@ -156 +154,2 @@
+-        .use_gather = gather.enabled,
++        .use_gather = gather.mode != .word and !(gather.mode == .scalar8 and work.width == 8),
++        .mode = gather.mode,
+--- a/src/codecs/png.zig
++++ b/src/codecs/png.zig
+@@ -1768,4 +1768 @@
+-                    if (self.header.bit_depth == 8 and forward_gather.eligible(self.header.width)) {
+-                        try self.readRawSampleRows(allocator, limits, &context, expandIndexedRgbRowGather);
+-                        return true;
+-                    }
++                    if (self.header.bit_depth == 8) context.expansion = forward_gather.kernel(self.header.width);
+@@ -16860,0 +16858 @@
++    expansion: ?forward_gather.Expand = null,
+@@ -16864,8 +16861,0 @@
+-    return expandIndexedRgbRowWith(false, context, y, row);
+-}
+-
+-fn expandIndexedRgbRowGather(context: *IndexedRgbRowsContext, y: usize, row: []const u8) ImageError!void {
+-    return expandIndexedRgbRowWith(true, context, y, row);
+-}
+-
+-inline fn expandIndexedRgbRowWith(comptime gather: bool, context: *IndexedRgbRowsContext, y: usize, row: []const u8) ImageError!void {
+@@ -16878,2 +16868,2 @@
+-        if (comptime gather) {
+-            forward_gather.expand(row[0..context.width], context.word_lookup, out);
++        if (context.expansion) |expand| {
++            @call(.never_inline, expand, .{ row[0..context.width], context.word_lookup, out });
+--- a/src/codecs/png/decode/indexed/zev_forward_gather_experiment.zig
++++ b/src/codecs/png/decode/indexed/zev_forward_gather_experiment.zig
+@@ -5,0 +6 @@
++const rgb8 = @import("rgb8.zig");
+@@ -19,2 +20,3 @@
+-const Bytes16 = zev.Block(u8, .{ .fixed = 16 });
+-const Bytes32 = @Vector(32, u8);
++pub const Mode = enum { word, gather, fixed8, scalar8, xmm_base, xmm4 };
++pub var mode: Mode = .word;
++pub const Expand = *const fn ([]const u8, *const [256]u32, []u8) void;
+@@ -22,14 +24,55 @@
+-inline fn storeEight(words: Pixels.V, out: *[24]u8) void {
+-    const shuffle = @extern(*const fn (Bytes32, Bytes32) callconv(.c) Bytes32, .{
+-        .name = "llvm.x86.avx2.pshuf.b",
+-    });
+-    // The high lane keeps its first four RGB bytes at the end so they can
+-    // replace one dword of the low lane. Its remaining eight begin at byte 0.
+-    const fragments: [2]@Vector(4, u32) = @bitCast(shuffle(@bitCast(words), .{
+-        0, 1, 2, 4, 5,  6,  8,  9,  10,   12,   13,   14,   0x80, 0x80, 0x80, 0x80,
+-        5, 6, 8, 9, 10, 12, 13, 14, 0x80, 0x80, 0x80, 0x80, 0,    1,    2,    4,
+-    }));
+-    const first = @shuffle(u32, fragments[0], fragments[1], [4]i32{ 0, 1, 2, ~@as(i32, 3) });
+-    const last = @shuffle(u32, fragments[1], undefined, [2]i32{ 0, 1 });
+-    Bytes16.store(out, @bitCast(first));
+-    Bytes8.store(out[16..], @bitCast(last));
++pub fn kernel(width: usize) Expand {
++    if (!eligible(width)) return rgb8.expandRgbWords;
++    return switch (mode) {
++        .word => rgb8.expandRgbWords,
++        .gather => expand,
++        .fixed8 => if (width == 8) fixedEight else expand,
++        .scalar8 => if (width == 8) scalarEight else expand,
++        .xmm_base => if (width == 8) xmmEightBase else expand,
++        .xmm4 => if (width == 8) xmmEight else expand,
++    };
++}
++
++noinline fn fixedEight(indices: []const u8, words: *const [256]u32, out: []u8) void {
++    std.debug.assert(indices.len == 8 and out.len == 24);
++    if (builtin.mode == .ReleaseSafe) audited_blocks += 1;
++    const index: @Vector(8, u32) = @intCast(Bytes8.load(indices));
++    Pixels.storeU24Le(out, Pixels.gatherAvx2(words, index, Pixels.Mask.splat(true), 0));
++}
++
++noinline fn scalarEight(indices: []const u8, words: *const [256]u32, out: []u8) void {
++    std.debug.assert(indices.len == 8 and out.len == 24);
++    const bytes: [8]u8 = indices[0..8].*;
++    var colors: [8]u32 = undefined;
++    inline for (&colors, bytes) |*color, index| color.* = words[index];
++    Pixels.storeU24Le(out, colors);
++}
++
++const Pixels4 = zev.Block(u32, .{ .fixed = 4 });
++const Bytes4 = zev.Block(u8, .{ .fixed = 4 });
++
++noinline fn xmmEightBase(indices: []const u8, words: *const [256]u32, out: []u8) void {
++    return xmmEightWith(false, indices, words, out);
++}
++
++noinline fn xmmEight(indices: []const u8, words: *const [256]u32, out: []u8) void {
++    return xmmEightWith(true, indices, words, out);
++}
++
++inline fn xmmEightWith(comptime optimized: bool, indices: []const u8, words: *const [256]u32, out: []u8) void {
++    std.debug.assert(indices.len == 8 and out.len == 24);
++    if (builtin.mode == .ReleaseSafe) audited_blocks += 1;
++    inline for (0..2) |half| {
++        const index: Pixels4.V = @intCast(Bytes4.load(indices[4 * half ..]));
++        const colors = Pixels4.gatherAvx2(words, index, comptime Pixels4.Mask.splat(true), 0);
++        const target = out[12 * half ..][0..12];
++        if (optimized) {
++            Pixels4.storeU24Le(target, colors);
++        } else {
++            Bytes4.storeInterleaved(3, target, .{
++                @truncate(colors),
++                @truncate(Pixels4.shiftRight(colors, 8)),
++                @truncate(Pixels4.shiftRight(colors, 16)),
++            });
++        }
++    }
+@@ -46 +89 @@
+-        storeEight(colors, out[3 * offset ..][0..24]);
++        Pixels.storeU24Le(out[3 * offset ..][0..24], colors);
