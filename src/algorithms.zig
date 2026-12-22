@@ -70,9 +70,10 @@ inline fn filterBytesX86(comptime T: type, comptime lanes: usize, src: []const T
             }
         }
     }
-    const S = blocks.Block(T, .{ .fixed = 1 });
+    // Evaluate one input at a time while keeping LLVM's native byte-mask representation.
+    const S = blocks.Block(T, .{ .fixed = 8 });
     while (consumed < src.len) : (consumed += 1) {
-        if (predicate(S, S.splat(src[consumed])).any()) {
+        if (predicate(S, S.splat(src[consumed])).lanes[0]) {
             if (written == dst.len) break;
             dst[written] = src[consumed];
             written += 1;

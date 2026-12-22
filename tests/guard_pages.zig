@@ -132,6 +132,11 @@ fn removeSpace(comptime D: type, value: D.V) D.Mask {
     return D.ne(value, D.splat(' '));
 }
 
+fn nonzeroGreaterThan90(comptime D: type, value: D.V) D.Mask {
+    std.debug.assert(D.ne(value, D.splat(0)).all());
+    return D.gt(value, D.splat(90));
+}
+
 test "native byte filter resumes at the first unwritten hit for every capacity" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const page = std.heap.pageSize();
@@ -165,6 +170,42 @@ test "native byte filter resumes at the first unwritten hit for every capacity" 
         try std.testing.expectEqual(src.len - result.consumed, tail.consumed);
         try std.testing.expectEqual(total - capacity, tail.written);
         for (resumed[0..tail.written], indices[capacity..total]) |byte, index| try std.testing.expectEqual(src[index], byte);
+    }
+}
+
+test "native byte filter short tails use only input values and exact memory" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 5, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const source = mapping[page..][0..page];
+    const target = mapping[3 * page ..][0..page];
+    for ([_][]u8{ source, target }) |live| {
+        const ptr = @as([*]align(std.heap.page_size_min) u8, @alignCast(live.ptr));
+        try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(ptr, page, .{ .READ = true, .WRITE = true }));
+    }
+    for (0..66) |len| {
+        for ([_][]u8{ source[0..len], source[page - len ..] }) |src| {
+            var positions: [65]usize = undefined;
+            var total: usize = 0;
+            for (src, 0..) |*byte, i| {
+                byte.* = @intCast((i * 31 + 7) % 251 + 1);
+                if (byte.* > 90) {
+                    positions[total] = i;
+                    total += 1;
+                }
+            }
+            std.mem.doNotOptimizeAway(src.ptr);
+            for (0..total + 1) |capacity| {
+                const dst = target[page - capacity ..];
+                target[page - capacity - 1] = 0xa5;
+                const result = z.filterInto(u8, src, dst, nonzeroGreaterThan90);
+                try std.testing.expectEqual(capacity, result.written);
+                try std.testing.expectEqual(if (capacity == total) len else positions[capacity], result.consumed);
+                for (dst, positions[0..capacity]) |value, i| try std.testing.expectEqual(src[i], value);
+                try std.testing.expectEqual(@as(u8, 0xa5), target[page - capacity - 1]);
+            }
+        }
     }
 }
 

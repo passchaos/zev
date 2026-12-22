@@ -36,6 +36,8 @@ imx 的短行 PNG gather 复验记录了十个目标的 1.854417× 行展开与 
 
 x86 LLVM AVX2+POPCNT 的 `compressStore` 和字节 `filterInto` 已在 8/16/32 lane 实际验证。固定 Vort 输入的 ASCII 空白筛选相对最快 Highway 对照达到 1.46–2.27×，最短前缀与全满、全空输入仍有差距。[字节筛选对照](evidence/byte_filter_x86.md)
 
+AVX2 余段已去除实测尾循环的布尔栈写。同口径复测中 15 和 31 字节前缀达到最快 Highway 的 1.0860× 和 1.1684×，7 字节与部分单字节余段仍需验证新的候选。[余段复验](evidence/byte_filter_tails.md)
+
 SVE2、Windows runtime/PE 最终 ISA、其他 OS 的 RVV 和依赖固定 VL 的专用计划属于继续扩展的能力。设计 §5.2 明确首版保留固定宽度、其他目标先用 direct；这些能力不能被列为首版缺失功能，也不能提前标为已支持。自动热插拔/亲和性监控不属于当前 API 的保证。
 
 ## 推进顺序

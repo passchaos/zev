@@ -1,0 +1,200 @@
+{
+  "executable_sha256": "b8dfa7902b80a9ea7f6967af9e5acaa710f3b77db2849727a02f8479a7bb7421",
+  "cpu": "x86_64_v3",
+  "objdump": "21.1.8",
+  "tails": {
+    "zev_filter_portable": {
+      "range": [
+        "0x106f4e0",
+        "0x106f523"
+      ],
+      "tail_stack_writes": 3,
+      "instructions": [
+        {
+          "address": "0x106f4e0",
+          "encoding": "49ffc1",
+          "text": "incq\t%r9"
+        },
+        {
+          "address": "0x106f4e3",
+          "encoding": "4d39ca",
+          "text": "cmpq\t%r9, %r10"
+        },
+        {
+          "address": "0x106f4e6",
+          "encoding": "743b",
+          "text": "je\t0x106f523 <zev_filter_portable+0x6b3>"
+        },
+        {
+          "address": "0x106f4e8",
+          "encoding": "420fb6340f",
+          "text": "movzbl\t(%rdi,%r9), %esi"
+        },
+        {
+          "address": "0x106f4ed",
+          "encoding": "4080fe20",
+          "text": "cmpb\t$0x20, %sil"
+        },
+        {
+          "address": "0x106f4f1",
+          "encoding": "0f95c2",
+          "text": "setne\t%dl"
+        },
+        {
+          "address": "0x106f4f4",
+          "encoding": "0f9545d7",
+          "text": "setne\t-0x29(%rbp)"
+        },
+        {
+          "address": "0x106f4f8",
+          "encoding": "448d46f2",
+          "text": "leal\t-0xe(%rsi), %r8d"
+        },
+        {
+          "address": "0x106f4fc",
+          "encoding": "4180f8fb",
+          "text": "cmpb\t$-0x5, %r8b"
+        },
+        {
+          "address": "0x106f500",
+          "encoding": "0f9245d6",
+          "text": "setb\t-0x2a(%rbp)"
+        },
+        {
+          "address": "0x106f504",
+          "encoding": "410f92c0",
+          "text": "setb\t%r8b"
+        },
+        {
+          "address": "0x106f508",
+          "encoding": "4120d0",
+          "text": "andb\t%dl, %r8b"
+        },
+        {
+          "address": "0x106f50b",
+          "encoding": "4180e001",
+          "text": "andb\t$0x1, %r8b"
+        },
+        {
+          "address": "0x106f50f",
+          "encoding": "448845d5",
+          "text": "movb\t%r8b, -0x2b(%rbp)"
+        },
+        {
+          "address": "0x106f513",
+          "encoding": "74cb",
+          "text": "je\t0x106f4e0 <zev_filter_portable+0x670>"
+        },
+        {
+          "address": "0x106f515",
+          "encoding": "4839c8",
+          "text": "cmpq\t%rcx, %rax"
+        },
+        {
+          "address": "0x106f518",
+          "encoding": "740e",
+          "text": "je\t0x106f528 <zev_filter_portable+0x6b8>"
+        },
+        {
+          "address": "0x106f51a",
+          "encoding": "41883404",
+          "text": "movb\t%sil, (%r12,%rax)"
+        },
+        {
+          "address": "0x106f51e",
+          "encoding": "48ffc0",
+          "text": "incq\t%rax"
+        },
+        {
+          "address": "0x106f521",
+          "encoding": "ebbd",
+          "text": "jmp\t0x106f4e0 <zev_filter_portable+0x670>"
+        }
+      ]
+    },
+    "zev_filter_adaptive": {
+      "range": [
+        "0x106ee20",
+        "0x106ee4e"
+      ],
+      "tail_stack_writes": 0,
+      "instructions": [
+        {
+          "address": "0x106ee20",
+          "encoding": "49ffc1",
+          "text": "incq\t%r9"
+        },
+        {
+          "address": "0x106ee23",
+          "encoding": "4d39ca",
+          "text": "cmpq\t%r9, %r10"
+        },
+        {
+          "address": "0x106ee26",
+          "encoding": "7426",
+          "text": "je\t0x106ee4e <zev_filter_adaptive+0x69e>"
+        },
+        {
+          "address": "0x106ee28",
+          "encoding": "420fb6340f",
+          "text": "movzbl\t(%rdi,%r9), %esi"
+        },
+        {
+          "address": "0x106ee2d",
+          "encoding": "440fb6c6",
+          "text": "movzbl\t%sil, %r8d"
+        },
+        {
+          "address": "0x106ee31",
+          "encoding": "418d50f7",
+          "text": "leal\t-0x9(%r8), %edx"
+        },
+        {
+          "address": "0x106ee35",
+          "encoding": "83fa05",
+          "text": "cmpl\t$0x5, %edx"
+        },
+        {
+          "address": "0x106ee38",
+          "encoding": "72e6",
+          "text": "jb\t0x106ee20 <zev_filter_adaptive+0x670>"
+        },
+        {
+          "address": "0x106ee3a",
+          "encoding": "4183f820",
+          "text": "cmpl\t$0x20, %r8d"
+        },
+        {
+          "address": "0x106ee3e",
+          "encoding": "74e0",
+          "text": "je\t0x106ee20 <zev_filter_adaptive+0x670>"
+        },
+        {
+          "address": "0x106ee40",
+          "encoding": "4839c8",
+          "text": "cmpq\t%rcx, %rax"
+        },
+        {
+          "address": "0x106ee43",
+          "encoding": "7421",
+          "text": "je\t0x106ee66 <zev_filter_adaptive+0x6b6>"
+        },
+        {
+          "address": "0x106ee45",
+          "encoding": "41883404",
+          "text": "movb\t%sil, (%r12,%rax)"
+        },
+        {
+          "address": "0x106ee49",
+          "encoding": "48ffc0",
+          "text": "incq\t%rax"
+        },
+        {
+          "address": "0x106ee4c",
+          "encoding": "ebd2",
+          "text": "jmp\t0x106ee20 <zev_filter_adaptive+0x670>"
+        }
+      ]
+    }
+  }
+}

@@ -48,11 +48,13 @@ def run(args, root, repo):
     cxx_target = ("-march=x86-64-v3", "-fcf-protection=none", "-DHWY_DISABLE_PCLMUL_AES") if x86 else ("-mcpu=apple-m1",)
     deps = ["--dep", "zev"]
     baseline = []
+    baseline_rev = None
     if x86:
         before = root / "before"
         before.mkdir()
+        baseline_rev = command("git", "rev-parse", "--verify", "--end-of-options", f"{args.zev_before}^{{commit}}", text=True).strip()
         subprocess.run(["tar", "-xf", "-", "-C", before], check=True,
-                       input=command("git", "archive", ZEV_BEFORE, "src"))
+                       input=command("git", "archive", baseline_rev, "src"))
         deps += ["--dep", "zev_before"]
         baseline = [*flags, f"-Mzev_before={before / 'src/root.zig'}"]
     builds = [
@@ -125,13 +127,13 @@ def run(args, root, repo):
     (args.output / "compare").write_bytes(binary.read_bytes())
     (args.output / "summary.json").write_text(json.dumps({
         "schema": "zev.byte-filter/1", "host": platform.platform(),
-        "cpu": cpu, "logical_cpu": args.cpu, "baseline": ZEV_BEFORE if x86 else None,
+        "cpu": cpu, "logical_cpu": args.cpu, "baseline": baseline_rev,
         "zig": command(args.zig, "version", text=True).strip(),
         "cxx": command(cxx, "--version", text=True).splitlines()[0],
         "vort": VORT, "highway": highway,
         "vort_inputs": {path: sha(data) for path, data in sources.items()},
         "source_sha256": {path: sha((repo / path).read_bytes()) for path in (
-            "src/ops/compact_neon.zig", "src/ops/compact_x86.zig", "src/ops/compact_bytes.zig", "src/block.zig", "src/algorithms.zig", "tools/benchmark_byte_filter.py",
+            "src/ops/compact_neon.zig", "src/ops/compact_x86.zig", "src/ops/compact_bytes.zig", "src/block.zig", "src/mask.zig", "src/algorithms.zig", "tools/benchmark_byte_filter.py",
             "bench/byte_filter/main.zig", "bench/byte_filter/highway.cc")},
         "compilation_seconds": build_seconds, "builds": builds,
         "artifact_sha256": sha(binary.read_bytes()), "artifact_text_bytes": text_bytes,
@@ -149,6 +151,7 @@ def main():
     parser.add_argument("--rounds", type=int)
     parser.add_argument("--cpu", type=int)
     parser.add_argument("--cxx")
+    parser.add_argument("--zev-before", default=ZEV_BEFORE)
     args = parser.parse_args()
     host = (platform.system(), platform.machine())
     if host == ("Linux", "x86_64"):
