@@ -59,6 +59,11 @@ pub fn Of(comptime D: type) type {
                 if (N * @sizeOf(T) == 16) isa.storeInterleaved128(T, channels, dst[first..], values) else isa.storeInterleaved64(T, channels, dst[first..], values);
                 return;
             }
+            if (!@inComptime() and comptime nativeAvx2(channels)) {
+                const rows = @import("interleaved/x86.zig").pack3x32(@bitCast(values));
+                inline for (rows, 0..) |row, i| D.store(dst[first + i * N ..], @bitCast(row));
+                return;
+            }
             if (comptime channels != 3) {
                 const rows = zip(channels, values);
                 inline for (0..channels) |row| D.store(dst[first + row * N ..], rows[row]);
@@ -80,6 +85,11 @@ pub fn Of(comptime D: type) type {
         fn nativeNeon(comptime channels: usize) bool {
             return builtin.cpu.arch == .aarch64 and (N * @sizeOf(T) == 16 or (N * @sizeOf(T) == 8 and @sizeOf(T) < 8)) and channels <= 4 and
                 std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+        }
+
+        fn nativeAvx2(comptime channels: usize) bool {
+            return channels == 3 and N == 32 and @sizeOf(T) == 1 and builtin.cpu.arch == .x86_64 and
+                builtin.zig_backend == .stage2_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
         }
 
         inline fn unzip(comptime rows: usize, values: [rows]V) [rows]V {
