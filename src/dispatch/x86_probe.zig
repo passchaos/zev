@@ -45,6 +45,13 @@ pub noinline fn readXcr0IfEnabled() u64 {
 }
 
 pub fn probe(io: std.Io, host: *m.Evidence) void {
+    // CPUID samples one CPU. Publish it only after intersecting a complete,
+    // stable online topology. Affinity is allowed to change within that set.
+    var before_buffer: [4096]u8 = undefined;
+    const before = readOnline(io, &before_buffer) catch |err| {
+        host.failure = .{ .stage = .online_before, .reason = onlineFailure(err) };
+        return;
+    };
     const max = cpuid(0).eax;
     if (max < 1) {
         host.failure = .{ .stage = .cpuid, .reason = .capability_unknown };
@@ -53,6 +60,7 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
     const one = cpuid(1);
     const seven = if (max >= 7) cpuid(7) else Leaf{ .eax = 0, .ebx = 0, .ecx = 0, .edx = 0 };
     const extended = if (cpuid(0x80000000).eax >= 0x80000001) cpuid(0x80000001) else Leaf{ .eax = 0, .ebx = 0, .ecx = 0, .edx = 0 };
+    var observed = host.*;
     for (rules.x86) |rule| {
         const leaf = switch (rule.leaf) {
             1 => one,
@@ -65,24 +73,17 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
             .ebx => leaf.ebx,
         };
         const index = @intFromEnum(rule.feature);
-        host.known.addFeature(index);
-        if (value & (@as(u32, 1) << rule.bit) != 0) host.yes.addFeature(index);
+        observed.known.addFeature(index);
+        if (value & (@as(u32, 1) << rule.bit) != 0) observed.yes.addFeature(index);
     }
-    host.xsave = if (one.ecx & (1 << 26) != 0 and one.ecx & (1 << 27) != 0) .yes else .no;
-    host.avx = .no;
-    host.avx512 = .no;
-    if (host.xsave == .yes and one.ecx & (1 << 28) != 0) {
+    observed.xsave = if (one.ecx & (1 << 26) != 0 and one.ecx & (1 << 27) != 0) .yes else .no;
+    observed.avx = .no;
+    observed.avx512 = .no;
+    if (observed.xsave == .yes and one.ecx & (1 << 28) != 0) {
         const xcr0 = readXcr0IfEnabled();
-        host.avx = if (xcr0 & 0x6 == 0x6) .yes else .no;
-        host.avx512 = if (xcr0 & 0xe6 == 0xe6) .yes else .no;
+        observed.avx = if (xcr0 & 0x6 == 0x6) .yes else .no;
+        observed.avx512 = if (xcr0 & 0xe6 == 0xe6) .yes else .no;
     }
-    // CPUID observes the current CPU. Require every online CPU's flags and a
-    // stable online set around the read, without changing affinity or state.
-    var before_buffer: [4096]u8 = undefined;
-    const before = readOnline(io, &before_buffer) catch |err| {
-        host.failure = .{ .stage = .online_before, .reason = onlineFailure(err) };
-        return;
-    };
     const file = std.Io.Dir.cwd().openFile(io, "/proc/cpuinfo", .{}) catch {
         host.failure = .{ .stage = .cpuinfo, .reason = .open_failed };
         return;
@@ -90,8 +91,7 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
     defer file.close(io);
     var buffer: [16 * 1024]u8 = undefined;
     var reader = file.reader(io, &buffer);
-    var common = host.yes;
-    const cpu_count = cpuinfo.intersectCpuFlags(&reader.interface, &common, before) catch |err| {
+    const cpu_count = cpuinfo.intersectCpuFlags(&reader.interface, &observed.yes, before) catch |err| {
         host.failure = .{ .stage = .cpuinfo, .reason = switch (err) {
             error.ReadFailed => .read_failed,
             error.IncompleteCpuSnapshot, error.StreamTooLong => .incomplete_data,
@@ -112,9 +112,9 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
         host.failure = .{ .stage = .online_after, .reason = .scope_changed };
         return;
     }
-    host.yes = common;
-    host.scope = .process;
-    host.source = .cpuid_cpuinfo;
+    observed.scope = .process;
+    observed.source = .cpuid_cpuinfo;
+    host.* = observed;
 }
 
 fn readOnline(io: std.Io, buffer: []u8) error{ OpenFailed, ReadFailed, IncompleteInput }![]const u8 {

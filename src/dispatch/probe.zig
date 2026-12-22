@@ -37,6 +37,10 @@ pub fn inspectThread(host: ThreadHost) error{ InvalidHost, WrongThread }!m.Evide
     return host._evidence;
 }
 
+fn floor() m.Evidence {
+    return .{ .arch = builtin.cpu.arch, .os = builtin.os.tag, .abi = builtin.abi, .yes = builtin.cpu.features, .known = builtin.cpu.features };
+}
+
 pub fn probeThread(io: std.Io) ThreadHost {
     var owner = thread.capture();
     var evidence = if (comptime builtin.cpu.arch == .riscv64 and builtin.os.tag == .linux) riscvThread(io) else probe(io)._evidence;
@@ -46,11 +50,7 @@ pub fn probeThread(io: std.Io) ThreadHost {
         // A supplied I/O implementation can migrate a suspended operation.
         // Bind fallback to the finishing thread and reject the stale facts.
         owner = thread.capture();
-        evidence.scope = .unknown;
-        evidence.sve = .unknown;
-        evidence.sve_vector_bytes = null;
-        evidence.rvv = .unknown;
-        evidence.rvv_control = null;
+        evidence = floor();
         evidence.failure = .{ .stage = .thread_scope, .reason = .scope_changed };
     }
     return .{ ._evidence = evidence, ._owner = owner, ._seal = threadSeal(evidence, owner) };
@@ -81,7 +81,7 @@ fn sysctlTruth(property: [:0]const u8) m.Truth {
 }
 
 pub fn probe(io: std.Io) Host {
-    var e: m.Evidence = .{ .arch = builtin.cpu.arch, .os = builtin.os.tag, .abi = builtin.abi, .yes = builtin.cpu.features, .known = builtin.cpu.features };
+    var e = floor();
     if (comptime builtin.cpu.arch == .x86_64 and builtin.os.tag == .linux) {
         @import("x86_probe.zig").probe(io, &e);
     } else if (comptime builtin.cpu.arch == .aarch64 and builtin.os.tag == .macos) {

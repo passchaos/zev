@@ -10,4 +10,4 @@
 
 本机为 macOS AArch64，改后的 Linux x86 探测器未在本机执行。[ab31760 CI](https://github.com/passchaos/zev/actions/runs/50939934945) 的 Linux 完整任务已通过；四个额外档位各实际执行 4,112 组输入并检查计数，qemu64 全部拒绝强选，基线受限程序也通过，见 [ci.json](cpu_snapshot/ci.json)。原生额外档位能够被真实 Host 准入，要求新的完整在线快照成功建立 process 保证。
 
-这只加强本次冷启动读取的完整性和稳定性；计划创建后的 CPU 热插拔、亲和性或许可变化仍要求调用方重新 probe/resolve，不能据前后两次读取宣称永久拓扑保证。线程绑定与 SVE/RVV VL 状态也仍在完整目标清单中。
+后续将单 CPU 的 CPUID 和向量状态保存在临时快照中。在线集合与 CPU 记录全部验证成功才发布交集。读取失败或集合变化时，快照只携带基线和失败原因。Linux 真实绑核、重新解析及注入在线集合变化的检查见 [thread_affinity.md](thread_affinity.md)。计划创建后的 CPU 热插拔、亲和性或许可变化仍要求调用方重新 probe/resolve。
