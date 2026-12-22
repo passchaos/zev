@@ -323,8 +323,8 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
         return record.module;
     };
     source.print("pub const manifest_id = {s};\n", .{text.quoted(b, manifest_id)});
-    source.add("const stamp = @import(\"build_stamp\"); pub const build_id = stamp.identity_bytes[0..]; pub const object_ids = stamp.object_ids;\n");
-    source.print("comptime {{ @export(&stamp.identity_bytes, .{{ .name = {s} }}); }}\n", .{text.quoted(b, b.fmt("zev_build_id_{s}", .{instance[0..24]}))});
+    source.add("const stamp = @import(\"build_stamp\"); pub const object_ids = stamp.object_ids;\n");
+    source.print("pub const build_id = @extern(*const [64]u8, .{{ .name = {s} }})[0..];\n", .{text.quoted(b, b.fmt("zev_build_id_{s}", .{instance[0..24]}))});
     const generated = b.addWriteFiles();
     const plan_path = generated.add(b.fmt("{s}/plan.zig", .{instance[0..24]}), source.slice());
     const impl = makeImpl(b, dep, options, options.target, true);
@@ -377,7 +377,7 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
             audit_components.append(b.allocator, .{ .profile = @tagName(c.profile), .object = object, .target = c.target.result, .symbols = symbols.items }) catch @panic("OOM");
         };
     }
-    build_identity.add(b, dep, plan, options.source, impl, source.slice(), baseline, objects.items, object_profiles.items);
+    build_identity.add(b, dep, plan, options.source, impl, source.slice(), baseline, objects.items, object_profiles.items, b.fmt("zev_build_id_{s}", .{instance[0..24]}));
     records.append(b.allocator, .{ .b = b, .key = key, .fingerprint = fingerprint, .module = plan, .dep = dep, .audit = .{
         .target = options.target.result,
         .runtime = mode == .runtime,

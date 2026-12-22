@@ -68,6 +68,13 @@ jobs:
           python tools/test_symbol_companion.py
           python tools/test_comparison_stats.py
           python tools/test_report_ci.py
+          python tools/test_hotpath.py
+      - name: Release Plan hot paths without counters
+        if: runner.os != 'Windows'
+        run: python tools/report_ci.py -- zig build test-hotpath test-hotpath-audit -Doptimize=ReleaseSafe -Dhotpath-python=python -j1 --summary all
+      - name: x86 self-hosted release Plan hot paths
+        if: runner.os == 'Linux'
+        run: python tools/report_ci.py -- zig build test-hotpath test-hotpath-audit -Doptimize=ReleaseSafe -Dhotpath-python=python -Dhotpath-consumer-backend=self_hosted -j1 --summary all
       - name: Kernel objects and linked ISA audit
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- zig build test-kernels-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
@@ -158,6 +165,12 @@ jobs:
         run: |
           python tools/report_ci.py -- zig build scalar-abi-artifacts -Dtarget=aarch64-linux-musl -Doptimize=ReleaseSafe -j1 --summary all
           python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/bin/zev-scalar-abi-1
+      - name: Linux AArch64 release Plan hot paths
+        if: runner.os == 'Linux' && !cancelled()
+        shell: bash
+        run: |
+          python tools/report_ci.py -- zig build hotpath-artifact test-hotpath-audit -Dtarget=aarch64-linux-musl -Doptimize=ReleaseSafe -Dhotpath-python=python -Daudit-python=python -j1 --summary all
+          python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/bin/zev-hotpath
       - name: Release tag consistency smoke check
         run: python tools/report_ci.py -- zig build check-release-tag "-Drelease-tag=v0.1.0"
       - name: Signed tag diagnostic smoke check

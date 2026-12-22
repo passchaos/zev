@@ -1,0 +1,71 @@
+Build Summary: 38/38 steps succeeded
+hotpath-artifact success
++- install zev-hotpath success
+   +- compile exe zev-hotpath ReleaseSafe aarch64-linux-musl success 5s MaxRSS:397M
+      +- WriteFile 24135100e7e65e448cceec3c/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-identity-data-zev_build_id_24135100e7e65e448cceec3c ReleaseSafe aarch64-linux-musl success 1s MaxRSS:90M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 5ms
+      |     +- compile exe zev-build-identity ReleaseFast native cached 265ms MaxRSS:31M
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-24135100e7e65e448cceec3c-identity-base ReleaseSafe aarch64-linux-musl success 294ms MaxRSS:100M
+      |        +- WriteFile base_identity.zig cached
+      +- compile obj zev-identity-data-zev_build_id_24135100e7e65e448cceec3c ReleaseSafe aarch64-linux-musl (+2 more reused dependencies)
+      +- WriteFile b71327ac6ee80aa9584d413b/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-b71327ac6ee80aa9584d413b-arm_i8mm ReleaseSafe aarch64-linux-musl success 1s MaxRSS:100M
+      |  +- WriteFile b71327ac6ee80aa9584d413b/arm_i8mm.zig cached
+      +- WriteFile cached
+      +- compile obj zev-identity-data-zev_build_id_b71327ac6ee80aa9584d413b ReleaseSafe aarch64-linux-musl success 346ms MaxRSS:90M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 6ms
+      |     +- compile exe zev-build-identity ReleaseFast native (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-b71327ac6ee80aa9584d413b-identity-base ReleaseSafe aarch64-linux-musl success 302ms MaxRSS:100M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-b71327ac6ee80aa9584d413b-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+      +- compile obj zev-b71327ac6ee80aa9584d413b-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+      +- compile obj zev-identity-data-zev_build_id_b71327ac6ee80aa9584d413b ReleaseSafe aarch64-linux-musl (+2 more reused dependencies)
+      +- WriteFile 435fd07c80232f4fb2ef17b0/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-435fd07c80232f4fb2ef17b0-arm_i8mm ReleaseSafe aarch64-linux-musl success 297ms MaxRSS:102M
+      |  +- WriteFile 435fd07c80232f4fb2ef17b0/arm_i8mm.zig cached
+      +- WriteFile cached
+      +- compile obj zev-435fd07c80232f4fb2ef17b0-arm_dotprod ReleaseSafe aarch64-linux-musl success 377ms MaxRSS:102M
+      |  +- WriteFile 435fd07c80232f4fb2ef17b0/arm_dotprod.zig success
+      +- WriteFile cached
+      +- compile obj zev-identity-data-zev_build_id_435fd07c80232f4fb2ef17b0 ReleaseSafe aarch64-linux-musl success 347ms MaxRSS:90M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 6ms
+      |     +- compile exe zev-build-identity ReleaseFast native (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-435fd07c80232f4fb2ef17b0-identity-base ReleaseSafe aarch64-linux-musl success 309ms MaxRSS:101M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-435fd07c80232f4fb2ef17b0-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+      |     +- compile obj zev-435fd07c80232f4fb2ef17b0-arm_dotprod ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+      +- compile obj zev-435fd07c80232f4fb2ef17b0-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+      +- compile obj zev-435fd07c80232f4fb2ef17b0-arm_dotprod ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+      +- compile obj zev-identity-data-zev_build_id_435fd07c80232f4fb2ef17b0 ReleaseSafe aarch64-linux-musl (+2 more reused dependencies)
+      +- run exe zev-build-identity (+4 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+      +- run exe zev-build-identity (+6 more reused dependencies)
+test-hotpath-audit success
++- run /tmp/zev-audit-venv/bin/python (hotpath.json) success 420ms
+|  +- compile exe zev-hotpath ReleaseSafe aarch64-linux-musl (+24 more reused dependencies)
++- run /tmp/zev-audit-venv/bin/python (instruction_audit.json) success 7s
+   +- WriteFile audit_manifest.json success
+   +- compile exe zev-hotpath ReleaseSafe aarch64-linux-musl (+24 more reused dependencies)
+   +- run exe zev-build-identity (+4 more reused dependencies)
+   +- compile obj zev-24135100e7e65e448cceec3c-identity-base ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+   +- run exe zev-build-identity (+5 more reused dependencies)
+   +- compile obj zev-b71327ac6ee80aa9584d413b-identity-base ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+   +- compile obj zev-b71327ac6ee80aa9584d413b-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+   +- run exe zev-build-identity (+6 more reused dependencies)
+   +- compile obj zev-435fd07c80232f4fb2ef17b0-identity-base ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+   +- compile obj zev-435fd07c80232f4fb2ef17b0-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+   +- compile obj zev-435fd07c80232f4fb2ef17b0-arm_dotprod ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+

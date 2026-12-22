@@ -1,0 +1,91 @@
+{
+  "schema": "zev.hotpath/1",
+  "status": "passed",
+  "arch": "x86_64",
+  "artifact_sha256": "2816a71b3c63e8bbc89e8462d721879c4024aa83f7afd4b65df3fd2f455ce2c2",
+  "layout": {
+    "pointer_entry": 88,
+    "length_entry": 88,
+    "length_capacity": 4
+  },
+  "generated_entry_counters": "absent",
+  "roots": [
+    {
+      "functions": [
+        "consumer.zev_hot_direct",
+        "zev_hot_direct"
+      ],
+      "instructions": 6,
+      "paths": 1,
+      "indirect_calls_per_path": 0,
+      "conditional_branches": 0,
+      "entry_slots": [],
+      "assembly": [
+        "pushq\t%rbp",
+        "movq\t%rsp, %rbp",
+        "movabsq\t$0x123456789abcdef0, %rax # imm = 0x123456789ABCDEF0",
+        "xorq\t%rdi, %rax",
+        "popq\t%rbp",
+        "retq"
+      ]
+    },
+    {
+      "functions": [
+        "consumer.zev_hot_pointer",
+        "zev_hot_pointer"
+      ],
+      "instructions": 6,
+      "paths": 1,
+      "indirect_calls_per_path": 1,
+      "conditional_branches": 0,
+      "entry_slots": [
+        88
+      ],
+      "assembly": [
+        "pushq\t%rbp",
+        "movq\t%rsp, %rbp",
+        "movq\t%rdi, %rax",
+        "movq\t%rsi, %rdi",
+        "popq\t%rbp",
+        "jmpq\t*0x58(%rax)"
+      ]
+    },
+    {
+      "functions": [
+        "consumer.zev_hot_length",
+        "zev_hot_length"
+      ],
+      "instructions": 18,
+      "paths": 2,
+      "indirect_calls_per_path": 1,
+      "conditional_branches": 1,
+      "entry_slots": [
+        88,
+        96,
+        104,
+        112
+      ],
+      "assembly": [
+        "pushq\t%rbp",
+        "movq\t%rsp, %rbp",
+        "cmpq\t0x88(%rdi), %rdx",
+        "jae\t0x107a223 <zev_hot_length+0x23>",
+        "xorl\t%eax, %eax",
+        "cmpq\t0x80(%rdi), %rdx",
+        "setae\t%al",
+        "leaq\t0x58(,%rax,8), %rax",
+        "jmp\t0x107a237 <zev_hot_length+0x37>",
+        "xorl\t%eax, %eax",
+        "cmpq\t0x90(%rdi), %rdx",
+        "setae\t%al",
+        "leaq\t0x68(,%rax,8), %rax",
+        "movq\t(%rdi,%rax), %rax",
+        "movq\t%rsi, %rdi",
+        "movq\t%rdx, %rsi",
+        "popq\t%rbp",
+        "jmpq\t*%rax"
+      ]
+    }
+  ],
+  "scope": "final fixture dispatcher CFG and Plan-entry provenance; behavior and ISA admission recorded separately"
+}

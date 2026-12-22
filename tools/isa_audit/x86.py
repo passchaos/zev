@@ -57,7 +57,7 @@ def operand(instruction, index, registers, memory):
     if kind == iced.OpKind.MEMORY:
         if instruction.memory_index != iced.Register.NONE:
             return None
-        return memory.get((reg(instruction.memory_base), instruction.memory_displacement64))
+        return memory.get((reg(instruction.memory_base), instruction.memory_displacement))
     if kind in {iced.OpKind.IMMEDIATE8, iced.OpKind.IMMEDIATE16, iced.OpKind.IMMEDIATE32, iced.OpKind.IMMEDIATE64,
                 iced.OpKind.IMMEDIATE8TO16, iced.OpKind.IMMEDIATE8TO32, iced.OpKind.IMMEDIATE8TO64, iced.OpKind.IMMEDIATE32TO64}:
         return ("constant", instruction.immediate(index) & 0xFFFFFFFF)
@@ -70,7 +70,7 @@ def store(instruction, value, registers, memory):
         if value is None: registers.pop(key, None)
         else: registers[key] = value
     elif instruction.op0_kind == iced.OpKind.MEMORY and instruction.memory_index == iced.Register.NONE:
-        key = (reg(instruction.memory_base), instruction.memory_displacement64)
+        key = (reg(instruction.memory_base), instruction.memory_displacement)
         if value is None: memory.pop(key, None)
         else: memory[key] = value
 

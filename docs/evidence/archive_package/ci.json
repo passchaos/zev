@@ -1,0 +1,48 @@
+{
+  "schema": "zev.archive-package-ci/1",
+  "run_id": 50943636956,
+  "head": "f67b0a2eb6c5084f43299373b40fcf15ee3a5675",
+  "url": "https://github.com/passchaos/zev/actions/runs/50943636956",
+  "jobs": [
+    {
+      "name": "test (ubuntu-latest)",
+      "id": 157265640741,
+      "conclusion": "success",
+      "archive_step": {
+        "name": "Fetched archive package and optimization withdrawal",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 17,
+        "started_at": "2026-12-22T01:23:26Z",
+        "completed_at": "2026-12-22T01:24:32Z"
+      }
+    },
+    {
+      "name": "test (windows-latest)",
+      "id": 157265641061,
+      "conclusion": "success",
+      "archive_step": {
+        "name": "Fetched archive package and optimization withdrawal",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 17,
+        "started_at": "2026-12-22T01:26:51Z",
+        "completed_at": "2026-12-22T01:27:55Z"
+      }
+    },
+    {
+      "name": "test (macos-latest)",
+      "id": 157265641140,
+      "conclusion": "success",
+      "archive_step": {
+        "name": "Fetched archive package and optimization withdrawal",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 17,
+        "started_at": "2026-12-22T01:36:36Z",
+        "completed_at": "2026-12-22T01:38:34Z"
+      }
+    }
+  ],
+  "scope": "all three complete native CI jobs and fetched archive consumer/withdrawal steps passed"
+}

@@ -2,6 +2,7 @@
 import unittest
 from isa_audit.disassembly import Function, Instruction
 from isa_audit import arm, x86
+from audit_instructions import verify_identity
 
 
 def function(name, address, chunks):
@@ -13,10 +14,12 @@ def function(name, address, chunks):
     return result
 
 
-def guarded(mask=0x1C000000, invented=False, optimized=False):
+def guarded(mask=0x1C000000, invented=False, optimized=False, stack=False):
     base, raw = 0x1000, 0x2000
     chunks = [("b801000000", "mov eax,1"), ("31c9", "xor ecx,ecx"),
               ("b9ffffff1f", "mov ecx,0x1fffffff") if invented else ("0fa2", "cpuid")]
+    if stack:
+        chunks.extend([("894c2408", "mov [rsp+8],ecx"), ("8b4c2408", "mov ecx,[rsp+8]")])
     if optimized: chunks.extend([("f7d1", "not ecx"), ("f7c1" + mask.to_bytes(4, "little").hex(), "test ecx,mask")])
     else: chunks.extend([("81e1" + mask.to_bytes(4, "little").hex(), "and ecx,mask"), ("81f9" + mask.to_bytes(4, "little").hex(), "cmp ecx,mask")])
     chunks.append(("7506", "jne fail"))
@@ -28,6 +31,17 @@ def guarded(mask=0x1C000000, invented=False, optimized=False):
 
 
 class InstructionAuditTests(unittest.TestCase):
+    def test_identity_requires_real_data_symbol_and_exact_bytes(self):
+        identity = "a" * 64
+        mappings = {".rodata": (0x1000, 64, (), identity.encode())}
+        verify_identity("00001000 g O .rodata 00000040 zev_build_id_test", mappings, "zev_build_id_test", identity)
+        verify_identity("00001000 g O __TEXT,__const _zev_build_id_test", mappings, "zev_build_id_test", identity)
+        for table in ["00001000 l df *ABS* 0 zev_build_id_test", "00001000 g O *UND* 0 zev_build_id_test", "00001000 g O .rodata 00000040 prefix_zev_build_id_test"]:
+            with self.assertRaisesRegex(RuntimeError, "missing its exported"):
+                verify_identity(table, mappings, "zev_build_id_test", identity)
+        with self.assertRaisesRegex(RuntimeError, "bytes do not match"):
+            verify_identity("00001000 g O .rodata 00000040 zev_build_id_test", mappings, "zev_build_id_test", "b" * 64)
+
     def test_avx2_encoding_requires_avx2(self):
         f = function("entry", 0x1000, [("c5fd fec1", "vpaddd ymm0,ymm0,ymm1")])
         self.assertEqual(x86.verify({f.address: f}, [f.address], ["avx2"]), 1)
@@ -53,6 +67,11 @@ class InstructionAuditTests(unittest.TestCase):
 
     def test_xgetbv_real_cpuid_guard(self):
         self.assertEqual(x86.verify_guard(guarded())["guarded_edges"], 1)
+
+    def test_xgetbv_guard_preserves_real_flags_through_stack(self):
+        self.assertEqual(x86.verify_guard(guarded(stack=True))["guarded_edges"], 1)
+        with self.assertRaisesRegex(RuntimeError, "XSAVE/OSXSAVE/AVX"):
+            x86.verify_guard(guarded(stack=True, mask=0x0C000000))
 
     def test_xgetbv_optimized_not_test_guard(self):
         self.assertEqual(x86.verify_guard(guarded(optimized=True))["guarded_edges"], 1)

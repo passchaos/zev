@@ -1,0 +1,96 @@
+{
+  "schema": "zev.hotpath/1",
+  "status": "passed",
+  "arch": "aarch64",
+  "artifact_sha256": "b997e8a8a75bed991dc56412f1fd01bf57515beea061fd1104db9f9453cb3f43",
+  "layout": {
+    "pointer_entry": 88,
+    "length_entry": 88,
+    "length_capacity": 3
+  },
+  "generated_entry_counters": "absent",
+  "roots": [
+    {
+      "functions": [
+        "consumer.zev_hot_direct",
+        "zev_hot_direct"
+      ],
+      "instructions": 9,
+      "paths": 1,
+      "indirect_calls_per_path": 0,
+      "conditional_branches": 0,
+      "entry_slots": [],
+      "assembly": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "mov\tx8, #0xdef0             // =57072",
+        "movk\tx8, #0x9abc, lsl #16",
+        "movk\tx8, #0x5678, lsl #32",
+        "movk\tx8, #0x1234, lsl #48",
+        "eor\tx0, x0, x8",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    {
+      "functions": [
+        "consumer.zev_hot_pointer",
+        "zev_hot_pointer"
+      ],
+      "instructions": 6,
+      "paths": 1,
+      "indirect_calls_per_path": 1,
+      "conditional_branches": 0,
+      "entry_slots": [
+        88
+      ],
+      "assembly": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldr\tx2, [x0, #0x58]",
+        "mov\tx0, x1",
+        "ldp\tx29, x30, [sp], #0x10",
+        "br\tx2"
+      ]
+    },
+    {
+      "functions": [
+        "consumer.zev_hot_length",
+        "zev_hot_length"
+      ],
+      "instructions": 21,
+      "paths": 2,
+      "indirect_calls_per_path": 1,
+      "conditional_branches": 1,
+      "entry_slots": [
+        88,
+        96,
+        104
+      ],
+      "assembly": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldr\tx8, [x0, #0x78]",
+        "cmp\tx2, x8",
+        "b.hs\t0x106ba6c <zev_hot_length+0x2c>",
+        "mov\tw8, #0x58               // =88",
+        "ldr\tx3, [x0, x8]",
+        "mov\tx0, x1",
+        "mov\tx1, x2",
+        "ldp\tx29, x30, [sp], #0x10",
+        "br\tx3",
+        "ldr\tx8, [x0, #0x80]",
+        "mov\tw9, #0x60               // =96",
+        "cmp\tx2, x8",
+        "mov\tw8, #0x68               // =104",
+        "csel\tx8, x9, x8, lo",
+        "ldr\tx3, [x0, x8]",
+        "mov\tx0, x1",
+        "mov\tx1, x2",
+        "ldp\tx29, x30, [sp], #0x10",
+        "br\tx3"
+      ]
+    }
+  ],
+  "scope": "final fixture dispatcher CFG and Plan-entry provenance; behavior and ISA admission recorded separately"
+}
