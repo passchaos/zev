@@ -13,3 +13,5 @@ User-mode QEMU 的 RVV 当前线程控制返回 EINVAL，因此此前的状态�
 CI 在 QEMU virt 的 VLEN 128/256/512 和无 V 四个配置中运行同一个基线 guest；无 V 环境只执行标量。每个配置要求实际状态、VLENB、全部结果、保护页与 exec/off/on 转换报告。QEMU 系统关闭只作用于该 VM；不共享宿主目录、不开放网络。报告与完整控制台输出归档；模拟器结果不作为硬件吞吐。
 
 最终 RISC-V 产物 ISA 隔离和通用 ThreadHost/runtime Profile 仍需后续接入，本批原语对象审计不能替代这些证据。完整目标保持 active。
+
+[34677b7 初次 CI](https://github.com/passchaos/zev/actions/runs/50978533535) 的两个 guest 任务未到 boot：`qemu-system-riscv64` 不存在。Ubuntu 当前把 RISC-V 系统模拟器放在独立 `qemu-system-riscv` 包，原安装的 `qemu-system-misc` 不含它。工作流已修正包名并在启动前报告版本，脚本也检查 runner 是否存在；旧失败保留，修正后的实际 boot 仍待 CI。官方包归属见 [Ubuntu QEMU RISC-V](https://www.ubuntu.com/hardware/docs/boards/how-to/ubuntu_supported/qemu-riscv/)。

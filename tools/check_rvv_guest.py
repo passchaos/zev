@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 
@@ -14,6 +15,8 @@ def main():
     parser.add_argument("--initramfs", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if shutil.which(args.runner) is None:
+        raise RuntimeError("missing full-system RISC-V runner: " + args.runner + "; install qemu-system-riscv")
     kernel = args.kernel_directory / "Image"
     reference = json.loads((args.kernel_directory / "kernel.json").read_text())
     if reference["image_sha256"] != hashlib.sha256(kernel.read_bytes()).hexdigest():
