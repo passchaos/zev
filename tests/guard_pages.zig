@@ -60,7 +60,7 @@ test "countIf preserves byte counts across accumulation batches at protected pag
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const lanes = 32;
     const counter_limit = 255 * lanes;
-    const boundaries = [_]usize{ counter_limit, counter_limit + lanes, 4 * counter_limit, 32 * 1024, 64 * 1024 + 37 };
+    const boundaries = [_]usize{ 128, 256, 384, 512, 640, 768, 896, 1024, counter_limit, counter_limit + lanes, 4 * counter_limit, 32 * 1024, 64 * 1024 + 37 };
     const page = std.heap.pageSize();
     const live_len = std.mem.alignForward(usize, boundaries[boundaries.len - 1] + 1, page);
     const mapping = try std.posix.mmap(null, live_len + page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);

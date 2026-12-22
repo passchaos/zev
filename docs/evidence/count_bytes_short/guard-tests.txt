@@ -1,0 +1,53 @@
+Running as unit: run-u19356.scope; invocation ID: e9f3ef400ed04746b2d18b3d86b20fa3
+1/4 root.test_0...OK
+2/4 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK
+3/4 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK
+4/4 core_tests.test.filterInto retries consume each selected value exactly once...OK
+All 4 tests passed.
+1/6 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/6 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/6 guard_pages.test.native byte filter resumes at the first unwritten hit for every capacity...OK
+4/6 guard_pages.test.native byte filter short tails use only input values and exact memory...OK
+5/6 guard_pages.test.native byte filter handles every short mask at both protected boundaries...OK
+6/6 guard_pages.test.native byte filter crosses retained batches without overrunning either slice...OK
+All 6 tests passed.
+1/6 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/6 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/6 guard_pages.test.native byte filter resumes at the first unwritten hit for every capacity...OK
+4/6 guard_pages.test.native byte filter short tails use only input values and exact memory...OK
+5/6 guard_pages.test.native byte filter handles every short mask at both protected boundaries...OK
+6/6 guard_pages.test.native byte filter crosses retained batches without overrunning either slice...OK
+All 6 tests passed.
+1/4 root.test_0...OK
+2/4 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK
+3/4 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK
+4/4 core_tests.test.filterInto retries consume each selected value exactly once...OK
+All 4 tests passed.
+1/6 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/6 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/6 guard_pages.test.native byte filter resumes at the first unwritten hit for every capacity...OK
+4/6 guard_pages.test.native byte filter short tails use only input values and exact memory...OK
+5/6 guard_pages.test.native byte filter handles every short mask at both protected boundaries...OK
+6/6 guard_pages.test.native byte filter crosses retained batches without overrunning either slice...OK
+All 6 tests passed.
+1/6 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/6 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/6 guard_pages.test.native byte filter resumes at the first unwritten hit for every capacity...OK
+4/6 guard_pages.test.native byte filter short tails use only input values and exact memory...OK
+5/6 guard_pages.test.native byte filter handles every short mask at both protected boundaries...OK
+6/6 guard_pages.test.native byte filter crosses retained batches without overrunning either slice...OK
+All 6 tests passed.
+1/6 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/6 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/6 guard_pages.test.native byte filter resumes at the first unwritten hit for every capacity...OK
+4/6 guard_pages.test.native byte filter short tails use only input values and exact memory...OK
+5/6 guard_pages.test.native byte filter handles every short mask at both protected boundaries...OK
+6/6 guard_pages.test.native byte filter crosses retained batches without overrunning either slice...OK
+All 6 tests passed.
+1/6 guard_pages.test.countIf evaluates u8 and i8 predicates across every short tail at protected pages...OK
+2/6 guard_pages.test.countIf preserves byte counts across accumulation batches at protected pages...OK
+3/6 guard_pages.test.native byte filter resumes at the first unwritten hit for every capacity...OK
+4/6 guard_pages.test.native byte filter short tails use only input values and exact memory...OK
+5/6 guard_pages.test.native byte filter handles every short mask at both protected boundaries...OK
+6/6 guard_pages.test.native byte filter crosses retained batches without overrunning either slice...OK
+All 6 tests passed.

@@ -15,6 +15,18 @@ inline fn sumsOfEight(value: Bytes) Sums {
     })(value, @splat(0));
 }
 
+inline fn accumulateMisses(comptime D: type, src: []const D.T, comptime predicate: anytype) [4]Bytes {
+    var sums: [4]Bytes = @splat(@splat(0));
+    var offset: usize = 0;
+    while (offset < src.len) : (offset += 4 * D.N) {
+        inline for (&sums, 0..) |*sum, i| {
+            const mask = predicate(D, D.load(src[offset + i * D.N ..]));
+            sum.* +%= @intFromBool(!mask.lanes);
+        }
+    }
+    return sums;
+}
+
 // Each byte lane sees at most 255 batches before it is widened to u64.
 noinline fn countLong(comptime D: type, src: []const D.T, comptime predicate: anytype) usize {
     const batch = 4 * D.N;
@@ -31,15 +43,8 @@ noinline fn countLong(comptime D: type, src: []const D.T, comptime predicate: an
     var totals: Sums = @splat(0);
     while (remaining.len != 0) {
         const bytes = @min(remaining.len, 255 * batch);
-        var accumulators: [4]Bytes = @splat(@splat(0));
-        var offset: usize = 0;
-        while (offset < bytes) : (offset += batch) {
-            inline for (&accumulators, 0..) |*acc, i| {
-                const mask = predicate(D, D.load(remaining[offset + i * D.N ..]));
-                acc.* +%= @intFromBool(!mask.lanes);
-            }
-        }
-        inline for (accumulators) |acc| totals += sumsOfEight(acc);
+        const sums = accumulateMisses(D, remaining[0..bytes], predicate);
+        inline for (sums) |sum| totals += sumsOfEight(sum);
         remaining = remaining[bytes..];
     }
     const misses: usize = @intCast(@reduce(.Add, totals));
@@ -57,42 +62,52 @@ inline fn countLastGroup(comptime D: type, src: []const D.T, start: usize, compt
     return total;
 }
 
-// Both ends contain valid input. Count the shared bytes only in the first half.
+// Placing the suffix first puts each input byte exactly once in the low src.len lanes.
 inline fn countEnds(comptime T: type, comptime width: usize, src: []const T, comptime predicate: anytype) usize {
     const D = blocks.Block(T, .{ .fixed = 16 });
-    const input = byte_ops.loadShort(T, width, src);
-    const Bits = @Int(.unsigned, 2 * width);
-    const bits: Bits = @truncate(@as(@Int(.unsigned, D.N), @bitCast(predicate(D, input).lanes)));
-    const first: Bits = (1 << width) - 1;
-    const overlap: std.math.Log2Int(Bits) = @intCast(2 * width - src.len);
-    const active = first | ((first << width) << overlap);
+    const first = src[0..width];
+    const last = src[src.len - width ..][0..width];
+    const bits = byte_ops.maskBits(D.N, predicate(D, byte_ops.loadPair(T, width, last, first)).lanes);
+    const active = (@as(u32, 1) << @intCast(src.len)) - 1;
     return @popCount(bits & active);
 }
 
 pub inline fn count(comptime T: type, src: []const T, comptime predicate: anytype) usize {
     const D = blocks.Block(T, .{ .fixed = 32 });
-    if (src.len >= 1024) return countLong(D, src, predicate);
-    var chunks = D.chunks(src.len);
-    var total: usize = 0;
-    while (chunks.full()) |block| total += predicate(D, block.load(src)).count();
-    if (chunks.tail()) |tail| {
-        if (tail.len == 1) return total + @intFromBool(predicate(D, D.splat(src[tail.offset])).lanes[0]);
-        if (tail.offset != 0) {
-            const last = D.load(src[src.len - D.N ..]);
-            const bits: u32 = @bitCast(predicate(D, last).lanes);
-            return total + @popCount(bits >> @intCast(D.N - tail.len));
+    if (src.len < D.N) {
+        if (src.len < 4) {
+            var matches: usize = 0;
+            for (src) |value| matches += @intFromBool(predicate(D, D.splat(value)).lanes[0]);
+            return matches;
         }
         if (src.len >= 16) {
             const Half = blocks.Block(T, .{ .fixed = 16 });
-            const first = predicate(Half, Half.load(src)).count();
-            if (src.len == 16) return first;
-            const last: u16 = @bitCast(predicate(Half, Half.load(src[src.len - 16 ..])).lanes);
-            return first + @popCount(last >> @intCast(32 - src.len));
+            const suffix = predicate(Half, Half.load(src[src.len - Half.N ..])).count();
+            if (src.len == Half.N) return suffix;
+            const bits = byte_ops.maskBits(Half.N, predicate(Half, Half.load(src)).lanes);
+            const extra = (@as(u32, 1) << @as(u4, @truncate(src.len))) - 1;
+            return suffix + @popCount(bits & extra);
         }
         if (src.len >= 8) return countEnds(T, 8, src, predicate);
-        if (src.len >= 4) return countEnds(T, 4, src, predicate);
-        return countEnds(T, 2, src, predicate);
+        return countEnds(T, 4, src, predicate);
     }
+    if (src.len <= 4 * D.N) return countLastGroup(D, src, 0, predicate);
+    if (src.len >= 1024) return countLong(D, src, predicate);
+    return countMedium(D, src, predicate);
+}
 
-    return total;
+noinline fn countMedium(comptime D: type, src: []const D.T, comptime predicate: anytype) usize {
+    const group = 4 * D.N;
+    if (src.len <= 2 * group) {
+        var hits: usize = 0;
+        inline for (0..4) |i| hits += predicate(D, D.load(src[i * D.N ..])).count();
+        return hits + countLastGroup(D, src, group, predicate);
+    }
+    const offset = src.len / group * group;
+    // At this length all four chains combined still fit in each byte lane.
+    const sums = accumulateMisses(D, src[0..offset], predicate);
+    const lanes = (sums[0] + sums[1]) + (sums[2] + sums[3]);
+    const hits = offset - @as(usize, @intCast(@reduce(.Add, sumsOfEight(lanes))));
+    if (offset == src.len) return hits;
+    return hits + countLastGroup(D, src, offset, predicate);
 }

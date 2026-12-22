@@ -164,7 +164,7 @@ inline fn filterTinyBytesX86(comptime T: type, src: []const T, dst: []T, comptim
 inline fn filterShortBytesX86(comptime T: type, comptime width: usize, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
     const x86 = @import("ops/compact_x86.zig");
     const D = blocks.Block(T, .{ .fixed = 16 });
-    const values = x86.loadShort(T, width, src);
+    const values = x86.loadPair(T, width, src[0..width], src[src.len - width ..][0..width]);
     const head_mask: u32 = (1 << width) - 1;
     const tail_mask = head_mask << width;
     const full_mask = head_mask | tail_mask;
