@@ -85,6 +85,7 @@ fn candidate(b: *std.Build, options: Options, entry: *Entry, id: m.Profile, impl
     if ((required != 0 or (preferred orelse 0) != 0) and entry.length_arg == null)
         std.debug.panic("zev {s}: length_arg is required for length constraints", .{entry.name});
     if (profiles.arch(id) != options.target.result.cpu.arch) return;
+    if (id == .arm_sve and options.target.result.os.tag != .linux) return;
     if (options.mode == .direct or !profiles.standardBaseline(options.target.query) or !profiles.runtimeSupported(options.target.result)) return;
     const target = b.resolveTargetQuery(profiles.query(options.target.query, id));
     if (target.result.cpu.features.eql(options.target.result.cpu.features) and std.mem.eql(u8, implementation, entry.name)) return;
@@ -185,7 +186,7 @@ fn caseSource(out: *text.Text, c: Case) void {
     const x = c.target.result.cpu.arch == .x86_64;
     out.print(", .need_xsave = {}, .need_avx = {}, .need_avx512 = {}, .requires_len = {d}, .prefer_from = ", .{ x and std.Target.x86.featureSetHas(c.need, .xsave), x and std.Target.x86.featureSetHas(c.need, .avx), x and std.Target.x86.featureSetHas(c.need, .avx512f), c.requires_len });
     if (c.prefer_from) |len| out.print("{d}", .{len}) else out.add("null");
-    out.add(" },\n");
+    out.print(", .need_sve = {} }},\n", .{c.target.result.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(c.need, .sve)});
 }
 
 fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []const u8, instance: []const u8, observer: ?[]const u8) void {
@@ -240,7 +241,7 @@ fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []c
             out.print("for (candidates_{d}, 0..) |c, j| {{ if (chosen == j) selected = c.profile; if (reasons[j] == .eligible) {{ if (len < c.requires_len) {{ reasons[j] = .below_required_length; }} else if (self.policy.require.{s} == null and self.policy.pick == .planned and len < (c.prefer_from orelse 0)) {{ reasons[j] = .below_preferred_length; }} else if (chosen != j) {{ reasons[j] = .lower_priority; }} }} }}\n", .{ index, text.identifier(out.b, entry.name) });
             out.print("return .{{ .kernel = {s}, .mode = .runtime, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{ .base,", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
             for (entry.cases.items) |c| out.print(".{s},", .{@tagName(c.profile)});
-            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .probe_failure = self.host.failure, .build_id = build_id, .backend = backendFor(selected) };\n");
+            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .probe_failure = self.host.failure, .sve_vector_bytes = self.host.sve_vector_bytes, .build_id = build_id, .backend = backendFor(selected) };\n");
         } else {
             out.print("_ = self; return .{{ .kernel = {s}, .mode = .direct, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{.base}}, .reasons = .{{}}, .selected = .base, .probe_source = \"baseline\", .build_id = build_id, .backend = backendFor(.base) }};\n", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
         }

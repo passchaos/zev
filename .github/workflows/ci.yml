@@ -176,6 +176,42 @@ jobs:
       - name: Signed tag diagnostic smoke check
         run: python tools/report_ci.py -- zig build check-signed-tag "-Drelease-tag=v0.1.0" "-Dsigned-tag-mode=diagnose"
 
+  sve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        optimize: [ReleaseSafe, ReleaseFast]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SVE execution and instruction tools
+        run: |
+          python tools/report_ci.py -- sudo apt-get update
+          python tools/report_ci.py -- sudo apt-get install -y qemu-user llvm clang
+          python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
+      - name: Compile SVE and audit baseline isolation
+        run: python tools/report_ci.py -- zig build sve-execution-artifact sve-execution-audit test-sve-negative -Doptimize=${{ matrix.optimize }} -Daudit-python=python -j1 --summary all
+      - name: Execute multiple SVE lengths and absent capability
+        run: python tools/report_ci.py -- python tools/check_sve_execution.py --artifact zig-out/bin/zev-sve-execution --output zig-out/sve-evidence/execution.json
+      - name: Archive SVE target evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sve-${{ matrix.optimize }}
+          path: |
+            zig-out/sve-evidence/
+            zig-out/bin/zev-sve-execution
+            .zig-cache/o/*/instruction_audit.json
+          include-hidden-files: true
+          if-no-files-found: warn
+
   benchmark-gate:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')

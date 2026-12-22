@@ -1,0 +1,109 @@
+{
+  "schema": "zev.audit/2",
+  "status": "passed",
+  "build_id": "12cea2ecf2b6c3d160b4b65b1dcb9eb64de2f34cdadfa6b43dfc048b42167941",
+  "build_ids": [
+    "12cea2ecf2b6c3d160b4b65b1dcb9eb64de2f34cdadfa6b43dfc048b42167941"
+  ],
+  "artifact_sha256": "ae0902d9490806afcb6625e2818b9b83a10d32306fd0bb476a079b1ddf559b42",
+  "configuration": {
+    "schema": "zev.audit/2",
+    "arch": "aarch64",
+    "os": "linux",
+    "baseline_features": [
+      "enable_select_opt",
+      "ete",
+      "fp_armv8",
+      "fuse_adrp_add",
+      "fuse_aes",
+      "neon",
+      "trbe",
+      "use_postra_scheduler"
+    ],
+    "baseline_llvm_features": [
+      "enable-select-opt",
+      "ete",
+      "fp-armv8",
+      "fuse-adrp-add",
+      "fuse-aes",
+      "neon",
+      "trbe",
+      "use-postra-scheduler"
+    ],
+    "groups": [
+      {
+        "identity_symbol": "zev_build_id_0175809b772dfbc1589f753e",
+        "components": [
+          {
+            "profile": "arm_sve",
+            "features": [
+              "enable_select_opt",
+              "ete",
+              "fp_armv8",
+              "fullfp16",
+              "fuse_adrp_add",
+              "fuse_aes",
+              "neon",
+              "sve",
+              "trbe",
+              "use_postra_scheduler"
+            ],
+            "llvm_features": [
+              "enable-select-opt",
+              "ete",
+              "fp-armv8",
+              "fullfp16",
+              "fuse-adrp-add",
+              "fuse-aes",
+              "neon",
+              "sve",
+              "trbe",
+              "use-postra-scheduler"
+            ],
+            "symbols": [
+              "zev_abi1_0175809b772dfbc1589f753e_3c422c0d0da4a73b_eab3bd907df3e3c6"
+            ]
+          }
+        ]
+      }
+    ],
+    "optimize": "ReleaseSafe",
+    "pic": null,
+    "strip": false,
+    "lto": "none",
+    "link_gc_sections": null
+  },
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "a12a236b25d9aecf534422a3630a900f943ede7f3ba0a1f9a40d1d36bbb5175d",
+      "instructions": 631
+    },
+    {
+      "group": 0,
+      "profile": "arm_sve",
+      "sha256": "8d4abb84236346fd879a6464f316afe5948ebdc231d3a568a133a2f85ab79f1a",
+      "instructions": 30
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 906,
+      "instructions": 106933
+    },
+    {
+      "group": 0,
+      "profile": "arm_sve",
+      "functions": 218,
+      "instructions": 49075
+    }
+  ],
+  "probe_guard": {
+    "xgetbv": 0,
+    "guarded_edges": 0
+  },
+  "low_report": null,
+  "symbol_companion": null
+}

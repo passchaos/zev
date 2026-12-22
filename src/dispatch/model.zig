@@ -3,13 +3,13 @@ const std = @import("std");
 pub const Features = std.Target.Cpu.Feature.Set;
 pub const Mode = enum { direct, runtime, auto };
 pub const ModeReason = enum { explicit_direct, native_target, nonbaseline_target, unsupported_platform, no_candidates, runtime_selected };
-pub const Profile = enum { base, x86_v2, x86_v3, x86_v4, x86_v4_vpopcntdq, x86_pclmul, x86_sse42, arm_dotprod, arm_i8mm, arm_fp16, arm_neon, arm_pmull, arm_crc32 };
+pub const Profile = enum { base, x86_v2, x86_v3, x86_v4, x86_v4_vpopcntdq, x86_pclmul, x86_sse42, arm_dotprod, arm_i8mm, arm_fp16, arm_neon, arm_pmull, arm_crc32, arm_sve };
 pub const Truth = enum { unknown, no, yes };
 pub const Scope = enum { unknown, process, thread };
 pub const Pick = enum { planned, available };
 pub const Reason = enum { eligible, not_built, isa_missing, os_state_missing, probe_unknown, scope_mismatch, disabled, below_required_length, below_preferred_length, unplanned, lower_priority };
 pub const ProbeFailure = struct {
-    stage: enum { platform, cpuid, online_before, cpuinfo, online_after, auxv, sysctl },
+    stage: enum { platform, cpuid, online_before, cpuinfo, online_after, auxv, sysctl, sve_state },
     reason: enum { unsupported_platform, open_failed, read_failed, invalid_data, incomplete_data, scope_changed, capability_unknown },
 };
 
@@ -23,6 +23,8 @@ pub const Evidence = struct {
     xsave: Truth = .unknown,
     avx: Truth = .unknown,
     avx512: Truth = .unknown,
+    sve: Truth = .unknown,
+    sve_vector_bytes: ?u16 = null,
     scope: Scope = .unknown,
     source: enum { baseline, cpuid_cpuinfo, hwcap, sysctl } = .baseline,
     failure: ?ProbeFailure = null,
@@ -37,6 +39,7 @@ pub const Candidate = struct {
     need_xsave: bool = false,
     need_avx: bool = false,
     need_avx512: bool = false,
+    need_sve: bool = false,
     scope: Scope = .process,
     requires_len: usize = 0,
     prefer_from: ?usize = null,
@@ -64,8 +67,8 @@ pub fn eligible(candidate: Candidate, host: Evidence, policy: Policy) Reason {
     if (!subset(candidate.need, host.known)) return .probe_unknown;
     if (!subset(candidate.need, host.yes)) return .isa_missing;
     if ((candidate.need_xsave and host.xsave == .unknown) or (candidate.need_avx and host.avx == .unknown) or
-        (candidate.need_avx512 and host.avx512 == .unknown)) return .probe_unknown;
+        (candidate.need_avx512 and host.avx512 == .unknown) or (candidate.need_sve and host.sve == .unknown)) return .probe_unknown;
     if ((candidate.need_xsave and host.xsave != .yes) or (candidate.need_avx and host.avx != .yes) or
-        (candidate.need_avx512 and host.avx512 != .yes)) return .os_state_missing;
+        (candidate.need_avx512 and host.avx512 != .yes) or (candidate.need_sve and host.sve != .yes)) return .os_state_missing;
     return .eligible;
 }

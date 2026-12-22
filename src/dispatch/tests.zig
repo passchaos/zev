@@ -136,6 +136,12 @@ test "fresh real host snapshots preserve the floor and seal the scope" {
         var diagnostic = snapshot;
         diagnostic._evidence.failure = if (evidence.failure == null) .{ .stage = .auxv, .reason = .invalid_data } else null;
         try std.testing.expectError(error.InvalidHost, probe.inspect(diagnostic));
+        var vector_state = snapshot;
+        vector_state._evidence.sve = if (evidence.sve == .yes) .no else .yes;
+        try std.testing.expectError(error.InvalidHost, probe.inspect(vector_state));
+        var vector_length = snapshot;
+        vector_length._evidence.sve_vector_bytes = if (evidence.sve_vector_bytes == null) 16 else null;
+        try std.testing.expectError(error.InvalidHost, probe.inspect(vector_length));
     }
 }
 
@@ -152,6 +158,36 @@ test "probe failures distinguish unknown guarantees and preserve policy rejectio
     try std.testing.expectError(error.UnavailableProfile, selector.select(1, .{c}, h, .{ .require = .x86_v3 }));
     h.scope = .process;
     try std.testing.expectEqual(m.Reason.eligible, m.eligible(c, h, .{}));
+}
+
+test "SVE capability OS state and diagnostic VL are independent permissions" {
+    const features = std.Target.aarch64.featureSet(&.{ .sve, .fullfp16 });
+    var evidence: m.Evidence = .{ .arch = .aarch64, .os = .linux, .abi = .musl, .yes = features, .known = features, .scope = .process, .sve_vector_bytes = 256 };
+    const c: m.Candidate = .{ .profile = .arm_sve, .arch = .aarch64, .os = .linux, .abi = .musl, .need = features, .need_sve = true };
+    try std.testing.expectEqual(m.Reason.probe_unknown, m.eligible(c, evidence, .{}));
+    evidence.sve = .no;
+    try std.testing.expectEqual(m.Reason.os_state_missing, m.eligible(c, evidence, .{}));
+    evidence.sve = .yes;
+    try std.testing.expectEqual(m.Reason.eligible, m.eligible(c, evidence, .{}));
+    evidence.yes.removeFeature(@intFromEnum(std.Target.aarch64.Feature.sve));
+    try std.testing.expectEqual(m.Reason.isa_missing, m.eligible(c, evidence, .{}));
+    evidence.yes = features;
+    evidence.yes.removeFeature(@intFromEnum(std.Target.aarch64.Feature.fullfp16));
+    try std.testing.expectEqual(m.Reason.isa_missing, m.eligible(c, evidence, .{}));
+    evidence.yes = features;
+    evidence.scope = .thread;
+    try std.testing.expectEqual(m.Reason.scope_mismatch, m.eligible(c, evidence, .{}));
+}
+
+test "SVE thread vector length accepts real encoded lengths and rejects unknown state" {
+    const vectorBytes = @import("sve_state.zig").vectorBytes;
+    for ([_]usize{ 16, 32, 64, 128, 256 }) |bytes| {
+        try std.testing.expectEqual(@as(?u16, @intCast(bytes)), vectorBytes(bytes));
+        try std.testing.expectEqual(@as(?u16, @intCast(bytes)), vectorBytes(bytes | std.os.linux.PR.SVE_VL_INHERIT));
+    }
+    for ([_]usize{ 0, 1, 15, 17, 272, std.math.maxInt(usize), 16 | std.os.linux.PR.SVE_SET_VL_ONEXEC }) |invalid| {
+        try std.testing.expect(vectorBytes(invalid) == null);
+    }
 }
 
 test "explain writes precise probe failure stage without changing the selected entry" {

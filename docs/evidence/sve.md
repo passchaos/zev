@@ -1,0 +1,23 @@
+# Linux SVE 实际 lane 内核
+
+本批推进设计 §5 的可伸缩专用对象，不改变 `Block(T, width).V` 的固定 lane 契约，也不完成完整设计目标。
+
+`intrinsics.sve.countStarts` 在普通切片 ABI 内使用 WHILELO 创建当前有效谓词，LD1B 只读取有效字节，CMPNE 判定非 continuation 字节，两个 CNTP 分别累计匹配数和实际推进量。没有猜测的 256/512-bit 步长、补齐读取或标量尾部。库使用普通非 streaming SVE 上下文，不修改线程 VL。
+
+`arm_sve` 候选只在 Linux AArch64 编入。Linux HWCAP_SVE（AT_HWCAP bit 22）和 PR_SVE_GET_VL 分别记录 ISA 与实际线程状态。VL 接受 16..256 字节的 16 字节倍数及 PR_SVE_VL_INHERIT；错误或无法确认状态时保守拒绝。LLVM 对 SVE 的解析后目标还包含独立 `fullfp16` 要求，准入同时核对两个 FP16 HWCAP 位，不从 SVE 推导所有特性。
+
+`sve_vector_bytes` 是 Host 探测时的线程 VL 快照，纳入 seal 并通过 explain/writer 报告。SVE 切片内核以运行时谓词计数推进，因此原 Plan 的调用不依赖该快照；这不提供依赖固定 VL 的线程绑定计划或通用亲和性保证。Linux [SVE 文档](https://docs.kernel.org/arch/arm64/sve.html) 是 HWCAP 与线程状态接口参考。
+
+本机为 macOS AArch64，使用原版 Zig 0.16.0。ReleaseSafe 与 ReleaseFast 各 21/21 构建/审计步骤通过，包含专用对象、最终产物基线隔离和三个编译负例（错误架构、缺少 SVE、非 LLVM 后端）。本机 25/25 dispatch 测试和生成 Plan 验证通过。反汇编包含 WHILELO、谓词 LD1B、CMPNE 和两个 CNTP；对同一真实对象移除 SVE 许可时，审计器正确拒绝指令低报。原始机器码审计与检查状态保存在 [sve/](sve/)。
+
+`tests/sve/consumer.zig` 直接核对 startup HWCAP 和真实 PR_SVE_GET_VL；对 16 个起点偏移与长度 0..1025 的 16,416 组输入比较独立标量结果、available/required 候选及默认基线计划。保护页覆盖 0..2×VL 的尾部以及指向不可访问页的空切片，入口计数与 explain 对照实际计划。仅测试程序调用 PR_SVE_SET_VL，改变线程 VL 后复用原 Plan，逐次重新探测并检查新的尾部，最后恢复原 VL；库不调用该接口。
+
+CI 使用同一个 baseline Linux 程序分别执行 QEMU 的 `max,sve-max-vq=1/2/4` 与 `cortex-a53`，要求真实报告 16/32/64 字节和无 SVE 回退。ReleaseSafe、ReleaseFast 两个独立任务归档程序、ISA JSON 与原始执行报告。本机没有 qemu-aarch64，当前目标执行仍待 CI，不能将交叉编译计为执行成功。QEMU 只证明行为，不提供硬件吞吐证据。
+
+候选没有 `prefer_from`，默认 planned 策略保留基线，未依据本批提升性能策略。SVE2、RVV、线程绑定计划与真实 SVE 硬件收益仍待后续实现和验证。
+
+```sh
+zig build sve-execution-artifact sve-execution-audit test-sve-negative -Doptimize=ReleaseSafe -Daudit-python=python3 -j1 --summary all
+python3 tools/check_sve_execution.py --artifact zig-out/bin/zev-sve-execution --output zig-out/sve-evidence/execution.json
+zig build test-sve-execution -Doptimize=ReleaseSafe -j1 --summary all
+```

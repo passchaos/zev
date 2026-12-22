@@ -65,6 +65,16 @@ PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u
 
 通过 `addKernels` 注册专用入口时可用 `.object_backend = .llvm`。该选择只作用于独立专用对象，基线仍使用消费程序的后端；`explain` 报告实际对象后端。不同后端的对象通过同一普通切片 ABI 链接，验证见 [object_backends.md](evidence/object_backends.md)。
 
+## SVE 普通切片内核
+
+`intrinsics.sve.countStarts(bytes: []const u8) usize` 统计 UTF-8 非 continuation 字节，即 `(byte & 0xc0) != 0x80`。它不验证 UTF-8 的整体合法性。函数使用 WHILELO、谓词 LD1B、CMPNE 与 CNTP，每轮按实际有效 lane 数推进；尾部只加载输入范围内的字节，空切片不访问地址。
+
+此接口要求 AArch64+sve 和原版 Zig LLVM 后端。通用 Linux 发行程序可将调用包装为普通切片函数，并在 `addKernels` 中注册 `.cases = .{.{ .profile = .arm_sve, .entry = "countStartsSve" }}`，使用 `.object_backend = .llvm`。`arm_sve` 只在 Linux AArch64 runtime 模式编入；真实 Host 需要同时确认 HWCAP_SVE、解析后目标的独立 FP16 需求与 SVE OS 状态。没有 `prefer_from` 时默认计划仍调用基线；`pick = .available` 或明确 `require` 才使用可用候选。
+
+`explain.sve_vector_bytes` 是探测线程在创建 Host 时的 VL 快照，不是执行时查询。内核不以它计算步长，也不调用 PR_SVE_SET_VL；同一 Plan 在外部改变 VL 后仍按当前有效 lane 工作。它使用普通 C ABI 与非 streaming SVE 上下文，不支持 SME streaming 调用约定。`Block(T, width).V` 继续保持编译期固定 lane，SVE 的无固定尺寸值留在专用内核内部。验证与限制见 [sve.md](evidence/sve.md)。
+
+## 数值转换与消费验证
+
 `floatToIntSat` 使用排他的二次幂上界，不将 `maxInt` 转成浮点后直接比较；后者会在 f32/i32 或 f64/i64 上将最大整数舍入为超出目标范围的值。需要先取偶数舍入时，显式组合 `D.floatToIntSat(u8, D.roundTiesEven(x))`。
 
 [消费示例](../examples/intrinsics.zig) 包含普通切片形式的十六进制编码、Q0.16 增益混合、PCM 转换与灰度量化。它们覆盖本批所有可移植接口类别，并分别说明长度、数值及尾部契约。相邻项目的 ICUZ UTF 转换控制表和 Xun PCM 模块是需求参考；本批没有修改这些项目的依赖或生产路径。
