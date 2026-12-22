@@ -30,6 +30,8 @@ IEEE 留出命中 35 次 PMULL。候选为 `prefer_from=0`，同时遵守 128 �
 
 ## 复现
 
+完整格式入口的后续对照覆盖 Vort 的 stored-gzip 解码、VHDX 打开与读取，记录相同源码下的静态接入与撤销，见 [格式调用实测](vort_format_integration.md)。
+
 ```sh
 python3 tools/freeze_vort_crc.py --vort /path/to/vort --output /tmp/zev-vort-frozen
 python3 tools/calibrate_vort_crc.py --vort /path/to/vort --highway /path/to/highway \
