@@ -14,7 +14,7 @@
 | 同版本平台矩阵 | 历史 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV 专项各有执行证据 | 新线程矩阵和当前完整 native CI 尚未归档为全部成功。此前 macOS ReleaseFast 线程任务因未取得 Runner 取消，不算执行。需要对指定发布配置逐项关联源码、对象/最终产物、执行及 ISA。 |
 | 指令和链接配置 | x86/ARM、裁剪、ELF LTO 和 RISC-V guest 最终 ISA 已验证；后续解除其他 OS direct 构建被线程测试阻断，FreeBSD 内核 18/18 编译/链接通过 | RISC-V 裁剪/LTO及特殊控制流仍需负例；严格 x86 Debug 和 FreeBSD 默认 ReleaseSafe 消费程序的 TZCNT/BMI 审计已拒绝，Mach-O LTO 被 Zig 0.16 拒绝。未认证配置单列，见 [direct_other_os.md](evidence/direct_other_os.md)。 |
 | 发布门禁 | CI 按同提交、同工作流、执行报告和产物摘要核对 19 项配置；首轮实际拒绝因 macOS runner 取消而缺项的矩阵。性能门禁已复算冻结 count、Vort CRC 和 Hetu lexical。[发布证据](evidence/release_evidence.md) | 仍需取得完整远端矩阵和发布门禁通过报告。 |
-| 真实负载与性能 | count/lexical 有真实 Highway/Fearless 对照，Vort gzip/VHDX CRC 和 Hetu Clef-Flash 的冻结调用序列均完成完整 Plan 留出复验。两种 CRC 与 lexical 的候选均保留基线。真实 FSE/Huffman 保留单版本负证据。[Vort CRC](evidence/vort_crc_calibration.md) · [Hetu lexical](evidence/hetu_lexical_calibration.md) | 其他硬件与部署分布、真实工程集成的端到端开销仍待验证。需记录相应冷启动、体积、构建预算和关键负载退化。 |
+| 真实负载与性能 | count/lexical 有真实 Highway/Fearless 对照，Vort gzip/VHDX CRC 和 Hetu Clef-Flash 的冻结调用序列均完成完整 Plan 留出复验。ICUZ 隔离源码已用实际排序入口验证静态接入、撤销、最终 ISA 与总耗时。候选均保留各自基线。真实 FSE/Huffman 保留单版本负证据。[Vort CRC](evidence/vort_crc_calibration.md) · [Hetu lexical](evidence/hetu_lexical_calibration.md) · [ICUZ 排序](evidence/icuz_integration.md) | 其他硬件与部署分布、实际部署中的端到端开销仍待验证。需记录相应冷启动、体积、构建预算和关键负载退化。 |
 
 性能验收不要求每个候选胜出。冻结 count 的候选相对最佳合法对照加速比为 0.880，95% 区间 0.877–0.892，关键长度还出现超过 3% 的重复退化，因此保留基线是正确的准入决定。其他入口需要同样完成复验；普通 lexical native/Plan 在部分形状落后于 Fearless，不能将固定宽度局部收益解释为整体领先。
 

@@ -1,0 +1,1068 @@
+{
+  "schema": "zev.icuz-integration/1",
+  "icuz_commit": "427c1f26f9ba68c0dd50fe7d7ba5d1409c3deb60",
+  "regexz_commit": "7c5180ccada9ab03af82fecf55303aeb39bff734",
+  "zev_commit": "015433e5cf52e7df5a555c067b2392d0622182bd",
+  "zev_archive_sha256": "f6b1f956d4e30a74f9444a6cf3e03270e146382f2bb1d9f1ca341b9cdd5689c9",
+  "zev_package_hash": "zev-0.1.0-8uUgx31reQFdtHBDnO11lFQyp0TjcOQ7iGEDpShKNe7E",
+  "host": "macOS-26.6.2-arm64-arm-64bit",
+  "cpu": "Apple M5 Pro",
+  "zig": "0.16.0",
+  "original_scalar_sha256": "0c43d5afcf8a57caf66a6789121c1def8b518fba386ce40ca8c71d3237204d8e",
+  "hooked_scalar_sha256": "13c47234351c4f377b151f65827f4ac34c15d7a0857c606ff79232d919614d1b",
+  "builds": {
+    "original": {
+      "backend": "fixed32",
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=fixed32",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/original",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/global-cache",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/local-cache",
+        "--summary",
+        "all"
+      ],
+      "seconds": 24.552782249636948,
+      "exe_sha256": "85e15570fa2a2ad2eefcaf230433f37683426cf23b1ef6c1f841add792a7493e",
+      "text_bytes": 554164,
+      "scalar_sha256": "0c43d5afcf8a57caf66a6789121c1def8b518fba386ce40ca8c71d3237204d8e",
+      "build_log": "Build Summary: 4/4 steps succeeded\ninstall success\n+- install icuz-count success\n   +- compile exe icuz-count ReleaseFast native-native success 18s MaxRSS:692M\n      +- options success\n\n",
+      "verification": {
+        "count_inputs": 9989,
+        "guard_inputs": 1543,
+        "invalid_inputs": 14,
+        "valid_inputs": 112,
+        "sort_count_calls": 64,
+        "element_count_calls": 112,
+        "observed": 0,
+        "output_bytes": 15148784,
+        "output_sha256": "279abd19412ac0fc9b4fc1681df496d08b1d6b01253d9018dbf4967aa9ebc730"
+      }
+    },
+    "portable-observed": {
+      "backend": "portable",
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=portable",
+        "-Doptimize=ReleaseSafe",
+        "-Dcpu=baseline",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/portable-observed",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/global-cache",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/local-cache",
+        "--summary",
+        "all",
+        "-Dobserve=true"
+      ],
+      "seconds": 25.685629250481725,
+      "exe_sha256": "05979d6bb75dc4523fa23e694f5d60041eb8af9a1597ff61788ffbfdd2502472",
+      "text_bytes": 626064,
+      "scalar_sha256": "13c47234351c4f377b151f65827f4ac34c15d7a0857c606ff79232d919614d1b",
+      "build_log": "Build Summary: 13/13 steps succeeded\ninstall success\n+- install icuz-count success\n   +- compile exe icuz-count ReleaseSafe native-native success 19s MaxRSS:701M\n      +- options success\n      +- WriteFile 95c4f48df077c2c9b4929f69/plan.zig success\n      +- WriteFile success\n      +- compile obj zev_identity_data_zev_build_id_95c4f48df077c2c9b4929f69 ReleaseSafe native-native success 279ms MaxRSS:90M\n      |  +- WriteFile configuration.txt success\n      |  +- run exe zev-build-identity success 546ms\n      |     +- compile exe zev-build-identity ReleaseFast native success 4s MaxRSS:329M\n      |     +- WriteFile configuration.txt (reused)\n      |     +- WriteFile configuration.txt (reused)\n      |     +- compile obj zev-95c4f48df077c2c9b4929f69-identity-base ReleaseSafe native-native success 326ms MaxRSS:113M\n      |        +- WriteFile base_identity.zig success\n      |        +- options success\n      +- compile obj zev_identity_data_zev_build_id_95c4f48df077c2c9b4929f69 ReleaseSafe native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\n      +- options (reused)\n\n",
+      "verification": {
+        "count_inputs": 9989,
+        "guard_inputs": 1543,
+        "invalid_inputs": 14,
+        "valid_inputs": 112,
+        "sort_count_calls": 64,
+        "element_count_calls": 112,
+        "observed": 10186,
+        "output_bytes": 15148784,
+        "output_sha256": "279abd19412ac0fc9b4fc1681df496d08b1d6b01253d9018dbf4967aa9ebc730"
+      }
+    },
+    "portable": {
+      "backend": "portable",
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=portable",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/portable",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/global-cache",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/local-cache",
+        "--summary",
+        "all",
+        "audit",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "-Daudit-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump"
+      ],
+      "seconds": 21.427507499232888,
+      "exe_sha256": "b3b76210cac3bc7c45cdad9b0eeba59c5870a4bb93aac8e48731f66bd61c4b50",
+      "text_bytes": 553768,
+      "scalar_sha256": "13c47234351c4f377b151f65827f4ac34c15d7a0857c606ff79232d919614d1b",
+      "build_log": "Build Summary: 16/16 steps succeeded\ninstall success\n+- install icuz-count success\n   +- compile exe icuz-count ReleaseFast native-native success 18s MaxRSS:735M\n      +- options success\n      +- WriteFile 95c4f48df077c2c9b4929f69/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev_identity_data_zev_build_id_95c4f48df077c2c9b4929f69 ReleaseFast native-native success 265ms MaxRSS:90M\n      |  +- WriteFile configuration.txt success\n      |  +- run exe zev-build-identity success 113ms\n      |     +- compile exe zev-build-identity ReleaseFast native cached 250ms MaxRSS:31M\n      |     +- WriteFile configuration.txt (reused)\n      |     +- WriteFile configuration.txt (reused)\n      |     +- compile obj zev-95c4f48df077c2c9b4929f69-identity-base ReleaseFast native-native success 274ms MaxRSS:107M\n      |        +- WriteFile base_identity.zig success\n      |        +- options cached\n      +- compile obj zev_identity_data_zev_build_id_95c4f48df077c2c9b4929f69 ReleaseFast native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\n      +- options (reused)\naudit success\n+- run /tmp/zev-audit-venv/bin/python (instruction_audit.json) success 1s\n   +- WriteFile audit_manifest.json success\n   +- compile exe icuz-count ReleaseFast native-native (+7 more reused dependencies)\n   +- run exe zev-build-identity (+4 more reused dependencies)\n   +- compile obj zev-95c4f48df077c2c9b4929f69-identity-base ReleaseFast native-native (+2 more reused dependencies)\n\n",
+      "isa_audit": "isa-portable.json",
+      "verification": {
+        "count_inputs": 9989,
+        "guard_inputs": 1543,
+        "invalid_inputs": 14,
+        "valid_inputs": 112,
+        "sort_count_calls": 64,
+        "element_count_calls": 112,
+        "observed": 0,
+        "output_bytes": 15148784,
+        "output_sha256": "279abd19412ac0fc9b4fc1681df496d08b1d6b01253d9018dbf4967aa9ebc730"
+      }
+    },
+    "neon-observed": {
+      "backend": "neon",
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=neon",
+        "-Doptimize=ReleaseSafe",
+        "-Dcpu=baseline",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/neon-observed",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/global-cache",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/local-cache",
+        "--summary",
+        "all",
+        "-Dobserve=true"
+      ],
+      "seconds": 22.408012624830008,
+      "exe_sha256": "e0ec98325558ba389a01bc89ff682d83122134adedf8974f8fadde1d2282cb93",
+      "text_bytes": 625076,
+      "scalar_sha256": "13c47234351c4f377b151f65827f4ac34c15d7a0857c606ff79232d919614d1b",
+      "build_log": "Build Summary: 13/13 steps succeeded\ninstall success\n+- install icuz-count success\n   +- compile exe icuz-count ReleaseSafe native-native success 20s MaxRSS:788M\n      +- options cached\n      +- WriteFile 95c4f48df077c2c9b4929f69/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev_identity_data_zev_build_id_95c4f48df077c2c9b4929f69 ReleaseSafe native-native success 338ms MaxRSS:90M\n      |  +- WriteFile configuration.txt cached\n      |  +- run exe zev-build-identity success 122ms\n      |     +- compile exe zev-build-identity ReleaseFast native cached 270ms MaxRSS:31M\n      |     +- WriteFile configuration.txt (reused)\n      |     +- WriteFile configuration.txt (reused)\n      |     +- compile obj zev-95c4f48df077c2c9b4929f69-identity-base ReleaseSafe native-native success 337ms MaxRSS:113M\n      |        +- WriteFile base_identity.zig cached\n      |        +- options success\n      +- compile obj zev_identity_data_zev_build_id_95c4f48df077c2c9b4929f69 ReleaseSafe native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\n      +- options (reused)\n\n",
+      "verification": {
+        "count_inputs": 9989,
+        "guard_inputs": 1543,
+        "invalid_inputs": 14,
+        "valid_inputs": 112,
+        "sort_count_calls": 64,
+        "element_count_calls": 112,
+        "observed": 10186,
+        "output_bytes": 15148784,
+        "output_sha256": "279abd19412ac0fc9b4fc1681df496d08b1d6b01253d9018dbf4967aa9ebc730"
+      }
+    },
+    "neon": {
+      "backend": "neon",
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=neon",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/neon",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/global-cache",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/local-cache",
+        "--summary",
+        "all",
+        "audit",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "-Daudit-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump"
+      ],
+      "seconds": 30.81780816614628,
+      "exe_sha256": "4fe66b24d9083e1686c5c45989fd81d49852463abeec9ad85e405ad2070f2d61",
+      "text_bytes": 554028,
+      "scalar_sha256": "13c47234351c4f377b151f65827f4ac34c15d7a0857c606ff79232d919614d1b",
+      "build_log": "Build Summary: 16/16 steps succeeded\ninstall success\n+- install icuz-count success\n   +- compile exe icuz-count ReleaseFast native-native success 18s MaxRSS:847M\n      +- options cached\n      +- WriteFile 95c4f48df077c2c9b4929f69/plan.zig cached\n      +- WriteFile cached\n      +- compile obj zev_identity_data_zev_build_id_95c4f48df077c2c9b4929f69 ReleaseFast native-native success 317ms MaxRSS:90M\n      |  +- WriteFile configuration.txt cached\n      |  +- run exe zev-build-identity success 160ms\n      |     +- compile exe zev-build-identity ReleaseFast native cached 532ms MaxRSS:31M\n      |     +- WriteFile configuration.txt (reused)\n      |     +- WriteFile configuration.txt (reused)\n      |     +- compile obj zev-95c4f48df077c2c9b4929f69-identity-base ReleaseFast native-native success 615ms MaxRSS:108M\n      |        +- WriteFile base_identity.zig cached\n      |        +- options cached\n      +- compile obj zev_identity_data_zev_build_id_95c4f48df077c2c9b4929f69 ReleaseFast native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\n      +- options (reused)\naudit success\n+- run /tmp/zev-audit-venv/bin/python (instruction_audit.json) success 2s\n   +- WriteFile audit_manifest.json cached\n   +- compile exe icuz-count ReleaseFast native-native (+7 more reused dependencies)\n   +- run exe zev-build-identity (+4 more reused dependencies)\n   +- compile obj zev-95c4f48df077c2c9b4929f69-identity-base ReleaseFast native-native (+2 more reused dependencies)\n\n",
+      "isa_audit": "isa-neon.json",
+      "verification": {
+        "count_inputs": 9989,
+        "guard_inputs": 1543,
+        "invalid_inputs": 14,
+        "valid_inputs": 112,
+        "sort_count_calls": 64,
+        "element_count_calls": 112,
+        "observed": 0,
+        "output_bytes": 15148784,
+        "output_sha256": "279abd19412ac0fc9b4fc1681df496d08b1d6b01253d9018dbf4967aa9ebc730"
+      }
+    },
+    "withdrawn": {
+      "backend": "fixed32",
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=fixed32",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/withdrawn",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/global-cache",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-icuz-vtl9kd99/local-cache",
+        "--summary",
+        "all"
+      ],
+      "seconds": 24.17488025035709,
+      "exe_sha256": "25572efb0c55e3546fdb9ce7292c8af423a37df8c8ceb1669b6e37b9bccbf750",
+      "text_bytes": 554164,
+      "scalar_sha256": "13c47234351c4f377b151f65827f4ac34c15d7a0857c606ff79232d919614d1b",
+      "build_log": "Build Summary: 4/4 steps succeeded\ninstall success\n+- install icuz-count success\n   +- compile exe icuz-count ReleaseFast native-native success 20s MaxRSS:845M\n      +- options cached\n\n",
+      "verification": {
+        "count_inputs": 9989,
+        "guard_inputs": 1543,
+        "invalid_inputs": 14,
+        "valid_inputs": 112,
+        "sort_count_calls": 64,
+        "element_count_calls": 112,
+        "observed": 0,
+        "output_bytes": 15148784,
+        "output_sha256": "279abd19412ac0fc9b4fc1681df496d08b1d6b01253d9018dbf4967aa9ebc730"
+      }
+    }
+  },
+  "rounds": 18,
+  "samples": {
+    "file": "samples.ndjson.gz",
+    "raw_sha256": "c6a3d734663f99bf6fc9500d6f14400742519dbc2fbad05937c5906d964893b6",
+    "archive_sha256": "19a8a5d84c687136fbb8a56603e0bee6627c8a8b97a177fee191f5a4445c070d"
+  },
+  "results": [
+    {
+      "case": "label",
+      "op": "count",
+      "length": 31,
+      "timing_ns": {
+        "original": {
+          "median": 8.4228515625,
+          "p95": 8.633613586425781
+        },
+        "portable": {
+          "median": 4.924774169921875,
+          "p95": 5.1486968994140625
+        },
+        "neon": {
+          "median": 5.6133270263671875,
+          "p95": 6.051445007324218
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.7194502713681619,
+          "ci95": [
+            1.683851240370687,
+            1.749423520368947
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.4814437312518143,
+          "ci95": [
+            1.4485333542916523,
+            1.5170908445362556
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "label",
+      "op": "sort_key",
+      "length": 31,
+      "timing_ns": {
+        "original": {
+          "median": 93.75,
+          "p95": 134.63541666666666
+        },
+        "portable": {
+          "median": 94.07552083333334,
+          "p95": 98.92578124999999
+        },
+        "neon": {
+          "median": 96.02864583333334,
+          "p95": 106.86848958333333
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 0.9865995525727069,
+          "ci95": [
+            0.9688137569221801,
+            1.0246478873239435
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 0.9657009657009656,
+          "ci95": [
+            0.9319727891156462,
+            1.006803035912625
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "label",
+      "op": "elements",
+      "length": 31,
+      "timing_ns": {
+        "original": {
+          "median": 205.40364583333331,
+          "p95": 227.96223958333331
+        },
+        "portable": {
+          "median": 201.82291666666666,
+          "p95": 215.69010416666663
+        },
+        "neon": {
+          "median": 200.84635416666669,
+          "p95": 220.6380208333333
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0211675579322637,
+          "ci95": [
+            1.000287456445993,
+            1.038101381931075
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.0406231483310289,
+          "ci95": [
+            1.0048918750937654,
+            1.0547698954439568
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "stack-511",
+      "op": "count",
+      "length": 511,
+      "timing_ns": {
+        "original": {
+          "median": 18.153021442495128,
+          "p95": 20.059697855750482
+        },
+        "portable": {
+          "median": 16.84332358674464,
+          "p95": 17.519493177387915
+        },
+        "neon": {
+          "median": 13.081749512670566,
+          "p95": 13.62694931773879
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0743398355841123,
+          "ci95": [
+            1.0455204281772548,
+            1.1032996031174496
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.3872288820741567,
+          "ci95": [
+            1.3518431389134125,
+            1.4255454708038988
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "stack-511",
+      "op": "sort_key",
+      "length": 511,
+      "timing_ns": {
+        "original": {
+          "median": 1826.8229166666665,
+          "p95": 1900.0
+        },
+        "portable": {
+          "median": 1824.21875,
+          "p95": 1912.7604166666665
+        },
+        "neon": {
+          "median": 1802.0833333333335,
+          "p95": 1858.3333333333333
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0073576948601033,
+          "ci95": [
+            0.9888268156424581,
+            1.0209508961071205
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.018357353632981,
+          "ci95": [
+            1.0084706457159873,
+            1.0314246557742135
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "stack-511",
+      "op": "elements",
+      "length": 511,
+      "timing_ns": {
+        "original": {
+          "median": 3003.90625,
+          "p95": 3235.6770833333335
+        },
+        "portable": {
+          "median": 3002.6041666666665,
+          "p95": 3200.9114583333335
+        },
+        "neon": {
+          "median": 2881.5104166666665,
+          "p95": 2988.9322916666665
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0230247106662496,
+          "ci95": [
+            0.9982078853046594,
+            1.036364823450194
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.0523367922869067,
+          "ci95": [
+            1.0294951777385437,
+            1.0657405361141234
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "stack-512",
+      "op": "count",
+      "length": 512,
+      "timing_ns": {
+        "original": {
+          "median": 14.46533203125,
+          "p95": 15.0146484375
+        },
+        "portable": {
+          "median": 17.2119140625,
+          "p95": 18.251037597656246
+        },
+        "neon": {
+          "median": 9.1552734375,
+          "p95": 9.60540771484375
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 0.8304630579447119,
+          "ci95": [
+            0.8266766653335111,
+            0.8507855880868248
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.5621621621621622,
+          "ci95": [
+            1.5424685052411125,
+            1.6006711409395973
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "stack-512",
+      "op": "sort_key",
+      "length": 512,
+      "timing_ns": {
+        "original": {
+          "median": 1800.78125,
+          "p95": 1882.421875
+        },
+        "portable": {
+          "median": 1825.5208333333335,
+          "p95": 2029.4270833333333
+        },
+        "neon": {
+          "median": 1807.2916666666665,
+          "p95": 1855.3385416666667
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 0.9923378903897779,
+          "ci95": [
+            0.9750733137829911,
+            1.0088487144906129
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.006592408094327,
+          "ci95": [
+            0.9971501982467343,
+            1.0193676246307826
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "stack-512",
+      "op": "elements",
+      "length": 512,
+      "timing_ns": {
+        "original": {
+          "median": 2994.791666666667,
+          "p95": 3123.4375
+        },
+        "portable": {
+          "median": 2957.03125,
+          "p95": 3290.8854166666656
+        },
+        "neon": {
+          "median": 2881.5104166666665,
+          "p95": 2967.3177083333335
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0151815453745603,
+          "ci95": [
+            0.9962256550099937,
+            1.029918952393155
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.0404479293877025,
+          "ci95": [
+            1.0308240512022473,
+            1.058945827903179
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "heap-513",
+      "op": "count",
+      "length": 513,
+      "timing_ns": {
+        "original": {
+          "median": 14.417196673189824,
+          "p95": 14.909491193737768
+        },
+        "portable": {
+          "median": 17.260885518590996,
+          "p95": 18.58029598825831
+        },
+        "neon": {
+          "median": 9.234344422700588,
+          "p95": 9.63949363992172
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 0.8412934197247923,
+          "ci95": [
+            0.8313059033989266,
+            0.848652298533789
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.5656565656565657,
+          "ci95": [
+            1.5502574519857477,
+            1.5728155339805827
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "heap-513",
+      "op": "sort_key",
+      "length": 513,
+      "timing_ns": {
+        "original": {
+          "median": 1864.229765013055,
+          "p95": 1915.5352480417755
+        },
+        "portable": {
+          "median": 1823.7597911227153,
+          "p95": 2117.232375979112
+        },
+        "neon": {
+          "median": 1861.6187989556136,
+          "p95": 1920.3655352480419
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0026880628893022,
+          "ci95": [
+            0.9870264064293914,
+            1.031014378077856
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.0049256155781383,
+          "ci95": [
+            0.9971898471898473,
+            1.0220082530949106
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "heap-513",
+      "op": "elements",
+      "length": 513,
+      "timing_ns": {
+        "original": {
+          "median": 3040.4699738903396,
+          "p95": 3165.0130548302873
+        },
+        "portable": {
+          "median": 2958.22454308094,
+          "p95": 3289.94778067885
+        },
+        "neon": {
+          "median": 2898.172323759791,
+          "p95": 2968.1462140992166
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0277673484254084,
+          "ci95": [
+            0.9966527196652719,
+            1.0484810978300731
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.051057228637969,
+          "ci95": [
+            1.0410836641828876,
+            1.0678727114210984
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "ascii-8192",
+      "op": "count",
+      "length": 8192,
+      "timing_ns": {
+        "original": {
+          "median": 229.98046875,
+          "p95": 240.3076171875
+        },
+        "portable": {
+          "median": 279.296875,
+          "p95": 292.041015625
+        },
+        "neon": {
+          "median": 134.765625,
+          "p95": 143.87207031249997
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 0.832497640767537,
+          "ci95": [
+            0.8075839827670519,
+            0.8482296650717703
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.7244055711233806,
+          "ci95": [
+            1.6881720430107527,
+            1.7459287829203678
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "ascii-8192",
+      "op": "sort_key",
+      "length": 8192,
+      "timing_ns": {
+        "original": {
+          "median": 52062.5,
+          "p95": 53689.583333333336
+        },
+        "portable": {
+          "median": 51562.5,
+          "p95": 53477.083333333336
+        },
+        "neon": {
+          "median": 53062.5,
+          "p95": 57052.08333333333
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.007667916318691,
+          "ci95": [
+            0.9757085020242915,
+            1.028801309875889
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 0.989717172471288,
+          "ci95": [
+            0.9746584565997511,
+            1.0019838147902456
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "ascii-8192",
+      "op": "elements",
+      "length": 8192,
+      "timing_ns": {
+        "original": {
+          "median": 61395.833333333336,
+          "p95": 64608.333333333336
+        },
+        "portable": {
+          "median": 60562.5,
+          "p95": 64335.416666666664
+        },
+        "neon": {
+          "median": 63895.83333333333,
+          "p95": 66881.25
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0159517227571815,
+          "ci95": [
+            1.0063291139240507,
+            1.028157981530343
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 0.959874754499501,
+          "ci95": [
+            0.9532436092943604,
+            0.9706375027431731
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "zh-8192",
+      "op": "count",
+      "length": 8192,
+      "timing_ns": {
+        "original": {
+          "median": 232.91015625,
+          "p95": 251.7089843749999
+        },
+        "portable": {
+          "median": 276.85546875,
+          "p95": 286.4990234375
+        },
+        "neon": {
+          "median": 134.765625,
+          "p95": 142.79785156249997
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 0.8331820931639444,
+          "ci95": [
+            0.824995118140988,
+            0.8500877171154133
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.7193291595837308,
+          "ci95": [
+            1.7023413071662812,
+            1.7343093267321628
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "zh-8192",
+      "op": "sort_key",
+      "length": 8192,
+      "timing_ns": {
+        "original": {
+          "median": 13187.5,
+          "p95": 13650.0
+        },
+        "portable": {
+          "median": 13020.833333333332,
+          "p95": 13412.5
+        },
+        "neon": {
+          "median": 13125.0,
+          "p95": 13612.499999999998
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0111030666597713,
+          "ci95": [
+            0.9921012963521254,
+            1.0445675105485233
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.0094348019581663,
+          "ci95": [
+            0.993731687646116,
+            1.0252207653197751
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "zh-8192",
+      "op": "elements",
+      "length": 8192,
+      "timing_ns": {
+        "original": {
+          "median": 29500.0,
+          "p95": 30864.583333333332
+        },
+        "portable": {
+          "median": 29520.833333333336,
+          "p95": 31143.749999999996
+        },
+        "neon": {
+          "median": 28791.666666666664,
+          "p95": 30075.0
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 0.9957104311032072,
+          "ci95": [
+            0.9866847138162288,
+            1.0269503546099292
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.0314349551681556,
+          "ci95": [
+            1.0097517730496453,
+            1.0429123029726013
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "mixed-32768",
+      "op": "count",
+      "length": 32768,
+      "timing_ns": {
+        "original": {
+          "median": 938.4765625,
+          "p95": 1135.83984375
+        },
+        "portable": {
+          "median": 1099.609375,
+          "p95": 1163.18359375
+        },
+        "neon": {
+          "median": 508.7890625,
+          "p95": 548.8281249999998
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 0.8451390208372918,
+          "ci95": [
+            0.826530355457691,
+            0.8657243816254417
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.8456641221374046,
+          "ci95": [
+            1.8071661377476627,
+            1.884275829157719
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "mixed-32768",
+      "op": "sort_key",
+      "length": 32768,
+      "timing_ns": {
+        "original": {
+          "median": 150375.0,
+          "p95": 168306.24999999997
+        },
+        "portable": {
+          "median": 147500.0,
+          "p95": 156743.75
+        },
+        "neon": {
+          "median": 149750.0,
+          "p95": 161337.5
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0120469624903818,
+          "ci95": [
+            0.9969949726197175,
+            1.0632506004803843
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 1.0066254416961131,
+          "ci95": [
+            0.9813499539335268,
+            1.0460786456431155
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    {
+      "case": "mixed-32768",
+      "op": "elements",
+      "length": 32768,
+      "timing_ns": {
+        "original": {
+          "median": 214125.0,
+          "p95": 234056.24999999994
+        },
+        "portable": {
+          "median": 209250.0,
+          "p95": 240537.4999999999
+        },
+        "neon": {
+          "median": 216187.5,
+          "p95": 236712.49999999994
+        }
+      },
+      "speedup_vs_original": {
+        "portable": {
+          "median_speedup": 1.0060065935464833,
+          "ci95": [
+            0.9864750286607022,
+            1.0448907265209686
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        },
+        "neon": {
+          "median_speedup": 0.9993975903614458,
+          "ci95": [
+            0.9741432895071709,
+            1.0130885972330645
+          ],
+          "pairs": 18,
+          "bootstrap_resamples": 2000
+        }
+      }
+    }
+  ]
+}
