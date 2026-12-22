@@ -1,9 +1,12 @@
 const std = @import("std");
+const compact_x86 = @import("ops/compact_x86.zig");
 
 /// The descriptor is part of the type identity, even for equal lane counts.
 pub fn Of(comptime D: type) type {
     return struct {
         const Self = @This();
+        // LLVM packs these x86 byte predicates with lane zero at the low bit.
+        const native_bits = compact_x86.supported(D.T, D.N);
         lanes: @Vector(D.N, bool),
 
         pub inline fn splat(value: bool) Self {
@@ -11,6 +14,8 @@ pub fn Of(comptime D: type) type {
         }
 
         pub inline fn fromBits(bits: u64) Self {
+            if (!@inComptime() and comptime native_bits)
+                return .{ .lanes = @bitCast(@as(@Int(.unsigned, D.N), @truncate(bits))) };
             @setEvalBranchQuota(10_000);
             var lanes: @Vector(D.N, bool) = undefined;
             inline for (0..D.N) |i| lanes[i] = bits & (@as(u64, 1) << i) != 0;
@@ -19,6 +24,8 @@ pub fn Of(comptime D: type) type {
 
         /// Lane zero is the low bit. Bits beyond the descriptor width are zero.
         pub inline fn toBits(self: Self) u64 {
+            if (!@inComptime() and comptime native_bits)
+                return @as(@Int(.unsigned, D.N), @bitCast(self.lanes));
             @setEvalBranchQuota(10_000);
             var bits: u64 = 0;
             inline for (0..D.N) |i| bits |= @as(u64, @intFromBool(self.lanes[i])) << i;

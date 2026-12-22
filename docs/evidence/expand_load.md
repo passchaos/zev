@@ -7,7 +7,7 @@ const D = zev.Block(u8, .{ .fixed = 4 });
 const values = D.expandLoad(&.{ 7, 11 }, D.Mask.fromBits(0b0101), 255);
 ```
 
-实现与寄存器 `expand` 共用按掩码读取的通用循环。寄存器入口传固定数组，切片入口按命中顺序直接取源元素。固定的 Highway `cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66` 在 AVX2 32 字节 `LoadExpand` 路径先执行整块 `LoadU`。本轮验证的是 Zev 的精确读取契约，专用 SIMD 后端的吞吐仍待实测。 [Zev 实现](../../src/ops.zig) · [Highway 对应实现](https://github.com/google/highway/blob/cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66/hwy/ops/x86_256-inl.h#L9695)
+初版 `49a09c1` 与寄存器 `expand` 共用通用循环。以下测试与机器码对照记录该版本。后续 x86-64 LLVM 后端为 8/16/32 个字节 lane 提供 AVX2 + POPCNT 实现。Highway `cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66` 的 AVX2 32 字节 `LoadExpand` 先执行整块 `LoadU`，精确前缀对照使用 `LoadN` 和 `Expand`。[AVX2 实现、吞吐与原始样本](expand_load_avx2.md) · [Zev 实现](../../src/ops.zig) · [Highway 对应实现](https://github.com/google/highway/blob/cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66/hwy/ops/x86_256-inl.h#L9695)
 
 ## 位模式与访问边界
 

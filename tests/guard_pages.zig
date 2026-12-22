@@ -297,6 +297,15 @@ test "expandLoad reads only its dense prefix at protected pages" {
                 for ([_]u64{ 0, 1, high, high | 1, 0xf00f_9669_c33c_a55a & all, all - 1, all }) |bits| {
                     try checkExpandLoadEdges(T, lanes, cells, page_elements, bits);
                 }
+                if (T == u8 and lanes <= 32) {
+                    const Word = @Int(.unsigned, lanes);
+                    for (1..lanes) |count| {
+                        const low: Word = (@as(Word, 1) << @intCast(count)) - 1;
+                        for (0..lanes) |start| {
+                            try checkExpandLoadEdges(T, lanes, cells, page_elements, std.math.rotl(Word, low, start));
+                        }
+                    }
+                }
             }
         }
     }
