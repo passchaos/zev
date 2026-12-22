@@ -57,15 +57,19 @@
     }
   ],
   "target_execution": {
-    "status": "pending_ci",
-    "reason": "No local qemu-aarch64; libc-owned startup auxv fixture corrected after the initial CI failure.",
+    "status": "passed_ci",
+    "reason": "Both isolated SVE jobs passed after correcting libc-owned startup auxv.",
     "configurations": [
       "max,sve-max-vq=1",
       "max,sve-max-vq=2",
       "max,sve-max-vq=4",
       "cortex-a53"
     ],
-    "initial_failure": "ci_initial_failure.json"
+    "initial_failure": "ci_initial_failure.json",
+    "commit": "5cab79386b92ed114608405948eb65b489a3c533",
+    "run_id": 50959938695,
+    "evidence": "ci.json",
+    "input_cases": 131328
   },
   "performance": {
     "status": "not_measured",

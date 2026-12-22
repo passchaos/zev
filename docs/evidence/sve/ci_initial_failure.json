@@ -8,12 +8,36 @@
     {
       "name": "sve (ReleaseSafe)",
       "job_id": 157317313015,
-      "error": "RuntimeError: max,sve-max-vq=1: error: FalseVectorPermission"
+      "error": "RuntimeError: max,sve-max-vq=1: error: FalseVectorPermission",
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "title": "",
+          "message": "Process completed with exit code 1."
+        },
+        {
+          "annotation_level": "failure",
+          "title": "Zev validation failure",
+          "message": "  File \"/home/runner/work/zev/zev/tools/check_sve_execution.py\", line 50, in main\n    raise RuntimeError(cpu + \": \" + result.stdout)\nRuntimeError: max,sve-max-vq=1: error: FalseVectorPermission\n"
+        }
+      ]
     },
     {
       "name": "sve (ReleaseFast)",
       "job_id": 157317312994,
-      "error": "RuntimeError: max,sve-max-vq=1: error: FalseVectorPermission"
+      "error": "RuntimeError: max,sve-max-vq=1: error: FalseVectorPermission",
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "title": "",
+          "message": "Process completed with exit code 1."
+        },
+        {
+          "annotation_level": "failure",
+          "title": "Zev validation failure",
+          "message": "  File \"/home/runner/work/zev/zev/tools/check_sve_execution.py\", line 50, in main\n    raise RuntimeError(cpu + \": \" + result.stdout)\nRuntimeError: max,sve-max-vq=1: error: FalseVectorPermission\n"
+        }
+      ]
     }
   ],
   "cause": "The protected-page fixture links libc, but std.os.linux.getauxval uses Zig internal elf_aux_maybe on that path; it remains null, so startup HWCAP was read as zero.",

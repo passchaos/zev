@@ -8,4 +8,4 @@
 
 auxv 解析拆到 [arm_auxv.zig](../../src/dispatch/arm_auxv.zig)，先验证记录边界、重复能力 tag 与真实终止，再发布事实。损坏或未终止数据不给新的能力；缺少一项能力 tag 时保留另一项独立确认的事实，并报告 incomplete_data。重新解析会替换旧观察值，实际编译基线由 probe 单独恢复为部署承诺。
 
-本机 23/23 dispatch 测试、真实内核/静态库及热路径为 91/91 步骤通过；20/20 Linux AArch64 及 41/41 Linux x86 交叉编译/最终 ISA 审计通过。Linux AArch64 执行程序还要求完整 HWCAP 探测不带失败记录。新源代码的实际目标执行仍待 CI，见 [validation.json](probe_failure/validation.json)。
+本机 23/23 dispatch 测试、真实内核/静态库及热路径为 91/91 步骤通过；20/20 Linux AArch64 及 41/41 Linux x86 交叉编译/最终 ISA 审计通过。Linux AArch64 执行程序还要求完整 HWCAP 探测不带失败记录，见 [validation.json](probe_failure/validation.json)。3b5a250 的 Linux、Windows 完整任务和 dispatch、静态实例以及 Linux AArch64 HWCAP/热路径实际步骤已通过，公开报告包含 PMULL/CRC 的 4,112 组输入与 558 次热路径调用；macOS 因托管 Runner 未取得而取消，全流程仍未完全通过，见 [ci.json](probe_failure/ci.json)。

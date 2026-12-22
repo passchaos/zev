@@ -46,9 +46,9 @@ x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须
 
 f67b0a2 的三平台完整 CI 与归档消费/撤销步骤已通过。继续补齐发布 Plan 热路径机器码审计：direct 静态路径、单指针和长度路由的实际函数槽来源及单次入口调用，11 项 CFG 正负例与 12 项 ISA/身份测试通过；本机两种优化等级实际执行、x86 LLVM/自托管和 Linux ARM 的 CFG/最终 ISA 验证通过，目标执行待新 CI，见 [hotpath.md](evidence/hotpath.md)。组身份改为独立数据对象，公开 build_id 引用实际导出字节，性能分界修改继续复用内核代码。
 
-3da7d18 的 Linux/macOS 完整任务与热路径实际执行已通过；Windows 静态 namespace 负例暴露独立数据成员按需提取的所有权缺口，现增加每个嵌入根拥有的强实例函数，Windows 重复 namespace 被明确拒绝、不同 namespace 23/23 交叉链接通过，见 [static_ownership.md](evidence/static_ownership.md)。真实探测新增 seal 保护的失败阶段/原因与 probe_failure JSON，auxv 先完整验证再提交、缺少单项 tag 仍保留独立事实，23/23 dispatch 与本机 91/91、x86/ARM ISA 检查通过，实际新目标执行待 CI，见 [probe_failure.md](evidence/probe_failure.md)。
+3da7d18 的 Linux/macOS 完整任务与热路径实际执行已通过；Windows 静态 namespace 负例暴露独立数据成员按需提取的所有权缺口，现增加每个嵌入根拥有的强实例函数，Windows 重复 namespace 被明确拒绝、不同 namespace 23/23 交叉链接通过，见 [static_ownership.md](evidence/static_ownership.md)。真实探测新增 seal 保护的失败阶段/原因与 probe_failure JSON，auxv 先完整验证再提交、缺少单项 tag 仍保留独立事实，23/23 dispatch 与本机 91/91、x86/ARM ISA 检查通过，见 [probe_failure.md](evidence/probe_failure.md)。3b5a250 的 Linux/Windows 完整任务及静态所有权、dispatch、Linux AArch64 HWCAP/热路径实际执行已通过；macOS 因托管 Runner 未取得而取消，保留完整 CI 未通过的状态。
 
-Linux SVE 新增独立 `arm_sve` profile、HWCAP_SVE 与 PR_SVE_GET_VL 状态，以及按 WHILELO/CNTP 的实际有效 lane 推进的普通切片计数内核。ReleaseSafe 编译/最终 ISA 隔离与三个错误目标/后端负例通过，25/25 dispatch 测试及本机生成 Plan 通过。多 VL、原 Plan 下的线程 VL 改变、保护页尾部及无 SVE 回退由独立 CI 验证；具体状态见 [sve.md](evidence/sve.md)。没有据本批开放默认性能提升，完整目标继续保留。
+Linux SVE 新增独立 `arm_sve` profile、HWCAP_SVE 与 PR_SVE_GET_VL 状态，以及按 WHILELO/CNTP 的实际有效 lane 推进的普通切片计数内核。ReleaseSafe/ReleaseFast 编译/最终 ISA 隔离与三个错误目标/后端负例通过，25/25 dispatch 测试及本机生成 Plan 通过。初次 CI 暴露链接 libc 的验证程序读取错误 startup auxv 来源，修正后 5cab793 两个专项任务的 128/256/512-bit、原 Plan 下的线程 VL 改变、保护页尾部及无 SVE 回退共 131,328 组输入全部通过，见 [sve.md](evidence/sve.md)。没有据本批开放默认性能提升，完整目标继续保留。
 
 ## 实现与证据
 
@@ -69,13 +69,13 @@ Linux SVE 新增独立 `arm_sve` profile、HWCAP_SVE 与 PR_SVE_GET_VL 状态，
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
 | §4.2 类型白名单、目标侧签名核对、切片 C ABI | 12 种标准标量与对应切片、寄存器溢出/混合类、交错切片、void/零参数/显式 noalias 通过，15 项负例保留；本机、32 位 Wasm、三平台 native CI 及 Linux AArch64 QEMU 实际 ABI 验证通过，x86_v3/arm_i8mm 命中已记录 | 完整聚合注释格式及其他平台完整任务待确认，见 scalar_abi.md |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
-| §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象与静态 namespace 负例通过；独立数据对象后补齐根所有权函数，Windows 重复/不同 namespace 交叉链接通过；静态库/裁剪和 ELF LTO ISA 通过 | 更新后的 Windows 所有权实际执行；Mach-O LTO 被 Zig 0.16 拒绝 |
+| §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象与静态 namespace 负例通过；独立数据对象后补齐根所有权函数，Windows 重复/不同 namespace 交叉链接与完整 native CI 通过；静态库/裁剪和 ELF LTO ISA 通过 | 新 macOS 完整 CI 因 Runner 未取得取消；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、独立子集/OS 状态和四个档位实际执行通过 | 其他目标及更多低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；完整 processor/flags 与稳定在线集合核对的 18 项 dispatch、最终 ISA 审计及 ab31760 原生四档/qemu64 实际执行通过 | 更多优化矩阵与计划创建后的拓扑变化验证 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 与原生 auxv、PMULL/CRC 的 4,112 组 QEMU 实际执行及对象/最终 ISA 审计通过 | Linux 硬件吞吐与更多部署环境验证 |
-| §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；Linux SVE 已有实际 lane 切片内核、能力/OS/VL 模型和最终 ISA 审计，见 sve.md | SVE 多 VL 的目标执行待 CI；SVE2/RVV 与其他宿主仍待扩展 |
-| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照重新探测 seal 和 x86 冷启动在线集合稳定性验证通过；SVE VL 诊断已单独密封，内核不依赖快照步长 | 原 Plan 的 VL 改变目标执行待 CI；线程绑定、亲和性变化与计划创建后的热插拔保证仍待实现 |
+| §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；Linux SVE 实际 lane 切片内核、能力/OS/VL 模型、最终 ISA 及两个优化等级多 VL/无 SVE 的 QEMU 执行通过，见 sve.md | SVE2/RVV、其他宿主与 SVE 硬件收益仍待扩展 |
+| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照重新探测 seal 和 x86 冷启动在线集合稳定性验证通过；SVE VL 诊断已单独密封，内核不依赖快照步长，原 Plan 在实际改变 VL 后的 QEMU 执行通过 | 线程绑定、亲和性变化与计划创建后的热插拔保证仍待实现 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
 | §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组、四线程共享及 ARM/x86 LLVM/自托管最终 CFG/ISA 通过；Linux/Mac 原生及 ARM QEMU 热路径实际 CI 通过，见 hotpath.md | 新诊断冷数据布局 CI 与更多配置 |

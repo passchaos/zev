@@ -1,0 +1,319 @@
+{
+  "schema": "zev.sve-ci/1",
+  "status": "passed",
+  "commit": "5cab79386b92ed114608405948eb65b489a3c533",
+  "run_id": 50959938695,
+  "url": "https://github.com/passchaos/zev/actions/runs/50959938695",
+  "jobs": [
+    {
+      "optimize": "ReleaseSafe",
+      "job_id": 157319617980,
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:05:55Z",
+          "completed_at": "2026-12-22T03:05:57Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:05:57Z",
+          "completed_at": "2026-12-22T03:05:59Z"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:05:59Z",
+          "completed_at": "2026-12-22T03:06:05Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:06:05Z",
+          "completed_at": "2026-12-22T03:06:05Z"
+        },
+        {
+          "name": "Install SVE execution and instruction tools",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:06:05Z",
+          "completed_at": "2026-12-22T03:06:13Z"
+        },
+        {
+          "name": "Compile SVE and audit baseline isolation",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:06:13Z",
+          "completed_at": "2026-12-22T03:07:26Z"
+        },
+        {
+          "name": "Execute multiple SVE lengths and absent capability",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:07:26Z",
+          "completed_at": "2026-12-22T03:07:26Z"
+        },
+        {
+          "name": "Archive SVE target evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:07:26Z",
+          "completed_at": "2026-12-22T03:07:28Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:07:28Z",
+          "completed_at": "2026-12-22T03:07:28Z"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:07:28Z",
+          "completed_at": "2026-12-22T03:07:31Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:07:31Z",
+          "completed_at": "2026-12-22T03:07:31Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:07:31Z",
+          "completed_at": "2026-12-22T03:07:31Z"
+        }
+      ],
+      "cases": [
+        {
+          "cpu": "cortex-a53",
+          "hwcap": "0x8fb",
+          "vl_bytes": 0,
+          "selected": "base",
+          "inputs": 16416,
+          "protected_tails": 33,
+          "vl_changes": 0,
+          "observed_call_delta": 1,
+          "backend": "stage2_llvm",
+          "build_id": "837187a7dd3a5ffb22a99d415e21b2aa4b9427d56136b99287eb15bb61753b7e",
+          "report": "sve execution hwcap=0x8fb vl_bytes=0 selected=base inputs=16416 protected_tails=33 vl_changes=0 calls=1 backend=stage2_llvm id=837187a7dd3a5ffb22a99d415e21b2aa4b9427d56136b99287eb15bb61753b7e"
+        },
+        {
+          "cpu": "max,sve-max-vq=1",
+          "hwcap": "0x1effffffb",
+          "vl_bytes": 16,
+          "selected": "arm_sve",
+          "inputs": 16416,
+          "protected_tails": 33,
+          "vl_changes": 0,
+          "observed_call_delta": 1,
+          "backend": "stage2_llvm",
+          "build_id": "837187a7dd3a5ffb22a99d415e21b2aa4b9427d56136b99287eb15bb61753b7e",
+          "report": "sve execution hwcap=0x1effffffb vl_bytes=16 selected=arm_sve inputs=16416 protected_tails=33 vl_changes=0 calls=1 backend=stage2_llvm id=837187a7dd3a5ffb22a99d415e21b2aa4b9427d56136b99287eb15bb61753b7e"
+        },
+        {
+          "cpu": "max,sve-max-vq=2",
+          "hwcap": "0x1effffffb",
+          "vl_bytes": 32,
+          "selected": "arm_sve",
+          "inputs": 16416,
+          "protected_tails": 65,
+          "vl_changes": 2,
+          "observed_call_delta": 1,
+          "backend": "stage2_llvm",
+          "build_id": "837187a7dd3a5ffb22a99d415e21b2aa4b9427d56136b99287eb15bb61753b7e",
+          "report": "sve execution hwcap=0x1effffffb vl_bytes=32 selected=arm_sve inputs=16416 protected_tails=65 vl_changes=2 calls=1 backend=stage2_llvm id=837187a7dd3a5ffb22a99d415e21b2aa4b9427d56136b99287eb15bb61753b7e"
+        },
+        {
+          "cpu": "max,sve-max-vq=4",
+          "hwcap": "0x1effffffb",
+          "vl_bytes": 64,
+          "selected": "arm_sve",
+          "inputs": 16416,
+          "protected_tails": 129,
+          "vl_changes": 3,
+          "observed_call_delta": 1,
+          "backend": "stage2_llvm",
+          "build_id": "837187a7dd3a5ffb22a99d415e21b2aa4b9427d56136b99287eb15bb61753b7e",
+          "report": "sve execution hwcap=0x1effffffb vl_bytes=64 selected=arm_sve inputs=16416 protected_tails=129 vl_changes=3 calls=1 backend=stage2_llvm id=837187a7dd3a5ffb22a99d415e21b2aa4b9427d56136b99287eb15bb61753b7e"
+        }
+      ],
+      "artifact": {
+        "id": 17505846736,
+        "name": "sve-ReleaseSafe",
+        "size_in_bytes": 1229500,
+        "digest": "sha256:1af984ffdcb8dae17f11f0167d67dd78403e25d2e626ee05f253525810c67cd8",
+        "expired": false,
+        "url": "https://api.github.com/repos/passchaos/zev/actions/artifacts/17505846736"
+      }
+    },
+    {
+      "optimize": "ReleaseFast",
+      "job_id": 157319617654,
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:05:56Z",
+          "completed_at": "2026-12-22T03:05:59Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:05:59Z",
+          "completed_at": "2026-12-22T03:06:00Z"
+        },
+        {
+          "name": "Run mlugg/setup-zig@v2",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:06:00Z",
+          "completed_at": "2026-12-22T03:06:05Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:06:05Z",
+          "completed_at": "2026-12-22T03:06:05Z"
+        },
+        {
+          "name": "Install SVE execution and instruction tools",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:06:05Z",
+          "completed_at": "2026-12-22T03:06:21Z"
+        },
+        {
+          "name": "Compile SVE and audit baseline isolation",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:06:21Z",
+          "completed_at": "2026-12-22T03:08:00Z"
+        },
+        {
+          "name": "Execute multiple SVE lengths and absent capability",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:08:00Z",
+          "completed_at": "2026-12-22T03:08:00Z"
+        },
+        {
+          "name": "Archive SVE target evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:08:00Z",
+          "completed_at": "2026-12-22T03:08:02Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:08:02Z",
+          "completed_at": "2026-12-22T03:08:02Z"
+        },
+        {
+          "name": "Post Run mlugg/setup-zig@v2",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:08:02Z",
+          "completed_at": "2026-12-22T03:08:04Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:08:04Z",
+          "completed_at": "2026-12-22T03:08:04Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-22T03:08:04Z",
+          "completed_at": "2026-12-22T03:08:04Z"
+        }
+      ],
+      "cases": [
+        {
+          "cpu": "cortex-a53",
+          "hwcap": "0x8fb",
+          "vl_bytes": 0,
+          "selected": "base",
+          "inputs": 16416,
+          "protected_tails": 33,
+          "vl_changes": 0,
+          "observed_call_delta": 1,
+          "backend": "stage2_llvm",
+          "build_id": "106b87840416d5302d0b5f91962a34b7981889af0d45eab4d9330042010331f1",
+          "report": "sve execution hwcap=0x8fb vl_bytes=0 selected=base inputs=16416 protected_tails=33 vl_changes=0 calls=1 backend=stage2_llvm id=106b87840416d5302d0b5f91962a34b7981889af0d45eab4d9330042010331f1"
+        },
+        {
+          "cpu": "max,sve-max-vq=1",
+          "hwcap": "0x1effffffb",
+          "vl_bytes": 16,
+          "selected": "arm_sve",
+          "inputs": 16416,
+          "protected_tails": 33,
+          "vl_changes": 0,
+          "observed_call_delta": 1,
+          "backend": "stage2_llvm",
+          "build_id": "106b87840416d5302d0b5f91962a34b7981889af0d45eab4d9330042010331f1",
+          "report": "sve execution hwcap=0x1effffffb vl_bytes=16 selected=arm_sve inputs=16416 protected_tails=33 vl_changes=0 calls=1 backend=stage2_llvm id=106b87840416d5302d0b5f91962a34b7981889af0d45eab4d9330042010331f1"
+        },
+        {
+          "cpu": "max,sve-max-vq=2",
+          "hwcap": "0x1effffffb",
+          "vl_bytes": 32,
+          "selected": "arm_sve",
+          "inputs": 16416,
+          "protected_tails": 65,
+          "vl_changes": 2,
+          "observed_call_delta": 1,
+          "backend": "stage2_llvm",
+          "build_id": "106b87840416d5302d0b5f91962a34b7981889af0d45eab4d9330042010331f1",
+          "report": "sve execution hwcap=0x1effffffb vl_bytes=32 selected=arm_sve inputs=16416 protected_tails=65 vl_changes=2 calls=1 backend=stage2_llvm id=106b87840416d5302d0b5f91962a34b7981889af0d45eab4d9330042010331f1"
+        },
+        {
+          "cpu": "max,sve-max-vq=4",
+          "hwcap": "0x1effffffb",
+          "vl_bytes": 64,
+          "selected": "arm_sve",
+          "inputs": 16416,
+          "protected_tails": 129,
+          "vl_changes": 3,
+          "observed_call_delta": 1,
+          "backend": "stage2_llvm",
+          "build_id": "106b87840416d5302d0b5f91962a34b7981889af0d45eab4d9330042010331f1",
+          "report": "sve execution hwcap=0x1effffffb vl_bytes=64 selected=arm_sve inputs=16416 protected_tails=129 vl_changes=3 calls=1 backend=stage2_llvm id=106b87840416d5302d0b5f91962a34b7981889af0d45eab4d9330042010331f1"
+        }
+      ],
+      "artifact": {
+        "id": 17505163263,
+        "name": "sve-ReleaseFast",
+        "size_in_bytes": 1248006,
+        "digest": "sha256:a862b449525015c0803f647a0ab848a95ee76770293f96497c353999c9e05f20",
+        "expired": false,
+        "url": "https://api.github.com/repos/passchaos/zev/actions/artifacts/17505163263"
+      }
+    }
+  ],
+  "total_input_cases": 131328,
+  "scope": "Both isolated SVE jobs and all four CPU configurations passed. This is QEMU behavior and ISA evidence, not hardware throughput or a complete native CI claim."
+}
