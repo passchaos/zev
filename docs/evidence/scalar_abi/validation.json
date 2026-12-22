@@ -1,0 +1,139 @@
+{
+  "schema": "zev.scalar-abi-validation/1",
+  "recorded_at": "2026-12-22T00:41:52.045024+00:00",
+  "zig": "0.16.0",
+  "checks": [
+    {
+      "name": "native-debug",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-scalar-abi",
+        "-Doptimize=Debug",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "execution": "native_aarch64",
+      "log": "native-debug.txt",
+      "tests_passed": 6,
+      "observed_native_profiles": [
+        "base",
+        "arm_i8mm"
+      ]
+    },
+    {
+      "name": "native-release-safe",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-scalar-abi",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "execution": "native_aarch64",
+      "log": "native-release-safe.txt",
+      "tests_passed": 6,
+      "observed_native_profiles": [
+        "base",
+        "arm_i8mm"
+      ]
+    },
+    {
+      "name": "x86-release-safe-compile",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-scalar-abi-compile",
+        "-Dtarget=x86_64-linux-musl",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "execution": "compile_only",
+      "log": "x86-release-safe-compile.txt"
+    },
+    {
+      "name": "arm-linux-compile",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "test-scalar-abi-compile",
+        "-Dtarget=aarch64-linux-musl",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "execution": "compile_only",
+      "log": "arm-linux-compile.txt"
+    },
+    {
+      "name": "wasm-compile",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "scalar-abi-artifacts",
+        "-Dtarget=wasm32-wasi",
+        "-Dcpu=baseline",
+        "-Doptimize=ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all",
+        "--prefix",
+        "/tmp/zev-scalar-abi-validation"
+      ],
+      "exit_code": 0,
+      "execution": "compile_only",
+      "log": "wasm-compile.txt"
+    },
+    {
+      "name": "wasm-execution-0",
+      "command": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "-W",
+        "simd=n",
+        "-W",
+        "relaxed-simd=n",
+        "/tmp/zev-scalar-abi-validation/bin/zev-scalar-abi-0.wasm"
+      ],
+      "exit_code": 0,
+      "execution": "wasmtime_32_bit_target",
+      "log": "wasm-execution-0.txt",
+      "tests_passed": 3,
+      "target_usize_bits": 32,
+      "artifact_sha256": "680633bda47efbf33f647d872777d667a8628977c08b10c5d8c906331abba5e4"
+    },
+    {
+      "name": "wasm-execution-1",
+      "command": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "-W",
+        "simd=n",
+        "-W",
+        "relaxed-simd=n",
+        "/tmp/zev-scalar-abi-validation/bin/zev-scalar-abi-1.wasm"
+      ],
+      "exit_code": 0,
+      "execution": "wasmtime_32_bit_target",
+      "log": "wasm-execution-1.txt",
+      "tests_passed": 3,
+      "target_usize_bits": 32,
+      "artifact_sha256": "e1560c3af64d561b3075f6ccefb0b4eeb788bfe79f7e329fa813351310f78ede"
+    }
+  ],
+  "sources": {
+    "tests/abi/kernels.zig": "d1cc476373a054f88df487b193a1e21fe88301ace8e928d0b109da742032ac89",
+    "tests/abi/consumer.zig": "f2e144bc91e08ab4f6554fd58d6de8846ef5b1ac2b193ce607587db814583638",
+    "src/build/scalar_abi_tests.zig": "b47a6decdb725d65afbb9a70145e3294de5ddf77ee44d071af0f79b63a4c9298"
+  }
+}

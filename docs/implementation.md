@@ -38,6 +38,8 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qemu64 全部拒绝强选，见 [profile_execution/ci.json](evidence/profile_execution/ci.json)。RISC-V `averageCeil` 的 128/0 子字宽问题修正后，31b8c49 又暴露单 lane u32 `averageFloor` 的 2147483647/4294967295 问题；新的 64 位寄存器对齐已复现并修正，本机 Debug/ReleaseSafe 各 8/8 扩展及 RISC-V Debug 编译通过，修正后的目标执行等待 CI，见 [riscv_shift.md](evidence/riscv_shift.md)。同一流水线的 AArch64 Linux HWCAP/原生 auxv 与 PMULL/CRC 独立步骤已在 QEMU 实际执行 4,112 组输入通过，18/18 交叉链接/ISA 审计继续保留，见 [arm_linux_execution.md](evidence/arm_linux_execution.md)。
 
+完整标准标量 ABI 正例覆盖 12 种标量参数/结果和对应切片，增加参数寄存器溢出、整数/浮点混合类、交错切片、void 和逐位浮点传参检查。本机 Debug/ReleaseSafe 的 direct 与独立对象路径各 6/6 测试通过；32 位 Wasm 两个模块各 3/3 实际执行通过，x86/AArch64 Linux 各 20/20 编译/链接步骤通过，其他平台的实际执行待 CI，见 [scalar_abi.md](evidence/scalar_abi.md)。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -55,7 +57,7 @@ c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qem
 | §3.3 原语后端成本与真实调用方 | 已记录 builtin/组合/逐 lane 分类；文本、词向量与 CRC 样例验证部分原语的调用 | 其余原语消费方证据与专用替换收益 |
 | 用户补充：参考 fearless_simd 扩充 intrinsics | 首批原语及 PMULL/CRC 后端后，继续新增精确查表、高位乘法、平均值、取偶数舍入、饱和转换，PSHUFB/TBL/packed 整数直接接口与四个消费内核；本机、跨目标编译、实际 Wasm、x86 native 528 组 packed 和指令验证通过 | RISC-V 剩余修复目标执行及完整默认准入仍待验证，见 intrinsics_extension.md |
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
-| §4.2 类型白名单、目标侧签名核对、切片 C ABI | 切片/标量/void/零参数/显式 noalias 通过，15 项负例通过 | 补充完整类型矩阵与平台 ABI |
+| §4.2 类型白名单、目标侧签名核对、切片 C ABI | 12 种标准标量与对应切片、寄存器溢出/混合类、交错切片、void/零参数/显式 noalias 通过，15 项负例保留；本机 direct/runtime Debug/ReleaseSafe 各 6/6 ABI 测试、32 位 Wasm 两模块各 3/3 实际执行通过 | 其他平台的实际 ABI 待 CI，见 scalar_abi.md |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
 | §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |

@@ -1,0 +1,58 @@
+test-scalar-abi
++- run test zev-scalar-abi-0 w
+scalar_abi type=u8 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=i8 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=u16 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=i16 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=u32 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=i32 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=u64 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=i64 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=usize mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=isize mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=f32 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+scalar_abi type=f64 mode=direct selected=base backend=stage2_llvm cases=1260 id=86cf4c39885988c0b992ecd33856b3ddba7ddc488afb6f4a80cd72535ea4d2c0
+failed command: ./.zig-cache/o/930bf3c2b162d84db461465b48b757ba/zev-scalar-abi-0 --cache-dir=./.zig-cache --seed=0x973babc5 --listen=-
+
+test-scalar-abi
++- run test zev-scalar-abi-1 w
+scalar_abi type=u8 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=i8 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=u16 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=i16 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=u32 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=i32 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=u64 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=i64 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=usize mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=isize mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=f32 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+scalar_abi type=f64 mode=runtime selected=arm_i8mm backend=stage2_llvm cases=1260 id=6c0a29810a4384ad63d99b46f8e0678326dc9084c2d2371586010f0215fbe15c
+failed command: ./.zig-cache/o/1456383adae4b66142e20ae4d22cd0e0/zev-scalar-abi-1 --cache-dir=./.zig-cache --seed=0x973babc5 --listen=-
+
+Build Summary: 19/19 steps succeeded; 6/6 tests passed
+test-scalar-abi success
++- run test zev-scalar-abi-0 3 pass (3 total) 437ms MaxRSS:2M
+|  +- compile test zev-scalar-abi-0 ReleaseSafe native success 4s MaxRSS:367M
+|     +- WriteFile 937a260ac3ea294fb16bc275/plan.zig success
+|     +- run exe zev-build-identity success 6ms
+|        +- compile exe zev-build-identity ReleaseFast native cached 288ms MaxRSS:31M
+|        +- WriteFile configuration.txt success
+|        +- WriteFile configuration.txt (reused)
+|        +- compile obj zev-937a260ac3ea294fb16bc275-identity-base ReleaseSafe native success 376ms MaxRSS:112M
+|           +- WriteFile base_identity.zig cached
++- run test zev-scalar-abi-1 3 pass (3 total) 769ms MaxRSS:2M
+   +- compile test zev-scalar-abi-1 ReleaseSafe native-native success 4s MaxRSS:378M
+      +- WriteFile 0717046af41343b1927b0e86/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-0717046af41343b1927b0e86-arm_i8mm ReleaseSafe native-native success 272ms MaxRSS:112M
+      |  +- WriteFile 0717046af41343b1927b0e86/arm_i8mm.zig cached
+      +- compile obj zev-0717046af41343b1927b0e86-arm_i8mm ReleaseSafe native-native (+1 more reused dependencies)
+      +- run exe zev-build-identity success 7ms
+         +- compile exe zev-build-identity ReleaseFast native (reused)
+         +- WriteFile configuration.txt success
+         +- WriteFile configuration.txt (reused)
+         +- compile obj zev-0717046af41343b1927b0e86-identity-base ReleaseSafe native-native success 376ms MaxRSS:112M
+         |  +- WriteFile base_identity.zig cached
+         +- compile obj zev-0717046af41343b1927b0e86-arm_i8mm ReleaseSafe native-native (+1 more reused dependencies)
+

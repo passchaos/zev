@@ -1,0 +1,16 @@
+1/3 consumer.test.scalar ABI matrix preserves integer float bits slices and actual entries...scalar_abi type=u8 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=i8 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=u16 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=i16 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=u32 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=i32 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=u64 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=i64 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=usize mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=isize mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=f32 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+scalar_abi type=f64 mode=direct selected=base backend=stage2_llvm cases=1260 id=b49acee893829af7d10467b5fc9da00a6c0c417bd4e7112c0e839563edfa7347
+OK
+2/3 consumer.test.scalar ABI register spills mixed classes and void result...OK
+3/3 consumer.test.scalar ABI interleaves slice pairs and floating integer registers...OK
+All 3 tests passed.

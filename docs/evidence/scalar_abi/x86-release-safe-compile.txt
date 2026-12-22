@@ -1,0 +1,29 @@
+Build Summary: 20/20 steps succeeded
+test-scalar-abi-compile success
++- compile test zev-scalar-abi-0 ReleaseSafe x86_64-linux-musl success 6s MaxRSS:399M
+|  +- WriteFile 937a260ac3ea294fb16bc275/plan.zig success
+|  +- WriteFile cached
+|  +- compile obj zev-937a260ac3ea294fb16bc275-x86_v3 ReleaseSafe x86_64-linux-musl success 338ms MaxRSS:110M
+|  |  +- WriteFile 937a260ac3ea294fb16bc275/x86_v3.zig success
+|  +- compile obj zev-937a260ac3ea294fb16bc275-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+|  +- run exe zev-build-identity success 8ms
+|     +- compile exe zev-build-identity ReleaseFast native cached 326ms MaxRSS:31M
+|     +- WriteFile configuration.txt success
+|     +- WriteFile configuration.txt (reused)
+|     +- compile obj zev-937a260ac3ea294fb16bc275-identity-base ReleaseSafe x86_64-linux-musl success 337ms MaxRSS:110M
+|     |  +- WriteFile base_identity.zig cached
+|     +- compile obj zev-937a260ac3ea294fb16bc275-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
++- compile test zev-scalar-abi-1 ReleaseSafe x86_64-linux-musl success 6s MaxRSS:395M
+   +- WriteFile 0717046af41343b1927b0e86/plan.zig success
+   +- WriteFile cached
+   +- compile obj zev-0717046af41343b1927b0e86-x86_v3 ReleaseSafe x86_64-linux-musl success 327ms MaxRSS:110M
+   |  +- WriteFile 0717046af41343b1927b0e86/x86_v3.zig success
+   +- compile obj zev-0717046af41343b1927b0e86-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+   +- run exe zev-build-identity success 7ms
+      +- compile exe zev-build-identity ReleaseFast native (reused)
+      +- WriteFile configuration.txt success
+      +- WriteFile configuration.txt (reused)
+      +- compile obj zev-0717046af41343b1927b0e86-identity-base ReleaseSafe x86_64-linux-musl success 382ms MaxRSS:110M
+      |  +- WriteFile base_identity.zig cached
+      +- compile obj zev-0717046af41343b1927b0e86-x86_v3 ReleaseSafe x86_64-linux-musl (+1 more reused dependencies)
+
