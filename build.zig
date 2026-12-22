@@ -460,6 +460,10 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     if ((target.result.cpu.arch == .x86_64 or target.result.cpu.arch == .aarch64) and (target.result.os.tag == .linux or target.result.os.tag == .macos)) {
         for ([_][]const u8{ "test-kernels-audit", "test-kernels-static-audit", "test-workloads-audit" }) |name|
             release_gate_step.dependOn(&b.top_level_steps.get(name).?.step);
+        if ((target.result.cpu.arch == .x86_64 and target.result.os.tag == .linux) or target.result.cpu.arch == .aarch64) {
+            release_gate_step.dependOn(&b.top_level_steps.get("test-hotpath").?.step);
+            release_gate_step.dependOn(&b.top_level_steps.get("test-hotpath-audit").?.step);
+        }
     }
 
     const publish_gate_step = b.step("publish-gate", "Run release gate and require a cryptographically signed release tag");

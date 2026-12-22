@@ -1,0 +1,31 @@
+Build Summary: 20/20 steps succeeded
+scalar-abi-artifacts success
++- install zev-scalar-abi-0 success
+|  +- compile test zev-scalar-abi-0 ReleaseSafe wasm32-wasi success 1s MaxRSS:200M
+|     +- WriteFile 937a260ac3ea294fb16bc275/plan.zig success
+|     +- WriteFile cached
+|     +- compile obj zev-identity-data-zev_build_id_937a260ac3ea294fb16bc275 ReleaseSafe wasm32-wasi success 242ms MaxRSS:90M
+|     |  +- WriteFile configuration.txt success
+|     |  +- run exe zev-build-identity success 5ms
+|     |     +- compile exe zev-build-identity ReleaseFast native cached 1s MaxRSS:31M
+|     |     +- WriteFile configuration.txt (reused)
+|     |     +- WriteFile configuration.txt (reused)
+|     |     +- compile obj zev-937a260ac3ea294fb16bc275-identity-base ReleaseSafe wasm32-wasi success 1s MaxRSS:108M
+|     |        +- WriteFile base_identity.zig success
+|     +- compile obj zev-identity-data-zev_build_id_937a260ac3ea294fb16bc275 ReleaseSafe wasm32-wasi (+2 more reused dependencies)
+|     +- run exe zev-build-identity (+4 more reused dependencies)
++- install zev-scalar-abi-1 success
+   +- compile test zev-scalar-abi-1 ReleaseSafe wasm32-wasi success 2s MaxRSS:200M
+      +- WriteFile 0717046af41343b1927b0e86/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-identity-data-zev_build_id_0717046af41343b1927b0e86 ReleaseSafe wasm32-wasi success 886ms MaxRSS:90M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 39ms
+      |     +- compile exe zev-build-identity ReleaseFast native (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-0717046af41343b1927b0e86-identity-base ReleaseSafe wasm32-wasi success 1s MaxRSS:109M
+      |        +- WriteFile base_identity.zig success
+      +- compile obj zev-identity-data-zev_build_id_0717046af41343b1927b0e86 ReleaseSafe wasm32-wasi (+2 more reused dependencies)
+      +- run exe zev-build-identity (+4 more reused dependencies)
+

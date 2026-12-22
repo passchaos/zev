@@ -1,0 +1,205 @@
+external package mode=direct reason=native_target selected=base observed=1
+build_id=24d4722098ed2c1a10558e38f02fe22142cf69324f3148def84f44530985b6a3
+Build Summary: 18/18 steps succeeded
+install success
++- run exe consumer success 409ms
+   +- compile exe consumer Debug native success 1s MaxRSS:259M
+      +- WriteFile b74fa929e5932b32d40acb48/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native success 511ms MaxRSS:89M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 2s
+      |     +- compile exe zev-build-identity ReleaseFast native success 4s MaxRSS:329M
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-identity-base Debug native success 262ms MaxRSS:106M
+      |        +- WriteFile base_identity.zig success
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native (+2 more reused dependencies)
+      +- WriteFile dc987a6aa581159c71e0e84e/plan.zig success
+      +- WriteFile success
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native success 842ms MaxRSS:89M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 7ms
+      |     +- compile exe zev-build-identity ReleaseFast native (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-identity-base Debug native success 281ms MaxRSS:105M
+      |        +- WriteFile base_identity.zig success
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native (+2 more reused dependencies)
+      +- run exe zev-build-identity (+4 more reused dependencies)
+      +- run exe zev-build-identity (+4 more reused dependencies)
+external package mode=runtime reason=runtime_selected selected=arm_i8mm observed=1
+build_id=84caa915cc37b1f9e63d6982dc4c8837aeb80cb27a7ace7c06ef7e1a968b5b7b
+Build Summary: 24/24 steps succeeded
+install success
++- run exe consumer success 428ms
+   +- compile exe consumer Debug native-native success 2s MaxRSS:269M
+      +- WriteFile b74fa929e5932b32d40acb48/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native success 1s MaxRSS:105M
+      |  +- WriteFile b74fa929e5932b32d40acb48/arm_i8mm.zig success
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native-native success 993ms MaxRSS:89M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 7ms
+      |     +- compile exe zev-build-identity ReleaseFast native cached 800ms MaxRSS:31M
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-identity-base Debug native-native cached 657ms MaxRSS:31M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native-native (+2 more reused dependencies)
+      +- WriteFile dc987a6aa581159c71e0e84e/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native success 1s MaxRSS:105M
+      |  +- WriteFile dc987a6aa581159c71e0e84e/arm_i8mm.zig success
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native-native success 986ms MaxRSS:88M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 28ms
+      |     +- compile exe zev-build-identity ReleaseFast native (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-identity-base Debug native-native cached 654ms MaxRSS:31M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native-native (+2 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+external package mode=runtime reason=runtime_selected selected=arm_i8mm observed=1
+build_id=84caa915cc37b1f9e63d6982dc4c8837aeb80cb27a7ace7c06ef7e1a968b5b7b
+Build Summary: 24/24 steps succeeded
+install success
++- run exe consumer success 8ms
+   +- compile exe consumer Debug native-native cached 277ms MaxRSS:32M
+      +- WriteFile b74fa929e5932b32d40acb48/plan.zig cached
+      +- WriteFile cached
+      +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native cached 687ms MaxRSS:31M
+      |  +- WriteFile b74fa929e5932b32d40acb48/arm_i8mm.zig cached
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native-native cached 182ms MaxRSS:31M
+      |  +- WriteFile configuration.txt cached
+      |  +- run exe zev-build-identity cached
+      |     +- compile exe zev-build-identity ReleaseFast native cached 627ms MaxRSS:31M
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-identity-base Debug native-native cached 688ms MaxRSS:31M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native-native (+2 more reused dependencies)
+      +- WriteFile dc987a6aa581159c71e0e84e/plan.zig cached
+      +- WriteFile cached
+      +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native cached 188ms MaxRSS:31M
+      |  +- WriteFile dc987a6aa581159c71e0e84e/arm_i8mm.zig cached
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native-native cached 193ms MaxRSS:31M
+      |  +- WriteFile configuration.txt cached
+      |  +- run exe zev-build-identity cached
+      |     +- compile exe zev-build-identity ReleaseFast native (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-identity-base Debug native-native cached 200ms MaxRSS:31M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native-native (+2 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+external package mode=runtime reason=runtime_selected selected=arm_i8mm observed=1
+build_id=6e205d4d78ce18200a81f810c8accbd3a633fc5ea053a30d50be73d40d84de19
+Build Summary: 24/24 steps succeeded
+install success
++- run exe consumer success 409ms
+   +- compile exe consumer Debug native-native success 1s MaxRSS:268M
+      +- WriteFile b74fa929e5932b32d40acb48/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native cached 212ms MaxRSS:31M
+      |  +- WriteFile b74fa929e5932b32d40acb48/arm_i8mm.zig cached
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native-native success 258ms MaxRSS:89M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 6ms
+      |     +- compile exe zev-build-identity ReleaseFast native cached 271ms MaxRSS:31M
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-identity-base Debug native-native cached 190ms MaxRSS:31M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native-native (+2 more reused dependencies)
+      +- WriteFile dc987a6aa581159c71e0e84e/plan.zig success
+      +- WriteFile cached
+      +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native cached 189ms MaxRSS:31M
+      |  +- WriteFile dc987a6aa581159c71e0e84e/arm_i8mm.zig cached
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native-native success 256ms MaxRSS:89M
+      |  +- WriteFile configuration.txt success
+      |  +- run exe zev-build-identity success 5ms
+      |     +- compile exe zev-build-identity ReleaseFast native (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-identity-base Debug native-native cached 190ms MaxRSS:31M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native-native (+2 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+external performance-only change reused kernel objects: passed
+external package mode=runtime reason=runtime_selected selected=arm_i8mm observed=1
+build_id=495334ee0e69f5fe3eb3e3a51c8a8e6f08b948aa7b6c7bf90c5f9c012a3e9bab
+Build Summary: 24/24 steps succeeded
+install success
++- run exe consumer success 397ms
+   +- compile exe consumer Debug native-native success 1s MaxRSS:269M
+      +- WriteFile b74fa929e5932b32d40acb48/plan.zig cached
+      +- WriteFile cached
+      +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native success 440ms MaxRSS:105M
+      |  +- WriteFile b74fa929e5932b32d40acb48/arm_i8mm.zig cached
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native-native success 270ms MaxRSS:89M
+      |  +- WriteFile configuration.txt cached
+      |  +- run exe zev-build-identity success 6ms
+      |     +- compile exe zev-build-identity ReleaseFast native cached 304ms MaxRSS:31M
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-identity-base Debug native-native success 442ms MaxRSS:105M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev-b74fa929e5932b32d40acb48-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev_identity_data_zev_build_id_b74fa929e5932b32d40acb48 Debug native-native (+2 more reused dependencies)
+      +- WriteFile dc987a6aa581159c71e0e84e/plan.zig cached
+      +- WriteFile cached
+      +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native success 493ms MaxRSS:105M
+      |  +- WriteFile dc987a6aa581159c71e0e84e/arm_i8mm.zig cached
+      +- WriteFile cached
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native-native success 281ms MaxRSS:89M
+      |  +- WriteFile configuration.txt cached
+      |  +- run exe zev-build-identity success 6ms
+      |     +- compile exe zev-build-identity ReleaseFast native (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- WriteFile configuration.txt (reused)
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-identity-base Debug native-native success 392ms MaxRSS:105M
+      |     |  +- WriteFile base_identity.zig cached
+      |     +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev-dc987a6aa581159c71e0e84e-arm_i8mm Debug native-native (+1 more reused dependencies)
+      +- compile obj zev_identity_data_zev_build_id_dc987a6aa581159c71e0e84e Debug native-native (+2 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+      +- run exe zev-build-identity (+5 more reused dependencies)
+external stable identity and dependency identity changes: passed
+external negative native_runtime: passed
+external negative no_candidates: passed
+external negative duplicate_profile: passed
+external negative unknown_profile: passed
+external negative missing_length: passed
+external negative bad_length_argument: passed
+external negative different_registration: passed
+external negative different_backend: passed
+external negative missing_object: passed
+Build Summary: 2/2 steps succeeded
+test-kernels-package success
++- run python3 success 1m
+

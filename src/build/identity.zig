@@ -55,7 +55,7 @@ const Sources = struct {
     }
 };
 
-pub fn add(b: *std.Build, dep: *std.Build.Dependency, plan: *std.Build.Module, primary: std.Build.LazyPath, impl: *std.Build.Module, seed: []const u8, baseline: *std.Build.Step.Compile, objects: []const *std.Build.Step.Compile, profiles: []const []const u8) void {
+pub fn add(b: *std.Build, dep: *std.Build.Dependency, plan: *std.Build.Module, primary: std.Build.LazyPath, impl: *std.Build.Module, seed: []const u8, baseline: *std.Build.Step.Compile, objects: []const *std.Build.Step.Compile, profiles: []const []const u8, identity_symbol: []const u8) void {
     var sources: Sources = .{ .b = b };
     sources.addModule(impl);
     std.mem.sort(Input, sources.inputs.items, {}, struct {
@@ -82,4 +82,17 @@ pub fn add(b: *std.Build, dep: *std.Build.Dependency, plan: *std.Build.Module, p
     }
     const stamp = b.createModule(.{ .root_source_file = run.captureStdOut(.{ .basename = "build_stamp.zig" }), .target = plan.resolved_target, .optimize = plan.optimize });
     plan.addImport("build_stamp", stamp);
+    // A separate data object keeps the exported identity independent of lazy
+    // analysis and constant folding in the consuming compiler backend. The
+    // identity hashes the code objects; this derived data cannot hash itself.
+    const identity_source = files.add("export_identity.zig", b.fmt(
+        "const stamp = @import(\"stamp\"); comptime {{ @export(&stamp.identity_bytes, .{{ .name = \"{s}\" }}); }}\n",
+        .{identity_symbol},
+    ));
+    const identity_module = b.createModule(.{ .root_source_file = identity_source, .target = plan.resolved_target, .optimize = plan.optimize });
+    identity_module.addImport("stamp", stamp);
+    // The ELF file symbol must not have the same name as the exported data.
+    const identity_object = b.addObject(.{ .name = b.fmt("zev_identity_data_{s}", .{identity_symbol}), .root_module = identity_module });
+    identity_object.lto = .none;
+    plan.addObject(identity_object);
 }

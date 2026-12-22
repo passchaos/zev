@@ -1,0 +1,206 @@
+{
+  "schema": "zev.hotpath-validation/1",
+  "checks": [
+    {
+      "case": "native-safe",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-j1",
+        "--summary",
+        "all",
+        "--cache-dir",
+        "/tmp/zev-hotpath-isolated-cache",
+        "test-hotpath",
+        "test-hotpath-audit",
+        "test-kernels",
+        "test-kernels-static",
+        "-Doptimize=ReleaseSafe",
+        "-Dhotpath-python=/tmp/zev-audit-venv/bin/python",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python"
+      ],
+      "exit_code": 0,
+      "execution": "native_aarch64",
+      "log": "native-safe.txt"
+    },
+    {
+      "case": "native-fast",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-j1",
+        "--summary",
+        "all",
+        "--cache-dir",
+        "/tmp/zev-hotpath-isolated-cache",
+        "hotpath-artifact",
+        "test-hotpath",
+        "test-hotpath-audit",
+        "-Doptimize=ReleaseFast",
+        "-Dhotpath-python=/tmp/zev-audit-venv/bin/python",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--prefix",
+        "/tmp/zev-hotpath-native-fast"
+      ],
+      "exit_code": 0,
+      "execution": "native_aarch64",
+      "log": "native-fast.txt"
+    },
+    {
+      "case": "x86-llvm",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-j1",
+        "--summary",
+        "all",
+        "--cache-dir",
+        "/tmp/zev-hotpath-isolated-cache",
+        "hotpath-artifact",
+        "test-hotpath-audit",
+        "-Dtarget=x86_64-linux-musl",
+        "-Doptimize=ReleaseSafe",
+        "-Dhotpath-python=/tmp/zev-audit-venv/bin/python",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--prefix",
+        "/tmp/zev-hotpath-x86-llvm"
+      ],
+      "exit_code": 0,
+      "execution": "compile_and_audit_only",
+      "log": "x86-llvm.txt"
+    },
+    {
+      "case": "arm-linux",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-j1",
+        "--summary",
+        "all",
+        "--cache-dir",
+        "/tmp/zev-hotpath-isolated-cache",
+        "hotpath-artifact",
+        "test-hotpath-audit",
+        "-Dtarget=aarch64-linux-musl",
+        "-Doptimize=ReleaseSafe",
+        "-Dhotpath-python=/tmp/zev-audit-venv/bin/python",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--prefix",
+        "/tmp/zev-hotpath-arm-linux"
+      ],
+      "exit_code": 0,
+      "execution": "compile_and_audit_only",
+      "log": "arm-linux.txt"
+    },
+    {
+      "case": "wasm-abi",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-j1",
+        "--summary",
+        "all",
+        "--cache-dir",
+        "/tmp/zev-hotpath-isolated-cache",
+        "scalar-abi-artifacts",
+        "-Dtarget=wasm32-wasi",
+        "-Dcpu=baseline",
+        "-Doptimize=ReleaseSafe",
+        "--prefix",
+        "/tmp/zev-hotpath-wasm"
+      ],
+      "exit_code": 0,
+      "execution": "compile_only",
+      "log": "wasm-abi.txt"
+    },
+    {
+      "case": "external-package",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "-j1",
+        "--summary",
+        "all",
+        "--cache-dir",
+        "/tmp/zev-hotpath-isolated-cache",
+        "test-kernels-package"
+      ],
+      "exit_code": 1,
+      "execution": "native_aarch64",
+      "log": "external-package.txt",
+      "resolved_by": "external-package-followup: passed 2/2 steps after metadata artifact naming was separated from kernel code names"
+    }
+  ],
+  "artifacts": [
+    {
+      "case": "x86-self",
+      "artifact_sha256": "c5776a42533c8091b7c1bdfb9e82c5ec37cba3696a943299de2d7ab5d2dc57ed",
+      "cfg": "x86-self-cfg.json",
+      "isa": "x86-self-isa.json",
+      "execution": "compile_and_audit_only"
+    },
+    {
+      "case": "x86-llvm",
+      "artifact_sha256": "2816a71b3c63e8bbc89e8462d721879c4024aa83f7afd4b65df3fd2f455ce2c2",
+      "cfg": "x86-llvm-cfg.json",
+      "isa": "x86-llvm-isa.json",
+      "execution": "compile_and_audit_only"
+    },
+    {
+      "case": "native-fast",
+      "artifact_sha256": "fe7e89203dcfc04bb81cdd84c22fc1deea6f8e7d7fadb4afc0bb07907c5ea5b8",
+      "cfg": "native-fast-cfg.json",
+      "isa": "native-fast-isa.json",
+      "execution": "native_aarch64"
+    },
+    {
+      "case": "arm-linux",
+      "artifact_sha256": "b997e8a8a75bed991dc56412f1fd01bf57515beea061fd1104db9f9453cb3f43",
+      "cfg": "arm-linux-cfg.json",
+      "isa": "arm-linux-isa.json",
+      "execution": "compile_and_audit_only"
+    }
+  ],
+  "unit_tests": {
+    "hotpath": 11,
+    "instruction_audit": 12
+  },
+  "followups": [
+    {
+      "case": "external-package",
+      "status": "passed: 2/2 steps, reuse and all build negatives",
+      "command": [
+        "zig",
+        "build",
+        "test-kernels-package",
+        "-j1",
+        "--summary",
+        "all",
+        "--cache-dir",
+        "/tmp/zev-hotpath-isolated-cache"
+      ],
+      "log": "external-package-followup.txt"
+    },
+    {
+      "case": "wasm-0",
+      "status": "passed: 3/3 actual tests"
+    },
+    {
+      "case": "wasm-1",
+      "status": "passed: 3/3 actual tests"
+    }
+  ],
+  "scope": "native AArch64 behavior; x86 LLVM/self-hosted and Linux AArch64 CFG plus final ISA; cross artifacts are not execution evidence",
+  "final_status": "passed_with_recorded_followups",
+  "sources": {
+    "src/build/identity.zig": "ff83f15bdc923fe592e2f559bc5d9bd935cc9c7f41e7e21e25efd80bde2ecacd",
+    "src/build/kernels.zig": "700de4780b32cb13359bc61ff1f93c5f4b5d148f637396e08c4350392622e854",
+    "src/build/audit.zig": "96519c66125657555d0d54b5ee2df9a8bcc22334c9fffea7dd9067926ebcad39",
+    "src/build/hotpath_tests.zig": "6f77337ebdcc27dbc9dd1e23a237d8a0e7b3f65672e6d4387a6cb12ab18498e8",
+    "tests/hotpath/consumer.zig": "bb2ae671ca56f23ec19989e58dc6a6ef1d14a27ec0e682a4ffd60eca4f6f9001",
+    "tools/check_hotpath.py": "15ca169294c7142c78a89ec789fd6ddbd75ed4a28193c4ae4cb4f49c138002af",
+    "tools/hotpath/flow.py": "26ce8a8b33eae2aa4fec3ca7ff28700fb0164df8994a26b04b076d7276e5c93a",
+    "tools/hotpath/arm.py": "e098301cf1fee2a8acc7b80b8a2506921bd89f6129873d255f5c77cb5ee4922d",
+    "tools/hotpath/x86.py": "e9d8e598b688bb323d14d023caf7ebd65a8697985a16ea37fb4a1e01c25e1a11"
+  }
+}

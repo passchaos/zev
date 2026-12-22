@@ -42,7 +42,9 @@ c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qem
 
 x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须有完整 flags，并与前后稳定的在线 CPU 集合逐一对应。缺失、重复、损坏或变化时不给 process 授权。本机 Debug/ReleaseSafe 各 18/18 dispatch 测试及 x86 ReleaseSafe 24/24 编译/最终 ISA 审计通过；ab31760 的 Linux 完整 CI、原生四档实际执行与 qemu64 回退均通过，见 [cpu_snapshot.md](evidence/cpu_snapshot.md)。
 
-补齐发布归档消费路径：原版 Zig 从 URL/hash 解析到独立项目的 zig-pkg，native、baseline 与清空候选各实际验证 8,320 组输入，业务源码摘要不变；公开 GitHub 归档与本地 Git 归档各 24,960 组通过，Zig 包哈希相同。test-kernels-archive 的 2/2 步骤通过并纳入 CI/release-gate，见 [archive_package.md](evidence/archive_package.md)。各目标的构建、执行、ISA 与性能状态分列于 [platforms.md](platforms.md)；新的归档入口仍待三平台 CI。
+补齐发布归档消费路径：原版 Zig 从 URL/hash 解析到独立项目的 zig-pkg，native、baseline 与清空候选各实际验证 8,320 组输入，业务源码摘要不变；公开 GitHub 归档与本地 Git 归档各 24,960 组通过，Zig 包哈希相同。test-kernels-archive 的 2/2 步骤通过并纳入 CI/release-gate，f67b0a2 的三平台归档入口已实际通过，见 [archive_package.md](evidence/archive_package.md)。各目标的构建、执行、ISA 与性能状态分列于 [platforms.md](platforms.md)。
+
+f67b0a2 的三平台完整 CI 与归档消费/撤销步骤已通过。继续补齐发布 Plan 热路径机器码审计：direct 静态路径、单指针和长度路由的实际函数槽来源及单次入口调用，11 项 CFG 正负例与 12 项 ISA/身份测试通过；本机两种优化等级实际执行、x86 LLVM/自托管和 Linux ARM 的 CFG/最终 ISA 验证通过，目标执行待新 CI，见 [hotpath.md](evidence/hotpath.md)。组身份改为独立数据对象，公开 build_id 引用实际导出字节，性能分界修改继续复用内核代码。
 
 ## 实现与证据
 
@@ -72,7 +74,7 @@ x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须
 | §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照重新探测 seal 和 x86 冷启动在线集合稳定性验证通过，见 scope_contract.md/cpu_snapshot.md | 线程绑定、VL 状态、亲和性变化与计划创建后的热插拔保证仍待实现 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
-| §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组与单次指针调用已实现并运行，四线程共享同一计划通过 | 完整热路径反汇编 |
+| §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组、四线程共享与无计数器发布 fixture 通过；ARM/x86 LLVM/自托管最终 CFG 验证指针来源、单次调用及循环/原子/探测拒绝，见 hotpath.md | 新热路径 CI 实际执行及更多配置 |
 | §6 explain、拒绝原因、writer、实际命中证据 | 结构化 writer、独立选择 ID、实际入口计数和实际对象后端/Zig 版本报告通过 | 补齐剩余平台原因来源与最终产物矩阵 |
 | §7.1 构建负例、选择器性质、逐档差分 | 构建负例、纯选择器分界与性质、本机真实可用档位差分已通过 | 扩展各平台逐档参考比较 |
 | §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
@@ -80,7 +82,7 @@ x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须
 | §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数/词向量已接入 Highway/Fearless；CRC 两种多项式接入真实 Highway，13 长度×三进程、增量校验、体积与独立 ISA 审计通过 | CRC Fearless 适配器、Huffman 对照及真实调用分布复验 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 文档行计数的真实完整 Plan 已完成独立冻结复验并拒绝默认提升，原始区间及退化验证通过 | 其他负载和部署场景复验 |
 | §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例与真实 Huffman 单版本组通过本机语义/路径、独立参考、保护页与 ISA；Windows 真实 FSE 步骤通过；本机 18 份和 x86 CI 30 份性能归档复算通过 | 完整工程集成与冻结分布复验 |
-| §8 外部包使用、CI、平台状态、可撤销优化 | URL/hash 发布归档的独立消费、三种部署/撤销配置各 8,320 组、公开与本地归档同哈希、README、平台四类状态及原有三平台 CI 已实现 | 新归档验收入口的三平台执行及剩余平台/性能证据 |
+| §8 外部包使用、CI、平台状态、可撤销优化 | URL/hash 发布归档的独立消费、三种部署/撤销配置各 8,320 组、公开与本地归档同哈希、README、平台四类状态及 f67b0a2 三平台完整 CI/归档消费已实现 | 剩余平台、线程/VL 与性能证据 |
 | 附录 原版 Zig 多对象验证程序 | 三个源文件与设计逐字一致；原版 0.16 本机 8320 输入匹配两个对象，x86 baseline/v3 交叉链接通过 | 见 appendix_proof.md；该私有程序不提供运行时准入或吞吐证据 |
 
 ## 参考与取舍

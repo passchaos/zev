@@ -8,11 +8,28 @@ import subprocess
 import sys
 from isa_audit import arm, x86
 from isa_audit.disassembly import closure, disassemble, edges, normalized, program
-from isa_audit.sections import verify_companion
+from isa_audit.sections import sections, verify_companion
 
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def verify_identity(table, mappings, symbol, expected):
+    addresses = set()
+    for line in table.splitlines():
+        if "*UND*" in line or "*ABS*" in line:
+            continue
+        match = re.match(r"^([0-9a-fA-F]+)\s+.*?\bO\b\s+(\S+)\s+(?:[0-9a-fA-F]+\s+)?(\S+)$", line)
+        if match and match[3].lstrip("_") == symbol:
+            addresses.add(int(match[1], 16))
+    if len(addresses) != 1:
+        raise RuntimeError("linked artifact is missing its exported group identity")
+    address = next(iter(addresses))
+    images = [raw[address - base:address - base + 64] for base, _, _, raw in mappings.values()
+              if base <= address and address + 64 <= base + len(raw)]
+    if len(images) != 1 or images[0] != expected.encode():
+        raise RuntimeError("exported group identity bytes do not match the compiled stamp")
 
 
 def check(functions, addresses, manifest, component=None):
@@ -33,6 +50,7 @@ def audit(manifest, artifact, groups, objects, symbol_companion=None):
     symbols_path = symbol_companion or artifact
     symbols = subprocess.run([objdump, "-t", str(symbols_path)], text=True, capture_output=True, check=True).stdout
     artifact_bytes = Path(artifact).read_bytes()
+    _, mappings, _ = sections(artifact_bytes)
     identities = []
     components = []
     object_ids = {}
@@ -45,8 +63,7 @@ def audit(manifest, artifact, groups, objects, symbol_companion=None):
         if not identity: raise RuntimeError("missing compiled build identity")
         ids = dict(re.findall(r'\.profile = "([a-z0-9_]+)", \.sha256 = "([0-9a-f]{64})"', text))
         if sha(baseline) != ids.get("base"): raise RuntimeError("baseline identity object digest mismatch")
-        if group["identity_symbol"] not in symbols or identity[1].encode() not in artifact_bytes:
-            raise RuntimeError("linked artifact is missing its exported group identity")
+        verify_identity(symbols, mappings, group["identity_symbol"], identity[1])
         identities.append(identity[1]); baselines[index] = baseline
         object_ids.update({(index, profile): value for profile, value in ids.items()})
         for entry in group["components"]:

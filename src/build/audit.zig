@@ -57,6 +57,10 @@ pub fn addGroupsWithOptions(b: *std.Build, artifact: *std.Build.Step.Compile, gr
             .symbols = component.symbols,
         };
         info.* = .{ .identity_symbol = b.fmt("zev_build_id_{s}", .{group.description.instance[0..24]}), .components = components };
+        // Audited group identities must survive section GC even when the
+        // application never requests explain/build_id. This is a strong link
+        // reference, preserving the exact exported data used by the report.
+        artifact.forceUndefinedSymbol(if (target.result.ofmt == .macho) b.fmt("_{s}", .{info.identity_symbol}) else info.identity_symbol);
     }
     const metadata = std.json.Stringify.valueAlloc(b.allocator, .{
         .schema = "zev.audit/2",
