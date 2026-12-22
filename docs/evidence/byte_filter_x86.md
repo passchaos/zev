@@ -20,6 +20,10 @@ Vort v1、v2 相对最快 Highway 的各进程 95% 区间分别落在 2.2427–2
 
 x86-64-v3 的 ReleaseSafe 和 Debug 在真机、QEMU 上均通过 5 项保护页测试。`u8` 与 `i8` 分别覆盖全部 8、16 lane 掩码和 65,537 个 32 lane 掩码，检查稳定顺序、恰好容量与不写相邻内存。另对一段跨多个完整块的输入遍历每个输出容量并续跑。AArch64 QEMU ReleaseSafe 通过 3 项并按目标跳过两项 x86 专项。最终实测适配器通过指令许可审计，AVX2 路径包含三个宽度的 `VPMOVMSKB` 与 `VPSHUFB`。
 
+后续版本对余段复用 8-lane 谓词降低，15 和 31 字节输入达到同口径最快 Highway 的 1.0860× 和 1.1684×。[余段复验](byte_filter_tails.md)
+
+在 `9ce8b64` 工作树运行本页对照。
+
 ```sh
 python3 tools/benchmark_byte_filter.py --vort ../vort --highway /path/to/highway \
   --cpu 6 --output /tmp/zev-filter-avx2
