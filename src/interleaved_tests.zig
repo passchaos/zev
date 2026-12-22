@@ -93,6 +93,32 @@ test "layout interleaved saturating narrow preserves channel order and destinati
     try std.testing.expectEqualSlices(u8, &([_]u8{ 0, 15, 255, 32 } ** 8), &out);
 }
 
+noinline fn checkU24Store(comptime lanes: usize) !void {
+    const D = z.Block(u32, .{ .fixed = lanes });
+    var words: [lanes]u32 = undefined;
+    for (&words, 0..) |*word, i| word.* = 0x8012_3456 +% (@as(u32, @intCast(i)) *% 0x1fab_cdef);
+    std.mem.doNotOptimizeAway(&words);
+    var out: [3 * lanes + 2]u8 = @splat(0xa5);
+    D.storeU24Le(out[1..], words);
+    for (words, 0..) |word, i| {
+        const bytes = out[1 + 3 * i ..][0..3];
+        try std.testing.expectEqual(@as(u24, @truncate(word)), std.mem.readInt(u24, bytes, .little));
+    }
+    try std.testing.expectEqual(@as(u8, 0xa5), out[0]);
+    try std.testing.expectEqual(@as(u8, 0xa5), out[out.len - 1]);
+}
+
+test "layout interleaved writes only the low three bytes of each packed word" {
+    inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |lanes| try checkU24Store(lanes);
+    const D = z.Block(u32, .{ .fixed = 8 });
+    const out = comptime blk: {
+        var bytes: [24]u8 = undefined;
+        D.storeU24Le(&bytes, D.splat(0xfe12_3456));
+        break :blk bytes;
+    };
+    try std.testing.expectEqualSlices(u8, &([_]u8{ 0x56, 0x34, 0x12 } ** 8), &out);
+}
+
 test "layout interleaved chunk offsets tails and inactive fill are exact" {
     const D = z.Block(u16, .{ .fixed = 8 });
     inline for (.{ 2, 3, 4, 8 }) |channels| {
@@ -234,4 +260,13 @@ test "layout interleaved full and tail stores stay within protected pages" {
     Wide.storeInterleavedNarrowSat(u8, 4, out, planes);
     try std.testing.expectEqualSlices(u8, &([_]u8{ 0, 123, 255, 255 } ** 8), out);
     try std.testing.expectEqual(@as(u8, 0xee), output[page - 33]);
+
+    const Packed = z.Block(u32, .{ .fixed = 8 });
+    var words = Packed.splat(0xa0ff_8001);
+    std.mem.doNotOptimizeAway(&words);
+    @memset(output[0..page], 0xee);
+    const packed_out = output[page - 24 .. page];
+    Packed.storeU24Le(packed_out, words);
+    try std.testing.expectEqualSlices(u8, &([_]u8{ 1, 128, 255 } ** 8), packed_out);
+    try std.testing.expectEqual(@as(u8, 0xee), output[page - 25]);
 }

@@ -1,0 +1,953 @@
+{
+  "executable_sha256": "6343ed2e33849f023faf237dda9cb653f2fc0ed322e322c9ce5d6039eb723301",
+  "cpu": "x86_64_v3",
+  "symbols": {
+    "callback": {
+      "symbol": "codecs.png.expandIndexedRgbRow",
+      "instructions": [
+        {
+          "encoding": "66b83e00",
+          "text": "movw\t$0x3e, %ax"
+        },
+        {
+          "encoding": "483b4f20",
+          "text": "cmpq\t0x20(%rdi), %rcx"
+        },
+        {
+          "encoding": "7557",
+          "text": "jne\t0x10e9d61 <codecs.png.expandIndexedRgbRow+0x61>"
+        },
+        {
+          "encoding": "55",
+          "text": "pushq\t%rbp"
+        },
+        {
+          "encoding": "4889e5",
+          "text": "movq\t%rsp, %rbp"
+        },
+        {
+          "encoding": "4157",
+          "text": "pushq\t%r15"
+        },
+        {
+          "encoding": "4156",
+          "text": "pushq\t%r14"
+        },
+        {
+          "encoding": "4155",
+          "text": "pushq\t%r13"
+        },
+        {
+          "encoding": "4154",
+          "text": "pushq\t%r12"
+        },
+        {
+          "encoding": "53",
+          "text": "pushq\t%rbx"
+        },
+        {
+          "encoding": "4883ec68",
+          "text": "subq\t$0x68, %rsp"
+        },
+        {
+          "encoding": "4989d2",
+          "text": "movq\t%rdx, %r10"
+        },
+        {
+          "encoding": "4c8b4f18",
+          "text": "movq\t0x18(%rdi), %r9"
+        },
+        {
+          "encoding": "ba03000000",
+          "text": "movl\t$0x3, %edx"
+        },
+        {
+          "encoding": "4c89c8",
+          "text": "movq\t%r9, %rax"
+        },
+        {
+          "encoding": "48f7e2",
+          "text": "mulq\t%rdx"
+        },
+        {
+          "encoding": "4989c0",
+          "text": "movq\t%rax, %r8"
+        },
+        {
+          "encoding": "0f90c0",
+          "text": "seto\t%al"
+        },
+        {
+          "encoding": "0f9045d0",
+          "text": "seto\t-0x30(%rbp)"
+        },
+        {
+          "encoding": "84c0",
+          "text": "testb\t%al, %al"
+        },
+        {
+          "encoding": "7514",
+          "text": "jne\t0x10e9d4f <codecs.png.expandIndexedRgbRow+0x4f>"
+        },
+        {
+          "encoding": "4889f0",
+          "text": "movq\t%rsi, %rax"
+        },
+        {
+          "encoding": "49f7e0",
+          "text": "mulq\t%r8"
+        },
+        {
+          "encoding": "4989c4",
+          "text": "movq\t%rax, %r12"
+        },
+        {
+          "encoding": "0f90c0",
+          "text": "seto\t%al"
+        },
+        {
+          "encoding": "0f9045c8",
+          "text": "seto\t-0x38(%rbp)"
+        },
+        {
+          "encoding": "84c0",
+          "text": "testb\t%al, %al"
+        },
+        {
+          "encoding": "7413",
+          "text": "je\t0x10e9d62 <codecs.png.expandIndexedRgbRow+0x62>"
+        },
+        {
+          "encoding": "66b83800",
+          "text": "movw\t$0x38, %ax"
+        },
+        {
+          "encoding": "4883c468",
+          "text": "addq\t$0x68, %rsp"
+        },
+        {
+          "encoding": "5b",
+          "text": "popq\t%rbx"
+        },
+        {
+          "encoding": "415c",
+          "text": "popq\t%r12"
+        },
+        {
+          "encoding": "415d",
+          "text": "popq\t%r13"
+        },
+        {
+          "encoding": "415e",
+          "text": "popq\t%r14"
+        },
+        {
+          "encoding": "415f",
+          "text": "popq\t%r15"
+        },
+        {
+          "encoding": "5d",
+          "text": "popq\t%rbp"
+        },
+        {
+          "encoding": "c3",
+          "text": "retq"
+        },
+        {
+          "encoding": "488b4708",
+          "text": "movq\t0x8(%rdi), %rax"
+        },
+        {
+          "encoding": "4c29e0",
+          "text": "subq\t%r12, %rax"
+        },
+        {
+          "encoding": "0f92c2",
+          "text": "setb\t%dl"
+        },
+        {
+          "encoding": "4c39c0",
+          "text": "cmpq\t%r8, %rax"
+        },
+        {
+          "encoding": "0f92c0",
+          "text": "setb\t%al"
+        },
+        {
+          "encoding": "08d0",
+          "text": "orb\t%dl, %al"
+        },
+        {
+          "encoding": "66b83a00",
+          "text": "movw\t$0x3a, %ax"
+        },
+        {
+          "encoding": "75d9",
+          "text": "jne\t0x10e9d53 <codecs.png.expandIndexedRgbRow+0x53>"
+        },
+        {
+          "encoding": "4c0327",
+          "text": "addq\t(%rdi), %r12"
+        },
+        {
+          "encoding": "0fb697311b0000",
+          "text": "movzbl\t0x1b31(%rdi), %edx"
+        },
+        {
+          "encoding": "80fa08",
+          "text": "cmpb\t$0x8, %dl"
+        },
+        {
+          "encoding": "751d",
+          "text": "jne\t0x10e9da6 <codecs.png.expandIndexedRgbRow+0xa6>"
+        },
+        {
+          "encoding": "488b5710",
+          "text": "movq\t0x10(%rdi), %rdx"
+        },
+        {
+          "encoding": "488b4728",
+          "text": "movq\t0x28(%rdi), %rax"
+        },
+        {
+          "encoding": "4c89d7",
+          "text": "movq\t%r10, %rdi"
+        },
+        {
+          "encoding": "4c89ce",
+          "text": "movq\t%r9, %rsi"
+        },
+        {
+          "encoding": "4c89e1",
+          "text": "movq\t%r12, %rcx"
+        },
+        {
+          "encoding": "4885c0",
+          "text": "testq\t%rax, %rax"
+        },
+        {
+          "encoding": "7457",
+          "text": "je\t0x10e9df6 <codecs.png.expandIndexedRgbRow+0xf6>"
+        },
+        {
+          "encoding": "ffd0",
+          "text": "callq\t*%rax"
+        },
+        {
+          "encoding": "e9fc010000",
+          "text": "jmp\t0x10e9fa2 <codecs.png.expandIndexedRgbRow+0x2a2>"
+        },
+        {
+          "encoding": "80bf301b000000",
+          "text": "cmpb\t$0x0, 0x1b30(%rdi)"
+        },
+        {
+          "encoding": "7425",
+          "text": "je\t0x10e9dd4 <codecs.png.expandIndexedRgbRow+0xd4>"
+        },
+        {
+          "encoding": "b008",
+          "text": "movb\t$0x8, %al"
+        },
+        {
+          "encoding": "0fb6c0",
+          "text": "movzbl\t%al, %eax"
+        },
+        {
+          "encoding": "f6f2",
+          "text": "divb\t%dl"
+        },
+        {
+          "encoding": "0fb6c8",
+          "text": "movzbl\t%al, %ecx"
+        },
+        {
+          "encoding": "4c89c8",
+          "text": "movq\t%r9, %rax"
+        },
+        {
+          "encoding": "48c1e820",
+          "text": "shrq\t$0x20, %rax"
+        },
+        {
+          "encoding": "4c8955b8",
+          "text": "movq\t%r10, -0x48(%rbp)"
+        },
+        {
+          "encoding": "743a",
+          "text": "je\t0x10e9e00 <codecs.png.expandIndexedRgbRow+0x100>"
+        },
+        {
+          "encoding": "4c89c8",
+          "text": "movq\t%r9, %rax"
+        },
+        {
+          "encoding": "31d2",
+          "text": "xorl\t%edx, %edx"
+        },
+        {
+          "encoding": "48f7f1",
+          "text": "divq\t%rcx"
+        },
+        {
+          "encoding": "488955b0",
+          "text": "movq\t%rdx, -0x50(%rbp)"
+        },
+        {
+          "encoding": "eb37",
+          "text": "jmp\t0x10e9e0b <codecs.png.expandIndexedRgbRow+0x10b>"
+        },
+        {
+          "encoding": "4883c730",
+          "text": "addq\t$0x30, %rdi"
+        },
+        {
+          "encoding": "0fb6c2",
+          "text": "movzbl\t%dl, %eax"
+        },
+        {
+          "encoding": "4989f8",
+          "text": "movq\t%rdi, %r8"
+        },
+        {
+          "encoding": "4c89d7",
+          "text": "movq\t%r10, %rdi"
+        },
+        {
+          "encoding": "4889ce",
+          "text": "movq\t%rcx, %rsi"
+        },
+        {
+          "encoding": "4c89ca",
+          "text": "movq\t%r9, %rdx"
+        },
+        {
+          "encoding": "89c1",
+          "text": "movl\t%eax, %ecx"
+        },
+        {
+          "encoding": "4d89e1",
+          "text": "movq\t%r12, %r9"
+        },
+        {
+          "encoding": "e8bf010000",
+          "text": "callq\t0x10e9fb0 <codecs.png.expandIndexedPackedRgbRowScalar>"
+        },
+        {
+          "encoding": "e9ac010000",
+          "text": "jmp\t0x10e9fa2 <codecs.png.expandIndexedRgbRow+0x2a2>"
+        },
+        {
+          "encoding": "e8d51d0100",
+          "text": "callq\t0x10fbbd0 <codecs.png.decode.indexed.rgb8.expandRgbWords>"
+        },
+        {
+          "encoding": "e9a2010000",
+          "text": "jmp\t0x10e9fa2 <codecs.png.expandIndexedRgbRow+0x2a2>"
+        },
+        {
+          "encoding": "4489c8",
+          "text": "movl\t%r9d, %eax"
+        },
+        {
+          "encoding": "31d2",
+          "text": "xorl\t%edx, %edx"
+        },
+        {
+          "encoding": "f7f1",
+          "text": "divl\t%ecx"
+        },
+        {
+          "encoding": "488955b0",
+          "text": "movq\t%rdx, -0x50(%rbp)"
+        },
+        {
+          "encoding": "4881c730030000",
+          "text": "addq\t$0x330, %rdi            # imm = 0x330"
+        },
+        {
+          "encoding": "4939c9",
+          "text": "cmpq\t%rcx, %r9"
+        },
+        {
+          "encoding": "4c894d88",
+          "text": "movq\t%r9, -0x78(%rbp)"
+        },
+        {
+          "encoding": "48894d90",
+          "text": "movq\t%rcx, -0x70(%rbp)"
+        },
+        {
+          "encoding": "48894598",
+          "text": "movq\t%rax, -0x68(%rbp)"
+        },
+        {
+          "encoding": "730b",
+          "text": "jae\t0x10e9e2e <codecs.png.expandIndexedRgbRow+0x12e>"
+        },
+        {
+          "encoding": "4531ff",
+          "text": "xorl\t%r15d, %r15d"
+        },
+        {
+          "encoding": "4c89e3",
+          "text": "movq\t%r12, %rbx"
+        },
+        {
+          "encoding": "e93f010000",
+          "text": "jmp\t0x10e9f6d <codecs.png.expandIndexedRgbRow+0x26d>"
+        },
+        {
+          "encoding": "4c8d2c49",
+          "text": "leaq\t(%rcx,%rcx,2), %r13"
+        },
+        {
+          "encoding": "4883f801",
+          "text": "cmpq\t$0x1, %rax"
+        },
+        {
+          "encoding": "4889c1",
+          "text": "movq\t%rax, %rcx"
+        },
+        {
+          "encoding": "4883d100",
+          "text": "adcq\t$0x0, %rcx"
+        },
+        {
+          "encoding": "48894da8",
+          "text": "movq\t%rcx, -0x58(%rbp)"
+        },
+        {
+          "encoding": "83e103",
+          "text": "andl\t$0x3, %ecx"
+        },
+        {
+          "encoding": "48894da0",
+          "text": "movq\t%rcx, -0x60(%rbp)"
+        },
+        {
+          "encoding": "4883f804",
+          "text": "cmpq\t$0x4, %rax"
+        },
+        {
+          "encoding": "48897dc0",
+          "text": "movq\t%rdi, -0x40(%rbp)"
+        },
+        {
+          "encoding": "730b",
+          "text": "jae\t0x10e9e5d <codecs.png.expandIndexedRgbRow+0x15d>"
+        },
+        {
+          "encoding": "4531f6",
+          "text": "xorl\t%r14d, %r14d"
+        },
+        {
+          "encoding": "4531ff",
+          "text": "xorl\t%r15d, %r15d"
+        },
+        {
+          "encoding": "e9d3000000",
+          "text": "jmp\t0x10e9f30 <codecs.png.expandIndexedRgbRow+0x230>"
+        },
+        {
+          "encoding": "488365a8fc",
+          "text": "andq\t$-0x4, -0x58(%rbp)"
+        },
+        {
+          "encoding": "4a8d0c6d00000000",
+          "text": "leaq\t(,%r13,2), %rcx"
+        },
+        {
+          "encoding": "48898d70ffffff",
+          "text": "movq\t%rcx, -0x90(%rbp)"
+        },
+        {
+          "encoding": "4c01e9",
+          "text": "addq\t%r13, %rcx"
+        },
+        {
+          "encoding": "48898d78ffffff",
+          "text": "movq\t%rcx, -0x88(%rbp)"
+        },
+        {
+          "encoding": "4a8d0429",
+          "text": "leaq\t(%rcx,%r13), %rax"
+        },
+        {
+          "encoding": "48894580",
+          "text": "movq\t%rax, -0x80(%rbp)"
+        },
+        {
+          "encoding": "4531f6",
+          "text": "xorl\t%r14d, %r14d"
+        },
+        {
+          "encoding": "4531ff",
+          "text": "xorl\t%r15d, %r15d"
+        },
+        {
+          "encoding": "488b5db8",
+          "text": "movq\t-0x48(%rbp), %rbx"
+        },
+        {
+          "encoding": "420fb60c33",
+          "text": "movzbl\t(%rbx,%r14), %ecx"
+        },
+        {
+          "encoding": "4b8d043c",
+          "text": "leaq\t(%r12,%r15), %rax"
+        },
+        {
+          "encoding": "488d0c49",
+          "text": "leaq\t(%rcx,%rcx,2), %rcx"
+        },
+        {
+          "encoding": "488d34cf",
+          "text": "leaq\t(%rdi,%rcx,8), %rsi"
+        },
+        {
+          "encoding": "4889c7",
+          "text": "movq\t%rax, %rdi"
+        },
+        {
+          "encoding": "4c89ea",
+          "text": "movq\t%r13, %rdx"
+        },
+        {
+          "encoding": "e8475e0200",
+          "text": "callq\t0x110fcf0 <memcpy>"
+        },
+        {
+          "encoding": "4b8d3c2f",
+          "text": "leaq\t(%r15,%r13), %rdi"
+        },
+        {
+          "encoding": "420fb6443301",
+          "text": "movzbl\t0x1(%rbx,%r14), %eax"
+        },
+        {
+          "encoding": "4c01e7",
+          "text": "addq\t%r12, %rdi"
+        },
+        {
+          "encoding": "488d0c40",
+          "text": "leaq\t(%rax,%rax,2), %rcx"
+        },
+        {
+          "encoding": "488b45c0",
+          "text": "movq\t-0x40(%rbp), %rax"
+        },
+        {
+          "encoding": "488d34c8",
+          "text": "leaq\t(%rax,%rcx,8), %rsi"
+        },
+        {
+          "encoding": "4c89ea",
+          "text": "movq\t%r13, %rdx"
+        },
+        {
+          "encoding": "e8265e0200",
+          "text": "callq\t0x110fcf0 <memcpy>"
+        },
+        {
+          "encoding": "488b8570ffffff",
+          "text": "movq\t-0x90(%rbp), %rax"
+        },
+        {
+          "encoding": "498d3c07",
+          "text": "leaq\t(%r15,%rax), %rdi"
+        },
+        {
+          "encoding": "420fb6443302",
+          "text": "movzbl\t0x2(%rbx,%r14), %eax"
+        },
+        {
+          "encoding": "4c01e7",
+          "text": "addq\t%r12, %rdi"
+        },
+        {
+          "encoding": "488d0c40",
+          "text": "leaq\t(%rax,%rax,2), %rcx"
+        },
+        {
+          "encoding": "488b45c0",
+          "text": "movq\t-0x40(%rbp), %rax"
+        },
+        {
+          "encoding": "488d34c8",
+          "text": "leaq\t(%rax,%rcx,8), %rsi"
+        },
+        {
+          "encoding": "4c89ea",
+          "text": "movq\t%r13, %rdx"
+        },
+        {
+          "encoding": "e8fe5d0200",
+          "text": "callq\t0x110fcf0 <memcpy>"
+        },
+        {
+          "encoding": "488b8578ffffff",
+          "text": "movq\t-0x88(%rbp), %rax"
+        },
+        {
+          "encoding": "498d3c07",
+          "text": "leaq\t(%r15,%rax), %rdi"
+        },
+        {
+          "encoding": "420fb6443303",
+          "text": "movzbl\t0x3(%rbx,%r14), %eax"
+        },
+        {
+          "encoding": "4c01e7",
+          "text": "addq\t%r12, %rdi"
+        },
+        {
+          "encoding": "488d0c40",
+          "text": "leaq\t(%rax,%rax,2), %rcx"
+        },
+        {
+          "encoding": "488b45c0",
+          "text": "movq\t-0x40(%rbp), %rax"
+        },
+        {
+          "encoding": "488d34c8",
+          "text": "leaq\t(%rax,%rcx,8), %rsi"
+        },
+        {
+          "encoding": "4c89ea",
+          "text": "movq\t%r13, %rdx"
+        },
+        {
+          "encoding": "e8d65d0200",
+          "text": "callq\t0x110fcf0 <memcpy>"
+        },
+        {
+          "encoding": "488b7dc0",
+          "text": "movq\t-0x40(%rbp), %rdi"
+        },
+        {
+          "encoding": "4c037d80",
+          "text": "addq\t-0x80(%rbp), %r15"
+        },
+        {
+          "encoding": "4983c604",
+          "text": "addq\t$0x4, %r14"
+        },
+        {
+          "encoding": "4c3975a8",
+          "text": "cmpq\t%r14, -0x58(%rbp)"
+        },
+        {
+          "encoding": "0f855dffffff",
+          "text": "jne\t0x10e9e8d <codecs.png.expandIndexedRgbRow+0x18d>"
+        },
+        {
+          "encoding": "48837da000",
+          "text": "cmpq\t$0x0, -0x60(%rbp)"
+        },
+        {
+          "encoding": "4c89e3",
+          "text": "movq\t%r12, %rbx"
+        },
+        {
+          "encoding": "7433",
+          "text": "je\t0x10e9f6d <codecs.png.expandIndexedRgbRow+0x26d>"
+        },
+        {
+          "encoding": "4c0375b8",
+          "text": "addq\t-0x48(%rbp), %r14"
+        },
+        {
+          "encoding": "4531e4",
+          "text": "xorl\t%r12d, %r12d"
+        },
+        {
+          "encoding": "430fb60c26",
+          "text": "movzbl\t(%r14,%r12), %ecx"
+        },
+        {
+          "encoding": "4a8d043b",
+          "text": "leaq\t(%rbx,%r15), %rax"
+        },
+        {
+          "encoding": "488d0c49",
+          "text": "leaq\t(%rcx,%rcx,2), %rcx"
+        },
+        {
+          "encoding": "488d34cf",
+          "text": "leaq\t(%rdi,%rcx,8), %rsi"
+        },
+        {
+          "encoding": "4889c7",
+          "text": "movq\t%rax, %rdi"
+        },
+        {
+          "encoding": "4c89ea",
+          "text": "movq\t%r13, %rdx"
+        },
+        {
+          "encoding": "e8935d0200",
+          "text": "callq\t0x110fcf0 <memcpy>"
+        },
+        {
+          "encoding": "488b7dc0",
+          "text": "movq\t-0x40(%rbp), %rdi"
+        },
+        {
+          "encoding": "4d01ef",
+          "text": "addq\t%r13, %r15"
+        },
+        {
+          "encoding": "49ffc4",
+          "text": "incq\t%r12"
+        },
+        {
+          "encoding": "4c3965a0",
+          "text": "cmpq\t%r12, -0x60(%rbp)"
+        },
+        {
+          "encoding": "75d4",
+          "text": "jne\t0x10e9f41 <codecs.png.expandIndexedRgbRow+0x241>"
+        },
+        {
+          "encoding": "488b4590",
+          "text": "movq\t-0x70(%rbp), %rax"
+        },
+        {
+          "encoding": "488b7598",
+          "text": "movq\t-0x68(%rbp), %rsi"
+        },
+        {
+          "encoding": "480fafc6",
+          "text": "imulq\t%rsi, %rax"
+        },
+        {
+          "encoding": "48394588",
+          "text": "cmpq\t%rax, -0x78(%rbp)"
+        },
+        {
+          "encoding": "7423",
+          "text": "je\t0x10e9fa2 <codecs.png.expandIndexedRgbRow+0x2a2>"
+        },
+        {
+          "encoding": "488b45b0",
+          "text": "movq\t-0x50(%rbp), %rax"
+        },
+        {
+          "encoding": "488d1440",
+          "text": "leaq\t(%rax,%rax,2), %rdx"
+        },
+        {
+          "encoding": "4c01fb",
+          "text": "addq\t%r15, %rbx"
+        },
+        {
+          "encoding": "488b45b8",
+          "text": "movq\t-0x48(%rbp), %rax"
+        },
+        {
+          "encoding": "0fb60430",
+          "text": "movzbl\t(%rax,%rsi), %eax"
+        },
+        {
+          "encoding": "488d0440",
+          "text": "leaq\t(%rax,%rax,2), %rax"
+        },
+        {
+          "encoding": "488d34c7",
+          "text": "leaq\t(%rdi,%rax,8), %rsi"
+        },
+        {
+          "encoding": "4889df",
+          "text": "movq\t%rbx, %rdi"
+        },
+        {
+          "encoding": "e84e5d0200",
+          "text": "callq\t0x110fcf0 <memcpy>"
+        },
+        {
+          "encoding": "31c0",
+          "text": "xorl\t%eax, %eax"
+        },
+        {
+          "encoding": "e9aafdffff",
+          "text": "jmp\t0x10e9d53 <codecs.png.expandIndexedRgbRow+0x53>"
+        }
+      ]
+    },
+    "fixed8": {
+      "symbol": "codecs.png.decode.indexed.zev_forward_gather_experiment.fixedEight",
+      "instructions": [
+        {
+          "encoding": "55",
+          "text": "pushq\t%rbp"
+        },
+        {
+          "encoding": "4889e5",
+          "text": "movq\t%rsp, %rbp"
+        },
+        {
+          "encoding": "c4e27d3107",
+          "text": "vpmovzxbd\t(%rdi), %ymm0"
+        },
+        {
+          "encoding": "c5f576c9",
+          "text": "vpcmpeqd\t%ymm1, %ymm1, %ymm1"
+        },
+        {
+          "encoding": "c5e9efd2",
+          "text": "vpxor\t%xmm2, %xmm2, %xmm2"
+        },
+        {
+          "encoding": "c4e275901482",
+          "text": "vpgatherdd\t%ymm1, (%rdx,%ymm0,4), %ymm2"
+        },
+        {
+          "encoding": "c4e26d0005204ff9ff",
+          "text": "vpshufb\t-0x6b0e0(%rip), %ymm2, %ymm0 # 0x1020980 <__anon_68200+0x20>"
+        },
+        {
+          "encoding": "c4e37d39c101",
+          "text": "vextracti128\t$0x1, %ymm0, %xmm1"
+        },
+        {
+          "encoding": "c4e37902c108",
+          "text": "vpblendd\t$0x8, %xmm1, %xmm0, %xmm0 # xmm0 = xmm0[0,1,2],xmm1[3]"
+        },
+        {
+          "encoding": "c5fa7f01",
+          "text": "vmovdqu\t%xmm0, (%rcx)"
+        },
+        {
+          "encoding": "c5f9d64910",
+          "text": "vmovq\t%xmm1, 0x10(%rcx)"
+        },
+        {
+          "encoding": "5d",
+          "text": "popq\t%rbp"
+        },
+        {
+          "encoding": "c5f877",
+          "text": "vzeroupper"
+        },
+        {
+          "encoding": "c3",
+          "text": "retq"
+        }
+      ]
+    },
+    "scalar8": {
+      "symbol": "codecs.png.decode.indexed.zev_forward_gather_experiment.scalarEight",
+      "instructions": [
+        {
+          "encoding": "55",
+          "text": "pushq\t%rbp"
+        },
+        {
+          "encoding": "4889e5",
+          "text": "movq\t%rsp, %rbp"
+        },
+        {
+          "encoding": "0fb607",
+          "text": "movzbl\t(%rdi), %eax"
+        },
+        {
+          "encoding": "0fb67701",
+          "text": "movzbl\t0x1(%rdi), %esi"
+        },
+        {
+          "encoding": "440fb64702",
+          "text": "movzbl\t0x2(%rdi), %r8d"
+        },
+        {
+          "encoding": "440fb64f04",
+          "text": "movzbl\t0x4(%rdi), %r9d"
+        },
+        {
+          "encoding": "440fb65705",
+          "text": "movzbl\t0x5(%rdi), %r10d"
+        },
+        {
+          "encoding": "440fb65f06",
+          "text": "movzbl\t0x6(%rdi), %r11d"
+        },
+        {
+          "encoding": "c4a1796e048a",
+          "text": "vmovd\t(%rdx,%r9,4), %xmm0"
+        },
+        {
+          "encoding": "c4a37922049201",
+          "text": "vpinsrd\t$0x1, (%rdx,%r10,4), %xmm0, %xmm0"
+        },
+        {
+          "encoding": "c4a37922049a02",
+          "text": "vpinsrd\t$0x2, (%rdx,%r11,4), %xmm0, %xmm0"
+        },
+        {
+          "encoding": "440fb64f07",
+          "text": "movzbl\t0x7(%rdi), %r9d"
+        },
+        {
+          "encoding": "c4a37922048a03",
+          "text": "vpinsrd\t$0x3, (%rdx,%r9,4), %xmm0, %xmm0"
+        },
+        {
+          "encoding": "c5f96e0c82",
+          "text": "vmovd\t(%rdx,%rax,4), %xmm1"
+        },
+        {
+          "encoding": "c4e371220cb201",
+          "text": "vpinsrd\t$0x1, (%rdx,%rsi,4), %xmm1, %xmm1"
+        },
+        {
+          "encoding": "c4a371220c8202",
+          "text": "vpinsrd\t$0x2, (%rdx,%r8,4), %xmm1, %xmm1"
+        },
+        {
+          "encoding": "0fb64703",
+          "text": "movzbl\t0x3(%rdi), %eax"
+        },
+        {
+          "encoding": "c4e371220c8203",
+          "text": "vpinsrd\t$0x3, (%rdx,%rax,4), %xmm1, %xmm1"
+        },
+        {
+          "encoding": "c4e37538c001",
+          "text": "vinserti128\t$0x1, %xmm0, %ymm1, %ymm0"
+        },
+        {
+          "encoding": "c4e27d0005644ff9ff",
+          "text": "vpshufb\t-0x6b09c(%rip), %ymm0, %ymm0 # 0x1020980 <__anon_68200+0x20>"
+        },
+        {
+          "encoding": "c4e37d39c101",
+          "text": "vextracti128\t$0x1, %ymm0, %xmm1"
+        },
+        {
+          "encoding": "c4e37902c108",
+          "text": "vpblendd\t$0x8, %xmm1, %xmm0, %xmm0 # xmm0 = xmm0[0,1,2],xmm1[3]"
+        },
+        {
+          "encoding": "c5fa7f01",
+          "text": "vmovdqu\t%xmm0, (%rcx)"
+        },
+        {
+          "encoding": "c5f9d64910",
+          "text": "vmovq\t%xmm1, 0x10(%rcx)"
+        },
+        {
+          "encoding": "5d",
+          "text": "popq\t%rbp"
+        },
+        {
+          "encoding": "c5f877",
+          "text": "vzeroupper"
+        },
+        {
+          "encoding": "c3",
+          "text": "retq"
+        }
+      ]
+    }
+  }
+}

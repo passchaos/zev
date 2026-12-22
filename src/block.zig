@@ -92,6 +92,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         /// Saturates each channel to a narrower integer U.
         /// Writes exactly N * channels elements at the start of dst.
         pub const storeInterleavedNarrowSat = interleaved.storeNarrowSat;
+        /// Writes the low 24 bits of each u32 in little-endian order.
+        /// Writes exactly 3 * N bytes at the start of dst.
+        pub const storeU24Le = interleaved.storeU24Le;
 
         pub fn rebind(comptime U: type) type {
             return Block(U, .{ .fixed = N });

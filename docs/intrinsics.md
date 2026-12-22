@@ -25,6 +25,7 @@
 | interleaveLow/High、deinterleaveEven/Odd | 按逻辑 lane 交织与反交织，支持单 lane | @shuffle |
 | loadInterleaved、storeInterleaved | 连续帧与 2/3/4/8 个通道向量互换；元素对齐、逐位保留；Full/Tail 的 offset 和 len 按帧计，尾部 fill 按通道提供 | 2/4/8 通道用 zip/unzip 网络，3 通道用静态 shuffle；128/64-bit NEON 向量用 LD2/3/4、ST2/3/4；尾部递归使用精确较窄块 |
 | storeInterleavedNarrowSat | 源 `Block` 的 2/3/4/8 个整数通道逐 lane 饱和到窄整数，再精确写入连续帧 | 复用 `narrowSat` 与交错写入。LLVM AVX2 将四个 8-lane `i32` 通道饱和并写成 32 字节 RGBA。[imx 消费证据](evidence/imx_avif_i420_store.md) |
+| storeU24Le | `Block(u32, width)` 将每个词的低 24 位按小端顺序写出，恰好写入 `3 * N` 字节 | 通用路径复用三通道字节交错写入。LLVM AVX2 的 8-lane 路径一次字节排列后写入 16+8 字节。[短行 PNG 对照](evidence/imx_png_gather_same_elf.md) |
 | tableLookup、tableLookup2 | `u8` 向量的运行时全宽查表；分别从一个表或 a 后接 b 的表取值，越界一律为零；索引类型与值向量相同 | NEON 用 TBL。x86 LLVM 用 SSSE3 PSHUFB、AVX2 跨块查找或 AVX-512 VBMI 全宽排列。未覆盖的目标、宽度和编译期求值用逐 lane 实现 |
 | compress、expand | 稳定压缩到低 lane，再按 mask 展开；保留 NaN payload 与符号零 | 逐 lane 可移植实现 |
 | compressStore、gather、scatter | 精确写入、失活 lane 不访问地址、重复下标按 lane 升序提交 | 逐 lane 可移植实现 |

@@ -1,0 +1,102 @@
+diff --git a/src/bench_png_zev_gather.zig b/src/bench_png_zev_gather.zig
+index 03bf9da2f..2f6096b6b 100644
+--- a/src/bench_png_zev_gather.zig
++++ b/src/bench_png_zev_gather.zig
+@@ -26 +26 @@ const Work = struct {
+-    inline fn expandRows(self: *Work, comptime expand: anytype) void {
++    inline fn expandRows(self: *Work, expand: gather.Expand) void {
+@@ -29 +29 @@ const Work = struct {
+-            expand(self.indices[offset..][0..self.width], &self.words, self.out[offset * 3 ..][0 .. self.width * 3]);
++            @call(.never_inline, expand, .{ self.indices[offset..][0..self.width], &self.words, self.out[offset * 3 ..][0 .. self.width * 3] });
+@@ -40,4 +40 @@ const Work = struct {
+-                if (comptime gather.enabled) {
+-                    if (gather.eligible(self.width)) return self.expandRows(gather.expand);
+-                }
+-                self.expandRows(rgb8.expandRgbWords);
++                self.expandRows(gather.kernel(self.width));
+@@ -93,0 +91 @@ pub fn main(init: std.process.Init) !void {
++    gather.mode = std.meta.stringToEnum(gather.Mode, args.next() orelse return error.MissingMode) orelse return error.BadMode;
+@@ -156 +154,2 @@ pub fn main(init: std.process.Init) !void {
+-        .use_gather = gather.enabled,
++        .use_gather = gather.mode == .gather or gather.mode == .fixed8,
++        .mode = gather.mode,
+diff --git a/src/codecs/png.zig b/src/codecs/png.zig
+index 672e2239e..d1913e79d 100644
+--- a/src/codecs/png.zig
++++ b/src/codecs/png.zig
+@@ -1768,4 +1768 @@ pub const PngDecoder = struct {
+-                    if (self.header.bit_depth == 8 and forward_gather.eligible(self.header.width)) {
+-                        try self.readRawSampleRows(allocator, limits, &context, expandIndexedRgbRowGather);
+-                        return true;
+-                    }
++                    if (self.header.bit_depth == 8) context.expansion = forward_gather.kernel(self.header.width);
+@@ -16860,0 +16858 @@ const IndexedRgbRowsContext = struct {
++    expansion: ?forward_gather.Expand = null,
+@@ -16864,8 +16861,0 @@ fn expandIndexedRgbRow(context: *IndexedRgbRowsContext, y: usize, row: []const u
+-    return expandIndexedRgbRowWith(false, context, y, row);
+-}
+-
+-fn expandIndexedRgbRowGather(context: *IndexedRgbRowsContext, y: usize, row: []const u8) ImageError!void {
+-    return expandIndexedRgbRowWith(true, context, y, row);
+-}
+-
+-inline fn expandIndexedRgbRowWith(comptime gather: bool, context: *IndexedRgbRowsContext, y: usize, row: []const u8) ImageError!void {
+@@ -16878,2 +16868,2 @@ inline fn expandIndexedRgbRowWith(comptime gather: bool, context: *IndexedRgbRow
+-        if (comptime gather) {
+-            forward_gather.expand(row[0..context.width], context.word_lookup, out);
++        if (context.expansion) |expand| {
++            @call(.never_inline, expand, .{ row[0..context.width], context.word_lookup, out });
+diff --git a/src/codecs/png/decode/indexed/zev_forward_gather_experiment.zig b/src/codecs/png/decode/indexed/zev_forward_gather_experiment.zig
+index 8bfc610b3..a9425021f 100644
+--- a/src/codecs/png/decode/indexed/zev_forward_gather_experiment.zig
++++ b/src/codecs/png/decode/indexed/zev_forward_gather_experiment.zig
+@@ -5,0 +6 @@ const zev = @import("zev");
++const rgb8 = @import("rgb8.zig");
+@@ -19,17 +20,27 @@ const Bytes8 = zev.Block(u8, .{ .fixed = 8 });
+-const Bytes16 = zev.Block(u8, .{ .fixed = 16 });
+-const Bytes32 = @Vector(32, u8);
+-
+-inline fn storeEight(words: Pixels.V, out: *[24]u8) void {
+-    const shuffle = @extern(*const fn (Bytes32, Bytes32) callconv(.c) Bytes32, .{
+-        .name = "llvm.x86.avx2.pshuf.b",
+-    });
+-    // The high lane keeps its first four RGB bytes at the end so they can
+-    // replace one dword of the low lane. Its remaining eight begin at byte 0.
+-    const fragments: [2]@Vector(4, u32) = @bitCast(shuffle(@bitCast(words), .{
+-        0, 1, 2, 4, 5,  6,  8,  9,  10,   12,   13,   14,   0x80, 0x80, 0x80, 0x80,
+-        5, 6, 8, 9, 10, 12, 13, 14, 0x80, 0x80, 0x80, 0x80, 0,    1,    2,    4,
+-    }));
+-    const first = @shuffle(u32, fragments[0], fragments[1], [4]i32{ 0, 1, 2, ~@as(i32, 3) });
+-    const last = @shuffle(u32, fragments[1], undefined, [2]i32{ 0, 1 });
+-    Bytes16.store(out, @bitCast(first));
+-    Bytes8.store(out[16..], @bitCast(last));
++pub const Mode = enum { word, gather, fixed8, scalar8 };
++pub var mode: Mode = .word;
++pub const Expand = *const fn ([]const u8, *const [256]u32, []u8) void;
++
++pub fn kernel(width: usize) Expand {
++    if (!eligible(width)) return rgb8.expandRgbWords;
++    return switch (mode) {
++        .word => rgb8.expandRgbWords,
++        .gather => expand,
++        .fixed8 => if (width == 8) fixedEight else expand,
++        .scalar8 => if (width == 8) scalarEight else expand,
++    };
++}
++
++noinline fn fixedEight(indices: []const u8, words: *const [256]u32, out: []u8) void {
++    std.debug.assert(indices.len == 8 and out.len == 24);
++    if (builtin.mode == .ReleaseSafe) audited_blocks += 1;
++    const index: @Vector(8, u32) = @intCast(Bytes8.load(indices));
++    Pixels.storeU24Le(out, Pixels.gatherAvx2(words, index, Pixels.Mask.splat(true), 0));
++}
++
++noinline fn scalarEight(indices: []const u8, words: *const [256]u32, out: []u8) void {
++    std.debug.assert(indices.len == 8 and out.len == 24);
++    const bytes: [8]u8 = indices[0..8].*;
++    var colors: [8]u32 = undefined;
++    inline for (&colors, bytes) |*color, index| color.* = words[index];
++    Pixels.storeU24Le(out, colors);
+@@ -46 +57 @@ pub fn expand(indices: []const u8, words: *const [256]u32, out: []u8) void {
+-        storeEight(colors, out[3 * offset ..][0..24]);
++        Pixels.storeU24Le(out[3 * offset ..][0..24], colors);
