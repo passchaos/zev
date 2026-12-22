@@ -9,7 +9,24 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  release-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare source candidate from the workflow commit
+        run: python tools/release_source.py --output zig-out/release-source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-source-candidate
+          path: zig-out/release-source/
+          if-no-files-found: error
+          overwrite: true
+
   test:
+    needs: release-source
     timeout-minutes: ${{ matrix.os == 'macos-latest' && 45 || 30 }}
     strategy:
       fail-fast: false
@@ -71,10 +88,14 @@ jobs:
       - name: Independent kernel package and mode checks
         timeout-minutes: 10
         run: zig build test-kernels-package --summary all -j1
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-source-candidate
+          path: zig-out/release-source
       - name: Fetched archive package and optimization withdrawal
         id: fetched_archive
         timeout-minutes: 10
-        run: python tools/report_ci.py -- zig build test-kernels-archive -j1 --summary all
+        run: python tools/report_ci.py -- python tools/check_archive_package.py --zig zig --repo . --candidate zig-out/release-source --output zig-out/archive-package.json
       - name: Install ISA decoder
         run: python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
       - name: Install LLVM instruction tools
@@ -486,7 +507,7 @@ jobs:
 
   release-evidence:
     runs-on: ubuntu-latest
-    needs: [test, thread-plan, sve, rvv-foundation, x86-hotplug-guest, rvv-guest]
+    needs: [release-source, test, thread-plan, sve, rvv-foundation, x86-hotplug-guest, rvv-guest]
     if: ${{ !cancelled() }}
     steps:
       - uses: actions/checkout@v4
@@ -499,10 +520,14 @@ jobs:
         with:
           pattern: release-evidence-*
           path: zig-out/release-receipts
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-source-candidate
+          path: zig-out/release-source
       - name: Verify same-commit execution and ISA evidence
         env:
           ZEV_RELEASE_NEEDS: ${{ toJSON(needs) }}
-        run: python tools/report_ci.py -- python tools/release_evidence.py verify --directory zig-out/release-receipts --output zig-out/release-evidence.json
+        run: python tools/report_ci.py -- python tools/release_evidence.py verify --directory zig-out/release-receipts --candidate zig-out/release-source --output zig-out/release-evidence.json
       - uses: actions/upload-artifact@v4
         with:
           name: verified-release-evidence
@@ -536,6 +561,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-source-candidate
+          path: zig-out/release-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release-evidence
+          path: zig-out
+      - name: Verify the tested source before release checks
+        run: python tools/report_ci.py -- python tools/release_evidence.py verify-source --candidate zig-out/release-source --evidence zig-out/release-evidence.json
       - name: Install current instruction decoder
         run: python -m pip install -r tools/requirements-audit.txt
       - name: Install LLVM instruction tools
