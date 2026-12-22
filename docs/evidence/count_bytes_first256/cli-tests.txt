@@ -1,0 +1,1 @@
+All 148 catalog names and 45 default conditions preserved. Arbitrary lengths, deduplication, empty records, the 8 MiB bank boundary and rejected inputs checked.

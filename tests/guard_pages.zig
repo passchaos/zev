@@ -60,7 +60,7 @@ test "countIf preserves byte counts across accumulation batches at protected pag
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const lanes = 32;
     const counter_limit = 255 * lanes;
-    const boundaries = [_]usize{ 128, 256, 384, 512, 640, 768, 896, 1024, counter_limit, counter_limit + lanes, 4 * counter_limit, 32 * 1024, 64 * 1024 + 37 };
+    const boundaries = [_]usize{ 128, 192, 256, 288, 320, 384, 512, 640, 768, 896, 1024, counter_limit, counter_limit + lanes, 4 * counter_limit, 32 * 1024, 64 * 1024 + 37 };
     const page = std.heap.pageSize();
     const live_len = std.mem.alignForward(usize, boundaries[boundaries.len - 1] + 1, page);
     const mapping = try std.posix.mmap(null, live_len + page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
@@ -80,8 +80,10 @@ test "countIf preserves byte counts across accumulation batches at protected pag
                     @memset(src, miss);
                     try expectCountIfBytes(T, src);
 
-                    // Give every byte of a complete medium batch the only matching value.
-                    if (len >= 384 and len < 1024 and len % (4 * lanes) == 0) {
+                    // A single match exposes overlapping or missing lanes at either page edge.
+                    const short_middle = len > 4 * lanes and len <= 10 * lanes;
+                    const full_batches = len >= 384 and len < 1024 and len % (4 * lanes) == 0;
+                    if (short_middle or full_batches) {
                         for (src) |*value| {
                             value.* = hit;
                             std.mem.doNotOptimizeAway(src.ptr);
