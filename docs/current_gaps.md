@@ -13,7 +13,7 @@
 | 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、线程零入口、在线集合与 fork 冷绑定已验证。`cd29896` 在原生 Linux x86/AArch64 及 RISC-V guest 的两个优化等级通过真实 probe I/O 迁移。x86 Linux guest 的两个优化等级验证 CPU 上下线、覆盖不完整与最终集合变化拒绝，以及同一 guest 中不同 vCPU ISA 时的共同能力，见 [x86_hotplug_guest.md](evidence/x86_hotplug_guest.md) | 这些拓扑行为已在虚拟机验证；裸机拓扑变化和完整平台矩阵仍缺证据。调用方改变许可、依赖的 VL 或执行域后须重新解析。 |
 | 同版本平台矩阵 | 历史 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV 专项各有执行证据 | 新线程矩阵和当前完整 native CI 尚未归档为全部成功。此前 macOS ReleaseFast 线程任务因未取得 Runner 取消，不算执行。需要对指定发布配置逐项关联源码、对象/最终产物、执行及 ISA。 |
 | 指令和链接配置 | x86/ARM、裁剪、ELF LTO 和 RISC-V guest 最终 ISA 已验证；后续解除其他 OS direct 构建被线程测试阻断，FreeBSD 内核 18/18 编译/链接通过 | RISC-V 裁剪/LTO及特殊控制流仍需负例；严格 x86 Debug 和 FreeBSD 默认 ReleaseSafe 消费程序的 TZCNT/BMI 审计已拒绝，Mach-O LTO 被 Zig 0.16 拒绝。未认证配置单列，见 [direct_other_os.md](evidence/direct_other_os.md)。 |
-| 发布门禁 | CI 分别执行核心、线程、SVE/RVV、真实负载与 ISA；release-gate 已纳入当前目标的线程行为、Host 负例、fork 与最终线程 ISA，保留核心/包/Wasm/count 检查 | SVE/RVV 外部执行结果仍需聚合；bench-gate 只复算冻结 count 决定。需要定义各平台发布所需证据，并拒绝漏项、旧提交或未运行报告；本批针对性检查不计为完整 release-gate 已通过。 |
+| 发布门禁 | CI 新增 19 项配置的 `release-evidence` 汇总，按同提交、同工作流、执行报告和实际产物摘要校验，标签及手动发布任务依赖该结果。[配置要求](evidence/release_evidence.md) | 新门禁的完整远端通过仍需实测归档；性能门禁当前复算冻结 count，CRC、lexical 等仍待独立复验。 |
 | 真实负载与性能 | count/lexical 有真实 Highway/Fearless 对照；CRC 有真实 Highway 对照；真实 FSE/Huffman 保留单版本负证据 | 冻结 Vort CRC、Hetu lexical 和更多部署分布的完整 Plan 复验仍为 not_run；实际消费工程集成与收益还未证明。补齐同契约对照、独立复验、冷启动/体积/构建预算及关键负载退化检查。ARM Linux/SVE/RVV 的 QEMU 不提供硬件吞吐证据。 |
 
 性能验收不要求每个候选胜出。冻结 count 的候选相对最佳合法对照加速比为 0.880，95% 区间 0.877–0.892，关键长度还出现超过 3% 的重复退化，因此保留基线是正确的准入决定。其他入口需要同样完成复验；普通 lexical native/Plan 在部分形状落后于 Fearless，不能将固定宽度局部收益解释为整体领先。

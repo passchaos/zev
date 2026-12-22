@@ -11,6 +11,7 @@ const VerifyError = error{
     InvalidTagName,
     GitCommandFailed,
     MissingReleaseTag,
+    ReleaseTagDoesNotPointToHead,
     SignedReleaseTagVerificationFailed,
 };
 
@@ -85,7 +86,7 @@ fn printUsage(writer: *std.Io.Writer) !void {
     try writer.print(
         \\usage: zev-check-signed-tag [tag] [--mode=require|diagnose]
         \\
-        \\Verifies that a release tag exists and that `git tag -v <tag>` succeeds.
+        \\Verifies that a release tag points to HEAD and that `git tag -v <tag>` succeeds.
         \\When no tag is provided, the tool checks the tag exactly pointing at HEAD.
         \\Use --mode=diagnose for local dry-runs before a signed tag exists.
         \\
@@ -130,6 +131,22 @@ fn verifySignedTag(
             return;
         }
         return VerifyError.MissingReleaseTag;
+    }
+
+    const commit_ref = try std.fmt.allocPrint(allocator, "{s}^{{commit}}", .{ref});
+    defer allocator.free(commit_ref);
+    var target = try runGit(allocator, io, &.{ "git", "rev-parse", "--verify", commit_ref });
+    defer freeRunResult(allocator, &target);
+    var head = try runGit(allocator, io, &.{ "git", "rev-parse", "--verify", "HEAD" });
+    defer freeRunResult(allocator, &head);
+    if (!exitedZero(head.term)) return VerifyError.GitCommandFailed;
+    if (!exitedZero(target.term) or !std.mem.eql(u8, target.stdout, head.stdout)) {
+        try stderr.print("release tag {s} does not point to the checked out commit\n", .{tag});
+        if (mode == .diagnose) {
+            try stdout.print("signed release tag diagnostic only: mismatched tag {s} was not enforced\n", .{tag});
+            return;
+        }
+        return VerifyError.ReleaseTagDoesNotPointToHead;
     }
 
     var verified = try runGit(allocator, io, &.{ "git", "tag", "-v", "--", tag });

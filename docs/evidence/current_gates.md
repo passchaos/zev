@@ -8,6 +8,8 @@
 
 后续 release-gate 已纳入当前目标存在的 test-thread-plan、Host 类型负例和 test-thread-fork；已支持的 Linux/macOS 最终 ISA 范围另纳入 test-thread-plan-audit。本批针对性生命周期/链接/ISA 检查不等于重新执行整个 release-gate；SVE/RVV 外部 guest 结果和剩余发布证据仍需聚合，见 [thread_fork.md](thread_fork.md)。
 
+CI 的 `release-evidence` 现要求原生、线程、SVE、RVV 和 x86 完整 guest 的 19 个同提交配置。每个配置核对真实产物与报告摘要，最终汇总校验同一工作流的完整覆盖。发布/标签任务依赖矩阵验证，其运行状态按提交单独记录。配置范围和各平台验证边界见 [release_evidence.md](release_evidence.md)。
+
 CI 的实际失败现已能够通过公开注释定位：046dd33 的 Linux 失败是缺少 llvm-objdump；36f57d7 已推进到裁剪文件审计，但 ELF 文件类型被节类型覆盖造成误判。Windows 静态库已经通过，标签 smoke 的未引用参数被 shell 拆成 `-Drelease-tag=v0 .1.0`。50888b2 修正这两项原因，具体证据与本机工具限制见 [ci_platform_fixes.md](ci_platform_fixes.md)。修正后的远端结果仍待确认。
 
 词向量真实库对照已归档，并由 `tools/check_lexical_evidence.py` 从原始记录复算。该证据覆盖正确性、独立消费程序 ISA 审计与合成形状性能；冻结真实 Hetu 分布复验仍为 not_run，因此没有进入默认策略准入，也不将它当成整个设计的完成证据。
