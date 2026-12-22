@@ -99,15 +99,42 @@ pub inline fn count(comptime T: type, src: []const T, comptime predicate: anytyp
 noinline fn countMedium(comptime D: type, src: []const D.T, comptime predicate: anytype) usize {
     const group = 4 * D.N;
     if (src.len <= 2 * group) {
-        var hits: usize = 0;
-        inline for (0..4) |i| hits += predicate(D, D.load(src[i * D.N ..])).count();
-        return hits + countLastGroup(D, src, group, predicate);
+        var misses: usize = 0;
+        inline for (0..4) |i| {
+            const mask = predicate(D, D.load(src[i * D.N ..]));
+            misses += @popCount(@as(u32, @bitCast(!mask.lanes)));
+        }
+        const rest = src.len - group;
+        if (rest == 1) return group - misses + @intFromBool(predicate(D, D.splat(src[group])).lanes[0]);
+        if (rest > 2 * D.N) {
+            inline for (0..2) |i| {
+                const mask = predicate(D, D.load(src[group + i * D.N ..]));
+                misses += @popCount(@as(u32, @bitCast(!mask.lanes)));
+            }
+        }
+        const lo: u32 = @bitCast(!predicate(D, D.load(src[src.len - 2 * D.N ..])).lanes);
+        const hi: u32 = @bitCast(!predicate(D, D.load(src[src.len - D.N ..])).lanes);
+        const last = @as(u64, hi) << 32 | lo;
+        return src.len - misses - @popCount(last >> @as(u6, @truncate(-%rest)));
     }
-    const offset = src.len / group * group;
-    // At this length all four chains combined still fit in each byte lane.
-    const sums = accumulateMisses(D, src[0..offset], predicate);
+    const lead = if (src.len >= 3 * group) -%@intFromPtr(src.ptr) & (D.N - 1) else 0;
+    var prefix: usize = 0;
+    if (lead != 0) {
+        const first_bits: u32 = @bitCast(predicate(D, D.load(src)).lanes);
+        prefix = @popCount(first_bits & ((@as(u32, 1) << @intCast(lead)) - 1));
+    }
+    const vectors = (src.len - lead - 1) / D.N;
+    const groups = vectors / 4;
+    const aligned = src[lead..];
+    var sums = accumulateMisses(D, aligned[0 .. groups * group], predicate);
+    inline for (0..3) |i| {
+        if (vectors % 4 > i) {
+            const mask = predicate(D, D.load(aligned[groups * group + i * D.N ..]));
+            sums[i] +%= @intFromBool(!mask.lanes);
+        }
+    }
     const lanes = (sums[0] + sums[1]) + (sums[2] + sums[3]);
-    const hits = offset - @as(usize, @intCast(@reduce(.Add, sumsOfEight(lanes))));
-    if (offset == src.len) return hits;
-    return hits + countLastGroup(D, src, offset, predicate);
+    const misses: usize = @intCast(@reduce(.Add, sumsOfEight(lanes)));
+    const last: u32 = @bitCast(predicate(D, D.load(src[src.len - D.N ..])).lanes);
+    return prefix + (vectors * D.N - misses) + @popCount(last >> @as(u5, @truncate(-%aligned.len)));
 }
