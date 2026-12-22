@@ -6,13 +6,13 @@ pub const Group = struct { dep: *std.Build.Dependency, module: *std.Build.Module
 /// Audit a post-link artifact using this compile step as its symbol companion.
 /// The auditor requires identical runtime sections before using companion symbols.
 pub const Options = struct { artifact: ?std.Build.LazyPath = null };
-const Config = struct { b: *std.Build, python: []const u8 };
+const Config = struct { b: *std.Build, python: []const u8, objdump: ?[]const u8 };
 var configs: std.ArrayList(Config) = .empty;
 
 fn python(b: *std.Build) []const u8 {
     for (configs.items) |config| if (config.b == b) return config.python;
     const command = b.option([]const u8, "audit-python", "Python with tools/requirements-audit.txt installed") orelse "python3";
-    configs.append(b.allocator, .{ .b = b, .python = command }) catch @panic("OOM");
+    configs.append(b.allocator, .{ .b = b, .python = command, .objdump = b.option([]const u8, "audit-objdump", "LLVM objdump used for final ISA audit") }) catch @panic("OOM");
     return command;
 }
 
@@ -64,6 +64,7 @@ pub fn addGroupsWithOptions(b: *std.Build, artifact: *std.Build.Step.Compile, gr
     }
     const metadata = std.json.Stringify.valueAlloc(b.allocator, .{
         .schema = "zev.audit/2",
+        .zig = b.graph.zig_exe,
         .arch = @tagName(target.result.cpu.arch),
         .os = @tagName(target.result.os.tag),
         .baseline_features = featureNames(b, target.result, false),
@@ -78,7 +79,10 @@ pub fn addGroupsWithOptions(b: *std.Build, artifact: *std.Build.Step.Compile, gr
     const files = b.addWriteFiles();
     const run = b.addSystemCommand(&.{python(b)});
     run.addFileArg(dep.path("tools/audit_instructions.py"));
-    for ([_][]const u8{ "disassembly.py", "elf_tables.py", "sections.py", "x86.py", "arm.py", "__init__.py" }) |name| run.addFileInput(dep.path(b.fmt("tools/isa_audit/{s}", .{name})));
+    for ([_][]const u8{ "disassembly.py", "elf_tables.py", "sections.py", "x86.py", "arm.py", "riscv.py", "riscv_flow.py", "__init__.py" }) |name| run.addFileInput(dep.path(b.fmt("tools/isa_audit/{s}", .{name})));
+    for (configs.items) |config| if (config.b == b) {
+        if (config.objdump) |objdump| run.addArgs(&.{ "--objdump", objdump });
+    };
     run.addArgs(&.{"--manifest"});
     run.addFileArg(files.add("audit_manifest.json", metadata));
     run.addArg("--artifact");

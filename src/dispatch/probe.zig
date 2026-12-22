@@ -14,7 +14,7 @@ fn seal(e: m.Evidence) u64 {
     var hash = std.hash.Wyhash.init(@intFromPtr(&witness));
     for (e.yes.ints) |word| hash.update(std.mem.asBytes(&word));
     for (e.known.ints) |word| hash.update(std.mem.asBytes(&word));
-    const fields = [_]u64{ @intFromEnum(e.arch), @intFromEnum(e.os), @intFromEnum(e.abi), @intFromEnum(e.xsave), @intFromEnum(e.avx), @intFromEnum(e.avx512), @intFromEnum(e.sve), e.sve_vector_bytes orelse 0, @intFromEnum(e.scope), @intFromEnum(e.source), @intFromBool(e.failure != null), if (e.failure) |failure| @intFromEnum(failure.stage) else 0, if (e.failure) |failure| @intFromEnum(failure.reason) else 0 };
+    const fields = [_]u64{ @intFromEnum(e.arch), @intFromEnum(e.os), @intFromEnum(e.abi), @intFromEnum(e.xsave), @intFromEnum(e.avx), @intFromEnum(e.avx512), @intFromEnum(e.sve), e.sve_vector_bytes orelse 0, @intFromEnum(e.rvv), @intFromBool(e.rvv_control != null), e.rvv_control orelse 0, @intFromEnum(e.scope), @intFromEnum(e.source), @intFromBool(e.failure != null), if (e.failure) |failure| @intFromEnum(failure.stage) else 0, if (e.failure) |failure| @intFromEnum(failure.reason) else 0 };
     hash.update(std.mem.asBytes(&fields));
     return hash.final();
 }
@@ -39,7 +39,7 @@ pub fn inspectThread(host: ThreadHost) error{ InvalidHost, WrongThread }!m.Evide
 
 pub fn probeThread(io: std.Io) ThreadHost {
     var owner = thread.capture();
-    var evidence = probe(io)._evidence;
+    var evidence = if (comptime builtin.cpu.arch == .riscv64 and builtin.os.tag == .linux) riscvThread(io) else probe(io)._evidence;
     if (owner.checkCold()) |_| {
         if (evidence.scope == .process) evidence.scope = .thread;
     } else |_| {
@@ -49,9 +49,28 @@ pub fn probeThread(io: std.Io) ThreadHost {
         evidence.scope = .unknown;
         evidence.sve = .unknown;
         evidence.sve_vector_bytes = null;
+        evidence.rvv = .unknown;
+        evidence.rvv_control = null;
         evidence.failure = .{ .stage = .thread_scope, .reason = .scope_changed };
     }
     return .{ ._evidence = evidence, ._owner = owner, ._seal = threadSeal(evidence, owner) };
+}
+
+fn riscvThread(io: std.Io) m.Evidence {
+    const observed = @import("rvv_state.zig").probe(io);
+    var e: m.Evidence = .{ .arch = builtin.cpu.arch, .os = builtin.os.tag, .abi = builtin.abi, .yes = builtin.cpu.features, .known = builtin.cpu.features, .scope = .thread, .rvv = observed.permission };
+    const vector = @import("rvv_features.zig").standard;
+    if (observed.isa != .unknown) e.known.addFeatureSet(vector);
+    if (observed.isa == .yes) e.yes.addFeatureSet(vector) else e.yes.removeFeatureSet(vector);
+    e.yes.addFeatureSet(builtin.cpu.features);
+    if (observed.control) |control| e.rvv_control = @as(u8, @intFromEnum(control.current)) | (@as(u8, @intFromEnum(control.next)) << 2) | (if (control.inherit) @as(u8, 16) else 0);
+    e.source = switch (observed.isa_source) {
+        .hwprobe => .hwprobe,
+        .hwcap => .hwcap,
+        .unknown => .baseline,
+    };
+    e.failure = if (observed.isa == .unknown) observed.hwprobe_failure orelse observed.auxv_failure else observed.state_failure orelse observed.auxv_failure;
+    return e;
 }
 
 fn sysctlTruth(property: [:0]const u8) m.Truth {

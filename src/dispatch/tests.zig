@@ -234,6 +234,22 @@ test "RVV hardware queries reject unknown keys and stale ELF negatives" {
     try std.testing.expectEqual(m.Truth.yes, rvv.usableIsa(.yes, .no));
 }
 
+test "RVV thread candidates require independent ISA and current permission" {
+    const features = @import("rvv_features.zig").standard;
+    const candidate_rvv: m.Candidate = .{ .profile = .riscv_v, .arch = .riscv64, .os = .linux, .abi = .musl, .need = features, .need_rvv = true, .scope = .thread };
+    var current: m.Evidence = .{ .arch = .riscv64, .os = .linux, .abi = .musl, .yes = features, .known = features, .scope = .thread, .rvv_control = 2 | 4 | 16 };
+    try std.testing.expectEqual(m.Reason.probe_unknown, m.eligible(candidate_rvv, current, .{}));
+    current.rvv = .no;
+    try std.testing.expectEqual(m.Reason.os_state_missing, m.eligible(candidate_rvv, current, .{}));
+    current.rvv = .yes;
+    try std.testing.expectEqual(m.Reason.eligible, m.eligible(candidate_rvv, current, .{}));
+    current.yes.removeFeature(@intFromEnum(std.Target.riscv.Feature.v));
+    try std.testing.expectEqual(m.Reason.isa_missing, m.eligible(candidate_rvv, current, .{}));
+    current.yes = features;
+    current.scope = .process;
+    try std.testing.expectEqual(m.Reason.scope_mismatch, m.eligible(candidate_rvv, current, .{}));
+}
+
 test "explain writes precise probe failure stage without changing the selected entry" {
     const Explanation = @import("diagnostic.zig").Explanation(1);
     const report: Explanation = .{ .kernel = "test", .mode = .runtime, .target = "x86_64-linux-musl", .length = 9, .manifest_id = "test", .compiled = .{ .base, .x86_v3 }, .reasons = .{.probe_unknown}, .selected = .base, .probe_source = "baseline", .probe_failure = .{ .stage = .cpuinfo, .reason = .incomplete_data } };
@@ -371,6 +387,12 @@ test "real thread hosts seal owner and scope without promoting synthetic facts" 
     try std.testing.expectError(error.InvalidHost, probe.inspectThread(edited));
     edited = real;
     edited._evidence.scope = if (real._evidence.scope == .thread) .process else .thread;
+    try std.testing.expectError(error.InvalidHost, probe.inspectThread(edited));
+    edited = real;
+    edited._evidence.rvv = if (real._evidence.rvv == .yes) .no else .yes;
+    try std.testing.expectError(error.InvalidHost, probe.inspectThread(edited));
+    edited = real;
+    edited._evidence.rvv_control = if (real._evidence.rvv_control == null) 2 else null;
     try std.testing.expectError(error.InvalidHost, probe.inspectThread(edited));
     try real._owner.check();
 }

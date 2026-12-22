@@ -1,4 +1,5 @@
 const std = @import("std");
+const kernels = @import("kernels.zig");
 
 pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
     const vector_target = b.resolveTargetQuery(.{ .cpu_arch = .riscv64, .os_tag = .linux, .abi = .musl, .cpu_model = .baseline, .cpu_features_add = std.Target.riscv.featureSet(&.{.v}) });
@@ -12,16 +13,22 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
     const install = b.addInstallFile(object.getEmittedBin(), "lib/zev-rvv-intrinsics.o");
     b.step("rvv-intrinsics-artifact", "Install actual-VL RVV count and VLEN CSR scalar ABI object").dependOn(&install.step);
     const baseline = b.resolveTargetQuery(.{ .cpu_arch = .riscv64, .os_tag = .linux, .abi = .musl, .cpu_model = .baseline });
+    const dep = b.allocator.create(std.Build.Dependency) catch @panic("OOM");
+    dep.* = .{ .builder = b };
+    const runtime = kernels.addKernels(b, dep, .{ .name = "rvv-guest-runtime", .source = b.path("tests/rvv/runtime_kernels.zig"), .target = baseline, .optimize = optimize, .scope = .thread, .observe_calls = true, .object_backend = .llvm }, .{
+        .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 0, .cases = .{.{ .profile = .riscv_v, .entry = "countStartsRvv" }} },
+        .vectorBytes = .{ .signature = fn () usize, .cases = .{.{ .profile = .riscv_v, .entry = "vectorBytesRvv" }} },
+    });
     const guest = b.addExecutable(.{ .name = "zev-rvv-guest", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/rvv/guest.zig"),
         .target = baseline,
         .optimize = optimize,
         .link_libc = true,
-        .imports = &.{.{ .name = "rvv_state", .module = b.createModule(.{ .root_source_file = b.path("src/dispatch/rvv_state.zig"), .target = baseline, .optimize = optimize }) }},
+        .imports = &.{ .{ .name = "dispatch", .module = runtime.import_table.get("dispatch").? }, .{ .name = "rvv_plan", .module = runtime } },
     }), .use_llvm = true });
-    guest.root_module.addObject(object);
     guest.lto = .none;
     b.step("rvv-guest-artifact", "Install full Linux guest RVV differential and permission-transition checks").dependOn(&b.addInstallArtifact(guest, .{}).step);
+    b.step("rvv-guest-audit", "Audit generated RVV objects and the final Linux baseline boundary").dependOn(&kernels.auditKernels(b, guest, runtime).step);
     const state = b.addExecutable(.{ .name = "zev-rvv-state", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/rvv/state.zig"),
         .target = baseline,

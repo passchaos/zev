@@ -1,0 +1,44 @@
+{
+  "schema": "zev.rvv-runtime-validation/1",
+  "toolchain": "stock Zig 0.16.0",
+  "host": "aarch64-macos",
+  "checks": [
+    {
+      "name": "real RVV ThreadHost, generated guest and final ISA",
+      "optimize": [
+        "ReleaseSafe",
+        "ReleaseFast"
+      ],
+      "steps_per_optimize": 20,
+      "dispatch_tests": 31,
+      "status": "passed"
+    },
+    {
+      "name": "actual RVV baseline low report rejection",
+      "status": "passed"
+    },
+    {
+      "name": "RISC-V transfer graph",
+      "tests": 5,
+      "status": "passed"
+    },
+    {
+      "name": "RVV opcode and CSR",
+      "tests": 6,
+      "status": "passed"
+    },
+    {
+      "name": "existing instruction audit and bounds",
+      "tests": 27,
+      "status": "passed"
+    },
+    {
+      "name": "thread/process behavior and hot-path final CFG/ISA",
+      "steps": 68,
+      "status": "passed"
+    }
+  ],
+  "generated_plan_guest_execution": "pending_ci",
+  "hardware_performance": "not_measured",
+  "default_promotion": false
+}
