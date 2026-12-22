@@ -22,6 +22,8 @@
 
 参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。仍有实际成本差距：32/64-byte 全宽查表、compress/expand、gather/scatter 当前包含逐 lane 实现，某些 64-bit 高位乘法也可能逐 lane 展开。专用替换须保持精确语义，并提供真实调用方、逐档差分、ISA 与收益证据；函数存在不等于硬件加速。
 
+本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。它覆盖本机布局消费的收益，不证明其他 CPU、RGB/立体声吞吐或完整工程集成；通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据。新增 CI 步骤尚待本提交的远端执行报告。
+
 SVE2、Windows runtime/PE 最终 ISA、其他 OS 的 RVV 和依赖固定 VL 的专用计划属于继续扩展的能力。设计 §5.2 明确首版保留固定宽度、其他目标先用 direct；这些能力不能被列为首版缺失功能，也不能提前标为已支持。自动热插拔/亲和性监控不属于当前 API 的保证。
 
 ## 推进顺序

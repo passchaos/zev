@@ -1,0 +1,135 @@
+{
+  "schema": "zev.interleaved-codegen/1",
+  "status": "passed",
+  "os": "linux",
+  "artifact_sha256": "6146b6c20f9f9accf9c743d326010f8b97d6243fc279cc5cf26494788199ee07",
+  "kernels": {
+    "zev_layout_u8_8_2": {
+      "instructions": 9,
+      "arrangement": "8b",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u8_8_3": {
+      "instructions": 9,
+      "arrangement": "8b",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u8_8_4": {
+      "instructions": 9,
+      "arrangement": "8b",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u8_16_2": {
+      "instructions": 9,
+      "arrangement": "16b",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u8_16_3": {
+      "instructions": 9,
+      "arrangement": "16b",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u8_16_4": {
+      "instructions": 9,
+      "arrangement": "16b",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u16_8_2": {
+      "instructions": 9,
+      "arrangement": "4h",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u16_8_3": {
+      "instructions": 9,
+      "arrangement": "4h",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u16_8_4": {
+      "instructions": 9,
+      "arrangement": "4h",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u16_16_2": {
+      "instructions": 9,
+      "arrangement": "8h",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u16_16_3": {
+      "instructions": 9,
+      "arrangement": "8h",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u16_16_4": {
+      "instructions": 9,
+      "arrangement": "8h",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u32_8_2": {
+      "instructions": 9,
+      "arrangement": "2s",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u32_8_3": {
+      "instructions": 9,
+      "arrangement": "2s",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u32_8_4": {
+      "instructions": 9,
+      "arrangement": "2s",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u32_16_2": {
+      "instructions": 9,
+      "arrangement": "4s",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u32_16_3": {
+      "instructions": 9,
+      "arrangement": "4s",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u32_16_4": {
+      "instructions": 9,
+      "arrangement": "4s",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u64_16_2": {
+      "instructions": 9,
+      "arrangement": "2d",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u64_16_3": {
+      "instructions": 9,
+      "arrangement": "2d",
+      "load": 1,
+      "store": 1
+    },
+    "zev_layout_u64_16_4": {
+      "instructions": 9,
+      "arrangement": "2d",
+      "load": 1,
+      "store": 1
+    }
+  },
+  "scope": "21 exported final layout kernels use only baseline AArch64 plus NEON; no runtime Plan or throughput claim"
+}

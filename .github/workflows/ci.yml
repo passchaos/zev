@@ -34,6 +34,11 @@ jobs:
         run: python tools/report_ci.py -- zig build test-intrinsics -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
       - name: Native extended intrinsics and slice consumers
         run: python tools/report_ci.py -- zig build test-ops-extension test-intrinsics-examples -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
+      - name: Exact interleaved layouts and consumer kernels
+        run: python tools/report_ci.py -- zig build test-interleaved test-interleaved-examples test-interleaved-negative test-interleaved-evidence -Dcpu=native -Doptimize=ReleaseSafe -j1 --summary all
+      - name: Final NEON structure instruction arrangements
+        if: runner.os == 'macOS'
+        run: python tools/report_ci.py -- zig build test-interleaved-codegen test-interleaved-codegen-run -Doptimize=ReleaseSafe -Dinterleaved-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump -j1 --summary all
       - name: Kernel generation and dispatch contracts
         timeout-minutes: 10
         run: zig build test-kernels test-dispatch test-kernels-negative test-kernels-import-graph-negative -Doptimize=ReleaseSafe --summary all -j1
@@ -124,6 +129,12 @@ jobs:
           zig build test-kernels-compile -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
           zig build test-kernels-compile -Dtarget=aarch64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
           python tools/report_ci.py -- zig build test-kernels-compile -Dtarget=x86_64-freebsd -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
+      - name: Cross-target exact layout compilation
+        if: runner.os == 'Linux'
+        run: |
+          python tools/report_ci.py -- zig build test-interleaved-compile test-interleaved-examples-compile -Dtarget=x86_64-linux-musl -Dcpu=x86_64_v3 -Doptimize=ReleaseSafe -j1 --summary all
+          python tools/report_ci.py -- zig build test-interleaved-compile test-interleaved-examples-compile test-interleaved-codegen -Dtarget=aarch64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
+          python tools/report_ci.py -- zig build test-interleaved-compile test-interleaved-examples-compile -Dtarget=wasm32-wasi -Dcpu=baseline+simd128 -Doptimize=ReleaseSafe -j1 --summary all
       - name: Install Wasmtime
         if: runner.os == 'Linux'
         run: |

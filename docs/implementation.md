@@ -107,6 +107,8 @@ Linux 线程冷绑定已修正原版 Zig 0.16 的缓存 TID 在 fork 后被继�
 
 `jxl_simd` 仅作为真实图像负载的参考，优先吸收布局/访存融合、小块转置网络、逻辑宽度与 ISA 分离、准备式查表和显式格式转换；保持 Zev 的通用定位与数值契约，不以其接口清单作为实现目标。源码判断与具体落点见 [jxl_simd_reference.md](jxl_simd_reference.md)。
 
+结合 Highway/Fearless 的交错访存和宽度选择，已实现 2/3/4/8 通道的精确布局接口、静态 zip/unzip/shuffle 网络及 NEON 128/64-bit LD/ST 结构指令。RGB/立体声消费交错接口，纯 RGBA 交换通过实测选择预加载四向量的静态排列；逐进程区间、被淘汰候选、保护页和最终指令证据见 [interleaved.md](evidence/interleaved.md)。本批针对性验证不替代完整发布矩阵或冻结负载校准。
+
 实现已核对 [Fearless SIMD](https://github.com/linebender/fearless_simd/tree/a0fac979d4c859921e0b337496445494cc1167a6) 的核心接口、档位选择、能力 token、可选 `#[simd]` 和数值契约。它已有专用 intrinsics 后端与系统测试；其固定宽度归约确定性不意味着 native 宽度变化时结果相同。Zev 继续采用普通 Zig 内核、独立目标对象及逐入口长度策略，借鉴其明确数值契约与逐后端验证方式。已有计数和词向量的同契约对照：当前普通 lexical native/Plan 在中等规模落后于 Fearless，fixed8 在部分形状有收益；不宣称 Zev 整体快于它，不据合成输入提升默认策略。
 
 原型代码移到 `bench/prototype.zig`，历史实验与负证据保留。新包不导出原型 API；原型基准只通过显式目标构建，避免进入日常核心验证。

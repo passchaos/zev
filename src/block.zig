@@ -86,6 +86,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         pub const roundTiesEven = numeric_ops.roundTiesEven;
         pub const intToFloat = numeric_ops.intToFloat;
         pub const floatToIntSat = numeric_ops.floatToIntSat;
+        const interleaved = @import("interleaved.zig").Of(Self);
+        pub const loadInterleaved = interleaved.load;
+        pub const storeInterleaved = interleaved.store;
 
         pub fn rebind(comptime U: type) type {
             return Block(U, .{ .fixed = N });
@@ -141,6 +144,15 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             pub inline fn store(self: Full, dst: []T, value: V) void {
                 Self.store(dst[self.offset..], value);
             }
+
+            /// offset is a frame index; src contains packed channel elements.
+            pub inline fn loadInterleaved(self: Full, comptime channels: usize, src: []const T) [channels]V {
+                return interleaved.loadFull(channels, src, self.offset);
+            }
+
+            pub inline fn storeInterleaved(self: Full, comptime channels: usize, dst: []T, values: [channels]V) void {
+                interleaved.storeFull(channels, dst, self.offset, values);
+            }
         };
 
         pub const Tail = struct {
@@ -160,6 +172,15 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
                 std.debug.assert(self.len > 0 and self.len < N);
                 const values: [N]T = value;
                 @memcpy(dst[self.offset..][0..self.len], values[0..self.len]);
+            }
+
+            /// Fill is per channel; inactive lanes never read packed elements.
+            pub inline fn loadInterleavedOr(self: Tail, comptime channels: usize, src: []const T, fill: [channels]T) [channels]V {
+                return interleaved.loadTailOr(channels, src, self.offset, self.len, fill);
+            }
+
+            pub inline fn storeInterleaved(self: Tail, comptime channels: usize, dst: []T, values: [channels]V) void {
+                interleaved.storeTail(channels, dst, self.offset, self.len, values);
             }
 
             pub inline fn active(self: Tail) Mask {

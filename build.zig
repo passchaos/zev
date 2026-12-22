@@ -129,6 +129,8 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     test_step.dependOn(&b.top_level_steps.get("test-intrinsics-negative").?.step);
     test_step.dependOn(&b.top_level_steps.get("test-intrinsics-examples").?.step);
     test_step.dependOn(&b.top_level_steps.get("test-ops-extension-negative").?.step);
+    test_step.dependOn(&b.top_level_steps.get("test-interleaved-examples").?.step);
+    test_step.dependOn(&b.top_level_steps.get("test-interleaved-negative").?.step);
 
     const wasm = @import("src/build/wasm_tests.zig").add(b, optimize);
     const wasm_compile_step = wasm.compile;
@@ -453,6 +455,11 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     release_gate_step.dependOn(tag_check_step);
     release_gate_step.dependOn(current_performance_gate);
     release_gate_step.dependOn(wasm.run);
+    release_gate_step.dependOn(&b.top_level_steps.get("test-interleaved-evidence").?.step);
+    if (target.result.cpu.arch == .aarch64 and (target.result.os.tag == .linux or target.result.os.tag == .macos)) {
+        release_gate_step.dependOn(&b.top_level_steps.get("test-interleaved-codegen").?.step);
+        release_gate_step.dependOn(&b.top_level_steps.get("test-interleaved-codegen-run").?.step);
+    }
     release_gate_step.dependOn(&b.top_level_steps.get("test-proof").?.step);
     release_gate_step.dependOn(&b.top_level_steps.get("test-proof-cross").?.step);
     for ([_][]const u8{ "test-kernels", "test-scalar-abi", "test-dispatch", "test-kernels-negative", "test-kernels-import-graph-negative", "test-kernels-package", "test-kernels-archive", "test-kernels-static", "test-kernels-static-negative", "test-workloads", "test-workloads-memory" }) |name|

@@ -10,6 +10,8 @@
 
 额外原语与直接 ISA 接口见 [intrinsics 说明](docs/intrinsics.md)。可移植层包含位计数、移位/旋转、宽化、饱和、运行时字节查表、高位乘法、平均值、ties-to-even 舍入与饱和数值转换；直接层包含 x86 PCLMULQDQ/PSHUFB/SSE2 整数操作，以及 AArch64 PMULL、CRC、UDOT/SDOT、TBL。普通切片消费示例见 [examples/intrinsics.zig](examples/intrinsics.zig)。
 
+`Block` 还提供 2/3/4/8 通道的精确交错访存，完整块与尾部都无需 padding；NEON 目标使用 128/64-bit LD2/3/4、ST2/3/4。RGB、RGBA 与平面立体声示例见 [examples/interleaved.zig](examples/interleaved.zig)，真实 Highway/Fearless 性能比较与实现取舍见 [布局证据](docs/evidence/interleaved.md)。
+
 Linux AArch64 还提供 `intrinsics.sve.countStarts` 与独立的 `arm_sve` 候选，按执行线程实际有效的 lane 处理切片。HWCAP、OS 状态与探测时的线程 VL 分别记录，默认策略仍保留基线；构建、执行与性能证据见 [SVE 说明](docs/evidence/sve.md)。
 
 RISC-V 的 `intrinsics.rvv.countStarts/vectorBytes` 已有实际 lane 原语和完整 Linux guest 执行证据。Linux 的 `riscv_v` 仅在 `.scope = .thread` 编入，ELF 初始状态、HWPROBE 硬件能力与当前线程许可分别建模；真实 ThreadHost/runtime 与最终 ISA 已接入，新生成 Plan 在两个优化等级、多 VLEN/无 V 和真实许可转换下的 131,328 输入执行通过，见 [RVV runtime](docs/evidence/rvv_runtime.md)。

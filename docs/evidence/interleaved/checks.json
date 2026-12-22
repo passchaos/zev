@@ -1,0 +1,229 @@
+[
+  {
+    "name": "native-Debug",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved",
+      "test-interleaved-examples",
+      "test-interleaved-negative",
+      "-Doptimize=Debug",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 19/19 steps succeeded; 11/11 tests passed\ntest-interleaved success\n+- run test zev-interleaved-tests 7 pass (7 total) 445ms MaxRSS:8M\n   +- compile test zev-interleaved-tests Debug native success 6s MaxRSS:960M\ntest-interleaved-examples success\n+- run test zev-interleaved-consumers 4 pass (4 total) 402ms MaxRSS:3M\n   +- compile test zev-interleaved-consumers Debug native success 1s MaxRSS:318M\ntest-interleaved-negative success\n+- compile obj interleaved-negative-0 Debug x86_64-linux-musl success 279ms MaxRSS:84M\n|  +- options cached\n+- compile obj interleaved-negative-1 Debug aarch64-linux-musl success 716ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-2 Debug aarch64-linux-musl success 302ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-3 Debug aarch64-linux-musl success 303ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-4 Debug aarch64-linux-musl success 278ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-5 Debug aarch64-linux-musl success 475ms MaxRSS:116M\n   +- options cached\n\n"
+  },
+  {
+    "name": "native-ReleaseSafe",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved",
+      "test-interleaved-examples",
+      "test-interleaved-negative",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 19/19 steps succeeded; 11/11 tests passed\ntest-interleaved success\n+- run test zev-interleaved-tests 7 pass (7 total) 377ms MaxRSS:2M\n   +- compile test zev-interleaved-tests ReleaseSafe native success 16s MaxRSS:734M\ntest-interleaved-examples success\n+- run test zev-interleaved-consumers 4 pass (4 total) 376ms MaxRSS:1M\n   +- compile test zev-interleaved-consumers ReleaseSafe native success 5s MaxRSS:367M\ntest-interleaved-negative success\n+- compile obj interleaved-negative-0 ReleaseSafe x86_64-linux-musl success 283ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-1 ReleaseSafe aarch64-linux-musl success 255ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-2 ReleaseSafe aarch64-linux-musl success 283ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-3 ReleaseSafe aarch64-linux-musl success 264ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-4 ReleaseSafe aarch64-linux-musl success 246ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-5 ReleaseSafe aarch64-linux-musl success 445ms MaxRSS:112M\n   +- options cached\n\n"
+  },
+  {
+    "name": "native-ReleaseFast",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved",
+      "test-interleaved-examples",
+      "test-interleaved-negative",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 19/19 steps succeeded; 11/11 tests passed\ntest-interleaved success\n+- run test zev-interleaved-tests 7 pass (7 total) 375ms MaxRSS:2M\n   +- compile test zev-interleaved-tests ReleaseFast native success 9s MaxRSS:665M\ntest-interleaved-examples success\n+- run test zev-interleaved-consumers 4 pass (4 total) 372ms MaxRSS:1M\n   +- compile test zev-interleaved-consumers ReleaseFast native success 4s MaxRSS:344M\ntest-interleaved-negative success\n+- compile obj interleaved-negative-0 ReleaseFast x86_64-linux-musl success 283ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-1 ReleaseFast aarch64-linux-musl success 257ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-2 ReleaseFast aarch64-linux-musl success 245ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-3 ReleaseFast aarch64-linux-musl success 256ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-4 ReleaseFast aarch64-linux-musl success 257ms MaxRSS:85M\n|  +- options cached\n+- compile obj interleaved-negative-5 ReleaseFast aarch64-linux-musl success 282ms MaxRSS:86M\n   +- options cached\n\n"
+  },
+  {
+    "name": "x86_64-linux-musl-baseline",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved-compile",
+      "test-interleaved-examples-compile",
+      "-Dtarget=x86_64-linux-musl",
+      "-Dcpu=baseline",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 4/4 steps succeeded\ntest-interleaved-compile success\n+- compile test zev-interleaved-tests ReleaseSafe x86_64-linux-musl success 19s MaxRSS:811M\ntest-interleaved-examples-compile success\n+- compile test zev-interleaved-consumers ReleaseSafe x86_64-linux-musl success 7s MaxRSS:387M\n\n"
+  },
+  {
+    "name": "x86_64-linux-musl-x86_64_v3",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved-compile",
+      "test-interleaved-examples-compile",
+      "-Dtarget=x86_64-linux-musl",
+      "-Dcpu=x86_64_v3",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 4/4 steps succeeded\ntest-interleaved-compile success\n+- compile test zev-interleaved-tests ReleaseSafe x86_64-linux-musl success 19s MaxRSS:735M\ntest-interleaved-examples-compile success\n+- compile test zev-interleaved-consumers ReleaseSafe x86_64-linux-musl success 7s MaxRSS:389M\n\n"
+  },
+  {
+    "name": "aarch64-linux-musl-baseline",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved-compile",
+      "test-interleaved-examples-compile",
+      "-Dtarget=aarch64-linux-musl",
+      "-Dcpu=baseline",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 4/4 steps succeeded\ntest-interleaved-compile success\n+- compile test zev-interleaved-tests ReleaseSafe aarch64-linux-musl success 18s MaxRSS:774M\ntest-interleaved-examples-compile success\n+- compile test zev-interleaved-consumers ReleaseSafe aarch64-linux-musl success 6s MaxRSS:419M\n\n"
+  },
+  {
+    "name": "aarch64-linux-musl-baseline-neon",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved-compile",
+      "test-interleaved-examples-compile",
+      "-Dtarget=aarch64-linux-musl",
+      "-Dcpu=baseline-neon",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 4/4 steps succeeded\ntest-interleaved-compile success\n+- compile test zev-interleaved-tests ReleaseSafe aarch64-linux-musl success 20s MaxRSS:824M\ntest-interleaved-examples-compile success\n+- compile test zev-interleaved-consumers ReleaseSafe aarch64-linux-musl success 8s MaxRSS:421M\n\n"
+  },
+  {
+    "name": "riscv64-linux-musl-baseline",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved-compile",
+      "test-interleaved-examples-compile",
+      "-Dtarget=riscv64-linux-musl",
+      "-Dcpu=baseline",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 4/4 steps succeeded\ntest-interleaved-compile success\n+- compile test zev-interleaved-tests ReleaseSafe riscv64-linux-musl success 19s MaxRSS:602M\ntest-interleaved-examples-compile success\n+- compile test zev-interleaved-consumers ReleaseSafe riscv64-linux-musl success 8s MaxRSS:351M\n\n"
+  },
+  {
+    "name": "wasm32-wasi-baseline",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved-compile",
+      "test-interleaved-examples-compile",
+      "-Dtarget=wasm32-wasi",
+      "-Dcpu=baseline",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 4/4 steps succeeded\ntest-interleaved-compile success\n+- compile test zev-interleaved-tests ReleaseSafe wasm32-wasi success 7s MaxRSS:370M\ntest-interleaved-examples-compile success\n+- compile test zev-interleaved-consumers ReleaseSafe wasm32-wasi success 1s MaxRSS:186M\n\n"
+  },
+  {
+    "name": "wasm32-wasi-baseline+simd128",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved-compile",
+      "test-interleaved-examples-compile",
+      "-Dtarget=wasm32-wasi",
+      "-Dcpu=baseline+simd128",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 4/4 steps succeeded\ntest-interleaved-compile success\n+- compile test zev-interleaved-tests ReleaseSafe wasm32-wasi success 7s MaxRSS:409M\ntest-interleaved-examples-compile success\n+- compile test zev-interleaved-consumers ReleaseSafe wasm32-wasi success 1s MaxRSS:204M\n\n"
+  },
+  {
+    "name": "arm-linux-codegen",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "interleaved-codegen-report",
+      "-Dtarget=aarch64-linux-musl",
+      "-Dcpu=baseline",
+      "-Doptimize=ReleaseSafe",
+      "-Dinterleaved-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+      "--prefix",
+      "/tmp/zev-interleaved-validation/arm-linux",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "Build Summary: 4/4 steps succeeded\ninterleaved-codegen-report success\n+- install generated to interleaved_codegen.json success\n   +- run python3 (interleaved_codegen.json) success 920ms\n      +- compile exe zev-interleaved-codegen ReleaseSafe aarch64-linux-musl success 6s MaxRSS:344M\n\n"
+  },
+  {
+    "name": "final-native-audits",
+    "argv": [
+      "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+      "build",
+      "test-interleaved-codegen",
+      "test-interleaved-codegen-run",
+      "test-interleaved-evidence",
+      "-Doptimize=ReleaseSafe",
+      "-Dinterleaved-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump",
+      "-j1",
+      "--summary",
+      "all",
+      "--cache-dir",
+      "/tmp/zev-layout-cache"
+    ],
+    "exit_code": 0,
+    "output": "interleaved evidence status=passed processes=5 samples=6600 candidate_archives=8\nBuild Summary: 7/7 steps succeeded\ntest-interleaved-codegen success\n+- run python3 (interleaved_codegen.json) success 1s\n   +- compile exe zev-interleaved-codegen ReleaseSafe native cached 387ms MaxRSS:31M\ntest-interleaved-codegen-run success\n+- run exe zev-interleaved-codegen success 8ms\n   +- compile exe zev-interleaved-codegen ReleaseSafe native (reused)\ntest-interleaved-evidence success\n+- run python3 success 736ms\n\n"
+  }
+]

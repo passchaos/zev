@@ -1,5 +1,9 @@
 const std = @import("std");
 const builtin = @import("builtin");
+pub const loadInterleaved128 = @import("aarch64_memory.zig").loadInterleaved128;
+pub const storeInterleaved128 = @import("aarch64_memory.zig").storeInterleaved128;
+pub const loadInterleaved64 = @import("aarch64_memory.zig").loadInterleaved64;
+pub const storeInterleaved64 = @import("aarch64_memory.zig").storeInterleaved64;
 
 /// One TBL, selecting from sixteen bytes; every index >= 16 produces zero.
 pub inline fn tableLookup(table: @Vector(16, u8), indices: @Vector(16, u8)) @Vector(16, u8) {

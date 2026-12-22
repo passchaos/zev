@@ -1,6 +1,7 @@
 const std = @import("std");
 
 pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    @import("interleaved_tests.zig").add(b, zev_mod, target, optimize);
     const extension = b.addTest(.{ .name = "zev-ops-extension-tests", .root_module = zev_mod, .filters = &.{"extended "} });
     b.step("test-ops-extension", "Verify extended portable integer, lookup and numeric semantics").dependOn(&b.addRunArtifact(extension).step);
     b.step("test-ops-extension-compile", "Compile extended portable operations without executing foreign code").dependOn(&extension.step);

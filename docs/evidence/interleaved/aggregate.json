@@ -1,0 +1,170 @@
+{
+  "scope": "median of five process medians; per-process 95 percent intervals remain in summary.json",
+  "lengths": {
+    "0": {
+      "median_ns": {
+        "zig_auto": 0.93969,
+        "zev": 1.1854149999999999,
+        "interleaved": 1.171145,
+        "packed_tail": 1.865935,
+        "highway": 0.9510425,
+        "fearless": 1.16719
+      },
+      "paired_process_medians": {
+        "highway": 0.8067883782842654,
+        "fearless": 0.8332234008203612,
+        "interleaved": 0.8322571549182886
+      }
+    },
+    "4": {
+      "median_ns": {
+        "zig_auto": 0.9425,
+        "zev": 1.171875,
+        "interleaved": 1.1902075,
+        "packed_tail": 1.6520825000000001,
+        "highway": 1.174375,
+        "fearless": 1.179375
+      },
+      "paired_process_medians": {
+        "highway": 0.9997313745896859,
+        "fearless": 0.9996683121375194,
+        "interleaved": 1.0043955256333272
+      }
+    },
+    "60": {
+      "median_ns": {
+        "zig_auto": 7.228259781131536,
+        "zev": 2.5799942779486447,
+        "interleaved": 2.1347400042915385,
+        "packed_tail": 5.677347829196767,
+        "highway": 3.7393033402474787,
+        "fearless": 8.353894571203776
+      },
+      "paired_process_medians": {
+        "highway": 1.496250594743598,
+        "fearless": 3.3325368983635717,
+        "interleaved": 0.828714235667293
+      }
+    },
+    "64": {
+      "median_ns": {
+        "zig_auto": 7.7946929931640625,
+        "zev": 1.4209823608398438,
+        "interleaved": 1.653350830078125,
+        "packed_tail": 2.3657455444335938,
+        "highway": 1.4136581420898438,
+        "fearless": 1.8854141235351562
+      },
+      "paired_process_medians": {
+        "highway": 0.9977486484733009,
+        "fearless": 1.3314405030544694,
+        "interleaved": 1.1656158461555215
+      }
+    },
+    "68": {
+      "median_ns": {
+        "zig_auto": 8.45999513618677,
+        "zev": 1.411178664072633,
+        "interleaved": 1.880333981841764,
+        "packed_tail": 2.583219844357977,
+        "highway": 1.876621271076524,
+        "fearless": 2.3488164721141374
+      },
+      "paired_process_medians": {
+        "highway": 1.3329313449508635,
+        "fearless": 1.6670659663463139,
+        "interleaved": 1.3331759048754417
+      }
+    },
+    "252": {
+      "median_ns": {
+        "zig_auto": 30.00204277817832,
+        "zev": 3.5973624128815187,
+        "interleaved": 4.721431146359048,
+        "packed_tail": 7.336217255467435,
+        "highway": 5.842946407113674,
+        "fearless": 11.07504205719779
+      },
+      "paired_process_medians": {
+        "highway": 1.6156089006572532,
+        "fearless": 3.1177541527216124,
+        "interleaved": 1.3174257552050803
+      }
+    },
+    "256": {
+      "median_ns": {
+        "zig_auto": 30.31414794921875,
+        "zev": 3.758758544921875,
+        "interleaved": 4.474639892578125,
+        "packed_tail": 5.18670654296875,
+        "highway": 4.24578857421875,
+        "fearless": 5.418121337890625
+      },
+      "paired_process_medians": {
+        "highway": 1.1261103434662456,
+        "fearless": 1.4365609213565627,
+        "interleaved": 1.1865528188593726
+      }
+    },
+    "260": {
+      "median_ns": {
+        "zig_auto": 30.91742607401897,
+        "zev": 3.3682660715392725,
+        "interleaved": 4.719174260740189,
+        "packed_tail": 5.426910916868142,
+        "highway": 4.726923315355527,
+        "fearless": 5.891854193788358
+      },
+      "paired_process_medians": {
+        "highway": 1.4086176502993133,
+        "fearless": 1.7603680385866154,
+        "interleaved": 1.4047152479704201
+      }
+    },
+    "4096": {
+      "median_ns": {
+        "zig_auto": 490.1123046875,
+        "zev": 56.17333984375,
+        "interleaved": 67.6474609375,
+        "packed_tail": 67.8310546875,
+        "highway": 64.08740234375,
+        "fearless": 75.8662109375
+      },
+      "paired_process_medians": {
+        "highway": 1.1501097183233933,
+        "fearless": 1.3595939322822486,
+        "interleaved": 1.2156848842770231
+      }
+    },
+    "65536": {
+      "median_ns": {
+        "zig_auto": 8000.0,
+        "zev": 1143.5546875,
+        "interleaved": 1223.9609375,
+        "packed_tail": 1249.015625,
+        "highway": 1201.5,
+        "fearless": 1283.859375
+      },
+      "paired_process_medians": {
+        "highway": 1.0800495217766026,
+        "fearless": 1.1363235448557896,
+        "interleaved": 1.0734176053340654
+      }
+    },
+    "1048576": {
+      "median_ns": {
+        "zig_auto": 127942.625,
+        "zev": 17239.5,
+        "interleaved": 17854.0,
+        "packed_tail": 17823.0,
+        "highway": 17698.0,
+        "fearless": 19427.125
+      },
+      "paired_process_medians": {
+        "highway": 1.0226759351502557,
+        "fearless": 1.123529090333899,
+        "interleaved": 1.0297577066092831
+      }
+    }
+  }
+}
