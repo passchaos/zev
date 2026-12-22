@@ -16,6 +16,7 @@ pub fn Explanation(comptime n: usize) type {
         selected: m.Profile,
         observed: ?m.Profile = null,
         probe_source: []const u8,
+        probe_failure: ?m.ProbeFailure = null,
         backend: []const u8 = "unknown",
         zig_version: []const u8 = @import("builtin").zig_version_string,
 
@@ -50,6 +51,7 @@ pub fn Explanation(comptime n: usize) type {
                 .selected = self.selected,
                 .observed = self.observed,
                 .probe_source = self.probe_source,
+                .probe_failure = self.probe_failure,
                 .backend = self.backend,
                 .zig_version = self.zig_version,
             }, .{}, writer);

@@ -1,0 +1,107 @@
+{
+  "schema": "zev.hotpath-ci/1",
+  "run_id": 50951486524,
+  "head": "3da7d18cb1076f793f31dc81ad683fb14439a5eb",
+  "url": "https://github.com/passchaos/zev/actions/runs/50951486524",
+  "jobs": [
+    {
+      "platform": "linux",
+      "job_id": 157291696522,
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Release Plan hot paths without counters",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21,
+          "started_at": "2026-12-22T02:17:46Z",
+          "completed_at": "2026-12-22T02:18:03Z"
+        },
+        {
+          "name": "x86 self-hosted release Plan hot paths",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22,
+          "started_at": "2026-12-22T02:18:03Z",
+          "completed_at": "2026-12-22T02:18:49Z"
+        },
+        {
+          "name": "Linux AArch64 release Plan hot paths",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 43,
+          "started_at": "2026-12-22T02:24:54Z",
+          "completed_at": "2026-12-22T02:25:17Z"
+        }
+      ],
+      "annotations": [
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/3da7d18cb1076f793f31dc81ad683fb14439a5eb/.github",
+          "start_line": 89,
+          "start_column": null,
+          "end_line": 89,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "hotpath pointer=arm_i8mm length=arm_i8mm boundaries=3 inputs=558 id=48f3347ce9df0d94f0c9c6c77e28856170a2d9c7cad1dfa14ae1f37ff0ffdb50",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/3da7d18cb1076f793f31dc81ad683fb14439a5eb/.github",
+          "start_line": 94,
+          "start_column": null,
+          "end_line": 94,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "hotpath pointer=x86_v3 length=x86_v4 boundaries=4 inputs=558 id=0c6c570346b7e26ec9e4fd42d8dbc81deb6c35ba8e2755fb1069dc67222a043f",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/3da7d18cb1076f793f31dc81ad683fb14439a5eb/.github",
+          "start_line": 94,
+          "start_column": null,
+          "end_line": 94,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "hotpath pointer=x86_v3 length=x86_v4 boundaries=4 inputs=558 id=0c6c570346b7e26ec9e4fd42d8dbc81deb6c35ba8e2755fb1069dc67222a043f",
+          "raw_details": ""
+        }
+      ]
+    },
+    {
+      "platform": "macos",
+      "job_id": 157291695992,
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Release Plan hot paths without counters",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21,
+          "started_at": "2026-12-22T02:19:05Z",
+          "completed_at": "2026-12-22T02:19:21Z"
+        }
+      ],
+      "annotations": [
+        {
+          "path": ".github",
+          "blob_href": "https://github.com/passchaos/zev/blob/3da7d18cb1076f793f31dc81ad683fb14439a5eb/.github",
+          "start_line": 81,
+          "start_column": null,
+          "end_line": 81,
+          "end_column": null,
+          "annotation_level": "notice",
+          "title": "Zev workload execution",
+          "message": "hotpath pointer=base length=base boundaries=2 inputs=558 id=c9510b36e81a3aefe0a23b95dbc247b97f7c333ba4f804db8d6dbdf5dfd139d7",
+          "raw_details": ""
+        }
+      ]
+    }
+  ],
+  "scope": "actual uninstrumented release dispatch execution and complete CFG/ISA steps; Windows static ownership regression is tracked separately"
+}

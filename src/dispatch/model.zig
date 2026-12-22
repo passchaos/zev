@@ -8,6 +8,10 @@ pub const Truth = enum { unknown, no, yes };
 pub const Scope = enum { unknown, process, thread };
 pub const Pick = enum { planned, available };
 pub const Reason = enum { eligible, not_built, isa_missing, os_state_missing, probe_unknown, scope_mismatch, disabled, below_required_length, below_preferred_length, unplanned, lower_priority };
+pub const ProbeFailure = struct {
+    stage: enum { platform, cpuid, online_before, cpuinfo, online_after, auxv, sysctl },
+    reason: enum { unsupported_platform, open_failed, read_failed, invalid_data, incomplete_data, scope_changed, capability_unknown },
+};
 
 /// Plain facts for the pure selector. This type carries no executable addresses.
 pub const Evidence = struct {
@@ -21,6 +25,7 @@ pub const Evidence = struct {
     avx512: Truth = .unknown,
     scope: Scope = .unknown,
     source: enum { baseline, cpuid_cpuinfo, hwcap, sysctl } = .baseline,
+    failure: ?ProbeFailure = null,
 };
 
 pub const Candidate = struct {
@@ -54,7 +59,8 @@ pub fn eligible(candidate: Candidate, host: Evidence, policy: Policy) Reason {
     // Thread-local facts cannot authorize a Plan shared across a process.
     // Thread candidates may additionally depend on thread vector state, which
     // a process snapshot does not establish. Unknown scopes authorize neither.
-    if (candidate.scope == .unknown or host.scope != candidate.scope) return .scope_mismatch;
+    if (candidate.scope == .unknown) return .scope_mismatch;
+    if (host.scope != candidate.scope) return if (host.scope == .unknown and host.failure != null) .probe_unknown else .scope_mismatch;
     if (!subset(candidate.need, host.known)) return .probe_unknown;
     if (!subset(candidate.need, host.yes)) return .isa_missing;
     if ((candidate.need_xsave and host.xsave == .unknown) or (candidate.need_avx and host.avx == .unknown) or

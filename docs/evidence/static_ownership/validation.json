@@ -1,0 +1,37 @@
+{
+  "schema": "zev.static-ownership-validation/1",
+  "before_commit": "3da7d18",
+  "ci_run": 50951486524,
+  "windows_failure_annotations": [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/3da7d18cb1076f793f31dc81ad683fb14439a5eb/.github",
+      "start_line": 78,
+      "start_column": null,
+      "end_line": 78,
+      "end_column": null,
+      "annotation_level": "failure",
+      "title": "",
+      "message": "Process completed with exit code 1.",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/3da7d18cb1076f793f31dc81ad683fb14439a5eb/.github",
+      "start_line": 66,
+      "start_column": null,
+      "end_line": 66,
+      "end_column": null,
+      "annotation_level": "failure",
+      "title": "Zev validation failure",
+      "message": "  File \"D:\\a\\zev\\zev\\tools\\check_static_collision.py\", line 12, in <module>\n    raise RuntimeError(\"expected static kernel namespace collision\\n\" + output[-6000:])\nRuntimeError: expected static kernel namespace collision\n\ntest-kernels-static-negative\n+- run python3 failure\nerror: process exited with error code 1\nfailed command: python3 tools/check_static_collision.py --zig \"D:\\\\a\\\\_temp\\\\03be7e61-a9cb-41d6-94c5-368ae72d3a16\\\\zig-x86_64-windows-0.16.0\\\\zig.exe\"\n      +- compile lib zev-kernel-lib-b ReleaseSafe native-native (+6 more reused dependencies)\ntest-kernels-static-negative transitive failure\nerror: the following build command failed with exit code 1:\n.zig-cache\\o\\5a68fe4473ea90adf79dcb26ecece947\\build.exe D:\\a\\_temp\\03be7e61-a9cb-41d6-94c5-368ae72d3a16\\zig-x86_64-windows-0.16.0\\zig.exe D:\\a\\_temp\\03be7e61-a9cb-41d6-94c5-368ae72d3a16\\zig-x86_64-windows-0.16.0\\lib D:\\a\\zev\\zev .zig-cache .zig-cache --seed 0xcdb3fd -Zf5b1fd072e61a9f9 test-kernels-static test-kernels-static-negative -Doptimize=ReleaseSafe -j1 --summary all",
+      "raw_details": ""
+    }
+  ],
+  "before_local": "duplicate namespaces incorrectly linked: 16/16 steps succeeded",
+  "after_local": "duplicate namespace rejected with zev_instance_abi1_a9feb19eb5377a30c9654fb4 defined in both static library roots",
+  "distinct_windows_namespaces": "passed: 23/23 compile/link steps",
+  "native": "passed: static consumers, namespace negative, hot-path CFG and final ISA",
+  "target_execution": "not_run: updated Windows guard pending CI",
+  "source_sha256": "07569bf5f381ae1e667fbe30c19ce4ac6fc622480a09d64735605bc75f2cc3af"
+}

@@ -46,7 +46,10 @@ pub noinline fn readXcr0IfEnabled() u64 {
 
 pub fn probe(io: std.Io, host: *m.Evidence) void {
     const max = cpuid(0).eax;
-    if (max < 1) return;
+    if (max < 1) {
+        host.failure = .{ .stage = .cpuid, .reason = .capability_unknown };
+        return;
+    }
     const one = cpuid(1);
     const seven = if (max >= 7) cpuid(7) else Leaf{ .eax = 0, .ebx = 0, .ecx = 0, .edx = 0 };
     const extended = if (cpuid(0x80000000).eax >= 0x80000001) cpuid(0x80000001) else Leaf{ .eax = 0, .ebx = 0, .ecx = 0, .edx = 0 };
@@ -76,30 +79,60 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
     // CPUID observes the current CPU. Require every online CPU's flags and a
     // stable online set around the read, without changing affinity or state.
     var before_buffer: [4096]u8 = undefined;
-    const before = readOnline(io, &before_buffer) catch return;
-    const file = std.Io.Dir.cwd().openFile(io, "/proc/cpuinfo", .{}) catch return;
+    const before = readOnline(io, &before_buffer) catch |err| {
+        host.failure = .{ .stage = .online_before, .reason = onlineFailure(err) };
+        return;
+    };
+    const file = std.Io.Dir.cwd().openFile(io, "/proc/cpuinfo", .{}) catch {
+        host.failure = .{ .stage = .cpuinfo, .reason = .open_failed };
+        return;
+    };
     defer file.close(io);
     var buffer: [16 * 1024]u8 = undefined;
     var reader = file.reader(io, &buffer);
     var common = host.yes;
-    const cpu_count = cpuinfo.intersectCpuFlags(&reader.interface, &common, before) catch return;
-    if (cpu_count == 0) return;
+    const cpu_count = cpuinfo.intersectCpuFlags(&reader.interface, &common, before) catch |err| {
+        host.failure = .{ .stage = .cpuinfo, .reason = switch (err) {
+            error.ReadFailed => .read_failed,
+            error.IncompleteCpuSnapshot, error.StreamTooLong => .incomplete_data,
+            else => .invalid_data,
+        } };
+        return;
+    };
+    if (cpu_count == 0) {
+        host.failure = .{ .stage = .cpuinfo, .reason = .incomplete_data };
+        return;
+    }
     var after_buffer: [4096]u8 = undefined;
-    const after = readOnline(io, &after_buffer) catch return;
-    if (!std.mem.eql(u8, before, after)) return;
+    const after = readOnline(io, &after_buffer) catch |err| {
+        host.failure = .{ .stage = .online_after, .reason = onlineFailure(err) };
+        return;
+    };
+    if (!std.mem.eql(u8, before, after)) {
+        host.failure = .{ .stage = .online_after, .reason = .scope_changed };
+        return;
+    }
     host.yes = common;
     host.scope = .process;
     host.source = .cpuid_cpuinfo;
 }
 
-fn readOnline(io: std.Io, buffer: []u8) ![]const u8 {
-    const file = try std.Io.Dir.cwd().openFile(io, "/sys/devices/system/cpu/online", .{});
+fn readOnline(io: std.Io, buffer: []u8) error{ OpenFailed, ReadFailed, IncompleteInput }![]const u8 {
+    const file = std.Io.Dir.cwd().openFile(io, "/sys/devices/system/cpu/online", .{}) catch return error.OpenFailed;
     defer file.close(io);
     var scratch: [128]u8 = undefined;
     var reader = file.reader(io, &scratch);
-    const n = try reader.interface.readSliceShort(buffer);
-    if (n == buffer.len) return error.StreamTooLong;
+    const n = reader.interface.readSliceShort(buffer) catch return error.ReadFailed;
+    if (n == buffer.len) return error.IncompleteInput;
     const result = std.mem.trim(u8, buffer[0..n], " \t\r\n");
-    if (result.len == 0) return error.IncompleteCpuSnapshot;
+    if (result.len == 0) return error.IncompleteInput;
     return result;
+}
+
+fn onlineFailure(err: error{ OpenFailed, ReadFailed, IncompleteInput }) @FieldType(m.ProbeFailure, "reason") {
+    return switch (err) {
+        error.OpenFailed => .open_failed,
+        error.ReadFailed => .read_failed,
+        error.IncompleteInput => .incomplete_data,
+    };
 }

@@ -240,7 +240,7 @@ fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, target: []c
             out.print("for (candidates_{d}, 0..) |c, j| {{ if (chosen == j) selected = c.profile; if (reasons[j] == .eligible) {{ if (len < c.requires_len) {{ reasons[j] = .below_required_length; }} else if (self.policy.require.{s} == null and self.policy.pick == .planned and len < (c.prefer_from orelse 0)) {{ reasons[j] = .below_preferred_length; }} else if (chosen != j) {{ reasons[j] = .lower_priority; }} }} }}\n", .{ index, text.identifier(out.b, entry.name) });
             out.print("return .{{ .kernel = {s}, .mode = .runtime, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{ .base,", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
             for (entry.cases.items) |c| out.print(".{s},", .{@tagName(c.profile)});
-            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .build_id = build_id, .backend = backendFor(selected) };\n");
+            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .probe_failure = self.host.failure, .build_id = build_id, .backend = backendFor(selected) };\n");
         } else {
             out.print("_ = self; return .{{ .kernel = {s}, .mode = .direct, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{.base}}, .reasons = .{{}}, .selected = .base, .probe_source = \"baseline\", .build_id = build_id, .backend = backendFor(.base) }};\n", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
         }
@@ -325,6 +325,11 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
     source.print("pub const manifest_id = {s};\n", .{text.quoted(b, manifest_id)});
     source.add("const stamp = @import(\"build_stamp\"); pub const object_ids = stamp.object_ids;\n");
     source.print("pub const build_id = @extern(*const [64]u8, .{{ .name = {s} }})[0..];\n", .{text.quoted(b, b.fmt("zev_build_id_{s}", .{instance[0..24]}))});
+    // Each embedding compilation owns a strong definition. A shared data-only
+    // archive member can otherwise satisfy two identical static namespaces once
+    // without causing the required duplicate-instance link failure.
+    source.add("fn instanceIdentity() callconv(.c) *const [64]u8 { return @ptrCast(build_id.ptr); }\n");
+    source.print("comptime {{ @export(&instanceIdentity, .{{ .name = {s}, .linkage = .strong }}); }}\n", .{text.quoted(b, b.fmt("zev_instance_abi1_{s}", .{instance[0..24]}))});
     const generated = b.addWriteFiles();
     const plan_path = generated.add(b.fmt("{s}/plan.zig", .{instance[0..24]}), source.slice());
     const impl = makeImpl(b, dep, options, options.target, true);
