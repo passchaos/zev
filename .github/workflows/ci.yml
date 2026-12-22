@@ -411,6 +411,7 @@ jobs:
         run: |
           python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
           python tools/report_ci.py -- python tools/test_riscv_flow.py
+          python tools/report_ci.py -- python tools/test_riscv_linked_flow.py --output zig-out/rvv-guest/linked-flow.json
           python tools/report_ci.py -- zig build rvv-guest-artifact rvv-guest-audit rvv-intrinsics-audit -Doptimize=${{ matrix.optimize }} -Drvv-objdump=llvm-objdump -Daudit-objdump=llvm-objdump -Daudit-python=python -j1 --summary all
       - name: Prepare deterministic guest initramfs
         run: python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --artifact zig-out/bin/zev-rvv-guest --output zig-out/rvv-guest/initramfs.gz

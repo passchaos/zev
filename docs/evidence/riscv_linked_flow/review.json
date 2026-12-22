@@ -1,0 +1,159 @@
+{
+  "schema": "zev.riscv-flow-reaudit/1",
+  "scope": "re-audit of binaries from the local RVV strip/LTO boot evidence",
+  "old_execution_reports": "../rvv_strip_lto/reports.json.gz",
+  "raw_sha256": "13f3881c4b7f67e07f8de836851f2f93723d4e4b7662312ab5cf572e0739ae5b",
+  "archive_sha256": "395c8b6d2dd0198a71574e39f896cc19a13c28be2dce9ebd5bf120c8ec1f9f23",
+  "results": [
+    {
+      "configuration": "ReleaseSafe",
+      "case": "rvv-full-stripped-isa",
+      "artifact_sha256": "9ebd2e7c0ab0a4e06d64ead33b38ed1ee697eb9ef05147ef3d98b661055a36bc",
+      "symbol_companion_sha256": "daa49e13eecf45950d65cf3eec754a7ffa8b119f04725168dbe10f4224db4033",
+      "previous_audit_functions": {
+        "base": 624,
+        "riscv_v": 204
+      },
+      "current_audit_functions": {
+        "base": 624,
+        "riscv_v": 327
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseSafe",
+      "case": "rvv-guest-isa",
+      "artifact_sha256": "5c91facd3027193c8710939159dde6924e883d859e1e16a5d9e2697f6167ea93",
+      "symbol_companion_sha256": null,
+      "previous_audit_functions": {
+        "base": 936,
+        "riscv_v": 217
+      },
+      "current_audit_functions": {
+        "base": 936,
+        "riscv_v": 678
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseSafe",
+      "case": "rvv-migration-isa",
+      "artifact_sha256": "cf44af692532bbdc7352af676b9eef877f21e5208cc81babfb32435e4e90a7ac",
+      "symbol_companion_sha256": null,
+      "previous_audit_functions": {
+        "base": 934,
+        "riscv_v": 56
+      },
+      "current_audit_functions": {
+        "base": 934,
+        "riscv_v": 639
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseSafe",
+      "case": "rvv-none-stripped-isa",
+      "artifact_sha256": "b5865c506a28f595bb807e3a956b548d4b0a3fc824a8cc8288bf28b4e115aaf9",
+      "symbol_companion_sha256": "5c91facd3027193c8710939159dde6924e883d859e1e16a5d9e2697f6167ea93",
+      "previous_audit_functions": {
+        "base": 936,
+        "riscv_v": 217
+      },
+      "current_audit_functions": {
+        "base": 936,
+        "riscv_v": 678
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseSafe",
+      "case": "rvv-thin-stripped-isa",
+      "artifact_sha256": "c3d5a191bd77c68b0139edf86f312d39ee57039dfde51dabd1f6418fb173b42d",
+      "symbol_companion_sha256": "f2d11ceb9b9cd4250f2276c14073a4b93a53f73f668c8c56384eb8208e310324",
+      "previous_audit_functions": {
+        "base": 652,
+        "riscv_v": 205
+      },
+      "current_audit_functions": {
+        "base": 652,
+        "riscv_v": 331
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseFast",
+      "case": "rvv-full-stripped-isa",
+      "artifact_sha256": "cfeca8f65b3c76f9c695ca5117097ca51aae82dc0ecd891427e1f0b837dbe38a",
+      "symbol_companion_sha256": "4ff93111c8446f6d65b1cc07112de974996b4967105815b372bc355722beacf9",
+      "previous_audit_functions": {
+        "base": 477,
+        "riscv_v": 3
+      },
+      "current_audit_functions": {
+        "base": 477,
+        "riscv_v": 3
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseFast",
+      "case": "rvv-guest-isa",
+      "artifact_sha256": "7676e78d76d95283aef478d581a17de7b7db132bbef46501f5c88ca464b46f51",
+      "symbol_companion_sha256": null,
+      "previous_audit_functions": {
+        "base": 791,
+        "riscv_v": 3
+      },
+      "current_audit_functions": {
+        "base": 791,
+        "riscv_v": 3
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseFast",
+      "case": "rvv-migration-isa",
+      "artifact_sha256": "37edde91085f2fb43fb8e25bf1b3ffe03c24b3d810ad3003df3e50dcd7a64dbf",
+      "symbol_companion_sha256": null,
+      "previous_audit_functions": {
+        "base": 681,
+        "riscv_v": 23
+      },
+      "current_audit_functions": {
+        "base": 681,
+        "riscv_v": 119
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseFast",
+      "case": "rvv-none-stripped-isa",
+      "artifact_sha256": "fa9baf2f9818ef0d2eed811bb8e06a7fc56df69b111662e4109b1789e8634333",
+      "symbol_companion_sha256": "7676e78d76d95283aef478d581a17de7b7db132bbef46501f5c88ca464b46f51",
+      "previous_audit_functions": {
+        "base": 791,
+        "riscv_v": 3
+      },
+      "current_audit_functions": {
+        "base": 791,
+        "riscv_v": 3
+      },
+      "status": "passed"
+    },
+    {
+      "configuration": "ReleaseFast",
+      "case": "rvv-thin-stripped-isa",
+      "artifact_sha256": "312d7d215caf26576d30f8ed384212e0428c63da24971eb0b57db6e7798a0cc6",
+      "symbol_companion_sha256": "a2e9a3bb48913e753ade7bad61847584cc828a14fe73f6b46dd5fbcc8e43c1be",
+      "previous_audit_functions": {
+        "base": 509,
+        "riscv_v": 3
+      },
+      "current_audit_functions": {
+        "base": 509,
+        "riscv_v": 3
+      },
+      "status": "passed"
+    }
+  ]
+}

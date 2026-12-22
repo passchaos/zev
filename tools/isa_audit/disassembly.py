@@ -169,13 +169,11 @@ def parse_disassembly(output, table, relocatable=False, images=None):
     return functions
 
 
-def edges(functions, architecture):
-    graph = {address: set() for address in functions}
+def edges(functions, architecture, *, abi_entries=()):
     if architecture == "riscv64":
-        from .riscv_flow import targets
-        for address, function in functions.items():
-            graph[address].update(callee for callee in targets(function) if callee in functions and callee != address)
-        return graph
+        from . import riscv_flow
+        return riscv_flow.edges(functions, abi_entries)[1]
+    graph = {address: set() for address in functions}
     for address, function in functions.items():
         for instruction in function.instructions:
             mnemonic = instruction.text.split()[0]

@@ -1,0 +1,53 @@
+{
+  "schema": "zev.riscv-linked-flow/1",
+  "status": "passed",
+  "cases": [
+    {
+      "case": "baseline_interior",
+      "artifact_sha256": "0acc60a28638803153d018c820f56bc6519b31cb7649fc5e1d7ef336a5bae0c2",
+      "result": "passed"
+    },
+    {
+      "case": "rvv_helper_interior",
+      "artifact_sha256": "7e29b333229526b5eb2402a0e7189130c2478a9daa068c77d5feaa27f74cc20b",
+      "result": "rejected",
+      "diagnostic": "base: encoded RVV instruction requires vector state"
+    },
+    {
+      "case": "rvv_materialized_helper_interior",
+      "artifact_sha256": "1cc55290034cbb42b254571c58310efd57086e2c22260c94c5bd9d95bbd0db57",
+      "result": "rejected",
+      "diagnostic": "base: encoded RVV instruction requires vector state"
+    },
+    {
+      "case": "rvv_abi_interior",
+      "artifact_sha256": "23d5c8d62e1b1730bbfee95048019f43193b227ab85832c75f31b78d58025348",
+      "result": "rejected",
+      "diagnostic": "RISC-V transfer at 0x1001198 targets the interior of an ABI entry at 0x10011a0"
+    },
+    {
+      "case": "instruction_halfword",
+      "artifact_sha256": "3af34d0980a7bfb78b683c28b482ae423e94aac2a5507915a7b4be9695169daf",
+      "result": "rejected",
+      "diagnostic": "RISC-V transfer at 0x1001198 targets 0x10011b2 without a decoded instruction"
+    },
+    {
+      "case": "rvv_abi_fallthrough",
+      "artifact_sha256": "9a279b8970be9e6e1ed53aee6ede9c1df9963dd4d8428c4a336f5560172f9594",
+      "result": "rejected",
+      "diagnostic": "RISC-V fallthrough at 0x1001198 enters an ABI entry at 0x100119c"
+    },
+    {
+      "case": "unowned_rvv_fallthrough",
+      "artifact_sha256": "b840e84c01c96f676e37a7ba045995e7980790ce79950c416b610394c5528c36",
+      "result": "rejected",
+      "diagnostic": "base: encoded RVV instruction requires vector state"
+    }
+  ],
+  "old_audit": {
+    "commit": "b272edcdddc0e3af7171840bf1ff1b3f2490b697",
+    "case": "rvv_helper_interior",
+    "artifact_sha256": "7e29b333229526b5eb2402a0e7189130c2478a9daa068c77d5feaa27f74cc20b",
+    "result": "accepted"
+  }
+}
