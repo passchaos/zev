@@ -52,10 +52,11 @@
     "evidence": "ci.json",
     "positive_permission": "not_verified"
   },
-  "kernel_execution": "not_run",
+  "kernel_execution": "passed_full_linux_guest",
   "final_isa_isolation": "not_run",
   "thread_bound_plan": "not_implemented",
   "runtime_profile": "not_open",
   "hardware_performance": "not_measured",
-  "goal": "Full design remains active; this is the RVV primitive and state foundation."
+  "goal": "Full design remains active; this is the RVV primitive and state foundation.",
+  "kernel_execution_evidence": "../rvv_guest/ci.json"
 }

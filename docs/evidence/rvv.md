@@ -24,7 +24,7 @@ Apple Command Line Tools 的 llvm-objdump 缺少 RISC-V target。本机采用已
 
 为下一步完整 Linux guest 取得固定的 Alpine 3.23.3 RISC-V 镜像，官方 ISO SHA-256 已核对；提取 Linux 6.18.7-0-lts 内核和配置再次校验。配置启用 RVV、默认用户态向量许可、initrd、proc 和串口控制台。`tools/prepare_rvv_kernel.py` 可从镜像准备约 22 MiB 的原始 Image，不重编译内核或工具链；本机流程通过，摘要见 [guest_kernel.json](rvv/guest_kernel.json)。当前只完成准备，guest boot 与 RVV 执行仍为未验证。
 
-完整 guest 的差分程序、独立 RVV 入口计数、确定性 initramfs 和系统 QEMU CI 已接入；两个优化等级编译及原语对象审计通过。实际正向许可、boot、RVV 结果和 exec/off/on 转换待新 CI，见 [rvv_guest.md](rvv_guest.md)。
+完整 guest 的差分程序、独立 RVV 入口计数、确定性 initramfs 和系统 QEMU CI 已接入；两个优化等级编译及原语对象审计通过。2d896d7 两个完整 Linux guest 任务的正向许可、boot、实际 VLEN、RVV 结果、保护页和 exec/off/on 转换共 131,328 输入通过，见 [rvv_guest.md](rvv_guest.md)。最终 RISC-V ISA 隔离与生成 runtime/ThreadHost 接入仍未完成。
 
 ```sh
 zig build rvv-intrinsics-artifact rvv-intrinsics-audit test-rvv-negative rvv-state-artifact -Doptimize=ReleaseSafe -Drvv-objdump=llvm-objdump -j1 --summary all

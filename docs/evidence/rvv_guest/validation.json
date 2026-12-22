@@ -20,10 +20,12 @@
   ],
   "independent_archive_payload": "passed",
   "deterministic_initramfs": "passed",
-  "guest_boot": "pending_ci",
-  "kernel_execution": "pending_ci",
-  "permission_transitions": "pending_ci",
+  "guest_boot": "passed_ci",
+  "kernel_execution": "passed_ci",
+  "permission_transitions": "passed_ci",
   "final_riscv_isa": "not_run",
   "generated_runtime_profile": "not_open",
-  "hardware_throughput": "not_measured"
+  "hardware_throughput": "not_measured",
+  "ci_run_id": 50979648629,
+  "ci_evidence": "ci.json"
 }
