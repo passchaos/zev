@@ -1,0 +1,135 @@
+{
+  "schema": "zev.rvv-guest-ci/1",
+  "status": "passed",
+  "commit": "2d896d7",
+  "run_id": 50979648629,
+  "url": "https://github.com/passchaos/zev/actions/runs/50979648629",
+  "matrix": "completed successfully, two jobs",
+  "jobs": [
+    {
+      "optimize": "ReleaseFast",
+      "job_id": 157384391066,
+      "initramfs_sha256": "6d47f5893a320d15bd86a76baaeeb94fef09bff7fb0cfc96000a656b93019378",
+      "cases": [
+        {
+          "cpu": "rv64,v=false",
+          "isa": "no",
+          "permission": "unknown",
+          "selected": "base",
+          "vl_bytes": 0,
+          "inputs": 16416,
+          "protected_tails": 33,
+          "observed_call_delta": 0,
+          "permission_transitions": 0,
+          "report": "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 cpu=rv64,v=false id=6d47f5893a320d15bd86a76baaeeb94fef09bff7fb0cfc96000a656b93019378"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=512,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 64,
+          "inputs": 16416,
+          "protected_tails": 129,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 cpu=rv64,v=true,vlen=512,elen=64 id=6d47f5893a320d15bd86a76baaeeb94fef09bff7fb0cfc96000a656b93019378"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=256,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 32,
+          "inputs": 16416,
+          "protected_tails": 65,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 cpu=rv64,v=true,vlen=256,elen=64 id=6d47f5893a320d15bd86a76baaeeb94fef09bff7fb0cfc96000a656b93019378"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=128,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 16,
+          "inputs": 16416,
+          "protected_tails": 33,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 cpu=rv64,v=true,vlen=128,elen=64 id=6d47f5893a320d15bd86a76baaeeb94fef09bff7fb0cfc96000a656b93019378"
+        }
+      ]
+    },
+    {
+      "optimize": "ReleaseSafe",
+      "job_id": 157384391350,
+      "initramfs_sha256": "7b67f95b17207c82aabf39a6db21d133ca213c97f224881c877a50f55b6f76a7",
+      "cases": [
+        {
+          "cpu": "rv64,v=false",
+          "isa": "no",
+          "permission": "unknown",
+          "selected": "base",
+          "vl_bytes": 0,
+          "inputs": 16416,
+          "protected_tails": 33,
+          "observed_call_delta": 0,
+          "permission_transitions": 0,
+          "report": "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 cpu=rv64,v=false id=7b67f95b17207c82aabf39a6db21d133ca213c97f224881c877a50f55b6f76a7"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=512,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 64,
+          "inputs": 16416,
+          "protected_tails": 129,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 cpu=rv64,v=true,vlen=512,elen=64 id=7b67f95b17207c82aabf39a6db21d133ca213c97f224881c877a50f55b6f76a7"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=256,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 32,
+          "inputs": 16416,
+          "protected_tails": 65,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 cpu=rv64,v=true,vlen=256,elen=64 id=7b67f95b17207c82aabf39a6db21d133ca213c97f224881c877a50f55b6f76a7"
+        },
+        {
+          "cpu": "rv64,v=true,vlen=128,elen=64",
+          "isa": "yes",
+          "permission": "yes",
+          "selected": "rvv",
+          "vl_bytes": 16,
+          "inputs": 16416,
+          "protected_tails": 33,
+          "observed_call_delta": 1,
+          "permission_transitions": 1,
+          "report": "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 cpu=rv64,v=true,vlen=128,elen=64 id=7b67f95b17207c82aabf39a6db21d133ca213c97f224881c877a50f55b6f76a7"
+        }
+      ]
+    }
+  ],
+  "total_input_cases": 131328,
+  "kernel": {
+    "schema": "zev.rvv-guest-kernel/1",
+    "status": "prepared",
+    "linux": "6.18.7-0-lts",
+    "iso_url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/riscv64/alpine-standard-3.23.3-riscv64.iso",
+    "iso_sha256": "3944efd920cdfb34d7f0b03b766ee549c6a82bac582315cfee55993490f2455f",
+    "compressed_kernel_sha256": "c24db98813fb34a0585b538994f6e360bbc757065f0edc50da968ffa04a79879",
+    "config_sha256": "b4e6559d6138a0bb25cb4784e30636d3fba3e4c01cd513b64f721f735b9df1cf",
+    "image_sha256": "87d0f3ea28a0891efaffaff03735caeca00dd8fe8b581e87a2d9ab335d007c64",
+    "image_bytes": 22380032,
+    "scope": "prebuilt kernel preparation only; guest boot, RVV execution and thread permission remain unverified"
+  },
+  "source": "public matrix success and eight actual guest annotations; API may be rate limited",
+  "scope": "Full prebuilt Linux guest actual RVV calls, real VLEN, protected tails, OFF exec and re-enable; no final RISC-V ISA, generated runtime Plan or hardware throughput certificate"
+}
