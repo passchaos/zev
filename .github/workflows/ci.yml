@@ -220,6 +220,13 @@ jobs:
         run: |
           zig test -fllvm -lc -OReleaseSafe -target aarch64-linux-musl -mcpu=baseline --test-no-exec --test-filter compressStore --dep zev -Mroot=tests/guard_pages.zig -OReleaseSafe -target aarch64-linux-musl -mcpu=baseline -Mzev=src/root.zig -femit-bin=zig-out/zev-neon-compress-test
           python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/zev-neon-compress-test
+      - name: AVX2 gather at protected page boundaries
+        if: runner.os == 'Linux'
+        run: |
+          zig test -fllvm -lc -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --test-filter 'AVX2 gather' --dep zev -Mroot=tests/guard_pages.zig -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 -Mzev=src/root.zig -femit-bin=zig-out/zev-avx2-gather-test
+          python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-avx2-gather-test
+          zig test -fllvm -lc -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --dep zev -Mroot=bench/palette_lookup/packed_avx2.zig -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 -Mzev=src/root.zig -femit-bin=zig-out/zev-avx2-packed-rgb-test
+          python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-avx2-packed-rgb-test
       - name: Linux x86 Debug strict-baseline direct consumption
         if: runner.os == 'Linux'
         run: |

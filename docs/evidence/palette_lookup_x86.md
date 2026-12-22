@@ -20,6 +20,8 @@ AVX2 每次查找 32 个结果字节。32/64 项表先用一次无符号饱和�
 
 35 色原图的配对加速为旧版 Zev 的 1.036×、Highway gather 的 1.073×。五个进程中 Highway gather 对 Zev 的各 95% 区间均高于 1，区间总跨度为 1.030–1.080。计入制表时两种全宽实现分别为 79.41 ns 和 79.24 ns，区间跨过持平。16 色原图与 Highway 全宽的区间也跨过持平。两份 9,504 像素重放均由 Highway 全宽领先，部分短前缀由 gather 领先。19.46M 像素重放未出现稳定提升。计时范围是 RGB 索引展开，尚未覆盖整次 PNG 解码。
 
+在 Zev `9357c77` 的工作树运行本组五路对照。
+
 ```sh
 python3 tools/benchmark_palette_lookup.py --imx ../imx --highway /path/to/highway \
   --cpu 6 --output /tmp/zev-palette-x86

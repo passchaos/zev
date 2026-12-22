@@ -22,7 +22,7 @@ ZEV_BEFORE = "b8b2080994c3aa041caeef14559ca00844ad2a11"
 INDEXED = "src/codecs/png/decode/indexed"
 IMAGES = "docs/evidence/png-quantized-grayscale"
 MODES = ("imx", "per_lane", "tbl1", "tbl2_tbl4")
-AVX2_MODES = ("imx", "highway", "highway_gather", "zev_before", "zev_avx2")
+AVX2_MODES = ("imx", "highway", "highway_gather", "zev_before", "zev_avx2", "zev_packed")
 FIXTURES = ("l16-33x9-display-plain.png", "la32f-33x9-display-plain.png")
 INPUTS = {"image": 1, "repeated_l1": 32, "repeated_large": 65536}
 
@@ -74,11 +74,12 @@ def run(args, directory):
         baseline_modules = [*flags, f"-Mzev_before={before / 'src/root.zig'}"]
         adapter = "bench/palette_lookup/highway.cc"
         highway_object = directory / "highway.o"
-        cxx = [args.cxx, "-std=c++17", "-O3", "-DNDEBUG", "-march=x86-64-v3", "-DHWY_DISABLE_PCLMUL_AES",
+        cxx = [args.cxx, "-std=c++17", "-O3", "-DNDEBUG", "-march=x86-64-v3", "-fcf-protection=none", "-DHWY_DISABLE_PCLMUL_AES",
                "-DHWY_COMPILE_ONLY_STATIC", "-I", highway, "-c", adapter, "-o", highway_object]
         compile_highway = subprocess.run(cxx, cwd=repo, check=True, timeout=120)
         link_objects.append(str(highway_object))
-        files += [adapter, "src/ops/lookup_x86.zig", "src/interleaved.zig", "src/interleaved/x86.zig",
+        files += [adapter, "bench/palette_lookup/packed_avx2.zig", "src/block.zig", "src/ops/gather_x86.zig",
+                  "src/ops/lookup_x86.zig", "src/interleaved.zig", "src/interleaved/x86.zig",
                   "tools/benchmark_palette_lookup.py"]
         cpuinfo = Path("/proc/cpuinfo").read_text().splitlines()
         native = {

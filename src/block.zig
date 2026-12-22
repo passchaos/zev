@@ -251,6 +251,13 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             return result;
         }
 
+        /// Masked AVX2 gather for four or eight u32, i32, or f32 lanes.
+        /// Active element offsets must be less than src.len and at most
+        /// maxInt(i32). Inactive lanes retain fill and perform no memory access.
+        pub inline fn gatherAvx2(src: []const T, indices: @Vector(N, u32), active: Mask, fill: T) V {
+            return @import("ops/gather_x86.zig").gatherAvx2(T, N, src, indices, active.lanes, fill);
+        }
+
         /// Ordered portable scatter: later active lanes overwrite repeated indices.
         pub inline fn scatter(dst: []T, indices: Indices, active: Mask, value: V) void {
             const selected: [N]bool = active.lanes;
