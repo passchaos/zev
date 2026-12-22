@@ -25,7 +25,12 @@
   ],
   "completed_report_sets": 5,
   "expected_report_sets": 6,
-  "remaining": "thread-plan (macos-latest, ReleaseFast) queued",
-  "source": "public run matrix showed 5/6 jobs complete and queued; APIs rate limited",
-  "scope": "Five actual behavior/rejection report sets; complete six-job and whole native CI not certified"
+  "remaining": "thread-plan (macos-latest, ReleaseFast) cancelled without acquiring hosted Runner",
+  "source": "public run matrix showed all six terminal with cancelled result; public error annotation identifies unacquired macOS ReleaseFast Runner",
+  "scope": "Five actual behavior/rejection report sets; complete six-job and whole native CI not certified",
+  "matrix_terminal": "cancelled",
+  "cancelled_job": {
+    "name": "thread-plan (macos-latest, ReleaseFast)",
+    "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+  }
 }

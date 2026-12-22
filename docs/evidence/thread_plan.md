@@ -29,6 +29,6 @@ const count = plan.countStarts(bytes);
 
 原始检查与两个优化等级的 ISA 摘要见 [thread_plan/](thread_plan/)。Linux x86 的交叉链接、Host 负例与最终 ISA 共 39/39 步通过；Windows 的 direct 线程 Plan 交叉链接与 Host 负例为 30/30 步通过。COFF 不支持把多个导入对象合并为单一对象，负例因此用可执行文件构建验证确切的类型错误。新 CI 在三个 native 平台、两个优化等级运行真实线程拒绝和 Host 类型负例；支持的 ELF/Mach-O 平台另做最终 ISA 审计。当前新增三平台目标执行待 CI，Windows PE 最终 ISA 审计仍未开放。
 
-[20b0d98 CI](https://github.com/passchaos/zev/actions/runs/50972658966) 已公开五套实际行为报告：Linux/Windows 两个优化等级、macOS ReleaseSafe，各 4,128 输入及 runtime/direct 零入口拒绝通过。macOS ReleaseFast 当前仍在队列，整个六任务矩阵不计为完成；原始报告见 [ci_partial.json](thread_plan/ci_partial.json)。同一运行的 SVE/RVV 基础任务已完成，完整 native 矩阵仍在执行。
+[20b0d98 CI](https://github.com/passchaos/zev/actions/runs/50972658966) 已公开五套实际行为报告：Linux/Windows 两个优化等级、macOS ReleaseSafe，各 4,128 输入及 runtime/direct 零入口拒绝通过。macOS ReleaseFast 因未取得托管 Runner 取消且未执行，整个六任务矩阵不计为全部成功；原始报告见 [ci_partial.json](thread_plan/ci_partial.json)。同一运行的 SVE/RVV 基础任务已完成，完整 native 矩阵仍在执行。
 
 RVV 的独立硬件/OS 状态还未接入 ThreadHost，也未开放 RVV runtime Profile。本批建立身份和绑定边界，不把 RVV 内核正向执行、固定 VL、自动亲和性或性能收益计为完成。
