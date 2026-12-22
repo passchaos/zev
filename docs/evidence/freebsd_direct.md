@@ -6,7 +6,7 @@
 
 QEMU 11.2.0 启动 SHA-256 固定的 FreeBSD 14.4-RELEASE 官方 boot-only 介质。ISO 副本只映射串口配置、执行脚本及测试产物，启动后由客体重新计算 ELF 的 SHA-256 并与审计报告核对。两个优化档都报告 CPUID 无 BMI，各执行 8,320 组长度和地址偏移差分、16,640 次观测入口、193 个单 lane 饱和运算及一次 panic 退出。单 lane 写入检查相邻字节保持原值。模拟结果仅用于行为证据。[实测摘要](freebsd_direct/summary.json) · [完整启动及审计报告](freebsd_direct/execution.json.gz)
 
-默认 Zig 启动的两份 ReleaseSafe 对照仍由严格审计拒绝，原因是标准库生成的 TZCNT。相同 C 入口在 Linux musl 下的 ReleaseSafe 审计通过，Debug 的自托管基线身份对象仍出现未识别编码。这两个 Linux 配置本批只做构建与审计。 [默认 FreeBSD 对照](direct_other_os.md)
+默认 Zig 启动的两份 ReleaseSafe 对照仍由严格审计拒绝，原因是标准库生成的 TZCNT。本批的 Linux musl C 入口对照只构建与审计。后续补齐了 Debug 身份对象的归属证明，并运行无 BMI Linux 客体。[默认 FreeBSD 对照](direct_other_os.md) · [Linux Debug 客体](linux_debug_direct.md)
 
 ## 复现
 

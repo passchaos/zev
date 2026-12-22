@@ -14,6 +14,58 @@ def target(line):
     return int(match[1], 16) if match else None
 
 
+def relocated_branches(functions, table):
+    """Resolve rel32 ELF edges and prove direct calls to local UD2 stubs."""
+    from iced_x86 import FlowControl
+    from .x86 import decode
+
+    sections = {function.section for function in functions.values()}
+    definitions = {}
+    for line in table.splitlines():
+        match = re.match(r"^([0-9a-fA-F]+)\s+(.*?)\s+[0-9a-fA-F]{8,16}\s+(.+)$", line)
+        if match is None:
+            continue
+        symbol = match[3].removeprefix(".hidden ")
+        section = match[2].split()[-1]
+        local = re.fullmatch(r"l\s+F\s+(\S+)", match[2]) is not None
+        definitions.setdefault(symbol, []).append((section, int(match[1], 16), local))
+    references = {line.branch_relocation for f in functions.values() for line in f.instructions if line.branch_relocation}
+    destinations = {}
+    result = set()
+    for expression in references:
+        split = re.fullmatch(r"(.+?)([+-]0x[0-9a-fA-F]+)", expression)
+        if split and expression in definitions:
+            continue  # The disassembler cannot disambiguate these spellings.
+        symbol, addend = (split[1], int(split[2], 16)) if split else (expression, 0)
+        candidates = definitions.get(symbol, [(symbol, 0, False)] if symbol in sections else [])
+        if len(candidates) != 1:
+            continue
+        section, address, local = candidates[0]
+        if section not in sections:
+            continue
+        destinations[expression] = (section, address + addend + 4)
+        # A rel32 addend of -4 selects the beginning of the callee.
+        function = functions.get((section, address)) if local and addend == -4 else None
+        if function is None or function.end is None:
+            continue
+        instructions = [line for line in function.instructions if line.address < function.end]
+        if not instructions or instructions[-1].raw != b"\x0f\x0b":
+            continue
+        position = function.address
+        try:
+            for line in instructions[:-1]:
+                if line.address != position or decode(line).flow_control not in (
+                        FlowControl.NEXT, FlowControl.CALL, FlowControl.INDIRECT_CALL):
+                    break
+                position += len(line.raw)
+            else:
+                if position == instructions[-1].address and position + 2 == function.end:
+                    result.add(expression)
+        except RuntimeError:
+            continue
+    return destinations, result
+
+
 def returning_functions(functions, plans):
     """Least fixed point: a function returns only if a machine path reaches RET.
 

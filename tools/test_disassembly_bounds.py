@@ -94,6 +94,38 @@ class DisassemblyBoundsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "non-function bytes"):
             parse_disassembly(*arguments)
 
+    def test_relocated_call_to_local_trap_bounds_noncode_tail(self):
+        disassembly = ("Disassembly of section .text:\n"
+                       "0000000000001000 <caller>:\n"
+                       "   1000: e8 00 00 00 00 callq 0x1005 <caller+0x5>\n"
+                       "   1001: R_X86_64_PLT32 stub-0x4\n"
+                       "   1005: 60 <unknown>\n"
+                       "0000000000001010 <stub>:\n"
+                       "   1010: e8 00 00 00 00 callq 0x1015 <stub+0x5>\n"
+                       "   1011: R_X86_64_PLT32 forward-0x4\n"
+                       "   1015: 0f 0b ud2\n")
+        symbols = ("0000000000001000 g F .text 0000000000000005 caller\n"
+                   "0000000000001010 l F .text 0000000000000007 stub\n")
+        result = parse_disassembly(disassembly, symbols, relocatable=True)
+        self.assertEqual(result[".text", 0x1000].end, 0x1005)
+        self.assertEqual(len(result[".text", 0x1000].instructions), 1)
+        x86.verify(result, result, [])
+        incoming = (disassembly + "0000000000001020 <incoming>:\n"
+                    "   1020: e9 00 00 00 00 jmp 0x1025 <incoming+0x5>\n"
+                    "   1021: R_X86_64_PC32 caller+0x1\n")
+        with self.assertRaisesRegex(RuntimeError, "non-function bytes.*target 1005"):
+            parse_disassembly(incoming, symbols, relocatable=True)
+        for code, table in (
+            (disassembly, symbols.replace("l F", "g F")),
+            (disassembly, symbols + "0000000000000000 g F *UND* 0000000000000000 stub\n"),
+            (disassembly.replace("e8 00 00 00 00 callq 0x1015", "e9 00 00 00 00 jmp 0x1015"), symbols),
+            (disassembly.replace("stub-0x4", "stub-0x2"), symbols),
+        ):
+            with self.subTest(code=code, table=table):
+                rejected = parse_disassembly(code, table, relocatable=True)
+                with self.assertRaisesRegex(RuntimeError, "unverified x86 encoding"):
+                    x86.verify(rejected, rejected, [])
+
     def test_relocatable_sections_keep_distinct_function_coordinates(self):
         output = "Disassembly of section .text:\n0000000000000000 <entry>:\n       0: c3 retq\nDisassembly of section .text.unlikely:\n0000000000000000 <cold>:\n       0: c3 retq\n"
         table = "0000000000000000 g F .text 0000000000000001 entry\n0000000000000000 l F .text.unlikely 0000000000000001 cold\n"

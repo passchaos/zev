@@ -145,7 +145,7 @@ fn objectHeader(out: *text.Text, panic_symbol: []const u8, profile: []const u8) 
     // distinct across groups and ISA objects so their callgraphs stay attributable.
     const forward = out.b.fmt("forward_{s}_{s}", .{ panic_symbol, profile });
     out.print("pub const panic = std.debug.FullPanic({s});\nfn {s}(message: []const u8, return_address: ?usize) noreturn {{ _ = return_address; ", .{ forward, forward });
-    out.print("@extern(*const fn ([*]const u8, usize) callconv(.c) noreturn, .{{ .name = {s} }})(message.ptr, message.len); }}\n", .{text.quoted(out.b, panic_symbol)});
+    out.print("@extern(*const fn ([*]const u8, usize) callconv(.c) void, .{{ .name = {s} }})(message.ptr, message.len); @trap(); }}\n", .{text.quoted(out.b, panic_symbol)});
 }
 
 fn directSource(out: *text.Text, entries: []const Entry, observe: bool) void {
