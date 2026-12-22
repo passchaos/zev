@@ -48,6 +48,20 @@ pub fn Of(comptime D: type) type {
             Narrow.storeInterleaved(channels, dst, narrowed);
         }
 
+        pub inline fn storeU24Le(dst: []u8, words: V) void {
+            if (T != u32) @compileError("zev storeU24Le requires u32 elements");
+            if (!@inComptime() and comptime (llvm_avx2 and N == 8)) {
+                @import("interleaved/x86.zig").storeU24Le8(dst[0..24], words);
+                return;
+            }
+
+            D.rebind(u8).storeInterleaved(3, dst, .{
+                @truncate(words),
+                @truncate(D.shiftRight(words, 8)),
+                @truncate(D.shiftRight(words, 16)),
+            });
+        }
+
         pub inline fn loadFull(comptime channels: usize, src: []const T, offset: usize) [channels]V {
             const first = start(channels, offset, N, src.len);
             if (comptime nativeNeon(channels)) {
