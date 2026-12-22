@@ -29,6 +29,8 @@
 
 正式归档包含 45 份进程样本。独立验证器重新读取 BF16 行、token 跨度、黄金输出、原始样本与 ISA 报告，复算选档、训练参考、留出置信区间和最终决定。该验证已纳入 `bench-gate`。[结果](hetu_lexical_calibration/summary.json) · [原始样本](hetu_lexical_calibration/samples.tar.gz)
 
+在完整准备请求上，Hetu 的生产 `lexical.means` 另验证了固定八列 `.direct` 接入与撤销。四个请求相对原有八列 SIMD 循环获得 1.044–1.057× 的配对加速。[完整请求的 CPU lexical 阶段](hetu_lexical_integration.md)
+
 ## 复现
 
 ```sh

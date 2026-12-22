@@ -1,0 +1,632 @@
+{
+  "schema": "zev.hetu-lexical-integration/1",
+  "zev_commit": "010523979b1c4cc458cb1f94ec7a99b9f1c0b09e",
+  "hetu_commit": "949cc32baf7768f35dd3843fbb4dca068ddcf122",
+  "zev_package_hash": "zev-0.1.0-8uUgx_IWhQGUg5bgMeD74sRIUS6FfyxT5jWgU4uNZHMH",
+  "zev_archive_sha256": "ed6211181c2e61eef44bd7c6297777d1c53b54d511da6453fbb56e9cb60dc14f",
+  "host": "macOS-26.6.2-arm64-arm-64bit",
+  "cpu": "Apple M5 Pro",
+  "zig": "0.16.0",
+  "inputs": {
+    "training": {
+      "dataset_sha256": "d13b975c44937935633f2ef2286e0541c8e677376ef70a074c618495132be7a4",
+      "width": 4096,
+      "rows": 248320,
+      "fetched_rows": 51,
+      "tokens": 149,
+      "calls_per_iteration": 12,
+      "expected": 49152,
+      "records_sha256": "cd64eec864ee3e2fa398b2ca2fc9659419db26174e29e53f2dd802836163b211",
+      "requests": {
+        "choice_noul_score": 8,
+        "fallback_and_overrides": 4
+      }
+    },
+    "validation": {
+      "dataset_sha256": "2f96c845bcc5b983e6fac43d9abe4e65bf7c38fbef78fb3595604d9af6fc1115",
+      "width": 4096,
+      "rows": 248320,
+      "fetched_rows": 47,
+      "tokens": 122,
+      "calls_per_iteration": 9,
+      "expected": 36864,
+      "records_sha256": "14ff779ed814a24cc6dbf78efe7d79f5d36bdc26c172839bc2a2bc9893f2b52f",
+      "requests": {
+        "unicode_and_special_tokens": 4,
+        "json_number_rendering": 5
+      }
+    }
+  },
+  "hook_sha256": "826d17f46ddef6870e8b75d1548252ef5f047f97427fb2618f3989c060d5352e",
+  "builds": {
+    "original": {
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "test-lexical",
+        "-j1",
+        "--summary",
+        "all",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/original",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/global",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/cache"
+      ],
+      "seconds": 18.689431250095367,
+      "artifact_sha256": "f7acbfd26350342948a3879e2d4eaf2969238a2aeb060fffc437186d4cc3a5c7",
+      "lexical_sha256": "3fb3443ee9a69adbd09f420407be6d1906c4079dc0cc6fe76f909f32aa8fb996",
+      "text_bytes": 332136,
+      "log": "Build Summary: 7/7 steps succeeded; 2/2 tests passed\ninstall success\n+- install hetu-lexical success\n   +- compile exe hetu-lexical ReleaseFast native-native success 6s MaxRSS:374M\n      +- options success\ntest-lexical success\n+- run test 2 pass (2 total) 390ms MaxRSS:2M\n   +- compile test ReleaseFast native-native success 5s MaxRSS:371M\n      +- options (reused)\n\n"
+    },
+    "zev": {
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "test-lexical",
+        "-j1",
+        "--summary",
+        "all",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/zev",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/global",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/cache",
+        "-Duse-zev=true",
+        "audit",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "-Daudit-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump"
+      ],
+      "seconds": 20.657066833227873,
+      "artifact_sha256": "ca75972392a3aeb2ef789694a1cda16558fad0024ca39f9735b7eb14c0526b66",
+      "lexical_sha256": "6588109ff7c4f0df84691a48716515ed9e53a43c87161bbf04bf0e2ac73f0875",
+      "text_bytes": 332892,
+      "log": "Build Summary: 18/18 steps succeeded; 2/2 tests passed\ninstall success\n+- install hetu-lexical success\n   +- compile exe hetu-lexical ReleaseFast native-native success 5s MaxRSS:374M\n      +- options success\n      +- WriteFile 547107ebd188ad72116fe914/plan.zig success\n      +- WriteFile success\n      +- compile obj zev_identity_data_zev_build_id_547107ebd188ad72116fe914 ReleaseFast native-native success 248ms MaxRSS:90M\n      |  +- WriteFile configuration.txt success\n      |  +- run exe zev-build-identity success 746ms\n      |     +- compile exe zev-build-identity ReleaseFast native success 4s MaxRSS:328M\n      |     +- WriteFile configuration.txt (reused)\n      |     +- WriteFile configuration.txt (reused)\n      |     +- compile obj zev-547107ebd188ad72116fe914-identity-base ReleaseFast native-native success 281ms MaxRSS:110M\n      |        +- WriteFile base_identity.zig success\n      +- compile obj zev_identity_data_zev_build_id_547107ebd188ad72116fe914 ReleaseFast native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\ntest-lexical success\n+- run test 2 pass (2 total) 410ms MaxRSS:2M\n   +- compile test ReleaseFast native-native success 5s MaxRSS:367M\n      +- options (reused)\n      +- WriteFile 547107ebd188ad72116fe914/plan.zig (reused)\n      +- WriteFile (reused)\n      +- compile obj zev_identity_data_zev_build_id_547107ebd188ad72116fe914 ReleaseFast native-native (+2 more reused dependencies)\n      +- compile obj zev_identity_data_zev_build_id_547107ebd188ad72116fe914 ReleaseFast native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\naudit success\n+- run /tmp/zev-audit-venv/bin/python (instruction_audit.json) success 777ms\n   +- WriteFile audit_manifest.json success\n   +- compile exe hetu-lexical ReleaseFast native-native (+6 more reused dependencies)\n   +- run exe zev-build-identity (+4 more reused dependencies)\n   +- compile obj zev-547107ebd188ad72116fe914-identity-base ReleaseFast native-native (+1 more reused dependencies)\n\n",
+      "isa": {
+        "schema": "zev.audit/2",
+        "status": "passed",
+        "build_id": "1ce924a4816d1f926efb1d7ab1a07074556930a3a5f70ef4d0a8e81d76b9e1ef",
+        "build_ids": [
+          "1ce924a4816d1f926efb1d7ab1a07074556930a3a5f70ef4d0a8e81d76b9e1ef"
+        ],
+        "artifact_sha256": "ca75972392a3aeb2ef789694a1cda16558fad0024ca39f9735b7eb14c0526b66",
+        "configuration": {
+          "schema": "zev.audit/2",
+          "zig": "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+          "arch": "aarch64",
+          "os": "macos",
+          "baseline_features": [
+            "aes",
+            "aggressive_fma",
+            "alternate_sextload_cvt_f32_pattern",
+            "altnzcv",
+            "am",
+            "arith_bcc_fusion",
+            "arith_cbz_fusion",
+            "ccdp",
+            "ccidx",
+            "ccpp",
+            "complxnum",
+            "contextidr_el2",
+            "crc",
+            "disable_latency_sched_heuristic",
+            "dit",
+            "dotprod",
+            "el2vmsa",
+            "el3",
+            "flagm",
+            "fp16fml",
+            "fp_armv8",
+            "fptoint",
+            "fullfp16",
+            "fuse_address",
+            "fuse_aes",
+            "fuse_arith_logic",
+            "fuse_crypto_eor",
+            "fuse_csel",
+            "fuse_literals",
+            "jsconv",
+            "lor",
+            "lse",
+            "lse2",
+            "mpam",
+            "neon",
+            "nv",
+            "pan",
+            "pan_rwv",
+            "pauth",
+            "perfmon",
+            "predres",
+            "ras",
+            "rcpc",
+            "rcpc_immo",
+            "rdm",
+            "sb",
+            "sel2",
+            "sha2",
+            "sha3",
+            "specrestrict",
+            "ssbs",
+            "store_pair_suppress",
+            "tlb_rmi",
+            "tracev8_4",
+            "uaops",
+            "v8_1a",
+            "v8_2a",
+            "v8_3a",
+            "v8_4a",
+            "v8a",
+            "vh",
+            "zcm_fpr64",
+            "zcm_gpr64",
+            "zcz",
+            "zcz_gp"
+          ],
+          "baseline_llvm_features": [
+            "aes",
+            "aggressive-fma",
+            "alternate-sextload-cvt-f32-pattern",
+            "altnzcv",
+            "am",
+            "arith-bcc-fusion",
+            "arith-cbz-fusion",
+            "ccdp",
+            "ccidx",
+            "ccpp",
+            "complxnum",
+            "CONTEXTIDREL2",
+            "crc",
+            "disable-latency-sched-heuristic",
+            "dit",
+            "dotprod",
+            "el2vmsa",
+            "el3",
+            "flagm",
+            "fp16fml",
+            "fp-armv8",
+            "fptoint",
+            "fullfp16",
+            "fuse-address",
+            "fuse-aes",
+            "fuse-arith-logic",
+            "fuse-crypto-eor",
+            "fuse-csel",
+            "fuse-literals",
+            "jsconv",
+            "lor",
+            "lse",
+            "lse2",
+            "mpam",
+            "neon",
+            "nv",
+            "pan",
+            "pan-rwv",
+            "pauth",
+            "perfmon",
+            "predres",
+            "ras",
+            "rcpc",
+            "rcpc-immo",
+            "rdm",
+            "sb",
+            "sel2",
+            "sha2",
+            "sha3",
+            "specrestrict",
+            "ssbs",
+            "store-pair-suppress",
+            "tlb-rmi",
+            "tracev8.4",
+            "uaops",
+            "v8.1a",
+            "v8.2a",
+            "v8.3a",
+            "v8.4a",
+            "v8a",
+            "vh",
+            "zcm-fpr64",
+            "zcm-gpr64",
+            "zcz",
+            "zcz-gp"
+          ],
+          "groups": [
+            {
+              "identity_symbol": "zev_build_id_547107ebd188ad72116fe914",
+              "components": []
+            }
+          ],
+          "optimize": "ReleaseFast",
+          "pic": null,
+          "strip": false,
+          "lto": "none",
+          "link_gc_sections": null
+        },
+        "objects": [
+          {
+            "group": 0,
+            "profile": "base",
+            "sha256": "3eb26c07e23e80ba33ffec80654f02b4b08bd10f31d524b59ea85feafe2e1334",
+            "instructions": 156
+          }
+        ],
+        "linked": [
+          {
+            "profile": "base",
+            "functions": 448,
+            "instructions": 83811
+          }
+        ],
+        "probe_guard": {
+          "xgetbv": 0,
+          "guarded_edges": 0
+        },
+        "low_report": null,
+        "symbol_companion": null
+      }
+    },
+    "observed": {
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "test-lexical",
+        "-j1",
+        "--summary",
+        "all",
+        "-Doptimize=ReleaseSafe",
+        "-Dcpu=baseline",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/observed",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/global",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/cache",
+        "-Duse-zev=true",
+        "-Dobserve=true"
+      ],
+      "seconds": 13.8210733756423,
+      "artifact_sha256": "d64769500801de8f244aba0988ca3124fd30448160170f9ae69758a424770865",
+      "lexical_sha256": "6588109ff7c4f0df84691a48716515ed9e53a43c87161bbf04bf0e2ac73f0875",
+      "text_bytes": 375688,
+      "log": "Build Summary: 15/15 steps succeeded; 2/2 tests passed\ninstall success\n+- install hetu-lexical success\n   +- compile exe hetu-lexical ReleaseSafe native-native success 5s MaxRSS:413M\n      +- options success\n      +- WriteFile 547107ebd188ad72116fe914/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev_identity_data_zev_build_id_547107ebd188ad72116fe914 ReleaseSafe native-native success 241ms MaxRSS:90M\n      |  +- WriteFile configuration.txt success\n      |  +- run exe zev-build-identity success 302ms\n      |     +- compile exe zev-build-identity ReleaseFast native cached 286ms MaxRSS:31M\n      |     +- WriteFile configuration.txt (reused)\n      |     +- WriteFile configuration.txt (reused)\n      |     +- compile obj zev-547107ebd188ad72116fe914-identity-base ReleaseSafe native-native success 284ms MaxRSS:113M\n      |        +- WriteFile base_identity.zig success\n      +- compile obj zev_identity_data_zev_build_id_547107ebd188ad72116fe914 ReleaseSafe native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\ntest-lexical success\n+- run test 2 pass (2 total) 571ms MaxRSS:2M\n   +- compile test ReleaseSafe native-native success 5s MaxRSS:395M\n      +- options (reused)\n      +- WriteFile 547107ebd188ad72116fe914/plan.zig (reused)\n      +- WriteFile (reused)\n      +- compile obj zev_identity_data_zev_build_id_547107ebd188ad72116fe914 ReleaseSafe native-native (+2 more reused dependencies)\n      +- compile obj zev_identity_data_zev_build_id_547107ebd188ad72116fe914 ReleaseSafe native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\n\n"
+    },
+    "withdrawn": {
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "test-lexical",
+        "-j1",
+        "--summary",
+        "all",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/withdrawn",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/global",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-hetu-request-0g6cujhg/cache"
+      ],
+      "seconds": 15.5114910826087,
+      "artifact_sha256": "4710d366d9a32c327e6ea56fdfe1219d728d6566cb7d7d9e72a16845637956af",
+      "lexical_sha256": "6588109ff7c4f0df84691a48716515ed9e53a43c87161bbf04bf0e2ac73f0875",
+      "text_bytes": 332136,
+      "log": "Build Summary: 7/7 steps succeeded; 2/2 tests passed\ninstall success\n+- install hetu-lexical success\n   +- compile exe hetu-lexical ReleaseFast native-native success 9s MaxRSS:374M\n      +- options cached\ntest-lexical success\n+- run test 2 pass (2 total) 386ms MaxRSS:2M\n   +- compile test ReleaseFast native-native success 5s MaxRSS:365M\n      +- options (reused)\n\n"
+    }
+  },
+  "rounds": 24,
+  "verification": {
+    "original": {
+      "training": [
+        {
+          "id": "choice_noul_score",
+          "iterations": 1,
+          "elapsed_ns": 128584,
+          "calls": 0,
+          "options": 8,
+          "checked_elements": 32768
+        },
+        {
+          "id": "fallback_and_overrides",
+          "iterations": 1,
+          "elapsed_ns": 43291,
+          "calls": 0,
+          "options": 4,
+          "checked_elements": 16384
+        }
+      ],
+      "validation": [
+        {
+          "id": "unicode_and_special_tokens",
+          "iterations": 1,
+          "elapsed_ns": 45375,
+          "calls": 0,
+          "options": 4,
+          "checked_elements": 16384
+        },
+        {
+          "id": "json_number_rendering",
+          "iterations": 1,
+          "elapsed_ns": 63167,
+          "calls": 0,
+          "options": 5,
+          "checked_elements": 20480
+        }
+      ]
+    },
+    "zev": {
+      "training": [
+        {
+          "id": "choice_noul_score",
+          "iterations": 1,
+          "elapsed_ns": 41750,
+          "calls": 0,
+          "options": 8,
+          "checked_elements": 32768
+        },
+        {
+          "id": "fallback_and_overrides",
+          "iterations": 1,
+          "elapsed_ns": 15500,
+          "calls": 0,
+          "options": 4,
+          "checked_elements": 16384
+        }
+      ],
+      "validation": [
+        {
+          "id": "unicode_and_special_tokens",
+          "iterations": 1,
+          "elapsed_ns": 23083,
+          "calls": 0,
+          "options": 4,
+          "checked_elements": 16384
+        },
+        {
+          "id": "json_number_rendering",
+          "iterations": 1,
+          "elapsed_ns": 27000,
+          "calls": 0,
+          "options": 5,
+          "checked_elements": 20480
+        }
+      ]
+    },
+    "observed": {
+      "training": [
+        {
+          "id": "choice_noul_score",
+          "iterations": 1,
+          "elapsed_ns": 43541,
+          "calls": 8,
+          "options": 8,
+          "checked_elements": 32768
+        },
+        {
+          "id": "fallback_and_overrides",
+          "iterations": 1,
+          "elapsed_ns": 16500,
+          "calls": 4,
+          "options": 4,
+          "checked_elements": 16384
+        }
+      ],
+      "validation": [
+        {
+          "id": "unicode_and_special_tokens",
+          "iterations": 1,
+          "elapsed_ns": 22916,
+          "calls": 4,
+          "options": 4,
+          "checked_elements": 16384
+        },
+        {
+          "id": "json_number_rendering",
+          "iterations": 1,
+          "elapsed_ns": 28667,
+          "calls": 5,
+          "options": 5,
+          "checked_elements": 20480
+        }
+      ]
+    },
+    "withdrawn": {
+      "training": [
+        {
+          "id": "choice_noul_score",
+          "iterations": 1,
+          "elapsed_ns": 133291,
+          "calls": 0,
+          "options": 8,
+          "checked_elements": 32768
+        },
+        {
+          "id": "fallback_and_overrides",
+          "iterations": 1,
+          "elapsed_ns": 45125,
+          "calls": 0,
+          "options": 4,
+          "checked_elements": 16384
+        }
+      ],
+      "validation": [
+        {
+          "id": "unicode_and_special_tokens",
+          "iterations": 1,
+          "elapsed_ns": 44250,
+          "calls": 0,
+          "options": 4,
+          "checked_elements": 16384
+        },
+        {
+          "id": "json_number_rendering",
+          "iterations": 1,
+          "elapsed_ns": 58000,
+          "calls": 0,
+          "options": 5,
+          "checked_elements": 20480
+        }
+      ]
+    }
+  },
+  "results": {
+    "choice_noul_score": {
+      "timing_ns": {
+        "original": {
+          "median": 41546.875,
+          "p95": 42083.140625
+        },
+        "zev": {
+          "median": 39613.76953125,
+          "p95": 40025.73203125
+        },
+        "withdrawn": {
+          "median": 41643.87890625,
+          "p95": 42264.0625
+        }
+      },
+      "speedup": {
+        "zev": {
+          "median_speedup": 1.048672848476749,
+          "ci95": [
+            1.045699387559338,
+            1.0541450219715822
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 0.9991018346121989,
+          "ci95": [
+            0.9965942470785066,
+            1.0027049963172874
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "fallback_and_overrides": {
+      "timing_ns": {
+        "original": {
+          "median": 15381.51171875,
+          "p95": 15742.5296875
+        },
+        "zev": {
+          "median": 14761.55859375,
+          "p95": 15066.148046875
+        },
+        "withdrawn": {
+          "median": 15347.00390625,
+          "p95": 15753.941015625
+        }
+      },
+      "speedup": {
+        "zev": {
+          "median_speedup": 1.0438517981152073,
+          "ci95": [
+            1.0388362067138333,
+            1.047268925357332
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.0006279368719775,
+          "ci95": [
+            0.9973743316463616,
+            1.0044726536842143
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "unicode_and_special_tokens": {
+      "timing_ns": {
+        "original": {
+          "median": 20322.921875,
+          "p95": 21331.22890625
+        },
+        "zev": {
+          "median": 19387.53125,
+          "p95": 20309.731640625
+        },
+        "withdrawn": {
+          "median": 20323.5625,
+          "p95": 21895.605859375
+        }
+      },
+      "speedup": {
+        "zev": {
+          "median_speedup": 1.0472316369647685,
+          "ci95": [
+            1.044589585414112,
+            1.0549472728190121
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 0.9989735917453144,
+          "ci95": [
+            0.9954889157696771,
+            1.0025954774135284
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "json_number_rendering": {
+      "timing_ns": {
+        "original": {
+          "median": 26969.078125,
+          "p95": 28195.61953125
+        },
+        "zev": {
+          "median": 25459.796875,
+          "p95": 27125.487499999996
+        },
+        "withdrawn": {
+          "median": 26867.1875,
+          "p95": 28725.753124999996
+        }
+      },
+      "speedup": {
+        "zev": {
+          "median_speedup": 1.0573313067997578,
+          "ci95": [
+            1.0537361950801734,
+            1.0613567281321208
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.0002421561256125,
+          "ci95": [
+            0.9971473418499055,
+            1.0040823719272824
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    }
+  },
+  "samples": {
+    "file": "samples.ndjson.gz",
+    "raw_sha256": "97ea7803b36504c6cd7a3484e62ec1d67e26f5e1e70aa478528614f0cfc33712",
+    "archive_sha256": "dc149996a777a92de071e0366e9530d60024c116e83611fa3ebcb8dc029f96ea"
+  }
+}
