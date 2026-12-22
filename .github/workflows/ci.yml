@@ -142,7 +142,7 @@ jobs:
           echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
       - name: WASM/WASI run-on-target tests
         if: runner.os == 'Linux'
-        run: zig build test-wasm -Dwasm-runner=wasmtime --summary all
+        run: python tools/report_ci.py -- zig build test-wasm -Dwasm-runner=wasmtime -j1 --summary all
       - name: Install QEMU user-mode
         if: runner.os == 'Linux'
         run: |
