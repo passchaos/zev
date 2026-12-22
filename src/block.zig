@@ -77,6 +77,8 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         pub const expand = ops.expand;
         const integer_ops = @import("ops/integer.zig").Of(Self);
         pub const mulHigh = integer_ops.mulHigh;
+        pub const mulQ15RoundSat = integer_ops.mulQ15RoundSat;
+        pub const mulAddPairs = integer_ops.mulAddPairs;
         pub const averageFloor = integer_ops.averageFloor;
         pub const averageCeil = integer_ops.averageCeil;
         const lookup_ops = @import("ops/lookup.zig").Of(Self);

@@ -30,6 +30,9 @@ comptime {
         7 => {
             _ = z.Block(u8, .{ .fixed = 4 }).shuffle(@splat(1), .{ 0, 1, 2, 4 });
         },
+        8 => {
+            _ = z.Block(i16, .{ .fixed = 1 }).mulAddPairs(@splat(1), @splat(2));
+        },
         else => @compileError("unknown negative test"),
     }
 }

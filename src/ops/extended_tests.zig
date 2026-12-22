@@ -72,6 +72,59 @@ test "extended high products and averages match wide scalar arithmetic" {
     }
 }
 
+test "fixed-point i16 Q15 multiplication rounds ties and saturates at every width" {
+    const minimum = std.math.minInt(i16);
+    const maximum = std.math.maxInt(i16);
+    const values = [_]i16{ minimum, minimum + 1, -23170, -16385, -16384, -16383, -3, -2, -1, 0, 1, 2, 3, 16383, 16384, 16385, 23170, maximum - 1, maximum };
+    inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| {
+        const D = z.Block(i16, .{ .fixed = n });
+        for (values) |left| {
+            for (0..values.len) |start| {
+                var right: [n]i16 = undefined;
+                for (&right, 0..) |*value, i| value.* = values[(start + i) % values.len];
+                const actual: [n]i16 = D.mulQ15RoundSat(D.splat(left), right);
+                for (actual, right) |lane, value| {
+                    const rounded = @divFloor(@as(i32, left) * value + 16384, 32768);
+                    const expected: i16 = @intCast(std.math.clamp(rounded, minimum, maximum));
+                    try std.testing.expectEqual(expected, lane);
+                }
+            }
+        }
+    }
+}
+
+test "fixed-point i16 pair multiply-add preserves pair order and wraps at every even width" {
+    const minimum = std.math.minInt(i16);
+    const maximum = std.math.maxInt(i16);
+    const left = [_]i16{ minimum, minimum, minimum, maximum, 123, -526, 16384, 0, -1, 301, maximum, maximum };
+    const right = [_]i16{ minimum, minimum, maximum, minimum, -837, 144, 2462, -30274, 317, 1, maximum, maximum };
+    inline for (.{ 2, 4, 8, 16, 32, 64 }) |n| {
+        const D = z.Block(i16, .{ .fixed = n });
+        for (0..left.len) |start| {
+            var a: [n]i16 = undefined;
+            var b: [n]i16 = undefined;
+            for (&a, &b, 0..) |*ap, *bp, i| {
+                ap.* = left[(start + i) % left.len];
+                bp.* = right[(start + i) % right.len];
+            }
+            const actual: [n / 2]i32 = D.mulAddPairs(a, b);
+            for (actual, 0..) |lane, i| {
+                const sum = @as(i64, a[2 * i]) * b[2 * i] + @as(i64, a[2 * i + 1]) * b[2 * i + 1];
+                try std.testing.expectEqual(@as(i32, @truncate(sum)), lane);
+            }
+        }
+    }
+}
+
+test "fixed-point i16 operations evaluate at comptime on hardware targets" {
+    const D = z.Block(i16, .{ .fixed = 16 });
+    const minimum = std.math.minInt(i16);
+    const q15: [16]i16 = comptime D.mulQ15RoundSat(D.splat(minimum), D.splat(minimum));
+    const sums: [8]i32 = comptime D.mulAddPairs(D.splat(minimum), D.splat(minimum));
+    for (q15) |value| try std.testing.expectEqual(@as(i16, std.math.maxInt(i16)), value);
+    for (sums) |value| try std.testing.expectEqual(@as(i32, std.math.minInt(i32)), value);
+}
+
 test "extended eight-bit averages and products exhaust every operand pair" {
     inline for (.{ u8, i8 }) |T| {
         const D = z.Block(T, .{ .fixed = 16 });

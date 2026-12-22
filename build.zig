@@ -75,6 +75,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
         "expected type 'mask.Of(block.Block(u8,.{ .fixed = 4 }))', found 'mask.Of(block.Block(u16,.{ .fixed = 4 }))'",
         "integer sums require sumOrderedAs/sumTreeAs with explicit overflow semantics",
         "zev shuffle index is outside the vector",
+        "zev mulAddPairs requires at least two i16 lanes",
     };
     for (expected_errors, 0..) |message, i| {
         const config = b.addOptions();
