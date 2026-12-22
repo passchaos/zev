@@ -1,0 +1,744 @@
+{
+  "schema": "zev.vort-format-integration/1",
+  "zev_commit": "609c6b8add12e437003025d1c00be5d42c6b444f",
+  "vort_commit": "e3146d052d12469dee4a54a6524ccc883a14225b",
+  "zev_archive_sha256": "0c60c0c29cbe3b6691163f015b95cfb008c0400a3eea95039c773fd60abf9326",
+  "zev_package_hash": "zev-0.1.0-8uUgx01LhAFu-9tv-KtpaHsIZe9cdB_CDdN-_ITxp74Z",
+  "zig": "0.16.0",
+  "host": "macOS-26.6.2-arm64-arm-64bit",
+  "cpu": "Apple M5 Pro",
+  "original_checksum_source_sha256": "b90d31804dd0419d4787b861ce73ca00ab4c09fb6934d9ae8c6d9c309bcd177a",
+  "hooked_checksum_source_sha256": "037db7950f77e3f5ff77c9a7a76e86f3618b72a93ab943c5fa440943f85377ac",
+  "builds": {
+    "original": {
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=original",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline+aes+crc",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/original",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/global",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/cache",
+        "--summary",
+        "all"
+      ],
+      "seconds": 12.78381129167974,
+      "exe_sha256": "6d8f2ae064331d9bc315aeba510676ef39c36b6048de5537b7c9e52399391c7b",
+      "text_bytes": 270592,
+      "checksum_source_sha256": "b90d31804dd0419d4787b861ce73ca00ab4c09fb6934d9ae8c6d9c309bcd177a",
+      "log": "Build Summary: 4/4 steps succeeded\ninstall success\n+- install zev-vort-formats success\n   +- compile exe zev-vort-formats ReleaseFast native-native success 6s MaxRSS:650M\n      +- options success\n\n"
+    },
+    "pmull": {
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=pmull",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline+aes+crc",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/pmull",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/global",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/cache",
+        "--summary",
+        "all",
+        "audit",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "-Daudit-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump"
+      ],
+      "seconds": 14.435449791140854,
+      "exe_sha256": "73c2f06373737ae4e00d23665fa1a6c0c3919e262558ce2016018f0a0157837a",
+      "text_bytes": 271484,
+      "checksum_source_sha256": "037db7950f77e3f5ff77c9a7a76e86f3618b72a93ab943c5fa440943f85377ac",
+      "log": "Build Summary: 15/15 steps succeeded\ninstall success\n+- install zev-vort-formats success\n   +- compile exe zev-vort-formats ReleaseFast native-native success 5s MaxRSS:467M\n      +- options success\n      +- WriteFile 1b9e01296d5c05152363e737/plan.zig success\n      +- WriteFile success\n      +- compile obj zev_identity_data_zev_build_id_1b9e01296d5c05152363e737 ReleaseFast native-native success 749ms MaxRSS:90M\n      |  +- WriteFile configuration.txt success\n      |  +- run exe zev-build-identity success 1s\n      |     +- compile exe zev-build-identity ReleaseFast native success 4s MaxRSS:330M\n      |     +- WriteFile configuration.txt (reused)\n      |     +- WriteFile configuration.txt (reused)\n      |     +- compile obj zev-1b9e01296d5c05152363e737-identity-base ReleaseFast native-native success 295ms MaxRSS:111M\n      |        +- WriteFile base_identity.zig success\n      +- compile obj zev_identity_data_zev_build_id_1b9e01296d5c05152363e737 ReleaseFast native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\naudit success\n+- run /tmp/zev-audit-venv/bin/python (instruction_audit.json) success 543ms\n   +- WriteFile audit_manifest.json success\n   +- compile exe zev-vort-formats ReleaseFast native-native (+6 more reused dependencies)\n   +- run exe zev-build-identity (+4 more reused dependencies)\n   +- compile obj zev-1b9e01296d5c05152363e737-identity-base ReleaseFast native-native (+1 more reused dependencies)\n\n",
+      "isa": {
+        "schema": "zev.audit/2",
+        "status": "passed",
+        "build_id": "ec0cf67ff60f125d3bf606bebc863b83cdb253788c2b99f0e44b592855100ff5",
+        "build_ids": [
+          "ec0cf67ff60f125d3bf606bebc863b83cdb253788c2b99f0e44b592855100ff5"
+        ],
+        "artifact_sha256": "73c2f06373737ae4e00d23665fa1a6c0c3919e262558ce2016018f0a0157837a",
+        "configuration": {
+          "schema": "zev.audit/2",
+          "zig": "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+          "arch": "aarch64",
+          "os": "macos",
+          "baseline_features": [
+            "aes",
+            "aggressive_fma",
+            "alternate_sextload_cvt_f32_pattern",
+            "altnzcv",
+            "am",
+            "arith_bcc_fusion",
+            "arith_cbz_fusion",
+            "ccdp",
+            "ccidx",
+            "ccpp",
+            "complxnum",
+            "contextidr_el2",
+            "crc",
+            "disable_latency_sched_heuristic",
+            "dit",
+            "dotprod",
+            "el2vmsa",
+            "el3",
+            "flagm",
+            "fp16fml",
+            "fp_armv8",
+            "fptoint",
+            "fullfp16",
+            "fuse_address",
+            "fuse_aes",
+            "fuse_arith_logic",
+            "fuse_crypto_eor",
+            "fuse_csel",
+            "fuse_literals",
+            "jsconv",
+            "lor",
+            "lse",
+            "lse2",
+            "mpam",
+            "neon",
+            "nv",
+            "pan",
+            "pan_rwv",
+            "pauth",
+            "perfmon",
+            "predres",
+            "ras",
+            "rcpc",
+            "rcpc_immo",
+            "rdm",
+            "sb",
+            "sel2",
+            "sha2",
+            "sha3",
+            "specrestrict",
+            "ssbs",
+            "store_pair_suppress",
+            "tlb_rmi",
+            "tracev8_4",
+            "uaops",
+            "v8_1a",
+            "v8_2a",
+            "v8_3a",
+            "v8_4a",
+            "v8a",
+            "vh",
+            "zcm_fpr64",
+            "zcm_gpr64",
+            "zcz",
+            "zcz_gp"
+          ],
+          "baseline_llvm_features": [
+            "aes",
+            "aggressive-fma",
+            "alternate-sextload-cvt-f32-pattern",
+            "altnzcv",
+            "am",
+            "arith-bcc-fusion",
+            "arith-cbz-fusion",
+            "ccdp",
+            "ccidx",
+            "ccpp",
+            "complxnum",
+            "CONTEXTIDREL2",
+            "crc",
+            "disable-latency-sched-heuristic",
+            "dit",
+            "dotprod",
+            "el2vmsa",
+            "el3",
+            "flagm",
+            "fp16fml",
+            "fp-armv8",
+            "fptoint",
+            "fullfp16",
+            "fuse-address",
+            "fuse-aes",
+            "fuse-arith-logic",
+            "fuse-crypto-eor",
+            "fuse-csel",
+            "fuse-literals",
+            "jsconv",
+            "lor",
+            "lse",
+            "lse2",
+            "mpam",
+            "neon",
+            "nv",
+            "pan",
+            "pan-rwv",
+            "pauth",
+            "perfmon",
+            "predres",
+            "ras",
+            "rcpc",
+            "rcpc-immo",
+            "rdm",
+            "sb",
+            "sel2",
+            "sha2",
+            "sha3",
+            "specrestrict",
+            "ssbs",
+            "store-pair-suppress",
+            "tlb-rmi",
+            "tracev8.4",
+            "uaops",
+            "v8.1a",
+            "v8.2a",
+            "v8.3a",
+            "v8.4a",
+            "v8a",
+            "vh",
+            "zcm-fpr64",
+            "zcm-gpr64",
+            "zcz",
+            "zcz-gp"
+          ],
+          "groups": [
+            {
+              "identity_symbol": "zev_build_id_1b9e01296d5c05152363e737",
+              "components": []
+            }
+          ],
+          "optimize": "ReleaseFast",
+          "pic": null,
+          "strip": false,
+          "lto": "none",
+          "link_gc_sections": null
+        },
+        "objects": [
+          {
+            "group": 0,
+            "profile": "base",
+            "sha256": "35bf9aa1c7bd4c8b30fd82d8957fce08169535404b954d953639d2097470696c",
+            "instructions": 206
+          }
+        ],
+        "linked": [
+          {
+            "profile": "base",
+            "functions": 412,
+            "instructions": 68495
+          }
+        ],
+        "probe_guard": {
+          "xgetbv": 0,
+          "guarded_edges": 0
+        },
+        "low_report": null,
+        "symbol_companion": null
+      }
+    },
+    "observed": {
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=pmull",
+        "-Doptimize=ReleaseSafe",
+        "-Dcpu=baseline+aes+crc",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/observed",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/global",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/cache",
+        "--summary",
+        "all",
+        "-Dobserve=true"
+      ],
+      "seconds": 8.960191041231155,
+      "exe_sha256": "22aa1a6410f2d9352bb58ea4115766aa6b0446a11600286d050ad63813633a9b",
+      "text_bytes": 302024,
+      "checksum_source_sha256": "037db7950f77e3f5ff77c9a7a76e86f3618b72a93ab943c5fa440943f85377ac",
+      "log": "Build Summary: 12/12 steps succeeded\ninstall success\n+- install zev-vort-formats success\n   +- compile exe zev-vort-formats ReleaseSafe native-native success 5s MaxRSS:493M\n      +- options success\n      +- WriteFile 1b9e01296d5c05152363e737/plan.zig success\n      +- WriteFile cached\n      +- compile obj zev_identity_data_zev_build_id_1b9e01296d5c05152363e737 ReleaseSafe native-native success 236ms MaxRSS:90M\n      |  +- WriteFile configuration.txt success\n      |  +- run exe zev-build-identity success 558ms\n      |     +- compile exe zev-build-identity ReleaseFast native cached 230ms MaxRSS:31M\n      |     +- WriteFile configuration.txt (reused)\n      |     +- WriteFile configuration.txt (reused)\n      |     +- compile obj zev-1b9e01296d5c05152363e737-identity-base ReleaseSafe native-native success 303ms MaxRSS:114M\n      |        +- WriteFile base_identity.zig success\n      +- compile obj zev_identity_data_zev_build_id_1b9e01296d5c05152363e737 ReleaseSafe native-native (+2 more reused dependencies)\n      +- run exe zev-build-identity (+4 more reused dependencies)\n\n"
+    },
+    "withdrawn": {
+      "argv": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "install",
+        "-Dbackend=original",
+        "-Doptimize=ReleaseFast",
+        "-Dcpu=baseline+aes+crc",
+        "-j1",
+        "--prefix",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/withdrawn",
+        "--global-cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/global",
+        "--cache-dir",
+        "/private/var/folders/3h/rw6tyryn6ps_mw9bcstc2lfm0000gn/T/zev-vort-e2e-_zsw3p6g/cache",
+        "--summary",
+        "all"
+      ],
+      "seconds": 6.97270966693759,
+      "exe_sha256": "aaf9ce2044ee66b133d511c6e94791fc92e004555021d2a9787d5f22d830f35e",
+      "text_bytes": 270592,
+      "checksum_source_sha256": "037db7950f77e3f5ff77c9a7a76e86f3618b72a93ab943c5fa440943f85377ac",
+      "log": "Build Summary: 4/4 steps succeeded\ninstall success\n+- install zev-vort-formats success\n   +- compile exe zev-vort-formats ReleaseFast native-native success 6s MaxRSS:467M\n      +- options cached\n\n"
+    }
+  },
+  "verification": {
+    "vhdx": {
+      "output_size": 3530,
+      "sha256": "d287d07843a32948736aafdd7df7691beb87a076726be423d8d7fdc57d46937b",
+      "rejected": "ChecksumMismatch",
+      "observed_pmull_calls": 1
+    },
+    "readme": {
+      "output_size": 223082,
+      "sha256": "491336504784836a8084385dcb09ab202c2d6c79a8dfa8256695fb14787d093c",
+      "rejected": "ChecksumMismatch",
+      "observed_pmull_calls": 4
+    },
+    "roadmap": {
+      "output_size": 1959410,
+      "sha256": "302a93bc5eac1e985390985101fe7b3fe6d997fae3496af668a7d3eee2ec92e7",
+      "rejected": "ChecksumMismatch",
+      "observed_pmull_calls": 30
+    },
+    "gzip_127": {
+      "output_size": 127,
+      "sha256": "5fd10e4e3567e3da7e778cc0858c916e009ecffcd4dcac0e6a4e0ce8356b984d",
+      "rejected": "ChecksumMismatch",
+      "observed_pmull_calls": 0
+    },
+    "gzip_128": {
+      "output_size": 128,
+      "sha256": "31f6307ed55be04576c63fae89a1d0f471c154aaf377ea5cbbb3a55402a8973a",
+      "rejected": "ChecksumMismatch",
+      "observed_pmull_calls": 1
+    },
+    "gzip_129": {
+      "output_size": 129,
+      "sha256": "c2ea6be3ac9b7eba89dfe0c9b1288d4bbc0662216228c0f2f4a4cab8610a310c",
+      "rejected": "ChecksumMismatch",
+      "observed_pmull_calls": 1
+    },
+    "vhdx_open": {
+      "output_size": 32768,
+      "sha256": "0dcde7c94a6d08ba49304eb929e45dbf9460e018db91060efd692cd516750824",
+      "header": {
+        "sequence_number": 4010697605,
+        "file_write_guid": [
+          139,
+          5,
+          138,
+          236,
+          207,
+          190,
+          66,
+          29,
+          163,
+          67,
+          125,
+          103,
+          2,
+          149,
+          217,
+          30
+        ],
+        "data_write_guid": [
+          87,
+          207,
+          82,
+          148,
+          209,
+          1,
+          79,
+          224,
+          169,
+          56,
+          226,
+          78,
+          129,
+          175,
+          4,
+          13
+        ],
+        "log_guid": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+        "log_length": 1048576,
+        "log_offset": 1048576
+      },
+      "regions": {
+        "bat": {
+          "offset": 2097152,
+          "length": 1048576
+        },
+        "metadata": {
+          "offset": 3145728,
+          "length": 1048576
+        }
+      },
+      "metadata": {
+        "block_size": 1048576,
+        "virtual_disk_size": 32768,
+        "logical_sector_size": 512,
+        "physical_sector_size": 512,
+        "page83_id": [
+          133,
+          3,
+          48,
+          138,
+          37,
+          133,
+          67,
+          135,
+          157,
+          98,
+          198,
+          234,
+          64,
+          77,
+          25,
+          91
+        ],
+        "leave_blocks_allocated": false,
+        "has_parent": false,
+        "parent_linkage": null,
+        "data_block_count": 1,
+        "chunk_ratio": 4096,
+        "bat_entry_count": 1
+      },
+      "rejected": {
+        "headers": "InvalidVhdx",
+        "regions": "InvalidVhdx"
+      },
+      "observed_pmull_calls": 3
+    }
+  },
+  "rounds": 24,
+  "results": {
+    "vhdx": {
+      "operation": "gzip",
+      "input_sha256": "ef12ab9b14c4ab4bfb55561293de6ef1f0b325d4933be342992db0544d573eec",
+      "input_bytes": 3553,
+      "timing_ns": {
+        "original": {
+          "median": 332.84375,
+          "p95": 339.418359375
+        },
+        "pmull": {
+          "median": 122.55859375,
+          "p95": 124.671875
+        },
+        "withdrawn": {
+          "median": 333.65625,
+          "p95": 340.498828125
+        }
+      },
+      "speedup": {
+        "pmull": {
+          "median_speedup": 2.720084983046967,
+          "ci95": [
+            2.7022213711221754,
+            2.7259694703639497
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 0.9970688520831552,
+          "ci95": [
+            0.9960736220992582,
+            0.9989990573378214
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "readme": {
+      "operation": "gzip",
+      "input_sha256": "58175cb26ea9968030fbadd3a79e453926049970157d91790e06bd889920a3f5",
+      "input_bytes": 223120,
+      "timing_ns": {
+        "original": {
+          "median": 21978.3515625,
+          "p95": 22259.22890625
+        },
+        "pmull": {
+          "median": 7032.875,
+          "p95": 7115.771484375
+        },
+        "withdrawn": {
+          "median": 22037.26953125,
+          "p95": 22218.130078125
+        }
+      },
+      "speedup": {
+        "pmull": {
+          "median_speedup": 3.1297964035301025,
+          "ci95": [
+            3.1159061892504463,
+            3.1346863081353016
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.001210804244512,
+          "ci95": [
+            0.9962606193302673,
+            1.0023981943445577
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "roadmap": {
+      "operation": "gzip",
+      "input_sha256": "7b5f290c36bd635f537db973700aafc75394583aa62d45047761e1cd87c5b8a0",
+      "input_bytes": 1959578,
+      "timing_ns": {
+        "original": {
+          "median": 196865.3984375,
+          "p95": 200051.087890625
+        },
+        "pmull": {
+          "median": 63981.93359375,
+          "p95": 66160.058203125
+        },
+        "withdrawn": {
+          "median": 196644.53125,
+          "p95": 198984.3125
+        }
+      },
+      "speedup": {
+        "pmull": {
+          "median_speedup": 3.069149270226679,
+          "ci95": [
+            3.0561440648169382,
+            3.0791996861958966
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.0017005000806205,
+          "ci95": [
+            1.0001150606001168,
+            1.0040061556826976
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "gzip_127": {
+      "operation": "gzip",
+      "input_sha256": "7a0214e671125cac3cded93cea24f9e1b80bb858b8dfa040568f9dc71df52c77",
+      "input_bytes": 150,
+      "timing_ns": {
+        "original": {
+          "median": 11.04864501953125,
+          "p95": 11.721417236328126
+        },
+        "pmull": {
+          "median": 11.3919677734375,
+          "p95": 12.108367919921875
+        },
+        "withdrawn": {
+          "median": 10.95709228515625,
+          "p95": 11.439706420898437
+        }
+      },
+      "speedup": {
+        "pmull": {
+          "median_speedup": 0.9716795590783502,
+          "ci95": [
+            0.9491374374817712,
+            0.9859432584501915
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.012680755364456,
+          "ci95": [
+            0.99130790008842,
+            1.0353218710926082
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "gzip_128": {
+      "operation": "gzip",
+      "input_sha256": "33908eec73e3d504c3ce290edc15b197054a5211898004dfb15d32f5058ea594",
+      "input_bytes": 151,
+      "timing_ns": {
+        "original": {
+          "median": 9.662628173828125,
+          "p95": 10.465162658691407
+        },
+        "pmull": {
+          "median": 9.649276733398438,
+          "p95": 9.839112854003906
+        },
+        "withdrawn": {
+          "median": 9.548828125,
+          "p95": 9.780499267578126
+        }
+      },
+      "speedup": {
+        "pmull": {
+          "median_speedup": 1.0037674178737404,
+          "ci95": [
+            0.9943276240278301,
+            1.0158137911315777
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.0153540248701878,
+          "ci95": [
+            1.0010847114148014,
+            1.024397773456521
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "gzip_129": {
+      "operation": "gzip",
+      "input_sha256": "9c26c8d0bbceb7f79ab9a0aee380ba660525429b775e6f41bf2f300d06365074",
+      "input_bytes": 152,
+      "timing_ns": {
+        "original": {
+          "median": 9.756088256835938,
+          "p95": 10.387881469726562
+        },
+        "pmull": {
+          "median": 9.88897705078125,
+          "p95": 10.578399658203125
+        },
+        "withdrawn": {
+          "median": 9.627655029296875,
+          "p95": 9.946112060546875
+        }
+      },
+      "speedup": {
+        "pmull": {
+          "median_speedup": 0.9714280760219756,
+          "ci95": [
+            0.9652509652509652,
+            0.9947280259866057
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.0111627471423934,
+          "ci95": [
+            0.997025083420422,
+            1.0233427960473904
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "vhdx_open": {
+      "operation": "vhdx_open",
+      "input_sha256": "e80721dc35569be346e1f97a5a8d525b348e9f0d775359faac9e5236d3786149",
+      "input_bytes": 9437184,
+      "timing_ns": {
+        "original": {
+          "median": 129365.3564453125,
+          "p95": 131453.768359375
+        },
+        "pmull": {
+          "median": 1507.6494140625,
+          "p95": 1533.8919921875
+        },
+        "withdrawn": {
+          "median": 129164.794921875,
+          "p95": 130264.07138671874
+        }
+      },
+      "speedup": {
+        "pmull": {
+          "median_speedup": 85.72336982276653,
+          "ci95": [
+            85.64792311481943,
+            86.05295105306828
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.000959419432263,
+          "ci95": [
+            1.0003037034874078,
+            1.0017049657401969
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    },
+    "vhdx_read": {
+      "operation": "vhdx_read",
+      "input_sha256": "e80721dc35569be346e1f97a5a8d525b348e9f0d775359faac9e5236d3786149",
+      "input_bytes": 9437184,
+      "timing_ns": {
+        "original": {
+          "median": 129212.564453125,
+          "p95": 130428.6205078125
+        },
+        "pmull": {
+          "median": 1581.5419921875,
+          "p95": 1594.25908203125
+        },
+        "withdrawn": {
+          "median": 129339.314453125,
+          "p95": 131540.57626953124
+        }
+      },
+      "speedup": {
+        "pmull": {
+          "median_speedup": 81.96808042061556,
+          "ci95": [
+            81.70018886266139,
+            82.05577050705536
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        },
+        "withdrawn": {
+          "median_speedup": 1.000221539573073,
+          "ci95": [
+            0.9989753336109866,
+            1.0009338601437743
+          ],
+          "pairs": 24,
+          "bootstrap_resamples": 2000
+        }
+      }
+    }
+  },
+  "samples": {
+    "file": "samples.ndjson.gz",
+    "raw_sha256": "8f13b064a4af82969cba134b96f615844b551cece2a9606f53179a200e7f30b1",
+    "archive_sha256": "ff266985dacc5accf5a7da05c13af561494c0d74591c4b267f843c8159049fad"
+  }
+}

@@ -14,7 +14,7 @@
 | 同版本平台矩阵 | `c8cdb8d` 同提交远端矩阵通过，包含 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV、两档线程与其他专项收据。macOS 三份收据来自同一托管任务。[公开归档摘要](evidence/release_evidence/c8cdb8d_ci.json) | 发布时需要拟发布提交自身的完整矩阵。 |
 | 指令和链接配置 | x86/ARM 的最终 ISA、裁剪与 ELF LTO 已有验证；RISC-V 的裁剪、LTO 和异常控制流已复审。Linux x86 Debug 及 FreeBSD 的 C 启动 direct 产物已在无 BMI 客体执行并通过严格基线审计。[Linux Debug](evidence/linux_debug_direct.md) · [FreeBSD direct](evidence/freebsd_direct.md) | Linux x86 Debug 和 FreeBSD ReleaseSafe 的默认 Zig 启动仍有独立 TZCNT 拒绝记录。原版 Zig 0.16 拒绝 Mach-O LTO。[默认 FreeBSD 启动](evidence/direct_other_os.md) |
 | 发布门禁 | 按同提交、同工作流和产物摘要核对 19 项配置，已有通过记录。候选归档绑定三平台消费报告与最终标签检查。本机已从候选包验证三种部署并演练隔离签名。性能门禁已复算冻结 count、Vort CRC 和 Hetu lexical。[发布证据](evidence/release_evidence.md) | 新候选归档流程须取得完整远端收据；正式标签仍由发布入口使用发布签名验证。 |
-| 真实负载与性能 | count/lexical 有真实 Highway/Fearless 对照，Vort gzip/VHDX CRC 和 Hetu Clef-Flash 的冻结调用序列均完成完整 Plan 留出复验。ICUZ 隔离源码已用实际排序入口验证静态接入、撤销、最终 ISA 与总耗时。候选均保留各自基线。真实 FSE/Huffman 保留单版本负证据。[Vort CRC](evidence/vort_crc_calibration.md) · [Hetu lexical](evidence/hetu_lexical_calibration.md) · [ICUZ 排序](evidence/icuz_integration.md) | 其他硬件与部署分布、实际部署中的端到端开销仍待验证。需记录相应冷启动、体积、构建预算和关键负载退化。 |
+| 真实负载与性能 | count/lexical 有真实 Highway/Fearless 对照。Vort CRC 和 Hetu Clef-Flash 的冻结调用序列已完成完整 Plan 留出复验。ICUZ 排序与 Vort 的 stored-gzip 解码、VHDX 打开与读取已在隔离源码中验证静态接入、撤销、最终 ISA 与总耗时。真实 FSE/Huffman 保留单版本负证据。[Vort 格式调用](evidence/vort_format_integration.md) · [Hetu lexical](evidence/hetu_lexical_calibration.md) · [ICUZ 排序](evidence/icuz_integration.md) | 其他硬件与部署分布、实际部署中的端到端开销仍待验证。需记录相应冷启动、体积、构建预算和关键负载退化。 |
 
 性能验收不要求每个候选胜出。冻结 count 的候选相对最佳合法对照加速比为 0.880，95% 区间 0.877–0.892，关键长度还出现超过 3% 的重复退化，因此保留基线是正确的准入决定。其他入口需要同样完成复验；普通 lexical native/Plan 在部分形状落后于 Fearless，不能将固定宽度局部收益解释为整体领先。
 
