@@ -39,7 +39,7 @@
       "status": "passed"
     }
   ],
-  "linux_probe_migration": "pending_ci",
+  "linux_probe_migration": "passed_native_ci",
   "hardware_performance": "not_measured",
   "source_sha256": {
     "src/build/migration_tests.zig": "8b47f7c7995bc9e345b92cb92c07c6f0633815c8a48d6c55900378a6da4e7f7c",
@@ -50,5 +50,8 @@
     "tools/isa_audit/disassembly.py": "d5fc45331c66dc145787abb9272e99f902d7b3ee8dc2d57cddd4d8dd2633af80",
     "tools/test_riscv_flow.py": "04a02d1937cf4b1a505b15b5bcb00a3c7abdf1e1aaef71dfaa467ce2c2e0a787"
   },
-  "scope": "native driver is independent from Linux probe I/O execution; no forged facts or hardware throughput claim"
+  "scope": "native driver is independent from Linux probe I/O execution; no forged facts or hardware throughput claim",
+  "source_commit": "e958d80d7dde64e16b2d944bb207a5927747d083",
+  "rvv_guest_migration": "passed_ReleaseFast",
+  "ci_evidence": "ci.json"
 }
