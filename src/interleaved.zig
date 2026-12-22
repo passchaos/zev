@@ -1,6 +1,9 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
+const llvm_avx2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+
 /// Packed frame/channel memory to and from vectors. These portable operations
 /// preserve bits and access only the declared frames; no padding is required.
 pub fn Of(comptime D: type) type {
@@ -31,6 +34,20 @@ pub fn Of(comptime D: type) type {
             storeFull(channels, dst, 0, values);
         }
 
+        pub inline fn storeNarrowSat(comptime U: type, comptime channels: usize, dst: []U, values: [channels]V) void {
+            if (!@inComptime() and comptime (llvm_avx2 and T == i32 and U == u8 and N == 8 and channels == 4)) {
+                const first = start(channels, 0, N, dst.len);
+                const packed_bytes = @import("interleaved/x86.zig").pack4x8NarrowSat(values);
+                D.repartition(U).store(dst[first..], packed_bytes);
+                return;
+            }
+
+            const Narrow = D.rebind(U);
+            var narrowed: [channels]Narrow.V = undefined;
+            inline for (values, 0..) |value, channel| narrowed[channel] = D.narrowSat(U, value);
+            Narrow.storeInterleaved(channels, dst, narrowed);
+        }
+
         pub inline fn loadFull(comptime channels: usize, src: []const T, offset: usize) [channels]V {
             const first = start(channels, offset, N, src.len);
             if (comptime nativeNeon(channels)) {
@@ -54,7 +71,7 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn storeFull(comptime channels: usize, dst: []T, offset: usize, values: [channels]V) void {
             const first = start(channels, offset, N, dst.len);
-            if (comptime nativeNeon(channels)) {
+            if (!@inComptime() and comptime nativeNeon(channels)) {
                 const isa = @import("intrinsics/aarch64_memory.zig");
                 if (N * @sizeOf(T) == 16) isa.storeInterleaved128(T, channels, dst[first..], values) else isa.storeInterleaved64(T, channels, dst[first..], values);
                 return;
@@ -88,8 +105,7 @@ pub fn Of(comptime D: type) type {
         }
 
         fn nativeAvx2(comptime channels: usize) bool {
-            return channels == 3 and N == 32 and @sizeOf(T) == 1 and builtin.cpu.arch == .x86_64 and
-                builtin.zig_backend == .stage2_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+            return channels == 3 and N == 32 and @sizeOf(T) == 1 and llvm_avx2;
         }
 
         inline fn unzip(comptime rows: usize, values: [rows]V) [rows]V {

@@ -2,6 +2,8 @@ const avx2 = @import("../intrinsics/x86_avx2.zig");
 
 const Bytes32 = @Vector(32, u8);
 const Words4 = @Vector(4, u64);
+const Ints8 = @Vector(8, i32);
+const SignedWords16 = @Vector(16, i16);
 
 inline fn rotateLanes(value: Bytes32, comptime count: usize) Bytes32 {
     const mask: @Vector(32, i32) = comptime blk: {
@@ -58,4 +60,24 @@ pub inline fn pack3x32(values: [3]Bytes32) [3]Bytes32 {
         joinLanes(c_slices, a_slices, 0, 1),
         joinLanes(b_slices, c_slices, 1, 1),
     };
+}
+
+inline fn packSignedWords(a: Ints8, b: Ints8) SignedWords16 {
+    return @extern(*const fn (Ints8, Ints8) callconv(.c) SignedWords16, .{
+        .name = "llvm.x86.avx2.packssdw",
+    })(a, b);
+}
+
+/// Saturates four i32 planes to bytes and interleaves eight frames.
+pub inline fn pack4x8NarrowSat(values: [4]Ints8) Bytes32 {
+    // Signed saturation keeps positive values above maxInt(i16) positive for PACKUSWB.
+    const channels01 = packSignedWords(values[0], values[1]);
+    const channels23 = packSignedWords(values[2], values[3]);
+    const bytes = @extern(*const fn (SignedWords16, SignedWords16) callconv(.c) Bytes32, .{
+        .name = "llvm.x86.avx2.packuswb",
+    })(channels01, channels23);
+
+    // Each lane contains four consecutive samples from each channel.
+    const mask = [16]u8{ 0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15 };
+    return avx2.shuffleBytes(bytes, mask ++ mask);
 }

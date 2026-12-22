@@ -54,6 +54,45 @@ test "layout interleaved supports fixed widths through sixty four lanes" {
     }
 }
 
+noinline fn checkNarrowStore(comptime T: type, comptime U: type, comptime lanes: usize, comptime channels: usize) !void {
+    const D = z.Block(T, .{ .fixed = lanes });
+    const points = [_]i128{ std.math.minInt(T), -32769, -1, 0, 1, 15, 127, 128, 254, 255, 256, 32767, 32768, 65535, std.math.maxInt(T) };
+    for (0..points.len) |offset| {
+        var inputs: [channels][lanes]T = undefined;
+        for (&inputs, 0..) |*plane, channel| for (plane, 0..) |*sample, lane| {
+            const wide = points[(offset + channel * lanes + lane) % points.len];
+            sample.* = @intCast(std.math.clamp(wide, std.math.minInt(T), std.math.maxInt(T)));
+        };
+        std.mem.doNotOptimizeAway(&inputs);
+        var values: [channels]D.V = undefined;
+        inline for (&values, inputs) |*plane, samples| plane.* = samples;
+        const sentinel: U = std.math.maxInt(U) - 1;
+        var dst: [channels * lanes + 2]U = @splat(sentinel);
+        D.storeInterleavedNarrowSat(U, channels, dst[1..], values);
+        for (dst[1 .. dst.len - 1], 0..) |value, i| {
+            const input: i128 = inputs[i % channels][i / channels];
+            const expected: U = @intCast(std.math.clamp(input, std.math.minInt(U), std.math.maxInt(U)));
+            try std.testing.expectEqual(expected, value);
+        }
+        try std.testing.expectEqual(sentinel, dst[0]);
+        try std.testing.expectEqual(sentinel, dst[dst.len - 1]);
+    }
+}
+
+test "layout interleaved saturating narrow preserves channel order and destination bounds" {
+    try checkNarrowStore(i32, u8, 8, 4);
+    try checkNarrowStore(i16, i8, 16, 2);
+    try checkNarrowStore(u64, i16, 4, 3);
+    try checkNarrowStore(u32, u8, 2, 8);
+    const D = z.Block(i32, .{ .fixed = 8 });
+    const out = comptime blk: {
+        var bytes: [32]u8 = undefined;
+        D.storeInterleavedNarrowSat(u8, 4, &bytes, .{ D.splat(-1), D.splat(15), D.splat(256), D.splat(32) });
+        break :blk bytes;
+    };
+    try std.testing.expectEqualSlices(u8, &([_]u8{ 0, 15, 255, 32 } ** 8), &out);
+}
+
 test "layout interleaved chunk offsets tails and inactive fill are exact" {
     const D = z.Block(u16, .{ .fixed = 8 });
     inline for (.{ 2, 3, 4, 8 }) |channels| {
@@ -186,4 +225,13 @@ test "layout interleaved full and tail stores stay within protected pages" {
             if (gap != 0) try std.testing.expectEqual(@as(u8, 0xee), output[page - gap]);
         }
     }
+
+    const Wide = z.Block(i32, .{ .fixed = 8 });
+    var planes: [4]Wide.V = .{ Wide.splat(-5), Wide.splat(123), Wide.splat(256), Wide.splat(100_000) };
+    std.mem.doNotOptimizeAway(&planes);
+    @memset(output[0..page], 0xee);
+    const out = output[page - 32 .. page];
+    Wide.storeInterleavedNarrowSat(u8, 4, out, planes);
+    try std.testing.expectEqualSlices(u8, &([_]u8{ 0, 123, 255, 255 } ** 8), out);
+    try std.testing.expectEqual(@as(u8, 0xee), output[page - 33]);
 }
