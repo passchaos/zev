@@ -12,4 +12,6 @@
 
 x86_64 Linux musl 与 AArch64 Linux musl 的完整矩阵分别为 20/20 编译/链接步骤通过；本机没有执行这些 Linux 程序。32 位 Wasm 的两个独立消费模块为 16/16 构建步骤通过，在禁用 SIMD 和 relaxed SIMD 的 Wasmtime 52 中各实际执行 3/3 测试通过，包含 `usize/isize` 的目标侧位数、冻结的 32 位混合参数参考以及浮点位模式。Wasm 模块和每份源码的摘要已核对；这不构成 x86 或 Linux AArch64 实际 ABI 执行证据。
 
-`test-scalar-abi` 纳入三平台 CI 与当前 `release-gate`。`test-scalar-abi-compile` 只编译与链接；`scalar-abi-artifacts` 提供可独立执行的两个测试产物。Linux AArch64 CI 使用 `qemu-aarch64 -cpu max` 执行基线消费产物，确认 Linux HWCAP 计划的具体 ABI；该新步骤尚待提交后的实际运行。
+`test-scalar-abi` 纳入三平台 CI 与当前 `release-gate`。`test-scalar-abi-compile` 只编译与链接；`scalar-abi-artifacts` 提供可独立执行的两个测试产物。Linux AArch64 CI 使用 `qemu-aarch64 -cpu max` 执行基线消费产物，确认 Linux HWCAP 计划的具体 ABI。
+
+[d701b61 CI](https://github.com/passchaos/zev/actions/runs/50937799927) 的 `Complete scalar ABI matrix` 步骤已在 Linux、macOS 和 Windows 三个 native 平台全部通过；Linux 完整任务及独立 AArch64 QEMU ABI 步骤也已通过，见 [ci.json](scalar_abi/ci.json)。公开注释实际记录 x86_v3 与 arm_i8mm 命中，但逐类型报告只保留部分条目；macOS/Windows 完整任务在当前快照中仍未完成。

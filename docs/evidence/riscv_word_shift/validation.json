@@ -48,7 +48,7 @@
   ],
   "native_debug": "passed: 8/8 extended tests, 3/3 build steps",
   "riscv_debug_compile": "passed: 2/2 build steps",
-  "riscv_execution": "not_run: fixed source pending CI",
+  "riscv_execution": "passed: 4bec03b CI, actual qemu-riscv64 Debug core tests",
   "scope": "integer shift and rotation semantics retained; no compiler modifications; no throughput claim",
   "native_release_safe": "passed: 8/8 extended tests, 3/3 build steps",
   "wasm_debug": "passed: scalar/SIMD each executed 8 tests; SIMD-disabled engine rejected SIMD module",
@@ -93,5 +93,6 @@
       "--summary",
       "all"
     ]
-  ]
+  ],
+  "riscv_execution_evidence": "ci.json"
 }

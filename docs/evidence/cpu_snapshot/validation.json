@@ -1,0 +1,56 @@
+{
+  "schema": "zev.cpu-snapshot-validation/1",
+  "scope": "require one flags record per unique processor, exact online CPU coverage, stable online list around CPUinfo; only a successful snapshot grants process scope",
+  "before": "incomplete CPU flags record accepted as one CPU",
+  "native_debug": "passed: 18/18 tests, 3/3 build steps",
+  "native_release_safe": "passed: 18/18 tests, 3/3 build steps",
+  "x86_release_safe_compile_and_isa": "passed: 24/24 build steps",
+  "isa": "isa.json",
+  "x86_runtime": "not_run: changed probe pending new CI",
+  "sources": {
+    "src/dispatch/cpuinfo.zig": "39c40b1b2bfa2a1f92d25983ad617ba62f31e5156919e1f3b02177f90d40fd9d",
+    "src/dispatch/x86_probe.zig": "9569b8c4f630f88306c16d1d092ccf11bbee16bed36774304813e63bc020bc9a",
+    "src/dispatch/tests.zig": "b8bfc9345a33d3f306f67811d6980a2e715c2ad371845ea45a0e252b8555ed51"
+  },
+  "commands": [
+    [
+      "zig",
+      "test",
+      "src/dispatch/tests.zig",
+      "--test-filter",
+      "cpuinfo parser rejects an incomplete CPU",
+      "-OReleaseSafe"
+    ],
+    [
+      "zig",
+      "build",
+      "test-dispatch",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    [
+      "zig",
+      "build",
+      "test-dispatch",
+      "-Doptimize=Debug",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    [
+      "zig",
+      "build",
+      "profile-execution-artifact",
+      "profile-execution-audit",
+      "-Doptimize=ReleaseSafe",
+      "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+      "-j1",
+      "--summary",
+      "all",
+      "--prefix",
+      "/tmp/zev-cpu-snapshot"
+    ]
+  ]
+}

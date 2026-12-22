@@ -36,9 +36,11 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 进一步补齐独立 v2/v3/v4/VPOPCNTDQ 档位验证，修正 EVEX-512 执行模式与三项调优信息分类；27/27 编译/ISA 审计和 13 项分派测试通过，新 CI 分别验证原生和 qemu64，见 [profile_execution.md](evidence/profile_execution.md)。早先 RISC-V 浮点附近的定位已被完整整数失败注释纠正；Windows 测试产物命名和串行构建后，c6da1ea 的完整任务通过。
 
-c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qemu64 全部拒绝强选，见 [profile_execution/ci.json](evidence/profile_execution/ci.json)。RISC-V `averageCeil` 的 128/0 子字宽问题修正后，31b8c49 又暴露单 lane u32 `averageFloor` 的 2147483647/4294967295 问题；新的 64 位寄存器对齐已复现并修正，本机 Debug/ReleaseSafe 各 8/8 扩展及 RISC-V Debug 编译通过，修正后的目标执行等待 CI，见 [riscv_shift.md](evidence/riscv_shift.md)。同一流水线的 AArch64 Linux HWCAP/原生 auxv 与 PMULL/CRC 独立步骤已在 QEMU 实际执行 4,112 组输入通过，18/18 交叉链接/ISA 审计继续保留，见 [arm_linux_execution.md](evidence/arm_linux_execution.md)。
+c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qemu64 全部拒绝强选，见 [profile_execution/ci.json](evidence/profile_execution/ci.json)。RISC-V `averageCeil` 的 128/0 子字宽问题修正后，31b8c49 又暴露单 lane u32 `averageFloor` 的 2147483647/4294967295 问题；新的 64 位寄存器对齐已修正，4bec03b 的 Linux 完整 CI 及 RISC-V/AArch64 Debug QEMU 核心实际执行通过，见 [riscv_shift.md](evidence/riscv_shift.md)。AArch64 Linux HWCAP/原生 auxv 与 PMULL/CRC 独立步骤已在 QEMU 实际执行 4,112 组输入通过，18/18 交叉链接/ISA 审计继续保留，见 [arm_linux_execution.md](evidence/arm_linux_execution.md)。
 
-完整标准标量 ABI 正例覆盖 12 种标量参数/结果和对应切片，增加参数寄存器溢出、整数/浮点混合类、交错切片、void 和逐位浮点传参检查。本机 Debug/ReleaseSafe 的 direct 与独立对象路径各 6/6 测试通过；32 位 Wasm 两个模块各 3/3 实际执行通过，x86/AArch64 Linux 各 20/20 编译/链接步骤通过，其他平台的实际执行待 CI，见 [scalar_abi.md](evidence/scalar_abi.md)。
+完整标准标量 ABI 正例覆盖 12 种标量参数/结果和对应切片，增加参数寄存器溢出、整数/浮点混合类、交错切片、void 和逐位浮点传参检查。本机 Debug/ReleaseSafe 的 direct 与独立对象路径各 6/6 测试通过；32 位 Wasm 两个模块各 3/3 实际执行通过，x86/AArch64 Linux 各 20/20 编译/链接步骤通过；d701b61 的三平台 native ABI 步骤、Linux 完整任务和独立 Linux AArch64 QEMU ABI 均已通过，公开注释记录 x86_v3/arm_i8mm 命中，见 [scalar_abi.md](evidence/scalar_abi.md)。
+
+x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须有完整 flags，并与前后稳定的在线 CPU 集合逐一对应。缺失、重复、损坏或变化时不给 process 授权。本机 Debug/ReleaseSafe 各 18/18 dispatch 测试及 x86 ReleaseSafe 24/24 编译/最终 ISA 审计通过，改后 x86 实际执行待新 CI，见 [cpu_snapshot.md](evidence/cpu_snapshot.md)。
 
 ## 实现与证据
 
@@ -55,17 +57,17 @@ c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qem
 | §3.2 稳定 compressStore、重复下标有序 scatter | 本机逐 lane 参考与保护页测试通过 | 专用替换须重新验证 |
 | §3.3 数值规则、顺序独立于宽度、显式转换 | 本机抵消、符号零、NaN/无穷/次正规数、溢出与转换边界通过 | 继续随新后端检查 |
 | §3.3 原语后端成本与真实调用方 | 已记录 builtin/组合/逐 lane 分类；文本、词向量与 CRC 样例验证部分原语的调用 | 其余原语消费方证据与专用替换收益 |
-| 用户补充：参考 fearless_simd 扩充 intrinsics | 首批原语及 PMULL/CRC 后端后，继续新增精确查表、高位乘法、平均值、取偶数舍入、饱和转换，PSHUFB/TBL/packed 整数直接接口与四个消费内核；本机、跨目标编译、实际 Wasm、x86 native 528 组 packed 和指令验证通过 | RISC-V 剩余修复目标执行及完整默认准入仍待验证，见 intrinsics_extension.md |
+| 用户补充：参考 fearless_simd 扩充 intrinsics | 首批原语及 PMULL/CRC 后端后，继续新增精确查表、高位乘法、平均值、取偶数舍入、饱和转换，PSHUFB/TBL/packed 整数直接接口与四个消费内核；本机、跨目标编译、实际 Wasm、x86 native 528 组 packed、RISC-V Debug QEMU 及指令验证通过 | 完整默认性能准入仍待验证，见 intrinsics_extension.md |
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
-| §4.2 类型白名单、目标侧签名核对、切片 C ABI | 12 种标准标量与对应切片、寄存器溢出/混合类、交错切片、void/零参数/显式 noalias 通过，15 项负例保留；本机 direct/runtime Debug/ReleaseSafe 各 6/6 ABI 测试、32 位 Wasm 两模块各 3/3 实际执行通过 | 其他平台的实际 ABI 待 CI，见 scalar_abi.md |
+| §4.2 类型白名单、目标侧签名核对、切片 C ABI | 12 种标准标量与对应切片、寄存器溢出/混合类、交错切片、void/零参数/显式 noalias 通过，15 项负例保留；本机、32 位 Wasm、三平台 native CI 及 Linux AArch64 QEMU 实际 ABI 验证通过，x86_v3/arm_i8mm 命中已记录 | 完整聚合注释格式及其他平台完整任务待确认，见 scalar_abi.md |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
 | §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、独立子集/OS 状态和四个档位实际执行通过 | 其他目标及更多低报负例 |
-| §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复；55b4c2d Linux 原生命中 v3/PCLMUL/SSE4.2，qemu64 保守回退 | 更多档位与优化矩阵 |
+| §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复，完整 processor/flags 与稳定在线集合核对及 18 项 dispatch、最终 ISA 审计通过；55b4c2d Linux 原生命中 v3/PCLMUL/SSE4.2，qemu64 保守回退 | 改后完整快照的 x86 实际执行及更多优化矩阵 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 与原生 auxv、PMULL/CRC 的 4,112 组 QEMU 实际执行及对象/最终 ISA 审计通过 | Linux 硬件吞吐与更多部署环境验证 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；SVE/RVV 待扩展 | 可伸缩专用后端与其他宿主分别验证 |
-| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 保证严格匹配、未知拒绝、普通回退/强选失败及真实快照重新探测 seal 验证通过，见 scope_contract.md | 线程绑定、VL 状态、亲和性变化与热插拔保证仍待实现 |
+| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照重新探测 seal 和 x86 冷启动在线集合稳定性验证通过，见 scope_contract.md/cpu_snapshot.md | 线程绑定、VL 状态、亲和性变化与计划创建后的热插拔保证仍待实现 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
 | §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组与单次指针调用已实现并运行，四线程共享同一计划通过 | 完整热路径反汇编 |
@@ -76,7 +78,7 @@ c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qem
 | §7.2 静态/对象/Plan/冷启动/Highway/Fearless 对照 | 计数/词向量已接入 Highway/Fearless；CRC 两种多项式接入真实 Highway，13 长度×三进程、增量校验、体积与独立 ISA 审计通过 | CRC Fearless 适配器、Huffman 对照及真实调用分布复验 |
 | §7.2 负载校准、冻结复验、95% 区间和退化门槛 | 文档行计数的真实完整 Plan 已完成独立冻结复验并拒绝默认提升，原始区间及退化验证通过 | 其他负载和部署场景复验 |
 | §7.3 ICUZ/Vort/Hetu 与 Huffman 负对照 | 三类样例与真实 Huffman 单版本组通过本机语义/路径、独立参考、保护页与 ISA；Windows 真实 FSE 步骤通过；本机 18 份和 x86 CI 30 份性能归档复算通过 | 完整工程集成与冻结分布复验 |
-| §8 外部包使用、CI、平台状态、可撤销优化 | 待实现 | 发布路径、外部包样例和完整 CI 证据 |
+| §8 外部包使用、CI、平台状态、可撤销优化 | 独立消费包、README 示例、三平台 CI、按入口撤销/保留单版本及部分真实平台证据已实现 | 发布归档消费路径、完整平台状态和剩余 CI 证据 |
 | 附录 原版 Zig 多对象验证程序 | 三个源文件与设计逐字一致；原版 0.16 本机 8320 输入匹配两个对象，x86 baseline/v3 交叉链接通过 | 见 appendix_proof.md；该私有程序不提供运行时准入或吞吐证据 |
 
 ## 参考与取舍
