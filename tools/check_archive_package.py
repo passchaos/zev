@@ -53,6 +53,11 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def write_source(path, source):
+    # The release receipts compare file bytes across Unix and Windows.
+    path.write_bytes(source.encode("utf-8"))
+
+
 def command(argv, cwd):
     result = subprocess.run(argv, cwd=cwd, text=True, encoding="utf-8", errors="replace",
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
@@ -92,8 +97,8 @@ def main():
         consumer.mkdir()
         # Zig 0.16 fetch resolves through a project build root even before a
         # dependency is saved. Initialize that root without checkout imports.
-        (consumer / "build.zig").write_text('const std = @import("std"); pub fn build(_: *std.Build) void {}\n')
-        (consumer / "build.zig.zon").write_text('.{ .name = .kernel_consumer, .version = "0.0.0", '
+        write_source(consumer / "build.zig", 'const std = @import("std"); pub fn build(_: *std.Build) void {}\n')
+        write_source(consumer / "build.zig.zon", '.{ .name = .kernel_consumer, .version = "0.0.0", '
             '.fingerprint = 0x0a66cf0a904649a3, .minimum_zig_version = "0.16.0", '
             '.dependencies = .{}, .paths = .{ "" } }\n')
         server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(directory)))
@@ -116,11 +121,11 @@ def main():
                    '.fingerprint = 0x0a66cf0a904649a3, .minimum_zig_version = "0.16.0", '
                    '.dependencies = .{ .zev = .{ .url = ' + json.dumps(url) + ', .hash = ' + json.dumps(package_hash) + ' } }, '
                    '.paths = .{ "" } }\n')
-            (consumer / "build.zig.zon").write_text(zon)
-            (consumer / "kernels.zig").write_text(SOURCE)
-            (consumer / "main.zig").write_text(MAIN)
+            write_source(consumer / "build.zig.zon", zon)
+            write_source(consumer / "kernels.zig", SOURCE)
+            write_source(consumer / "main.zig", MAIN)
             (consumer / "helper").mkdir()
-            (consumer / "helper/root.zig").write_text("pub const zero: usize = 0;\n")
+            write_source(consumer / "helper/root.zig", "pub const zero: usize = 0;\n")
             source_digest = hashlib.sha256((consumer / "kernels.zig").read_bytes()).hexdigest()
             cases = [
                 ("native", build_text(), ["-Dcpu=native"]),
@@ -129,7 +134,7 @@ def main():
             ]
             results = []
             for name, build, options in cases:
-                (consumer / "build.zig").write_text(build)
+                write_source(consumer / "build.zig", build)
                 argv = [args.zig, "build", "--global-cache-dir", str(cache), "-Doptimize=ReleaseSafe", "-j1", "--summary", "all", *options]
                 output = command(argv, consumer)
                 if str(repo) in output:

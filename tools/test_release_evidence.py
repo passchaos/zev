@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
+from check_archive_package import SOURCE, write_source
 from release_evidence import (REQUIRED_JOBS, RUNNERS, SCHEMA, SUMMARY_SCHEMA, matrix, required_steps, verify_archive,
                               verify_matrix, verify_native, verify_reports, verify_source, verify_source_agreement, verify_wasm)
 from release_report_checks import Reports, linked, sha256
@@ -155,6 +156,12 @@ class ReleaseEvidenceTests(unittest.TestCase):
             verify_source_agreement([identity] * 2 + [(*identity[:2], "zev-other", identity[3])], self.candidate)
         with self.assertRaisesRegex(RuntimeError, "business source hash differs"):
             verify_source_agreement([identity] * 2 + [(*identity[:3], "d" * 64)], self.candidate)
+
+    def test_generated_business_source_uses_lf_bytes_on_every_host(self):
+        source = self.directory / "kernels.zig"
+        write_source(source, SOURCE)
+        self.assertEqual(source.read_bytes(), SOURCE.encode("utf-8"))
+        self.assertNotIn(b"\r", source.read_bytes())
 
     def test_later_release_gate_rechecks_the_archive_and_workflow(self):
         repo = self.directory / "repo"
