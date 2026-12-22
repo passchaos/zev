@@ -52,6 +52,8 @@ Linux SVE 新增独立 `arm_sve` profile、HWCAP_SVE 与 PR_SVE_GET_VL 状态，
 
 RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独立 ELF/HWPROBE/当前线程 OS 控制模型。ReleaseSafe/ReleaseFast 各 13/13 编译/对象审计步骤、28/28 dispatch、六项 RVV 编码/CSR 负例和既有 27 项 ISA/边界回归通过；共享 auxv 读取后的 RVV/SVE 与最终 SVE ISA 回归为 33/33 步骤通过。56322c4 的两个 RVV 基础任务和两个 SVE 回归任务均成功，八份 RVV 状态报告正确识别硬件 V，并在未知 prctl 时不授予许可。RVV 内核实际执行、正向 OS 许可、最终 ISA 隔离和线程绑定 Plan 尚未完成，不能计为完整 runtime 后端，见 [rvv.md](evidence/rvv.md)。93e2b13 仅增加 LICENSE，其三个 native 任务及两个 SVE 任务全部成功，确认上一版代码的完整 CI。
 
+新增 `.scope = .thread` 的真实线程 Plan、独立密封 ThreadHost 与不复用 TLS 身份；调用和 explain 在进入内核前检查线程。30/30 dispatch、两个优化等级各 4,128 输入、实际错误线程零入口拒绝、process/thread Host 编译互换拒绝和三组最终 ISA 通过；process 原有热路径/ISA 35/35 步通过。三平台 CI 已接入，目标执行待确认。自动亲和性/热插拔、固定 VL 保证和 RVV 状态集成仍待完成，见 [thread_plan.md](evidence/thread_plan.md)。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -77,7 +79,7 @@ RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独�
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；完整 processor/flags 与稳定在线集合核对的 18 项 dispatch、最终 ISA 审计及 ab31760 原生四档/qemu64 实际执行通过 | 更多优化矩阵与计划创建后的拓扑变化验证 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 与原生 auxv、PMULL/CRC 的 4,112 组 QEMU 实际执行及对象/最终 ISA 审计通过 | Linux 硬件吞吐与更多部署环境验证 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；Linux SVE 实际 lane 切片内核、能力/OS/VL 模型、最终 ISA 及两个优化等级多 VL/无 SVE 的 QEMU 执行通过；RVV 原语、独立对象与 OS 状态解码已实现，见 sve.md/rvv.md | RVV 内核执行、最终 ISA 与线程绑定；SVE2、其他宿主与 SVE 硬件收益仍待扩展 |
-| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照重新探测 seal 和 x86 冷启动在线集合稳定性验证通过；SVE VL 诊断已单独密封，内核不依赖快照步长，原 Plan 在实际改变 VL 后的 QEMU 执行通过 | 线程绑定、亲和性变化与计划创建后的热插拔保证仍待实现 |
+| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照 seal 和 x86 冷启动在线集合通过；SVE 原 Plan 改变 VL 的 QEMU 执行通过；真实线程 Host/Plan、跨线程零入口拒绝及身份重用检查已实现，见 thread_plan.md | 新线程 CI；RVV 线程状态集成、固定 VL、亲和性变化与解析后热插拔保证仍待完成 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
 | §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组、四线程共享及 ARM/x86 LLVM/自托管最终 CFG/ISA 通过；Linux/Mac 原生及 ARM QEMU 热路径实际 CI 通过，见 hotpath.md | 新诊断冷数据布局 CI 与更多配置 |

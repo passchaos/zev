@@ -9,7 +9,7 @@ pub const Scope = enum { unknown, process, thread };
 pub const Pick = enum { planned, available };
 pub const Reason = enum { eligible, not_built, isa_missing, os_state_missing, probe_unknown, scope_mismatch, disabled, below_required_length, below_preferred_length, unplanned, lower_priority };
 pub const ProbeFailure = struct {
-    stage: enum { platform, cpuid, online_before, cpuinfo, online_after, auxv, sysctl, sve_state, rvv_state, hwprobe },
+    stage: enum { platform, cpuid, online_before, cpuinfo, online_after, auxv, sysctl, sve_state, rvv_state, hwprobe, thread_scope },
     reason: enum { unsupported_platform, open_failed, read_failed, invalid_data, incomplete_data, scope_changed, capability_unknown },
 };
 

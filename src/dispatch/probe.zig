@@ -6,6 +6,8 @@ const rules = @import("feature_rules.zig");
 /// A distinct, sealed snapshot type. Pure selector fixtures use Evidence instead.
 /// Internal fields are storage, not a public construction API.
 pub const Host = struct { _evidence: m.Evidence, _seal: u64 };
+pub const thread = @import("thread_identity.zig");
+pub const ThreadHost = struct { _evidence: m.Evidence, _owner: thread.Key, _seal: u64 };
 const witness: u8 = 0;
 
 fn seal(e: m.Evidence) u64 {
@@ -20,6 +22,36 @@ fn seal(e: m.Evidence) u64 {
 pub fn inspect(host: Host) error{InvalidHost}!m.Evidence {
     if (host._seal != seal(host._evidence)) return error.InvalidHost;
     return host._evidence;
+}
+
+fn threadSeal(evidence: m.Evidence, owner: thread.Key) u64 {
+    var hash = std.hash.Wyhash.init(seal(evidence));
+    const fields = [_]u64{ owner.id, owner.native, @intFromPtr(&witness) };
+    hash.update(std.mem.asBytes(&fields));
+    return hash.final();
+}
+
+pub fn inspectThread(host: ThreadHost) error{ InvalidHost, WrongThread }!m.Evidence {
+    if (host._seal != threadSeal(host._evidence, host._owner)) return error.InvalidHost;
+    try host._owner.checkCold();
+    return host._evidence;
+}
+
+pub fn probeThread(io: std.Io) ThreadHost {
+    var owner = thread.capture();
+    var evidence = probe(io)._evidence;
+    if (owner.checkCold()) |_| {
+        if (evidence.scope == .process) evidence.scope = .thread;
+    } else |_| {
+        // A supplied I/O implementation can migrate a suspended operation.
+        // Bind fallback to the finishing thread and reject the stale facts.
+        owner = thread.capture();
+        evidence.scope = .unknown;
+        evidence.sve = .unknown;
+        evidence.sve_vector_bytes = null;
+        evidence.failure = .{ .stage = .thread_scope, .reason = .scope_changed };
+    }
+    return .{ ._evidence = evidence, ._owner = owner, ._seal = threadSeal(evidence, owner) };
 }
 
 fn sysctlTruth(property: [:0]const u8) m.Truth {
