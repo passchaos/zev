@@ -12,4 +12,4 @@
 
 审计暴露未被读取的组身份在自托管链接结果中缺失。身份现在由独立数据对象导出，公开 build_id 直接引用导出的 64 字节，审计再核对该符号地址处的实际数据；不再用符号名子串加任意位置的字节出现作为证据。数据对象与代码对象有独立名称，改变性能分界会更新计划身份数据并继续复用内核代码。审计构建使用强链接引用；原版自托管链接器仅靠强制未定义名仍不能保留完全未被消费的数据，本次完整验证的消费程序在冷路径读取各组身份，不据此宣称所有未引用数据配置均已支持。
 
-`test-hotpath` 与 `test-hotpath-audit` 纳入支持目标的 release-gate、Linux/macOS CI，并分别执行 x86 LLVM/自托管与 Linux AArch64 QEMU。未支持的目标显式报错。新的 CI 仍待执行；该验证不计为吞吐成绩，不修改编译器，也不认证原版 x86 Debug 的已知严格基线违规。
+`test-hotpath` 与 `test-hotpath-audit` 纳入支持目标的 release-gate、Linux/macOS CI，并分别执行 x86 LLVM/自托管与 Linux AArch64 QEMU。3da7d18 的 Linux/macOS 完整任务及所有支持的热路径步骤已实际执行通过，见 [ci.json](hotpath/ci.json)。Windows 静态嵌入的所有权回归另见 [static_ownership.md](static_ownership.md)，已在本机修正和验证。未支持的目标显式报错；该验证不计为吞吐成绩，不修改编译器，也不认证原版 x86 Debug 的已知严格基线违规。

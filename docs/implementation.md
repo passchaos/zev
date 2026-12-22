@@ -46,6 +46,8 @@ x86 进程范围探测补齐 CPU 快照完整性：每个唯一 processor 必须
 
 f67b0a2 的三平台完整 CI 与归档消费/撤销步骤已通过。继续补齐发布 Plan 热路径机器码审计：direct 静态路径、单指针和长度路由的实际函数槽来源及单次入口调用，11 项 CFG 正负例与 12 项 ISA/身份测试通过；本机两种优化等级实际执行、x86 LLVM/自托管和 Linux ARM 的 CFG/最终 ISA 验证通过，目标执行待新 CI，见 [hotpath.md](evidence/hotpath.md)。组身份改为独立数据对象，公开 build_id 引用实际导出字节，性能分界修改继续复用内核代码。
 
+3da7d18 的 Linux/macOS 完整任务与热路径实际执行已通过；Windows 静态 namespace 负例暴露独立数据成员按需提取的所有权缺口，现增加每个嵌入根拥有的强实例函数，Windows 重复 namespace 被明确拒绝、不同 namespace 23/23 交叉链接通过，见 [static_ownership.md](evidence/static_ownership.md)。真实探测新增 seal 保护的失败阶段/原因与 probe_failure JSON，auxv 先完整验证再提交、缺少单项 tag 仍保留独立事实，23/23 dispatch 与本机 91/91、x86/ARM ISA 检查通过，实际新目标执行待 CI，见 [probe_failure.md](evidence/probe_failure.md)。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -65,7 +67,7 @@ f67b0a2 的三平台完整 CI 与归档消费/撤销步骤已通过。继续补�
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
 | §4.2 类型白名单、目标侧签名核对、切片 C ABI | 12 种标准标量与对应切片、寄存器溢出/混合类、交错切片、void/零参数/显式 noalias 通过，15 项负例保留；本机、32 位 Wasm、三平台 native CI 及 Linux AArch64 QEMU 实际 ABI 验证通过，x86_v3/arm_i8mm 命中已记录 | 完整聚合注释格式及其他平台完整任务待确认，见 scalar_abi.md |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
-| §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
+| §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象与静态 namespace 负例通过；独立数据对象后补齐根所有权函数，Windows 重复/不同 namespace 交叉链接通过；静态库/裁剪和 ELF LTO ISA 通过 | 更新后的 Windows 所有权实际执行；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、独立子集/OS 状态和四个档位实际执行通过 | 其他目标及更多低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；完整 processor/flags 与稳定在线集合核对的 18 项 dispatch、最终 ISA 审计及 ab31760 原生四档/qemu64 实际执行通过 | 更多优化矩阵与计划创建后的拓扑变化验证 |
@@ -74,8 +76,8 @@ f67b0a2 的三平台完整 CI 与归档消费/撤销步骤已通过。继续补�
 | §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 严格匹配、未知拒绝、普通回退/强选失败、真实快照重新探测 seal 和 x86 冷启动在线集合稳定性验证通过，见 scope_contract.md/cpu_snapshot.md | 线程绑定、VL 状态、亲和性变化与计划创建后的热插拔保证仍待实现 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
-| §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组、四线程共享与无计数器发布 fixture 通过；ARM/x86 LLVM/自托管最终 CFG 验证指针来源、单次调用及循环/原子/探测拒绝，见 hotpath.md | 新热路径 CI 实际执行及更多配置 |
-| §6 explain、拒绝原因、writer、实际命中证据 | 结构化 writer、独立选择 ID、实际入口计数和实际对象后端/Zig 版本报告通过 | 补齐剩余平台原因来源与最终产物矩阵 |
+| §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组、四线程共享及 ARM/x86 LLVM/自托管最终 CFG/ISA 通过；Linux/Mac 原生及 ARM QEMU 热路径实际 CI 通过，见 hotpath.md | 新诊断冷数据布局 CI 与更多配置 |
+| §6 explain、拒绝原因、writer、实际命中证据 | writer、选择 ID、实际计数、对象后端/Zig 版本，以及密封的失败阶段/原因和完整/部分 auxv 诊断通过，见 probe_failure.md | 新探测失败来源的目标执行及最终产物矩阵 |
 | §7.1 构建负例、选择器性质、逐档差分 | 构建负例、纯选择器分界与性质、本机真实可用档位差分已通过 | 扩展各平台逐档参考比较 |
 | §7.1 对象与最终产物指令隔离 | AArch64 direct/runtime、x86 baseline/v3、静态库、多组裁剪与 ELF full/thin LTO 审计通过；10 项 ISA 自检、17 项伴随文件自检及实际对象低报拒绝通过 | 扩展档位与剩余平台矩阵 |
 | §7.1 基线受限环境和额外档位实际执行 | baseline Linux 的 8,224 输入差分、实际入口计数和 ISA 审计通过；55b4c2d 原生与 qemu64 两种实际执行均通过，额外命中/全基线回退已验证 | 继续随其他档位验证；模拟器不计为硬件吞吐 |

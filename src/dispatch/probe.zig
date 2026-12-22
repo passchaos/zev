@@ -12,7 +12,7 @@ fn seal(e: m.Evidence) u64 {
     var hash = std.hash.Wyhash.init(@intFromPtr(&witness));
     for (e.yes.ints) |word| hash.update(std.mem.asBytes(&word));
     for (e.known.ints) |word| hash.update(std.mem.asBytes(&word));
-    const fields = [_]u64{ @intFromEnum(e.arch), @intFromEnum(e.os), @intFromEnum(e.abi), @intFromEnum(e.xsave), @intFromEnum(e.avx), @intFromEnum(e.avx512), @intFromEnum(e.scope), @intFromEnum(e.source) };
+    const fields = [_]u64{ @intFromEnum(e.arch), @intFromEnum(e.os), @intFromEnum(e.abi), @intFromEnum(e.xsave), @intFromEnum(e.avx), @intFromEnum(e.avx512), @intFromEnum(e.scope), @intFromEnum(e.source), @intFromBool(e.failure != null), if (e.failure) |failure| @intFromEnum(failure.stage) else 0, if (e.failure) |failure| @intFromEnum(failure.reason) else 0 };
     hash.update(std.mem.asBytes(&fields));
     return hash.final();
 }
@@ -37,6 +37,7 @@ pub fn probe(io: std.Io) Host {
         for (rules.arm) |rule| {
             const first = sysctlTruth(rule.sysctl);
             const observed = if (rule.extra_sysctl) |property| rules.conjunction(first, sysctlTruth(property)) else first;
+            if (observed == .unknown and e.failure == null) e.failure = .{ .stage = .sysctl, .reason = .capability_unknown };
             if (observed != .unknown) {
                 e.known.addFeature(@intFromEnum(rule.feature));
                 if (observed == .yes) e.yes.addFeature(@intFromEnum(rule.feature));
@@ -45,23 +46,27 @@ pub fn probe(io: std.Io) Host {
         e.scope = .process;
         e.source = .sysctl;
     } else if (comptime builtin.cpu.arch == .aarch64 and builtin.os.tag == .linux) {
-        const file = std.Io.Dir.cwd().openFile(io, "/proc/self/auxv", .{}) catch return .{ ._evidence = e, ._seal = seal(e) };
+        const file = std.Io.Dir.cwd().openFile(io, "/proc/self/auxv", .{}) catch {
+            e.failure = .{ .stage = .auxv, .reason = .open_failed };
+            return .{ ._evidence = e, ._seal = seal(e) };
+        };
         defer file.close(io);
         var buffer: [4096]u8 = undefined;
         var reader = file.reader(io, &buffer);
         var bytes: [4096]u8 = undefined;
-        const len = reader.interface.readSliceShort(&bytes) catch return .{ ._evidence = e, ._seal = seal(e) };
-        var i: usize = 0;
-        while (i + 16 <= len) : (i += 16) {
-            const tag = std.mem.bytesToValue(usize, bytes[i..][0..8]);
-            const value = std.mem.bytesToValue(usize, bytes[i + 8 ..][0..8]);
-            for (rules.arm) |rule| if (tag == rule.aux) {
-                e.known.addFeature(@intFromEnum(rule.feature));
-                if (rules.armBits(rule, value)) e.yes.addFeature(@intFromEnum(rule.feature));
-            };
+        const len = reader.interface.readSliceShort(&bytes) catch {
+            e.failure = .{ .stage = .auxv, .reason = .read_failed };
+            return .{ ._evidence = e, ._seal = seal(e) };
+        };
+        if (len == bytes.len) {
+            e.failure = .{ .stage = .auxv, .reason = .incomplete_data };
+            return .{ ._evidence = e, ._seal = seal(e) };
         }
-        e.scope = .process;
-        e.source = .hwcap;
+        @import("arm_auxv.zig").apply(bytes[0..len], &e) catch |err| {
+            e.failure = .{ .stage = .auxv, .reason = if (err == error.IncompleteAuxv) .incomplete_data else .invalid_data };
+        };
+    } else {
+        e.failure = .{ .stage = .platform, .reason = .unsupported_platform };
     }
     // The compiled floor is a deployment promise, independent of probe success.
     e.yes.addFeatureSet(builtin.cpu.features);

@@ -8,6 +8,7 @@ pub fn main(init: std.process.Init) !void {
     // Compare the sealed real probe's facts with the independently initialized
     // guest auxv. No synthetic evidence is used to construct executable plans.
     const evidence = host._evidence;
+    if (evidence.failure != null) return error.IncompleteHwcapsProbe;
     if (evidence.source != .hwcap or evidence.scope != .process) return error.MissingProcessHwcaps;
     const aes = @intFromEnum(std.Target.aarch64.Feature.aes);
     const crc = @intFromEnum(std.Target.aarch64.Feature.crc);

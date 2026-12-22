@@ -133,7 +133,96 @@ test "fresh real host snapshots preserve the floor and seal the scope" {
         var altered = snapshot;
         altered._evidence.scope = if (evidence.scope == .process) .thread else .process;
         try std.testing.expectError(error.InvalidHost, probe.inspect(altered));
+        var diagnostic = snapshot;
+        diagnostic._evidence.failure = if (evidence.failure == null) .{ .stage = .auxv, .reason = .invalid_data } else null;
+        try std.testing.expectError(error.InvalidHost, probe.inspect(diagnostic));
     }
+}
+
+test "probe failures distinguish unknown guarantees and preserve policy rejection" {
+    const c = candidate(.x86_v3, .empty, 0, 0);
+    var h = host(.empty);
+    h.scope = .unknown;
+    h.failure = .{ .stage = .online_after, .reason = .scope_changed };
+    try std.testing.expectEqual(m.Reason.probe_unknown, m.eligible(c, h, .{}));
+    const denied: m.Policy = .{ .deny = std.EnumSet(m.Profile).initOne(.x86_v3) };
+    try std.testing.expectEqual(m.Reason.disabled, m.eligible(c, h, denied));
+    const ordinary = try selector.select(1, .{c}, h, .{ .pick = .available });
+    try std.testing.expect(ordinary.at(std.math.maxInt(usize)) == null);
+    try std.testing.expectError(error.UnavailableProfile, selector.select(1, .{c}, h, .{ .require = .x86_v3 }));
+    h.scope = .process;
+    try std.testing.expectEqual(m.Reason.eligible, m.eligible(c, h, .{}));
+}
+
+test "explain writes precise probe failure stage without changing the selected entry" {
+    const Explanation = @import("diagnostic.zig").Explanation(1);
+    const report: Explanation = .{ .kernel = "test", .mode = .runtime, .target = "x86_64-linux-musl", .length = 9, .manifest_id = "test", .compiled = .{ .base, .x86_v3 }, .reasons = .{.probe_unknown}, .selected = .base, .probe_source = "baseline", .probe_failure = .{ .stage = .cpuinfo, .reason = .incomplete_data } };
+    var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer output.deinit();
+    try report.write(&output.writer);
+    const parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, output.written(), .{});
+    defer parsed.deinit();
+    const failure = parsed.value.object.get("probe_failure").?.object;
+    try std.testing.expectEqualStrings("cpuinfo", failure.get("stage").?.string);
+    try std.testing.expectEqualStrings("incomplete_data", failure.get("reason").?.string);
+    try std.testing.expectEqualStrings("base", parsed.value.object.get("selected").?.string);
+}
+
+fn auxv(comptime tags: anytype) [tags.len * 16]u8 {
+    var bytes: [tags.len * 16]u8 = undefined;
+    inline for (tags, 0..) |pair, i| {
+        std.mem.writeInt(u64, bytes[i * 16 ..][0..8], pair[0], .little);
+        std.mem.writeInt(u64, bytes[i * 16 + 8 ..][0..8], pair[1], .little);
+    }
+    return bytes;
+}
+
+test "ARM auxv publishes complete independent tags and replaces old observations" {
+    const full = auxv(.{ .{ std.elf.AT_HWCAP, @as(u64, 0x18 | (1 << 7)) }, .{ std.elf.AT_HWCAP2, @as(u64, 1 << 13) }, .{ std.elf.AT_NULL, @as(u64, 0) } });
+    var evidence: m.Evidence = .{ .arch = .aarch64, .os = .linux, .abi = .musl };
+    try @import("arm_auxv.zig").apply(&full, &evidence);
+    try std.testing.expectEqual(m.Scope.process, evidence.scope);
+    try std.testing.expect(evidence.failure == null);
+    try std.testing.expect(std.Target.aarch64.featureSetHas(evidence.yes, .aes));
+    try std.testing.expect(std.Target.aarch64.featureSetHas(evidence.yes, .crc));
+    try std.testing.expect(std.Target.aarch64.featureSetHas(evidence.yes, .i8mm));
+    const absent = auxv(.{ .{ std.elf.AT_HWCAP, @as(u64, 0) }, .{ std.elf.AT_HWCAP2, @as(u64, 0) }, .{ std.elf.AT_NULL, @as(u64, 0) } });
+    try @import("arm_auxv.zig").apply(&absent, &evidence);
+    try std.testing.expect(!std.Target.aarch64.featureSetHas(evidence.yes, .aes));
+    try std.testing.expect(!std.Target.aarch64.featureSetHas(evidence.yes, .i8mm));
+    try std.testing.expect(std.Target.aarch64.featureSetHas(evidence.known, .i8mm));
+}
+
+test "ARM auxv missing one tag preserves the other confirmed capabilities" {
+    const primary = auxv(.{ .{ std.elf.AT_HWCAP, @as(u64, 0x18) }, .{ std.elf.AT_NULL, @as(u64, 0) } });
+    var evidence: m.Evidence = .{ .arch = .aarch64, .os = .linux, .abi = .musl };
+    try @import("arm_auxv.zig").apply(&primary, &evidence);
+    try std.testing.expectEqual(m.Scope.process, evidence.scope);
+    try std.testing.expectEqual(@as(m.ProbeFailure, .{ .stage = .auxv, .reason = .incomplete_data }), evidence.failure.?);
+    try std.testing.expect(std.Target.aarch64.featureSetHas(evidence.yes, .aes));
+    try std.testing.expect(!std.Target.aarch64.featureSetHas(evidence.known, .i8mm));
+    const secondary = auxv(.{ .{ std.elf.AT_HWCAP2, @as(u64, 1 << 13) }, .{ std.elf.AT_NULL, @as(u64, 0) } });
+    evidence = .{ .arch = .aarch64, .os = .linux, .abi = .musl };
+    try @import("arm_auxv.zig").apply(&secondary, &evidence);
+    try std.testing.expect(std.Target.aarch64.featureSetHas(evidence.yes, .i8mm));
+    try std.testing.expect(!std.Target.aarch64.featureSetHas(evidence.known, .aes));
+    try std.testing.expect(evidence.failure != null);
+    try @import("arm_auxv.zig").apply(&primary, &evidence);
+    try std.testing.expect(std.Target.aarch64.featureSetHas(evidence.yes, .aes));
+    try std.testing.expect(!std.Target.aarch64.featureSetHas(evidence.known, .i8mm));
+    try std.testing.expect(!std.Target.aarch64.featureSetHas(evidence.yes, .i8mm));
+}
+
+test "ARM auxv rejects malformed records without granting any observed ISA" {
+    const valid = auxv(.{ .{ std.elf.AT_HWCAP, @as(u64, 0x18) }, .{ std.elf.AT_NULL, @as(u64, 0) } });
+    const duplicate = auxv(.{ .{ std.elf.AT_HWCAP, @as(u64, 0x18) }, .{ std.elf.AT_HWCAP, @as(u64, 0x18) }, .{ std.elf.AT_NULL, @as(u64, 0) } });
+    var evidence: m.Evidence = .{ .arch = .aarch64, .os = .linux, .abi = .musl };
+    try std.testing.expectError(error.InvalidAuxv, @import("arm_auxv.zig").apply(valid[0 .. valid.len - 1], &evidence));
+    try std.testing.expectError(error.IncompleteAuxv, @import("arm_auxv.zig").apply(valid[0..16], &evidence));
+    try std.testing.expectError(error.InvalidAuxv, @import("arm_auxv.zig").apply(&duplicate, &evidence));
+    try std.testing.expectError(error.IncompleteAuxv, @import("arm_auxv.zig").apply(&.{}, &evidence));
+    try std.testing.expectEqual(m.Scope.unknown, evidence.scope);
+    try std.testing.expect(!std.Target.aarch64.featureSetHas(evidence.yes, .aes));
 }
 
 test "ARM AES and PMULL require independent affirmative capability facts" {

@@ -1,0 +1,18 @@
+{
+  "schema": "zev.probe-failure-validation/1",
+  "native": "passed: 91/91 steps, 23 dispatch tests plus real kernels/static libraries/hot paths; 28/29 combined tests with one direct-mode skip",
+  "arm_linux_compile_isa": "passed: 20/20 build steps",
+  "x86_compile_cfg_isa": "passed: 41/41 build steps",
+  "target_execution": "not_run: new diagnostic source pending CI",
+  "scope": "sealed stage/reason, malformed/partial auxv, conservative ordinary fallback, explicit require rejection, unchanged hot dispatch",
+  "sources": {
+    "src/dispatch/model.zig": "b01a54efb8e70a188a357cee897c1d92ae31489cc99402bf2761e12e5c6397fd",
+    "src/dispatch/arm_auxv.zig": "b613f73ed16cd453df1015d86a8a2249fc585ccb725071486e5a0a8b582f829b",
+    "src/dispatch/probe.zig": "e200fcc23996a44443e989676b45e1e6a3d5be96595f57863423e81c86de7459",
+    "src/dispatch/x86_probe.zig": "6f7f1d3ccdbf63dc83be8873a2eaa3291722682bfa61593fce0c4d3a628d9f7b",
+    "src/dispatch/diagnostic.zig": "2f411678ac4af1d13fa43ceb7120a390323342aa2fd34cb03b79fcc7fc2ac338",
+    "src/dispatch/tests.zig": "9f8828c17b5db41778c14691b893b85b441ee9eb4d47494c65973c7abca754c8",
+    "src/build/kernels.zig": "07569bf5f381ae1e667fbe30c19ce4ac6fc622480a09d64735605bc75f2cc3af"
+  },
+  "auxv_reparse_followup": "passed: 3/3 focused auxv tests; missing tags replace stale observations"
+}
