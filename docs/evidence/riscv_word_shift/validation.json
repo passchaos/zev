@@ -1,0 +1,97 @@
+{
+  "schema": "zev.riscv-word-shift-fix/1",
+  "ci_run": 50934076019,
+  "head_before_fix": "31b8c49e71704641184207fae93d563d2cc59a34",
+  "job_id": 157233475153,
+  "ci_failure": {
+    "path": ".github",
+    "blob_href": "https://github.com/passchaos/zev/blob/31b8c49e71704641184207fae93d563d2cc59a34/.github",
+    "start_line": 101,
+    "start_column": null,
+    "end_line": 101,
+    "end_column": null,
+    "annotation_level": "failure",
+    "title": "Zev validation failure",
+    "message": "5/27 core_tests.test.chunk iterator copy owns no pointers to its previous state...OK\n6/27 core_tests.test.gather inactive indices never access memory and scatter duplicates are ordered...OK\n7/27 core_tests.test.compressStore preserves order and writes only matching elements...OK\n8/27 core_tests.test.explicit widening saturating truncating and bit conversions...OK\n9/27 core_tests.test.countIf and findFirst match scalar oracle at every offset and tail...OK\n10/27 core_tests.test.map and zip exact alias tails and preflight length failure...OK\n11/27 core_tests.test.filterInto matches scalar consumed boundary for every output capacity...OK\n12/27 core_tests.test.filterInto retries consume each selected value exactly once...OK\n22/27 ops.extended_tests.test.extended byte lookup zeros every invalid index at every logical width...OK\n23/27 ops.extended_tests.test.extended high products and averages match wide scalar arithmetic...expected 2147483647, found 4294967295\nFAIL (TestExpectedEqual)\n/home/runner/work/_temp/c4e4c0ce-4a23-42e6-be51-1186e8c3e5df/zig-x86_64-linux-0.16.0/lib/std/testing.zig:118:17: 0x11ab5bb in expectEqualInner__anon_42834 (zev-riscv64-linux-musl-tests)\n                return error.TestExpectedEqual;\n                ^\n/home/runner/work/_temp/c4e4c0ce-4a23-42e6-be51-1186e8c3e5df/zig-x86_64-linux-0.16.0/lib/std/testing.zig:83:5: 0x132a6eb in expectEqual (zev-riscv64-linux-musl-tests)\n    return expectEqualInner(T, expected, actual);\n    ^\n/home/runner/work/zev/zev/src/ops/extended_tests.zig:50:13: 0x132a745 in checkIntegers__anon_48969 (zev-riscv64-linux-musl-tests)\n+- test-riscv64\n   +- run qemu-riscv64 failure\nerror: process exited with error code 1\nfailed command: qemu-riscv64 ./.zig-cache/o/ee82a950e560495f92934b931e42d4db/zev-riscv64-linux-musl-tests\n\nBuild Summary: 4/7 steps succeeded (1 failed)\ntest-qemu transitive failure\n+- test-aarch64 success\n|  +- run qemu-aarch64 success 474ms\n|     +- compile test zev-aarch64-linux-musl-tests Debug aarch64-linux-musl success 7s MaxRSS:541M\n+- test-riscv64 transitive failure\n      +- compile test zev-riscv64-linux-musl-tests Debug riscv64-linux-musl success 10s MaxRSS:601M\nerror: the following build command failed with exit code 1:\n.zig-cache/o/fce3d5e366109275e82d9e9e13c59c09/build /home/runner/work/_temp/c4e4c0ce-4a23-42e6-be51-1186e8c3e5df/zig-x86_64-linux-0.16.0/zig /home/runner/work/_temp/c4e4c0ce-4a23-42e6-be51-1186e8c3e5df/zig-x86_64-linux-0.16.0/lib /home/runner/work/zev/zev .zig-cache .zig-cache --seed 0xfb479c14 -Z4335b8ec3e4a6e7c test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 -j1 --summary all",
+    "raw_details": ""
+  },
+  "observed": "averageFloor expected 2147483647 found 4294967295",
+  "proof_source": "proof.zig",
+  "proof_source_sha256": "2883abbf332630bd059b13d892c8897b411d03cd120b7085f2d4b4c73d14ea91",
+  "ops_source_sha256": "901dfb527be45f4d9e7dc3225752430ecf1bf66b714640821514099e00e5de3a",
+  "command": [
+    "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+    "build-obj",
+    "-ODebug",
+    "-target",
+    "riscv64-linux-musl",
+    "-fno-emit-bin",
+    "-femit-asm=/tmp/zev-riscv-word-after.s",
+    "--dep",
+    "zev",
+    "-Mroot=/tmp/zev-riscv-word-proof.zig",
+    "-Mzev=src/root.zig"
+  ],
+  "assembly": [
+    {
+      "phase": "before",
+      "assembly_sha256": "19a0e0ebb2aba643e16598942752129f02c780f324074648a0333917e93d4b52",
+      "excerpt": "before-functions.s",
+      "excerpt_sha256": "371aea80c6d7806952c0f72d9f5bd59db6652a53be3fde310e5c2f30016efce3"
+    },
+    {
+      "phase": "after",
+      "assembly_sha256": "b2f6008a966f4acfeb7b4f7fa6db2a3a4b4ca0eeae13dac270565ee25dea188e",
+      "excerpt": "after-functions.s",
+      "excerpt_sha256": "7b6c5ae3537983c1133cdf3807912bb3a4ffcb31c854a16a3c7677a5e35a303d"
+    }
+  ],
+  "native_debug": "passed: 8/8 extended tests, 3/3 build steps",
+  "riscv_debug_compile": "passed: 2/2 build steps",
+  "riscv_execution": "not_run: fixed source pending CI",
+  "scope": "integer shift and rotation semantics retained; no compiler modifications; no throughput claim",
+  "native_release_safe": "passed: 8/8 extended tests, 3/3 build steps",
+  "wasm_debug": "passed: scalar/SIMD each executed 8 tests; SIMD-disabled engine rejected SIMD module",
+  "wasm_execution_evidence": "wasm_execution.json",
+  "riscv_release_safe_compile": "passed: 2/2 build steps",
+  "validation_commands": [
+    [
+      "zig",
+      "build",
+      "test-ops-extension",
+      "-Doptimize=Debug",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    [
+      "zig",
+      "build",
+      "test-ops-extension",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    [
+      "zig",
+      "build",
+      "test-ops-extension-compile",
+      "-Dtarget=riscv64-linux-musl",
+      "-Doptimize=Debug",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    [
+      "zig",
+      "build",
+      "test-ops-extension-compile",
+      "-Dtarget=riscv64-linux-musl",
+      "-Doptimize=ReleaseSafe",
+      "-j1",
+      "--summary",
+      "all"
+    ]
+  ]
+}

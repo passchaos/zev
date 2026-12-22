@@ -24,7 +24,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 后续原语及独立候选见 [polynomial_intrinsics.md](evidence/polynomial_intrinsics.md)：补齐 AArch64 PMULL 和两种架构的 CRC 字/字节更新，两种多项式各自折叠；默认仍未提升。c81b0c8/c38c6b1 的三平台 CI 已成功，见 [ci_qemu_success.json](evidence/ci_qemu_success.json)，新原语的后续 native CI 仍需确认。
 
-继续参考 Fearless SIMD 的精确查表、取偶数舍入与转换契约，本批新增八个可移植操作、六个直接 ISA 接口和四个普通切片消费内核，见 [intrinsics_extension.md](evidence/intrinsics_extension.md)。AArch64 Debug/ReleaseSafe、x86 两个优化等级编译和 Wasm scalar/SIMD 实际执行通过；x86 packed 直接接口明确使用原版 LLVM 后端，新增硬件差分等待 CI。
+继续参考 Fearless SIMD 的精确查表、取偶数舍入与转换契约，本批新增八个可移植操作、六个直接 ISA 接口和四个普通切片消费内核，见 [intrinsics_extension.md](evidence/intrinsics_extension.md)。AArch64 Debug/ReleaseSafe、x86 两个优化等级编译和 Wasm scalar/SIMD 实际执行通过；x86 packed 直接接口明确使用原版 LLVM 后端，31b8c49 的 native 扩展步骤和 528 组 packed 实际执行已通过。
 
 真实 Vort 四流 x2 Huffman 的单版本组、FSE 压缩语料、独立逐位/整帧参考、保护页及本机/x86 CI 性能记录见 [huffman_single_version.md](evidence/huffman_single_version.md)。单版本 Plan 为 0 字节；x86 的 30 份进程记录已复算并匹配 eba4bb2，但没有全面稳定收益。Windows 冻结字节检出修正后，30df6e4 的真实 FSE/Huffman 步骤和完整任务通过。
 
@@ -34,9 +34,9 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 独立对象已支持显式后端选择，注册指纹与构建身份包含请求配置；`backendFor` 与 `explain.backend` 从对象只读数据报告实际后端，并输出 Zig 版本。LLVM/自托管混合 ABI、身份变化/缓存复用、外部包拒绝和裁剪实际执行通过，见 [object_backends.md](evidence/object_backends.md)。CPU 能力与作用域准入没有改变。
 
-进一步补齐独立 v2/v3/v4/VPOPCNTDQ 档位验证，修正 EVEX-512 执行模式与三项调优信息分类；27/27 编译/ISA 审计和 13 项分派测试通过，新 CI 分别验证原生和 qemu64，见 [profile_execution.md](evidence/profile_execution.md)。QEMU 已定位 RISC-V 浮点附近的断言失败，保留原契约增加位模式诊断；Windows 新出现测试进程未响应，已给各测试产物命名并串行构建。两者均未计为修复验证通过。
+进一步补齐独立 v2/v3/v4/VPOPCNTDQ 档位验证，修正 EVEX-512 执行模式与三项调优信息分类；27/27 编译/ISA 审计和 13 项分派测试通过，新 CI 分别验证原生和 qemu64，见 [profile_execution.md](evidence/profile_execution.md)。早先 RISC-V 浮点附近的定位已被完整整数失败注释纠正；Windows 测试产物命名和串行构建后，c6da1ea 的完整任务通过。
 
-c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qemu64 全部拒绝强选，见 [profile_execution/ci.json](evidence/profile_execution/ci.json)。完整注释现将 RISC-V 失败明确定位为整数 `averageCeil` 的 128/0 位差；单 lane 子字宽移位代码生成已复现并修正，本机 7/7 扩展及 RISC-V 编译通过，新的目标执行等待 CI，见 [riscv_shift.md](evidence/riscv_shift.md)。AArch64 Linux 新增真实 HWCAP/原生 auxv 与 PMULL/CRC 计划验证，18/18 交叉链接/ISA 审计通过，实际执行待 CI，见 [arm_linux_execution.md](evidence/arm_linux_execution.md)。
+c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qemu64 全部拒绝强选，见 [profile_execution/ci.json](evidence/profile_execution/ci.json)。RISC-V `averageCeil` 的 128/0 子字宽问题修正后，31b8c49 又暴露单 lane u32 `averageFloor` 的 2147483647/4294967295 问题；新的 64 位寄存器对齐已复现并修正，本机 Debug/ReleaseSafe 各 8/8 扩展及 RISC-V Debug 编译通过，修正后的目标执行等待 CI，见 [riscv_shift.md](evidence/riscv_shift.md)。同一流水线的 AArch64 Linux HWCAP/原生 auxv 与 PMULL/CRC 独立步骤已在 QEMU 实际执行 4,112 组输入通过，18/18 交叉链接/ISA 审计继续保留，见 [arm_linux_execution.md](evidence/arm_linux_execution.md)。
 
 ## 实现与证据
 
@@ -53,7 +53,7 @@ c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qem
 | §3.2 稳定 compressStore、重复下标有序 scatter | 本机逐 lane 参考与保护页测试通过 | 专用替换须重新验证 |
 | §3.3 数值规则、顺序独立于宽度、显式转换 | 本机抵消、符号零、NaN/无穷/次正规数、溢出与转换边界通过 | 继续随新后端检查 |
 | §3.3 原语后端成本与真实调用方 | 已记录 builtin/组合/逐 lane 分类；文本、词向量与 CRC 样例验证部分原语的调用 | 其余原语消费方证据与专用替换收益 |
-| 用户补充：参考 fearless_simd 扩充 intrinsics | 首批原语及 PMULL/CRC 后端后，继续新增精确查表、高位乘法、平均值、取偶数舍入、饱和转换，PSHUFB/TBL/packed 整数直接接口与四个消费内核；本机、跨目标编译、实际 Wasm 与指令验证通过 | 新 x86 packed 硬件差分及完整默认准入仍待验证，见 intrinsics_extension.md |
+| 用户补充：参考 fearless_simd 扩充 intrinsics | 首批原语及 PMULL/CRC 后端后，继续新增精确查表、高位乘法、平均值、取偶数舍入、饱和转换，PSHUFB/TBL/packed 整数直接接口与四个消费内核；本机、跨目标编译、实际 Wasm、x86 native 528 组 packed 和指令验证通过 | RISC-V 剩余修复目标执行及完整默认准入仍待验证，见 intrinsics_extension.md |
 | §4.1 direct/runtime/auto 与部署基线 | native/baseline 模式、原因与拒绝条件已实现；外部负例通过 | 扩展命名/抬高基线与平台矩阵 |
 | §4.2 类型白名单、目标侧签名核对、切片 C ABI | 切片/标量/void/零参数/显式 noalias 通过，15 项负例通过 | 补充完整类型矩阵与平台 ABI |
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
@@ -61,7 +61,7 @@ c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qem
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
 | §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、独立子集/OS 状态和四个档位实际执行通过 | 其他目标及更多低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复；55b4c2d Linux 原生命中 v3/PCLMUL/SSE4.2，qemu64 保守回退 | 更多档位与优化矩阵 |
-| §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 已交叉编译与链接 | Linux 实际执行与平台审计 |
+| §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 与原生 auxv、PMULL/CRC 的 4,112 组 QEMU 实际执行及对象/最终 ISA 审计通过 | Linux 硬件吞吐与更多部署环境验证 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；SVE/RVV 待扩展 | 可伸缩专用后端与其他宿主分别验证 |
 | §5 作用域、亲和性、线程向量状态、失败解释 | process/thread 保证严格匹配、未知拒绝、普通回退/强选失败及真实快照重新探测 seal 验证通过，见 scope_contract.md | 线程绑定、VL 状态、亲和性变化与热插拔保证仍待实现 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |

@@ -45,10 +45,16 @@ noinline fn checkIntegers(comptime T: type, comptime n: usize) !void {
         for (0..n) |lane| {
             const product = @as(W, a[lane]) * @as(W, b[lane]);
             const divisor: W = @as(W, 1) << @bitSizeOf(T);
-            try std.testing.expectEqual(@as(T, @intCast(@divFloor(product, divisor))), high[lane]);
             const sum = @as(i128, a[lane]) + @as(i128, b[lane]);
-            try std.testing.expectEqual(@as(T, @intCast(@divFloor(sum, 2))), floor[lane]);
-            try std.testing.expectEqual(@as(T, @intCast(@divFloor(sum + 1, 2))), ceil[lane]);
+            const expected_high: T = @intCast(@divFloor(product, divisor));
+            const expected_floor: T = @intCast(@divFloor(sum, 2));
+            const expected_ceil: T = @intCast(@divFloor(sum + 1, 2));
+            if (high[lane] != expected_high or floor[lane] != expected_floor or ceil[lane] != expected_ceil) {
+                std.debug.print("integer mismatch type={s} width={d} iteration={d} lane={d} a={d} b={d} high={d}/{d} floor={d}/{d} ceil={d}/{d}\n", .{ @typeName(T), n, iteration, lane, a[lane], b[lane], high[lane], expected_high, floor[lane], expected_floor, ceil[lane], expected_ceil });
+            }
+            try std.testing.expectEqual(expected_high, high[lane]);
+            try std.testing.expectEqual(expected_floor, floor[lane]);
+            try std.testing.expectEqual(expected_ceil, ceil[lane]);
         }
     }
 }
@@ -79,7 +85,7 @@ test "extended eight-bit averages and products exhaust every operand pair" {
 }
 
 test "extended single-lane unsigned shifts and averages retain the high bit" {
-    inline for (.{ u8, u16 }) |T| {
+    inline for (.{ u8, u16, u32, u64 }) |T| {
         const D = z.Block(T, .{ .fixed = 1 });
         const maximum = std.math.maxInt(T);
         const shifted: [1]T = D.shiftRight(D.splat(maximum), 1);
@@ -88,6 +94,34 @@ test "extended single-lane unsigned shifts and averages retain the high bit" {
         try std.testing.expectEqual(maximum / 2, shifted[0]);
         try std.testing.expectEqual(maximum / 2, floor[0]);
         try std.testing.expectEqual(maximum / 2 + 1, ceil[0]);
+    }
+}
+
+noinline fn checkShifts(comptime T: type, comptime n: usize) !void {
+    const D = z.Block(T, .{ .fixed = n });
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const patterns = [_]U{ 0, 1, 3, std.math.maxInt(U), std.math.maxInt(U) - 1, @as(U, 1) << (@bitSizeOf(T) - 1), (@as(U, 1) << (@bitSizeOf(T) - 1)) - 1 };
+    for (0..patterns.len) |start| {
+        var input: [n]T = undefined;
+        for (&input, 0..) |*value, lane| value.* = @bitCast(patterns[(start + lane) % patterns.len]);
+        for (0..@bitSizeOf(T)) |amount| {
+            const count: std.math.Log2Int(T) = @intCast(amount);
+            const shifted: [n]T = D.shiftRight(input, count);
+            const left: [n]T = D.rotateLeft(input, count);
+            const right: [n]T = D.rotateRight(input, count);
+            for (input, 0..) |value, lane| {
+                const bits: U = @bitCast(value);
+                try std.testing.expectEqual(value >> count, shifted[lane]);
+                try std.testing.expectEqual(std.math.rotl(U, bits, count), @as(U, @bitCast(left[lane])));
+                try std.testing.expectEqual(std.math.rotr(U, bits, count), @as(U, @bitCast(right[lane])));
+            }
+        }
+    }
+}
+
+test "extended shifts and rotations match scalar at every count and integer boundary" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
+        inline for (.{ 1, 4, 16 }) |n| try checkShifts(T, n);
     }
 }
 
