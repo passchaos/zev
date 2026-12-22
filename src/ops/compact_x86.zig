@@ -9,14 +9,10 @@ pub fn supported(comptime T: type, comptime lanes: usize) bool {
         std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .avx2, .popcnt });
 }
 
-// Overlap the two loads and repeat them so every lane contains an input byte.
-pub inline fn loadShort(comptime T: type, comptime width: usize, src: []const T) @Vector(16, T) {
-    const bytes = std.mem.sliceAsBytes(src);
+// Repeat the two exact loads so every lane contains an input byte.
+pub inline fn loadPair(comptime T: type, comptime width: usize, first: *const [width]T, second: *const [width]T) @Vector(16, T) {
     const Word = @Int(.unsigned, 8 * width);
-    const words: @Vector(2, Word) = .{
-        std.mem.readInt(Word, bytes[0..width], .little),
-        std.mem.readInt(Word, bytes[bytes.len - width ..][0..width], .little),
-    };
+    const words: @Vector(2, Word) = .{ @bitCast(first.*), @bitCast(second.*) };
     return @bitCast(std.simd.repeat(16 / width, words));
 }
 

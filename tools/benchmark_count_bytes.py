@@ -16,17 +16,22 @@ from comparison.stats import paired
 
 
 REPO = Path(__file__).resolve().parents[1]
-PREVIOUS = "f853a7d0a5184d73edee4bba25a325fa7949f00b"
+CORPUS_REF = "f853a7d0a5184d73edee4bba25a325fa7949f00b"
+DEFAULT_BASELINE_REF = CORPUS_REF
 HIGHWAY = "cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66"
 HIGHWAY_MODES = ("highway_popcnt", "highway_sums8")
 MODES = ("previous_a", "previous_b", "current", *HIGHWAY_MODES)
 CORPORA = ("training", "validation")
+SHORT_CORPORA = {f"{name}-short": name for name in CORPORA}
+MAX_SHORT_LENGTH = 31
 LENGTHS = (
     0, 1, 2, 3, 4, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 65,
     127, 128, 129, 255, 256, 257,
     *(size + offset for size in (512, 1024, 8064, 8 << 10, 32640, 32 << 10, 1 << 20) for offset in (-1, 0, 1)),
 )
-CASES = (*CORPORA, *map(str, LENGTHS))
+DEFAULT_CASES = (*CORPORA, *map(str, LENGTHS))
+GROUP_BOUNDARIES = (95, 96, 97, 191, 192, 193, 383, 384, 385)
+CASES = (*CORPORA, *SHORT_CORPORA, *map(str, sorted({*LENGTHS, *range(MAX_SHORT_LENGTH + 1), *GROUP_BOUNDARIES})))
 
 
 def run(*argv):
@@ -38,7 +43,8 @@ def build(args, directory):
         "git", "-C", args.highway, "status", "--porcelain", "--untracked-files=no"
     ):
         raise ValueError(f"use a clean Highway {HIGHWAY} checkout")
-    revision, previous = previous_source(REPO, directory, PREVIOUS)
+    baseline_ref = args.baseline_ref if args.baseline_ref is not None else DEFAULT_BASELINE_REF
+    revision, previous = previous_source(REPO, directory, baseline_ref)
     obj = directory / "highway.o"
     exe = args.output / "count-bytes"
     flags = ["-OReleaseFast", "-target", "x86_64-linux-gnu", "-mcpu=x86_64_v3"]
@@ -62,7 +68,8 @@ def build(args, directory):
         "tools/comparison/archive.py", "tools/comparison/corpus.py", "tools/comparison/stats.py",
     )
     info = {
-        "executable_sha256": sha(exe), "previous_commit": revision, "highway_commit": HIGHWAY,
+        "executable_sha256": sha(exe), "baseline_ref": baseline_ref,
+        "previous_commit": revision, "highway_commit": HIGHWAY,
         "zev_head": run("git", "rev-parse", "HEAD").strip(),
         "zig": run(args.zig, "version").strip(), "cxx": run(args.cxx, "--version").splitlines()[0],
         "commands": [[str(arg) for arg in command] for command in commands],
@@ -72,40 +79,69 @@ def build(args, directory):
     return exe, info
 
 
-def case_input(name, directory):
-    manifest = None
-    if name in CORPORA:
-        relative = f"docs/evidence/count_corpus/{name}.json"
-        manifest = json.loads(run("git", "show", f"{PREVIOUS}:{relative}"))
-        path = REPO / Path(relative).with_suffix(".bank")
-        data = path.read_bytes()
-    else:
-        length = int(name)
-        path = directory / f"{name}.bank"
-        pattern = bytes((i * 73 + 11) & 0xff for i in range(256))
-        row = (pattern * ((length + 255) // 256))[:length]
-        data = MAGIC + struct.pack("<QQ", 1, length) + row
-        path.write_bytes(data)
-
-    if data[:16] != MAGIC:
-        raise ValueError(f"invalid line-bank header in {name}")
+def bank_rows(data, path):
+    if len(data) < 24 or data[:16] != MAGIC:
+        raise ValueError(f"invalid line-bank header in {path}")
     calls, = struct.unpack_from("<Q", data, 16)
-    offset, total_bytes, expected = 24, 0, 0
+    rows, offset = [], 24
     for _ in range(calls):
+        if len(data) - offset < 8:
+            raise ValueError(f"truncated line length in {path}")
         length, = struct.unpack_from("<Q", data, offset)
         offset += 8
-        row = data[offset:offset + length]
-        total_bytes += length
-        expected += sum((byte & 0xc0) != 0x80 for byte in row)
+        if length > len(data) - offset:
+            raise ValueError(f"truncated line payload in {path}")
+        rows.append(data[offset:offset + length])
         offset += length
-    if calls == 0 or offset != len(data):
-        raise ValueError(f"invalid line-bank length in {name}")
-    digest = sha(path)
-    if manifest and (digest, calls, total_bytes, expected) != (
-        manifest["sha256"], manifest["calls"], manifest["bytes"], manifest["expected_starts"]
-    ):
-        raise ValueError(f"frozen corpus or scalar result drift in {name}")
-    return path, {"calls": calls, "bytes": total_bytes, "expected": expected, "input_sha256": digest}
+    if not rows or offset != len(data):
+        raise ValueError(f"invalid line-bank length in {path}")
+    return rows
+
+
+def describe_bank(path, rows):
+    return {
+        "calls": len(rows),
+        "bytes": sum(map(len, rows)),
+        "expected": sum((byte & 0xc0) != 0x80 for row in rows for byte in row),
+        "input_sha256": sha(path),
+    }
+
+
+def write_bank(path, rows):
+    if not rows:
+        raise ValueError(f"no rows selected for {path}")
+    path.write_bytes(MAGIC + struct.pack("<Q", len(rows)) +
+                     b"".join(struct.pack("<Q", len(row)) + row for row in rows))
+    return path, describe_bank(path, rows)
+
+
+def case_input(name, directory):
+    corpus = SHORT_CORPORA.get(name, name)
+    if corpus not in CORPORA:
+        length = int(name)
+        pattern = bytes((i * 73 + 11) & 0xff for i in range(256))
+        row = (pattern * ((length + 255) // 256))[:length]
+        return write_bank(directory / f"{name}.bank", [row])
+
+    relative = Path(f"docs/evidence/count_corpus/{corpus}.bank")
+    path = REPO / relative
+    manifest = json.loads(run("git", "show", f"{CORPUS_REF}:{relative.with_suffix('.json')}"))
+    rows = bank_rows(path.read_bytes(), path)
+    source = describe_bank(path, rows)
+    keys = ("input_sha256", "calls", "bytes", "expected")
+    manifest_keys = ("sha256", "calls", "bytes", "expected_starts")
+    if tuple(source[key] for key in keys) != tuple(manifest[key] for key in manifest_keys):
+        raise ValueError(f"frozen corpus or scalar result drift in {corpus}")
+    if name == corpus:
+        return path, source
+
+    selected = [row for row in rows if len(row) <= MAX_SHORT_LENGTH]
+    path, report = write_bank(directory / f"{name}.bank", selected)
+    report["source"] = {
+        "bank": str(relative), "sha256": source["input_sha256"], "manifest_commit": CORPUS_REF,
+        "row_length_bytes": [0, MAX_SHORT_LENGTH],
+    }
+    return path, report
 
 
 def timing_stats(timings):
@@ -118,8 +154,7 @@ def timing_stats(timings):
     }
 
 
-def measure(args, exe, directory, name, raw):
-    path, case = case_input(name, directory)
+def measure(args, exe, name, path, case, raw):
     calls, total_bytes, expected = (case[key] for key in ("calls", "bytes", "expected"))
     rounds = 0 if args.smoke else args.rounds
     iterations = 1 if args.smoke else max(1, min((16 << 20) // max(1, total_bytes), (1 << 18) // calls))
@@ -185,6 +220,7 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--exe", type=Path, help="rerun with an existing ELF")
     source.add_argument("--build-only", action="store_true")
+    parser.add_argument("--baseline-ref", help=f"Zev baseline Git ref (build default {DEFAULT_BASELINE_REF})")
     parser.add_argument("--smoke", action="store_true", help="verify every selected row without timing")
     parser.add_argument("--highway", type=Path, default=Path.home() / "Work/highway")
     parser.add_argument("--zig", default="zig")
@@ -192,7 +228,9 @@ def main():
     parser.add_argument("--cpu", type=int, help="logical CPU for all timed workers")
     parser.add_argument("--rounds", type=int, default=10)
     parser.add_argument("--processes", type=int, default=3)
-    parser.add_argument("--case", action="append", choices=CASES)
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--case", action="append", choices=CASES)
+    inputs.add_argument("--bank", type=Path, help="measure a supplied zev.lines/1 bank in its original row order")
     parser.add_argument("--input-offset", type=int, metavar="0..63", help="address of the first row modulo 64")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -221,6 +259,11 @@ def main():
             info = json.loads(provenance.read_text()) if provenance.is_file() else {}
             if info.get("executable_sha256", sha(exe)) != sha(exe):
                 raise ValueError("ELF SHA-256 does not match build.json")
+            if args.baseline_ref is not None:
+                revision = run("git", "rev-parse", "--verify", "--end-of-options",
+                               args.baseline_ref + "^{commit}").strip()
+                if info.get("previous_commit") != revision:
+                    raise ValueError(f"build.json does not attest baseline {revision}")
         else:
             exe, info = build(args, directory)
         if args.build_only:
@@ -229,7 +272,13 @@ def main():
         if args.cpu is not None:
             os.sched_setaffinity(0, {args.cpu})
         raw = []
-        cases = [measure(args, exe, directory, name, raw) for name in dict.fromkeys(args.case or CASES)]
+        if args.bank:
+            bank = args.bank.resolve()
+            case = describe_bank(bank, bank_rows(bank.read_bytes(), bank))
+            cases = [measure(args, exe, bank.stem, bank, case, raw)]
+        else:
+            cases = [measure(args, exe, name, *case_input(name, directory), raw)
+                     for name in dict.fromkeys(args.case or DEFAULT_CASES)]
         if sha(exe) != fingerprint:
             raise ValueError("ELF changed during measurement")
         archive = write_samples(args.output / "samples.ndjson.gz", "".join(json.dumps(row) + "\n" for row in raw))

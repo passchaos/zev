@@ -1,0 +1,128 @@
+{
+  "schema": "zev.line-corpus/1",
+  "name": "icuz-display-short",
+  "bank": "icuz-display-short.bank",
+  "sha256": "d96201bbf8e300a1ec7b1a04b2f6e1e110c163cb9ebc995fdb4f495a6ab9737f",
+  "calls": 61040,
+  "bytes": 891151,
+  "expected_starts": 562254,
+  "length_distribution": {
+    "1": 19,
+    "2": 93,
+    "3": 239,
+    "4": 661,
+    "5": 1403,
+    "6": 2874,
+    "7": 2763,
+    "8": 3896,
+    "9": 4498,
+    "10": 3695,
+    "11": 2118,
+    "12": 6158,
+    "13": 1772,
+    "14": 3049,
+    "15": 4241,
+    "16": 2587,
+    "17": 1237,
+    "18": 4446,
+    "19": 1273,
+    "20": 1331,
+    "21": 2865,
+    "22": 948,
+    "23": 832,
+    "24": 2281,
+    "25": 821,
+    "26": 412,
+    "27": 1745,
+    "28": 658,
+    "29": 458,
+    "30": 1038,
+    "31": 629
+  },
+  "ascii_records": 19962,
+  "non_ascii_records": 41078,
+  "continuation_bytes": 328897,
+  "source": {
+    "icuz_commit": "09300211036cb174a192e0ce7e43d24d5798b67a",
+    "cldr_archive_named_by_icuz_generator": "cldr-common-48.zip",
+    "sha256": {
+      "src/unicode/format/display_names_data.bin": "3b15f7c0e37fe7c7e0c460a5dfaefb4b8f251ece650c25ab83b01242848b0c77",
+      "src/unicode/format/display_names.zig": "12cbf5aec4fc2331ece5d75b1da233547a4376532c700f8f4035c4f1644c893c",
+      "tools/unicode/format/generate_display_names.py": "c210c918afff71c929ddcc2e0da812510cebf4dfb0388abdddda856108b60203",
+      "tools/unicode/verify_committed.py": "8f180c57b922ca04a2c10996293c08120f8fca22629453b7e7a6d4c4ef3d68d4",
+      "licenses/Unicode-3.0.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+    },
+    "table": {
+      "source_locales": 108,
+      "source_references": 113287,
+      "eligible_references": 105349,
+      "eligible_references_by_map": {
+        "language_long": 55703,
+        "language_short": 179,
+        "language_variant": 246,
+        "script_long": 13630,
+        "region_long": 28237,
+        "region_short": 556,
+        "calendar": 1125,
+        "field_long": 1527,
+        "field_short": 800,
+        "field_narrow": 334,
+        "variant_long": 3000,
+        "script_short": 12
+      },
+      "first_unique_values_by_map": {
+        "language_long": 33816,
+        "language_short": 134,
+        "language_variant": 128,
+        "script_long": 6855,
+        "region_long": 15436,
+        "region_short": 272,
+        "calendar": 864,
+        "field_long": 1063,
+        "field_short": 455,
+        "field_narrow": 102,
+        "variant_long": 1913,
+        "script_short": 2
+      }
+    }
+  },
+  "selection": {
+    "bytes_per_record": [
+      1,
+      31
+    ],
+    "record": "unaltered UTF-8 display-name value bytes",
+    "order": "ICUZ locale and map directory order, then first exact value occurrence",
+    "duplicates_removed": 44309
+  },
+  "novelty_checks": {
+    "compared_banks": [
+      {
+        "bank": "training.bank",
+        "sha256": "55ede7daf1915d1d21f83bc05d627002ee0b0bd3ce76dc4db43a5c3f3b2cc611",
+        "calls": 514,
+        "exact_unique_overlap": 0
+      },
+      {
+        "bank": "validation.bank",
+        "sha256": "218d938f14053f2ab6819c43c45227f074da0ee9149dfbb5436f9ffcf68694e9",
+        "calls": 149,
+        "exact_unique_overlap": 0
+      },
+      {
+        "bank": "icuz-readme.bank",
+        "sha256": "f741e6072fd43d9fe266e5e34ddd56a80d70c58bdb87f0a5ddb515014c99b7e1",
+        "calls": 191,
+        "exact_unique_overlap": 0
+      }
+    ],
+    "synthetic_length_cases": {
+      "lengths": [
+        0,
+        31
+      ],
+      "exact_unique_overlap": 0
+    }
+  },
+  "scope": "ICUZ display-table labels replayed individually for non-continuation byte counting"
+}
