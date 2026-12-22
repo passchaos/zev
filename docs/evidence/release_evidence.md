@@ -2,6 +2,8 @@
 
 CI 汇总六个目标任务组的 19 个配置。每个配置在完成相应构建、执行和指令检查后，在实际执行的 runner 上核对文件，再上传一份包含报告和摘要的 JSON。执行和 ISA 报告按最终二进制的 SHA-256 关联。分派测试还核对日志中的 Plan 构建 ID 已出现在同一产物的最终 ISA 报告中。完整 guest 报告额外核对 `/init`、initramfs 和全部预定启动配置。矩阵任务使用干净的本地 Zig 缓存，避免复用其他工作流留下的执行报告。
 
+macOS 原生和两档线程验证在同一个托管任务内完成，一个工作流只需取得一次 macOS ARM64 runner。原生配置以及两个线程优化等级分别上传收据。线程行动通过各自的安装目录读取二进制和执行报告，再用二进制摘要关联同一构建缓存里的最终 ISA 报告。[macOS 本机验证](macos_ci_runner.md)
+
 | 配置 | 数量 | 必需证据 |
 |---|---:|---|
 | Linux x86-64、macOS AArch64、Windows x86-64 | 3 | 原生语义、ABI、工作负载与独立归档消费步骤通过。ReleaseSafe 的 direct 和 baseline 消费产物均实际执行。Linux/macOS 的对象与最终程序 ISA、热路径和裁剪步骤通过，Linux 还需 ELF full/thin LTO、Wasm scalar/SIMD 及受限环境执行，macOS 还需 NEON 结构指令检查。 |

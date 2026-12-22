@@ -201,6 +201,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     record = commands.add_parser("capture")
     record.add_argument("--configuration", required=True, choices=sorted(matrix()))
+    record.add_argument("--root", type=Path, default=Path("."), help="Directory containing this configuration's zig-out")
     record.add_argument("--output", required=True, type=Path)
     verify = commands.add_parser("verify")
     verify.add_argument("--directory", required=True, type=Path)
@@ -212,7 +213,7 @@ def main():
         require(subprocess.run(["git", "diff", "--quiet", "HEAD", "--"]).returncode == 0, "tracked checkout has changed")
         identity = {"commit": commit, "run_id": os.environ["GITHUB_RUN_ID"], "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"])}
         if args.command == "capture":
-            result = capture(args.configuration, matrix()[args.configuration], identity, Path.cwd())
+            result = capture(args.configuration, matrix()[args.configuration], identity, args.root.resolve())
         else:
             result = verify_matrix(args.directory, identity, json.loads(os.environ["ZEV_RELEASE_NEEDS"]))
     except (KeyError, ValueError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as error:

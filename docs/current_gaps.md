@@ -11,7 +11,7 @@
 | 范围 | 已完成 | 当前差距与完成条件 |
 |---|---|---|
 | 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、线程零入口、在线集合与 fork 冷绑定已验证。`cd29896` 在原生 Linux x86/AArch64 及 RISC-V guest 的两个优化等级通过真实 probe I/O 迁移。x86 Linux guest 的两个优化等级验证 CPU 上下线、覆盖不完整与最终集合变化拒绝，以及同一 guest 中不同 vCPU ISA 时的共同能力，见 [x86_hotplug_guest.md](evidence/x86_hotplug_guest.md) | 这些拓扑行为已在虚拟机验证；裸机拓扑变化和完整平台矩阵仍缺证据。调用方改变许可、依赖的 VL 或执行域后须重新解析。 |
-| 同版本平台矩阵 | 历史 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV 专项各有执行证据 | 新线程矩阵和当前完整 native CI 尚未归档为全部成功。此前 macOS ReleaseFast 线程任务因未取得 Runner 取消，不算执行。需要对指定发布配置逐项关联源码、对象/最终产物、执行及 ISA。 |
+| 同版本平台矩阵 | 历史 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV 专项各有执行证据。macOS 原生与两档线程验证已合并到一个托管任务，两档线程在同一台 Mac 上的独立收据通过本机校验。[macOS Runner](evidence/macos_ci_runner.md) | 需要取得完整同提交远端矩阵，核对源码、对象/最终产物、执行及 ISA。未被 Runner 领取的历史任务没有执行证据。 |
 | 指令和链接配置 | x86/ARM 的最终 ISA、裁剪与 ELF LTO 已有验证；RISC-V 两个优化等级的无 LTO、Full/Thin LTO 裁剪产物均完成实际 guest 执行与最终 ISA 审计。[RISC-V 裁剪与 LTO](evidence/rvv_strip_lto.md) | RISC-V 特殊控制流仍需负例；严格 x86 Debug 和 FreeBSD 默认 ReleaseSafe 消费程序的 TZCNT/BMI 审计已拒绝，Mach-O LTO 被 Zig 0.16 拒绝。未认证配置见 [direct_other_os.md](evidence/direct_other_os.md)。 |
 | 发布门禁 | CI 按同提交、同工作流、执行报告和产物摘要核对 19 项配置；首轮实际拒绝因 macOS runner 取消而缺项的矩阵。性能门禁已复算冻结 count、Vort CRC 和 Hetu lexical。[发布证据](evidence/release_evidence.md) | 仍需取得完整远端矩阵和发布门禁通过报告。 |
 | 真实负载与性能 | count/lexical 有真实 Highway/Fearless 对照，Vort gzip/VHDX CRC 和 Hetu Clef-Flash 的冻结调用序列均完成完整 Plan 留出复验。ICUZ 隔离源码已用实际排序入口验证静态接入、撤销、最终 ISA 与总耗时。候选均保留各自基线。真实 FSE/Huffman 保留单版本负证据。[Vort CRC](evidence/vort_crc_calibration.md) · [Hetu lexical](evidence/hetu_lexical_calibration.md) · [ICUZ 排序](evidence/icuz_integration.md) | 其他硬件与部署分布、实际部署中的端到端开销仍待验证。需记录相应冷启动、体积、构建预算和关键负载退化。 |

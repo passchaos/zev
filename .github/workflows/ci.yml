@@ -10,7 +10,7 @@ env:
 
 jobs:
   test:
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 45 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -211,6 +211,18 @@ jobs:
         with:
           configuration: native-${{ matrix.os }}
           steps: ${{ toJSON(steps) }}
+      - name: macOS thread Plan ReleaseSafe
+        if: runner.os == 'macOS' && !cancelled()
+        uses: ./.github/actions/thread-plan-evidence
+        with:
+          platform: macos-latest
+          optimize: ReleaseSafe
+      - name: macOS thread Plan ReleaseFast
+        if: runner.os == 'macOS' && !cancelled()
+        uses: ./.github/actions/thread-plan-evidence
+        with:
+          platform: macos-latest
+          optimize: ReleaseFast
 
   sve:
     runs-on: ubuntu-latest
@@ -308,7 +320,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
         optimize: [ReleaseSafe, ReleaseFast]
     runs-on: ${{ matrix.os }}
     steps:
@@ -320,54 +332,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Real thread ownership and zero-entry rejection
-        id: ownership
-        run: |
-          python tools/report_ci.py -- zig build test-thread-plan-negative test-dispatch thread-plan-artifact -Doptimize=${{ matrix.optimize }} -j1 --summary all
-          python tools/report_ci.py -- python tools/check_thread_plan.py --artifact zig-out/bin/zev-thread-plan${{ runner.os == 'Windows' && '.exe' || '' }} --output zig-out/thread-plan/execution.json
-      - name: Fork execution domain and stale Plan rejection
-        id: fork
-        if: runner.os != 'Windows'
-        run: python tools/report_ci.py -- python tools/check_thread_fork.py --artifact zig-out/bin/zev-thread-plan --output zig-out/thread-fork/execution.json
-      - name: Real Linux affinity transitions and changed topology rejection
-        id: affinity
-        if: runner.os == 'Linux' && runner.arch == 'X64'
-        run: python tools/report_ci.py -- python tools/check_thread_affinity.py --artifact zig-out/bin/zev-thread-plan --output zig-out/thread-affinity/execution.json
-      - name: Native thread migration during real probe I/O
-        id: migration
-        if: runner.os != 'Windows'
-        run: |
-          python tools/report_ci.py -- zig build thread-migration-artifact -Doptimize=${{ matrix.optimize }} -j1 --summary all
-          python tools/report_ci.py -- python tools/check_thread_migration.py --artifact zig-out/bin/zev-thread-migration --expect-mode=${{ runner.os == 'Linux' && 'probe' || 'driver' }} --output zig-out/thread-migration/execution.json
-      - name: Install thread Plan ISA tools
-        if: runner.os != 'Windows'
-        run: python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
-      - name: Install LLVM instruction tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y llvm clang
-      - name: Thread Plan final ISA isolation
-        id: thread_isa
-        if: runner.os != 'Windows'
-        run: python tools/report_ci.py -- zig build test-thread-plan-audit test-thread-migration-audit -Doptimize=${{ matrix.optimize }} -Daudit-python=python -j1 --summary all
-      - name: Archive thread Plan evidence
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/thread-plan-evidence
         with:
-          name: thread-plan-${{ matrix.os }}-${{ matrix.optimize }}
-          path: |
-            zig-out/bin/zev-thread-plan*
-            zig-out/thread-plan/
-            zig-out/thread-fork/
-            zig-out/thread-affinity/
-            zig-out/thread-migration/
-            zig-out/bin/zev-thread-migration*
-            .zig-cache/o/*/instruction_audit.json
-          include-hidden-files: true
-          if-no-files-found: warn
-      - uses: ./.github/actions/release-evidence
-        with:
-          configuration: thread-${{ matrix.os }}-${{ matrix.optimize }}
-          steps: ${{ toJSON(steps) }}
+          platform: ${{ matrix.os }}
+          optimize: ${{ matrix.optimize }}
 
   x86-hotplug-guest:
     runs-on: ubuntu-latest
