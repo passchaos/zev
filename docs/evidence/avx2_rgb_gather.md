@@ -21,6 +21,8 @@
 
 8 像素对 Highway gather 的配对加速为 1.21–1.22×，16 像素为 1.15×，对应各进程的 95% 区间都高于 1。31 像素的配对中位数约 1.10×，16 色的一个区间跨过持平。计入制表时，256 项打包词表的成本让短输入仍更适合平面表。16 色缓存内重放也由平面查表领先。收益适用于已准备好打包表的调用，整次 PNG 解码仍需下游复验。
 
+imx 在公开 PNG 解码入口复验后，十个命中目标的行展开几何平均为 1.854417×，完整解码为 1.013111×。8×383 完整解码的负样本已归档。[imx 完整回执](imx_png_gather.md)
+
 ```sh
 python3 tools/benchmark_palette_lookup.py --imx ../imx --highway /path/to/highway \
   --zev-before c9b59bc --cpu 6 --output /tmp/zev-packed-gather
