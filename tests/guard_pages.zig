@@ -297,11 +297,11 @@ test "native byte filter crosses retained batches without overrunning either sli
     for ([_][]u8{ source, target }) |live| {
         try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }));
     }
-    for ([_]usize{ 127, 128, 129, 255, 256, 257 }) |len| {
+    for ([_]usize{ 127, 128, 129, 130, 135, 136, 255, 256, 257, 383, 384, 385 }) |len| {
         for ([_][]u8{ source[0..len], source[page - len ..] }) |src| {
-            for ([_]usize{ 0, @min(127, len), @min(128, len), @min(129, len), len, len + 1 }) |capacity| {
+            for ([_]usize{ 0, @min(127, len), @min(128, len), @min(129, len), @min(256, len), len, len + 1 }) |capacity| {
                 for ([_][]u8{ target[0..capacity], target[page - capacity ..] }) |dst| {
-                    const Pattern = enum { all_kept, mixed_tail, all_dropped, late_hit };
+                    const Pattern = enum { all_kept, mixed_tail, all_dropped, late_hit, dropped_prefix, dropped_middle, kept_prefix_only, hit_at_block_start };
                     for (std.meta.tags(Pattern)) |pattern| {
                         for (src, 0..) |*value, index| {
                             const keep = switch (pattern) {
@@ -309,12 +309,16 @@ test "native byte filter crosses retained batches without overrunning either sli
                                 .mixed_tail => index < 128 or index % 3 == 1,
                                 .all_dropped => false,
                                 .late_hit => index == len - 1,
+                                .dropped_prefix => index >= 96 and index % 3 == 1,
+                                .dropped_middle => index < 128 or index >= 256,
+                                .kept_prefix_only => index < 128,
+                                .hit_at_block_start => index == 32 or index == 95,
                             };
                             value.* = if (keep) @intCast(65 + index % 61) else ' ';
                         }
                         std.mem.doNotOptimizeAway(src.ptr);
                         @memset(target, 0xa5);
-                        var expected: [257]u8 = undefined;
+                        var expected: [385]u8 = undefined;
                         var written: usize = 0;
                         var consumed = len;
                         for (src, 0..) |value, index| {

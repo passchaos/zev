@@ -56,28 +56,40 @@ pub fn findFirst(comptime T: type, src: []const T, comptime predicate: anytype) 
 
 pub const FilterResult = struct { consumed: usize, written: usize };
 
-inline fn copyKeptPrefix(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) usize {
+inline fn filterBatchPrefixX86(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
     const D = blocks.Block(T, .{ .fixed = 32 });
     const width = 4 * D.N;
     const limit = @min(src.len, dst.len);
     var offset: usize = 0;
     while (limit - offset >= width) : (offset += width) {
         var values: [4]D.V = undefined;
-        var kept = D.Mask.splat(true);
-        inline for (&values, 0..) |*value, block| {
+        var masks: [4]D.Mask = undefined;
+        var all_kept = D.Mask.splat(true);
+        inline for (&values, &masks, 0..) |*value, *mask, block| {
             value.* = D.load(src[offset + block * D.N ..]);
-            kept = kept.andWith(predicate(D, value.*));
+            mask.* = predicate(D, value.*);
+            all_kept = all_kept.andWith(mask.*);
         }
-        if (!kept.all()) break;
+        if (!all_kept.all()) {
+            inline for (masks, 0..) |mask, block| {
+                if (mask.any()) return .{ .consumed = offset + block * D.N, .written = offset };
+            }
+            // Skip the empty batch already examined, then resume at a nonempty block.
+            const start = offset + width;
+            const end = src.len - src.len % width;
+            const first = firstKeptInBatches(T, src, start, predicate, false) orelse end;
+            return .{ .consumed = first, .written = offset };
+        }
         inline for (values, 0..) |value, block| D.store(dst[offset + block * D.N ..], value);
     }
-    return offset;
+    return .{ .consumed = offset, .written = offset };
 }
 
-inline fn firstKeptInBatches(comptime T: type, src: []const T, comptime predicate: anytype) ?usize {
+// Start at a batch boundary. When output has room, return the matching block's start.
+inline fn firstKeptInBatches(comptime T: type, src: []const T, start: usize, comptime predicate: anytype, comptime exact_lane: bool) ?usize {
     const D = blocks.Block(T, .{ .fixed = 32 });
     const width = 4 * D.N;
-    var offset: usize = 0;
+    var offset = start;
     while (src.len - offset >= width) : (offset += width) {
         var masks: [4]D.Mask = undefined;
         var kept = D.Mask.splat(false);
@@ -86,8 +98,13 @@ inline fn firstKeptInBatches(comptime T: type, src: []const T, comptime predicat
             kept = kept.orWith(mask.*);
         }
         if (kept.any()) {
-            inline for (masks, 0..) |mask, block|
-                if (mask.first()) |lane| return offset + block * D.N + lane;
+            inline for (masks, 0..) |mask, block| {
+                if (exact_lane) {
+                    if (mask.first()) |lane| return offset + block * D.N + lane;
+                } else if (mask.any()) {
+                    return offset + block * D.N;
+                }
+            }
             unreachable;
         }
     }
@@ -95,38 +112,51 @@ inline fn firstKeptInBatches(comptime T: type, src: []const T, comptime predicat
 }
 
 inline fn filterBytesX86(comptime T: type, comptime lanes: usize, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
-    if (src.len < 8) {
-        if (src.len <= 1)
-            return if (src.len == 0) .{ .consumed = 0, .written = 0 } else filterOneByteX86(T, src[0], dst, predicate);
-        return if (src.len >= 4) filterShortBytesX86(T, 4, src, dst, predicate) else filterShortBytesX86(T, 2, src, dst, predicate);
-    }
+    if (src.len < 8) return filterTinyBytesX86(T, src, dst, predicate);
     if (lanes == 32 and src.len >= 128) {
         @branchHint(.unlikely);
         return filterLongBytesX86(T, src, dst, predicate);
     }
-    return filterBlocksX86(T, lanes, src, dst, predicate, false);
+    return filterBlocksX86(T, lanes, src, dst, .{ .consumed = 0, .written = 0 }, predicate, false);
 }
 
-noinline fn filterLongBytesX86(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
-    const D = blocks.Block(T, .{ .fixed = 32 });
-    var consumed: usize = 0;
-    var written: usize = 0;
-    const scan_dropped = dst.len == 0 or (dst.len >= 128 and !predicate(D, D.load(src)).any());
-    if (scan_dropped) {
+// LLVM lowers the packed pair as an integer across the long-path call.
+const LongFilterResult = packed struct { consumed: usize, written: usize };
+
+inline fn filterLongBytesX86(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
+    std.debug.assert(src.len >= 128);
+    var prefix: FilterResult = .{ .consumed = 0, .written = 0 };
+    if (dst.len == 0) {
         const full = src.len - src.len % 128;
-        if (firstKeptInBatches(T, src[0..full], predicate)) |first| {
-            if (dst.len == 0) return .{ .consumed = first, .written = 0 };
-            consumed = first - first % D.N;
-        } else {
-            consumed = full;
-        }
+        if (firstKeptInBatches(T, src, 0, predicate, true)) |first| return .{ .consumed = first, .written = 0 };
+        prefix.consumed = full;
     } else if (dst.len >= 128) {
-        consumed = copyKeptPrefix(T, src, dst, predicate);
-        written = consumed;
+        prefix = filterBatchPrefixX86(T, src, dst, predicate);
     }
-    if (consumed == src.len) return .{ .consumed = consumed, .written = written };
-    const tail = filterBlocksX86(T, D.N, src[consumed..], dst[written..], predicate, true);
-    return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
+    if (src.len - prefix.consumed >= 8) {
+        const result = finishFilterBlocksX86(T, src, dst, prefix.consumed, prefix.written, predicate);
+        return .{ .consumed = result.consumed, .written = result.written };
+    }
+    const tail = filterTinyBytesX86(T, src[prefix.consumed..], dst[prefix.written..], predicate);
+    return .{ .consumed = prefix.consumed + tail.consumed, .written = prefix.written + tail.written };
+}
+
+noinline fn finishFilterBlocksX86(
+    comptime T: type,
+    src: []const T,
+    dst: []T,
+    consumed: usize,
+    written: usize,
+    comptime predicate: anytype,
+) LongFilterResult {
+    const result = filterBlocksX86(T, 32, src, dst, .{ .consumed = consumed, .written = written }, predicate, true);
+    return .{ .consumed = result.consumed, .written = result.written };
+}
+
+inline fn filterTinyBytesX86(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
+    if (src.len <= 1)
+        return if (src.len == 0) .{ .consumed = 0, .written = 0 } else filterOneByteX86(T, src[0], dst, predicate);
+    return if (src.len >= 4) filterShortBytesX86(T, 4, src, dst, predicate) else filterShortBytesX86(T, 2, src, dst, predicate);
 }
 
 inline fn filterShortBytesX86(comptime T: type, comptime width: usize, src: []const T, dst: []T, comptime predicate: anytype) FilterResult {
@@ -175,12 +205,13 @@ inline fn filterBlocksX86(
     comptime lanes: usize,
     src: []const T,
     dst: []T,
+    prefix: FilterResult,
     comptime predicate: anytype,
     comptime copy_partial: bool,
 ) FilterResult {
     const x86 = @import("ops/compact_x86.zig");
-    var consumed: usize = 0;
-    var written: usize = 0;
+    var consumed = prefix.consumed;
+    var written = prefix.written;
     inline for (.{ 32, 16, 8 }) |width| {
         if (comptime width <= lanes) {
             const D = blocks.Block(T, .{ .fixed = width });
@@ -207,16 +238,8 @@ inline fn filterBlocksX86(
         }
     }
     const remaining = src.len - consumed;
-    if (remaining == 0) return .{ .consumed = consumed, .written = written };
-    if (remaining == 1) {
-        const tail = filterOneByteX86(T, src[consumed], dst[written..], predicate);
-        return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
-    }
     if (remaining < 8) {
-        const tail = if (remaining >= 4)
-            filterShortBytesX86(T, 4, src[consumed..], dst[written..], predicate)
-        else
-            filterShortBytesX86(T, 2, src[consumed..], dst[written..], predicate);
+        const tail = filterTinyBytesX86(T, src[consumed..], dst[written..], predicate);
         return .{ .consumed = consumed + tail.consumed, .written = written + tail.written };
     }
     return filterScalarBytesX86(T, src, dst, predicate, consumed, written);

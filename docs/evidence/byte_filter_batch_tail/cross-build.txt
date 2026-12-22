@@ -1,0 +1,2 @@
+/tmp/zev-filter-batch-tail-20261223/x86_64-windows-gnu.o: Intel amd64 COFF object file, not stripped, 8 sections, symbol offset=0xffd2, 23 symbols, 1st section name ".text"
+/tmp/zev-filter-batch-tail-20261223/x86_64-macos.o: Mach-O 64-bit x86_64 object, flags:<|SUBSECTIONS_VIA_SYMBOLS>
