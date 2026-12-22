@@ -9,27 +9,15 @@ pub fn supported(comptime T: type, comptime lanes: usize) bool {
         std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .avx2, .popcnt });
 }
 
-const short_controls: [4]@Vector(16, u8) = blk: {
-    var controls: [4]@Vector(16, u8) = undefined;
-    for (&controls, 4..) |*control, len| {
-        for (0..16) |lane| {
-            control.*[lane] = @intCast(if (lane < 4) lane else if (lane < len) lane + 8 - len else 0);
-        }
-    }
-    break :blk controls;
-};
-
-// The first and last four bytes cover lengths four through seven. Inactive lanes
-// duplicate a real byte so that the predicate accepts the entire vector.
-pub inline fn loadShort(comptime T: type, src: []const T) @Vector(16, T) {
+// Overlap the two loads and repeat them so every lane contains an input byte.
+pub inline fn loadShort(comptime T: type, comptime width: usize, src: []const T) @Vector(16, T) {
     const bytes = std.mem.sliceAsBytes(src);
-    const words: @Vector(4, u32) = .{
-        std.mem.readInt(u32, bytes[0..4], .little),
-        std.mem.readInt(u32, bytes[bytes.len - 4 ..][0..4], .little),
-        0,
-        0,
+    const Word = @Int(.unsigned, 8 * width);
+    const words: @Vector(2, Word) = .{
+        std.mem.readInt(Word, bytes[0..width], .little),
+        std.mem.readInt(Word, bytes[bytes.len - width ..][0..width], .little),
     };
-    return @bitCast(avx2.shuffleBytes128(@bitCast(words), short_controls[bytes.len - 4]));
+    return @bitCast(std.simd.repeat(16 / width, words));
 }
 
 // The destination prefix fits in src and is shorter than lanes.
@@ -70,6 +58,10 @@ pub inline fn tryStoreBits(comptime T: type, comptime lanes: usize, dst: []T, bi
     }
     const count: usize = @popCount(bits);
     if (dst.len < count) return null;
+    if (lanes == 8) {
+        storeSelected8(T, dst[0..count], compact_bytes.permutations[bits], values);
+        return count;
+    }
 
     var groups: [lanes / 8]u8 = undefined;
     var indices: [lanes / 8]u64 = undefined;
@@ -94,6 +86,12 @@ pub inline fn tryStoreBits(comptime T: type, comptime lanes: usize, dst: []T, bi
         written += group_count;
     }
     return count;
+}
+
+// Write exactly the prefix described by dst from the selected lanes.
+pub inline fn storeSelected8(comptime T: type, dst: []T, control: u64, values: @Vector(8, T)) void {
+    const packed_bytes = shuffleBytes(8, @bitCast(values), @bitCast(control));
+    compact_bytes.storeHalf(std.mem.sliceAsBytes(dst), @bitCast(packed_bytes));
 }
 
 pub inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u32 {
