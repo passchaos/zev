@@ -1,0 +1,456 @@
+{
+  "schema": "zev.rvv-strip-lto-evidence/1",
+  "status": "passed",
+  "scope": "local cross-link, final ISA, QEMU system execution and release report binding",
+  "tested_checkout_base": "bd473b51b4cc6f2c0e4cd1a2eca7beb60f831d0f",
+  "zig": "0.16.0",
+  "llvm_objdump_strip": "23.1.1-rust-1.99.0-stable",
+  "runner": "QEMU emulator version 11.2.0",
+  "kernel": {
+    "schema": "zev.rvv-guest-kernel/1",
+    "status": "prepared",
+    "linux": "6.18.7-0-lts",
+    "iso_url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/riscv64/alpine-standard-3.23.3-riscv64.iso",
+    "iso_sha256": "3944efd920cdfb34d7f0b03b766ee549c6a82bac582315cfee55993490f2455f",
+    "compressed_kernel_sha256": "c24db98813fb34a0585b538994f6e360bbc757065f0edc50da968ffa04a79879",
+    "config_sha256": "b4e6559d6138a0bb25cb4784e30636d3fba3e4c01cd513b64f721f735b9df1cf",
+    "image_sha256": "87d0f3ea28a0891efaffaff03735caeca00dd8fe8b581e87a2d9ab335d007c64",
+    "image_bytes": 22380032,
+    "scope": "prebuilt kernel preparation only; guest boot, RVV execution and thread permission remain unverified"
+  },
+  "archive_sha256": "d77554ff6962edc18eef0d8dbdfff43c2ead90a384c907a38884304081de91b4",
+  "raw_sha256": "d86f8b11fd9df72a7fd51a979e67f9c57d58a64226e610a3546abdbb67f190bc",
+  "inputs": 525312,
+  "stripped_inputs": 393984,
+  "migration_boots": 4,
+  "results": [
+    {
+      "optimization": "ReleaseSafe",
+      "lto": "none",
+      "stripped": false,
+      "guest_sha256": "5c91facd3027193c8710939159dde6924e883d859e1e16a5d9e2697f6167ea93",
+      "build_id": "c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+      "artifact_bytes": 6772184,
+      "objects": [
+        {
+          "group": 0,
+          "profile": "base",
+          "sha256": "8efb311267c70130a3c081a02d95365f6be29963686fb5b68bd4c0eb6286cff9",
+          "instructions": 66
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "sha256": "c1429336521af2d470ec201a5ddf00fae5ae8085e7027198f4b0f448580f73c7",
+          "instructions": 50
+        }
+      ],
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 936,
+          "instructions": 162678
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "functions": 217,
+          "instructions": 79284
+        }
+      ],
+      "symbol_companion": null,
+      "vlen_bytes": [
+        16,
+        32,
+        64,
+        0
+      ],
+      "inputs": 65664,
+      "guest_reports": [
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83"
+      ]
+    },
+    {
+      "optimization": "ReleaseSafe",
+      "lto": "none",
+      "stripped": true,
+      "guest_sha256": "b5865c506a28f595bb807e3a956b548d4b0a3fc824a8cc8288bf28b4e115aaf9",
+      "build_id": "c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+      "artifact_bytes": 664664,
+      "objects": [
+        {
+          "group": 0,
+          "profile": "base",
+          "sha256": "8efb311267c70130a3c081a02d95365f6be29963686fb5b68bd4c0eb6286cff9",
+          "instructions": 66
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "sha256": "c1429336521af2d470ec201a5ddf00fae5ae8085e7027198f4b0f448580f73c7",
+          "instructions": 50
+        }
+      ],
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 936,
+          "instructions": 162678
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "functions": 217,
+          "instructions": 79284
+        }
+      ],
+      "symbol_companion": {
+        "sha256": "5c91facd3027193c8710939159dde6924e883d859e1e16a5d9e2697f6167ea93",
+        "runtime_sections": 7,
+        "runtime_sha256": "23190f40b390715d851bae84ed3deba088e4ee1d1e92665594aa3e3721035ed7",
+        "loader_sha256": "b0bfbf42df818fa455a1abb5d8f3882bc22d53151c66cf585cebc55eccaddcf4",
+        "retained_exports": 0
+      },
+      "vlen_bytes": [
+        16,
+        32,
+        64,
+        0
+      ],
+      "inputs": 65664,
+      "guest_reports": [
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83"
+      ]
+    },
+    {
+      "optimization": "ReleaseSafe",
+      "lto": "full",
+      "stripped": true,
+      "guest_sha256": "9ebd2e7c0ab0a4e06d64ead33b38ed1ee697eb9ef05147ef3d98b661055a36bc",
+      "build_id": "c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+      "artifact_bytes": 587392,
+      "objects": [
+        {
+          "group": 0,
+          "profile": "base",
+          "sha256": "8efb311267c70130a3c081a02d95365f6be29963686fb5b68bd4c0eb6286cff9",
+          "instructions": 66
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "sha256": "c1429336521af2d470ec201a5ddf00fae5ae8085e7027198f4b0f448580f73c7",
+          "instructions": 50
+        }
+      ],
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 624,
+          "instructions": 142994
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "functions": 204,
+          "instructions": 79122
+        }
+      ],
+      "symbol_companion": {
+        "sha256": "daa49e13eecf45950d65cf3eec754a7ffa8b119f04725168dbe10f4224db4033",
+        "runtime_sections": 7,
+        "runtime_sha256": "48cfc97abb1544c7f6e9846a8cc96ef07d5b6c6b6daa091603cfe0b55c6dc93e",
+        "loader_sha256": "cf78479f9feff8d75a1c18d7605ba1be9e4b2e681021261ee950870eeb5df21b",
+        "retained_exports": 0
+      },
+      "vlen_bytes": [
+        16,
+        32,
+        64,
+        0
+      ],
+      "inputs": 65664,
+      "guest_reports": [
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83"
+      ]
+    },
+    {
+      "optimization": "ReleaseSafe",
+      "lto": "thin",
+      "stripped": true,
+      "guest_sha256": "c3d5a191bd77c68b0139edf86f312d39ee57039dfde51dabd1f6418fb173b42d",
+      "build_id": "c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+      "artifact_bytes": 587216,
+      "objects": [
+        {
+          "group": 0,
+          "profile": "base",
+          "sha256": "8efb311267c70130a3c081a02d95365f6be29963686fb5b68bd4c0eb6286cff9",
+          "instructions": 66
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "sha256": "c1429336521af2d470ec201a5ddf00fae5ae8085e7027198f4b0f448580f73c7",
+          "instructions": 50
+        }
+      ],
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 652,
+          "instructions": 144335
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "functions": 205,
+          "instructions": 79193
+        }
+      ],
+      "symbol_companion": {
+        "sha256": "f2d11ceb9b9cd4250f2276c14073a4b93a53f73f668c8c56384eb8208e310324",
+        "runtime_sections": 7,
+        "runtime_sha256": "5ea5076bce08ed1de9b33a0a4b58ae0e2543c0f71bd2a53d0fbdcf1051ddc22e",
+        "loader_sha256": "f78cc3b2d08d9500dcb1459dfc6d87e2974b4a6e2ffce36702421accccb511cf",
+        "retained_exports": 0
+      },
+      "vlen_bytes": [
+        16,
+        32,
+        64,
+        0
+      ],
+      "inputs": 65664,
+      "guest_reports": [
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=c46e89bceb4af1d03e25ccfdf6844be6c698e60e145b362771fa2ef97fe33f83"
+      ]
+    },
+    {
+      "optimization": "ReleaseFast",
+      "lto": "none",
+      "stripped": false,
+      "guest_sha256": "7676e78d76d95283aef478d581a17de7b7db132bbef46501f5c88ca464b46f51",
+      "build_id": "b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+      "artifact_bytes": 6963648,
+      "objects": [
+        {
+          "group": 0,
+          "profile": "base",
+          "sha256": "a8e269f9afa448a4fbdb6c3948f0dbc9254c29661e63b04839fd8392d34e65b9",
+          "instructions": 40
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "sha256": "9e711000315a290d3563ebf981a9a0142400d2b1e2c50244ef3b7a605070cf25",
+          "instructions": 50
+        }
+      ],
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 791,
+          "instructions": 175216
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "functions": 3,
+          "instructions": 68
+        }
+      ],
+      "symbol_companion": null,
+      "vlen_bytes": [
+        16,
+        32,
+        64,
+        0
+      ],
+      "inputs": 65664,
+      "guest_reports": [
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d"
+      ]
+    },
+    {
+      "optimization": "ReleaseFast",
+      "lto": "none",
+      "stripped": true,
+      "guest_sha256": "fa9baf2f9818ef0d2eed811bb8e06a7fc56df69b111662e4109b1789e8634333",
+      "build_id": "b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+      "artifact_bytes": 679224,
+      "objects": [
+        {
+          "group": 0,
+          "profile": "base",
+          "sha256": "a8e269f9afa448a4fbdb6c3948f0dbc9254c29661e63b04839fd8392d34e65b9",
+          "instructions": 40
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "sha256": "9e711000315a290d3563ebf981a9a0142400d2b1e2c50244ef3b7a605070cf25",
+          "instructions": 50
+        }
+      ],
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 791,
+          "instructions": 175216
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "functions": 3,
+          "instructions": 68
+        }
+      ],
+      "symbol_companion": {
+        "sha256": "7676e78d76d95283aef478d581a17de7b7db132bbef46501f5c88ca464b46f51",
+        "runtime_sections": 7,
+        "runtime_sha256": "7383f5e3fb7d99881e14daae53e3a6680976888c31f12660ba94481e43e1f6fe",
+        "loader_sha256": "32d9e055508c85d47692255df6516ee9c370826f629acf720b46bfcbcbfeffe9",
+        "retained_exports": 0
+      },
+      "vlen_bytes": [
+        16,
+        32,
+        64,
+        0
+      ],
+      "inputs": 65664,
+      "guest_reports": [
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d"
+      ]
+    },
+    {
+      "optimization": "ReleaseFast",
+      "lto": "full",
+      "stripped": true,
+      "guest_sha256": "cfeca8f65b3c76f9c695ca5117097ca51aae82dc0ecd891427e1f0b837dbe38a",
+      "build_id": "b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+      "artifact_bytes": 600792,
+      "objects": [
+        {
+          "group": 0,
+          "profile": "base",
+          "sha256": "a8e269f9afa448a4fbdb6c3948f0dbc9254c29661e63b04839fd8392d34e65b9",
+          "instructions": 40
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "sha256": "9e711000315a290d3563ebf981a9a0142400d2b1e2c50244ef3b7a605070cf25",
+          "instructions": 50
+        }
+      ],
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 477,
+          "instructions": 154484
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "functions": 3,
+          "instructions": 68
+        }
+      ],
+      "symbol_companion": {
+        "sha256": "4ff93111c8446f6d65b1cc07112de974996b4967105815b372bc355722beacf9",
+        "runtime_sections": 7,
+        "runtime_sha256": "325b387fd67c9d780ce2534adc7cb1b751c6b4481da2c8cf77880bac15acc196",
+        "loader_sha256": "b45bdcf8bfa93cc96bc9bafb65fc4b409df411933cb372bd2c485a7c16f8b1ea",
+        "retained_exports": 0
+      },
+      "vlen_bytes": [
+        16,
+        32,
+        64,
+        0
+      ],
+      "inputs": 65664,
+      "guest_reports": [
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d"
+      ]
+    },
+    {
+      "optimization": "ReleaseFast",
+      "lto": "thin",
+      "stripped": true,
+      "guest_sha256": "312d7d215caf26576d30f8ed384212e0428c63da24971eb0b57db6e7798a0cc6",
+      "build_id": "b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+      "artifact_bytes": 603112,
+      "objects": [
+        {
+          "group": 0,
+          "profile": "base",
+          "sha256": "a8e269f9afa448a4fbdb6c3948f0dbc9254c29661e63b04839fd8392d34e65b9",
+          "instructions": 40
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "sha256": "9e711000315a290d3563ebf981a9a0142400d2b1e2c50244ef3b7a605070cf25",
+          "instructions": 50
+        }
+      ],
+      "linked": [
+        {
+          "profile": "base",
+          "functions": 509,
+          "instructions": 156482
+        },
+        {
+          "group": 0,
+          "profile": "riscv_v",
+          "functions": 3,
+          "instructions": 68
+        }
+      ],
+      "symbol_companion": {
+        "sha256": "a2e9a3bb48913e753ade7bad61847584cc828a14fe73f6b46dd5fbcc8e43c1be",
+        "runtime_sections": 7,
+        "runtime_sha256": "959b8f4705ecdcb9159e1e31fabdad6ee30220cffe7fa69f39d00a8c941275a7",
+        "loader_sha256": "b8ad6e71f4b7913392aa6ce3d9d569503b31970637dfc571efffcb7bc1784970",
+        "retained_exports": 0
+      },
+      "vlen_bytes": [
+        16,
+        32,
+        64,
+        0
+      ],
+      "inputs": 65664,
+      "guest_reports": [
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=16 inputs=16416 protected_tails=33 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=32 inputs=16416 protected_tails=65 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=yes permission=yes selected=rvv vl_bytes=64 inputs=16416 protected_tails=129 calls=1 transitions=1 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d",
+        "rvv guest status=passed isa=no permission=unknown selected=base vl_bytes=0 inputs=16416 protected_tails=33 calls=0 transitions=0 plan=thread build_id=b8ac00fd49bf0ca1f02db5f04991da55b1a247dd6ce8a91665e7f4a2784bce7d"
+      ]
+    }
+  ]
+}

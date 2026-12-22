@@ -60,6 +60,39 @@ def exports(data):
     return tuple(sorted(result.items()))
 
 
+def elf_segments(data, headers, phoff, attributes):
+    ignored = [(40, 48), (58, 64)]  # section table metadata removed by strip
+    relocatable_offsets = set()
+    for i, (kind, flags, pos, vaddr, paddr, size, memory, align) in enumerate(headers):
+        # A zero-initialized PT_TLS has no file image. GNU strip may move its
+        # unused offset. Preserve the address, memory size and alignment.
+        zero_tls = kind == 7 and size == 0
+        # PT_RISCV_ATTRIBUTES points to a non-allocated section. LLVM strip
+        # may move it. Compare its contents and every other header field.
+        unmapped_attributes = (kind == 0x70000003 and attributes == [(pos, size)]
+                               and flags == 4 and vaddr == paddr == 0 and align == 1 and size == memory > 0
+                               and pos >= phoff + len(headers) * 56
+                               and not any(load[0] == 1 and load[5] and pos < load[2] + load[5]
+                                           and load[2] < pos + size for load in headers))
+        if zero_tls or unmapped_attributes:
+            relocatable_offsets.add(i)
+            offset_field = phoff + i * 56 + 8
+            ignored.append((offset_field, offset_field + 8))
+    segments = []
+    for i, header in enumerate(headers):
+        pos = header[2]
+        zero_tls = header[0] == 7 and header[5] == 0
+        raw = bytearray() if zero_tls else bytearray(region(data, pos, header[5]))
+        for start, end in ignored:
+            for address in range(max(start, pos), min(end, pos + len(raw))):
+                raw[address - pos] = 0
+        normalized = list(header)
+        if i in relocatable_offsets:
+            normalized[2] = 0
+        segments.append((tuple(normalized), bytes(raw)))
+    return tuple(segments)
+
+
 def sections(data):
     result = {}
     export_symbols = {}
@@ -77,24 +110,6 @@ def sections(data):
         if phcount and phstride != 56:
             raise RuntimeError("unsupported ELF program header table")
         program_headers = [unpack(data, "<IIQQQQQQ", phoff + i * phstride) for i in range(phcount)]
-        ignored = [(40, 48), (58, 64)]  # section table metadata removed by strip
-        for i, header in enumerate(program_headers):
-            # A zero-initialized PT_TLS has no file image. GNU strip moves its
-            # unused p_offset while preserving vaddr/memsz/alignment. Mask that
-            # field in both the parsed header and mapped copies of the table.
-            if header[0] == 7 and header[5] == 0:
-                ignored.append((phoff + i * phstride + 8, phoff + i * phstride + 16))
-        segments = []
-        for header in program_headers:
-            zero_tls = header[0] == 7 and header[5] == 0
-            raw = bytearray() if zero_tls else bytearray(region(data, header[2], header[5]))
-            for start, end in ignored:
-                for address in range(max(start, header[2]), min(end, header[2] + len(raw))):
-                    raw[address - header[2]] = 0
-            normalized = list(header)
-            if zero_tls:
-                normalized[2] = 0
-            segments.append((tuple(normalized), bytes(raw)))
         offset, = unpack(data, "<Q", 40)
         stride, count, strings = unpack(data, "<HHH", 58)
         if stride != 64 or not count or strings >= count:
@@ -102,15 +117,20 @@ def sections(data):
         headers = [unpack(data, "<IIQQQQIIQQ", offset + i * stride) for i in range(count)]
         string_header = headers[strings]
         names = region(data, string_header[4], string_header[5])
+        attributes = []
         for header in headers:
             label, kind, flags, address, pos, size, _, _, alignment, _ = header
+            if machine == 243 and kind == 0x70000003 and flags == address == 0:
+                if label < len(names) and name(names[label:]) == ".riscv.attributes":
+                    attributes.append((pos, size))
             if not flags & 2:  # SHF_ALLOC, including executable and zero-fill sections
                 continue
             if label >= len(names):
                 raise RuntimeError("invalid ELF section name")
             add(name(names[label:]), address, size, (kind, flags, alignment),
                 b"" if kind == 8 else region(data, pos, size))
-        identity = ("ELF64", data[:16], elf_kind, machine, version, entry, tuple(segments))
+        identity = ("ELF64", data[:16], elf_kind, machine, version, entry,
+                    elf_segments(data, program_headers, phoff, attributes))
     elif data[:4] == b"\xcf\xfa\xed\xfe":
         cpu, subtype, kind, count, commands_size, flags = unpack(data, "<IIIIII", 4)
         position, end = 32, 32 + commands_size

@@ -8,13 +8,13 @@ CI 汇总六个目标任务组的 19 个配置。每个配置在完成相应构�
 | 原生线程 Plan | 8 | 两个优化等级，各四个平台。真实线程归属和错误线程零入口；适用平台额外验证 fork、迁移、最终 ISA，Linux x86-64 验证亲和性。macOS 的迁移范围为 driver，Linux 为实际探测 I/O。 |
 | SVE | 2 | 同一消费产物的最终 ISA 审计，实际 128/256/512-bit VL 与无 SVE 的结果。 |
 | RVV 原语与状态 | 2 | RVV 对象审计和低报拒绝，Linux 用户态模拟器的 HWCAP/许可状态执行。 |
-| RVV 完整 Linux guest | 2 | 两份 guest 的最终 ISA。运行 Plan 在三种 VLEN 与无 V 下执行，迁移用例在有 V 和无 V 下执行。 |
+| RVV 完整 Linux guest | 2 | 每个优化等级验证未裁剪基准、无 LTO 裁剪、Full LTO 裁剪、Thin LTO 裁剪四份最终产物。全部在三种 VLEN 与无 V 下执行。门禁核对它们使用同一组独立编译的内核对象。迁移用例在有 V 和无 V 下执行。 |
 | x86 完整 Linux guest | 2 | 同一客体 ELF 的最终 ISA，CPU 上下线及三种 ISA 配置，包括同一个 guest 的异构 CPUID。 |
 
 `release-evidence` 只下载当前 GitHub Actions 运行中的报告。它拒绝失败的依赖任务、缺失或多余的配置、非成功的必需步骤、其他提交或运行、错误的架构或优化等级，以及不相符的报告和摘要。重跑失败任务时，可保留同一个工作流运行中已经通过的早期 attempt。每项汇总保留原报告文件的 SHA-256，以便与该任务的归档核对。
 
 标签与手动发布入口依赖 `release-evidence`，之后分别执行现有的 `publish-gate` 与 `release-gate`。标签必须指向被验证的提交并通过签名校验。日常本地 `zig build release-gate` 继续执行本机可验证的项目，远端矩阵由 CI 汇总。Windows 记录 direct 构建和原生执行，PE ISA 审计仍未开放。SVE/RVV/热插拔的 guest 证据验证行为和指令，性能仍需实际硬件和冻结业务分布。
 
-`python3 tools/test_release_evidence.py` 覆盖其他提交或工作流、检查跳过、缺行、额外配置、错误 ELF 和优化等级、缺失 guest 运行以及 Wasm SIMD 模块未被拒绝等负例。其中 x86 guest 和 Wasm 回归使用真实归档作为通过样本。
+`python3 tools/test_release_evidence.py` 覆盖其他提交或工作流、检查跳过、缺行、额外配置、错误 ELF 和优化等级、缺失 guest 运行、错误的 LTO 档位或伴随文件，以及 Wasm SIMD 模块未被拒绝等负例。其中 x86 guest 和 Wasm 回归使用真实归档作为通过样本。
 
 `1128d38` 的首轮矩阵中，macOS 原生任务因未取得托管 runner 而取消。汇总任务运行了验证器测试和同运行产物下载，随后在 `Verify same-commit execution and ISA evidence` 步骤报告 `required matrix jobs did not succeed: test`。通过报告上传步骤被跳过。这次运行验证了拒绝路径，19 项完整矩阵仍需成功执行。[macOS 任务](https://github.com/passchaos/zev/actions/runs/51026649420/job/157539877559) · [汇总任务](https://github.com/passchaos/zev/actions/runs/51026649420/job/157554922252)

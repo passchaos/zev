@@ -42,9 +42,12 @@ class Reports:
         require(digest(value), f"invalid artifact digest: {path}")
         return value
 
-    def report(self, role, path, schema, artifact=None, field="artifact_sha256", status="passed", native_consumer=None):
+    def report(self, role, path, schema, artifact=None, field="artifact_sha256", status="passed",
+               native_consumer=None, configuration=None):
         def applies(report):
-            return report.get("schema") == schema and (artifact is None or report.get(field) == artifact)
+            return (report.get("schema") == schema and (artifact is None or report.get(field) == artifact)
+                    and all(report.get("configuration", {}).get(key) == value
+                            for key, value in (configuration or {}).items()))
 
         if self.root is None:
             value = self.reports.pop(role)
@@ -82,13 +85,20 @@ def build_ids(report):
     return {value for output in outputs for value in re.findall(r"\b(?:id|build_id|thread_build)=([0-9a-f]{64})\b", output)}
 
 
-def linked(reports, role, artifact, target, execution):
-    report = reports.report(role, ".zig-cache/o/*/instruction_audit.json", "zev.audit/2", artifact)
+def linked(reports, role, artifact, target, execution, *, stripped_lto=None):
+    configuration = None if stripped_lto is None else {"strip": True, "lto": stripped_lto}
+    report = reports.report(role, ".zig-cache/o/*/instruction_audit.json", "zev.audit/2", artifact,
+                            configuration=configuration)
     config = report["configuration"]
     require((config["arch"], config["os"], config["optimize"]) == target, f"{role}: wrong audit configuration")
     require(report["objects"] and all(digest(obj["sha256"]) and obj["instructions"] > 0 for obj in report["objects"]),
             f"{role}: missing object ISA checks")
     require(report["linked"] and all(entry["instructions"] > 0 for entry in report["linked"]), f"{role}: missing final ISA checks")
+    if stripped_lto is not None:
+        companion = report.get("symbol_companion") or {}
+        require(digest(companion.get("sha256")) and companion["sha256"] != artifact and
+                digest(companion.get("runtime_sha256")) and digest(companion.get("loader_sha256")) and
+                companion.get("runtime_sections", 0) > 0, f"{role}: missing distinct verified symbol companion")
     ids = build_ids(execution)
     require(ids and ids <= set(report["build_ids"]), f"{role}: executed Plan identity differs from final ISA audit")
     return report
@@ -98,7 +108,8 @@ RVV_CPUS = ["rv64,v=true,vlen=128,elen=64", "rv64,v=true,vlen=256,elen=64",
             "rv64,v=true,vlen=512,elen=64", "rv64,v=false"]
 
 
-def guest(reports, role, binary, image, execution_schema, initramfs_schema, expected_cases, target, field="cpu"):
+def guest(reports, role, binary, image, execution_schema, initramfs_schema, expected_cases, target, field="cpu",
+          *, stripped_lto=None):
     artifact = reports.artifact("zig-out/bin/" + binary)
     archive = reports.artifact(image)
     assembly = reports.report(role + "-initramfs", image + ".json", initramfs_schema,
@@ -115,4 +126,4 @@ def guest(reports, role, binary, image, execution_schema, initramfs_schema, expe
         executed_archive = execution["initramfs"]["archive_sha256"]
     require(executed_archive == archive, f"{role}: execution used a different initramfs")
     cases(execution, field, [(cpu, 0) for cpu in expected_cases])
-    linked(reports, role + "-isa", artifact, target, execution)
+    return linked(reports, role + "-isa", artifact, target, execution, stripped_lto=stripped_lto)

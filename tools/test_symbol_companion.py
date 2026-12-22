@@ -6,14 +6,16 @@ import unittest
 from isa_audit.sections import exports, sections, verify_companion
 
 
-def elf(code=b"\xc3", data=b"abc", address=0x1000, entry=0x1000, debug=b"debug", padding=b"\0", tls_offset=None, tls_size=0, tls_memory=16):
-    names = b"\0.text\0.rodata\0.bss\0.shstrtab\0.debug_info\0"
-    result = bytearray(128 if tls_offset is None else 184)
+def elf(code=b"\xc3", data=b"abc", address=0x1000, entry=0x1000, debug=b"debug", padding=b"\0",
+        tls_offset=None, tls_size=0, tls_memory=16, attributes=None):
+    names = b"\0.text\0.rodata\0.bss\0.shstrtab\0.debug_info\0.riscv.attributes\0"
+    phcount = 1 + (tls_offset is not None) + (attributes is not None)
+    result = bytearray(max(128, 64 + 56 * phcount))
     result[:6] = b"\x7fELF\x02\x01"
-    struct.pack_into("<H", result, 18, 62)
+    struct.pack_into("<H", result, 18, 62 if attributes is None else 243)
     struct.pack_into("<Q", result, 24, entry)
     struct.pack_into("<Q", result, 32, 64)
-    struct.pack_into("<HH", result, 54, 56, 1 if tls_offset is None else 2)
+    struct.pack_into("<HH", result, 54, 56, phcount)
     if tls_offset is not None:
         struct.pack_into("<IIQQQQQQ", result, 120, 7, 4, tls_offset, 0x4000, 0x4000, tls_size, tls_memory, 8)
     records = [(0,) * 10]
@@ -29,6 +31,11 @@ def elf(code=b"\xc3", data=b"abc", address=0x1000, entry=0x1000, debug=b"debug",
             load_size = len(result)
         records.append((names.index(label.encode()), kind, flags, addr, len(result), size, 0, 0, 1, 0))
         result.extend(content)
+    if attributes is not None:
+        kind, pos, size = 0x70000003, len(result), len(attributes)
+        struct.pack_into("<IIQQQQQQ", result, 64 + (phcount - 1) * 56, kind, 4, pos, 0, 0, size, size, 1)
+        records.append((names.index(b".riscv.attributes"), kind, 0, 0, pos, size, 0, 0, 1, 0))
+        result.extend(attributes)
     table = len(result)
     for record in records:
         result.extend(struct.pack("<IIQQQQIIQQ", *record))
@@ -98,6 +105,23 @@ class SymbolCompanionTests(unittest.TestCase):
                 struct.pack_into(fmt, actual, 120 + field, value)
                 with self.assertRaisesRegex(RuntimeError, "mismatch"):
                     self.compare(actual, original)
+
+    def test_elf_riscv_unmapped_attributes_can_move(self):
+        self.assertEqual(self.compare(elf(debug=b"", attributes=b"Aabc"), elf(attributes=b"Aabc"))["runtime_sections"], 3)
+
+    def test_elf_riscv_changed_attributes_are_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "layout mismatch"):
+            self.compare(elf(debug=b"", attributes=b"Adef"), elf(attributes=b"Aabc"))
+
+    def test_elf_riscv_only_matching_unmapped_attributes_can_move(self):
+        for field, fmt, value in [(120 + 4, "<I", 6), (120 + 16, "<Q", 0x2000), (18, "<H", 62)]:
+            with self.subTest(field=field):
+                actual = bytearray(elf(debug=b"", attributes=b"Aabc"))
+                companion = bytearray(elf(attributes=b"Aabc"))
+                for image in (actual, companion):
+                    struct.pack_into(fmt, image, field, value)
+                with self.assertRaisesRegex(RuntimeError, "layout mismatch"):
+                    self.compare(actual, companion)
 
     def test_elf_changed_code_or_padding_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "mismatch"):
