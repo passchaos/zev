@@ -1,3 +1,5 @@
+const avx2 = @import("../intrinsics/x86_avx2.zig");
+
 const Bytes32 = @Vector(32, u8);
 const Words4 = @Vector(4, u64);
 
@@ -40,18 +42,15 @@ inline fn joinLanes(first: Bytes32, last: Bytes32, comptime first_lane: i32, com
 
 /// Packs three byte planes into 32 consecutive RGB triples using LLVM's AVX2 backend.
 pub inline fn pack3x32(values: [3]Bytes32) [3]Bytes32 {
-    const shuffle = @extern(*const fn (Bytes32, Bytes32) callconv(.c) Bytes32, .{
-        .name = "llvm.x86.avx2.pshuf.b",
-    });
     const pattern = [16]u8{ 0, 11, 6, 1, 12, 7, 2, 13, 8, 3, 14, 9, 4, 15, 10, 5 };
     const mask: Bytes32 = pattern ++ pattern;
 
     const r = values[0];
     const g = rotateLanes(values[1], 5);
     const b = rotateLanes(values[2], 10);
-    const a_slices = shuffle(mixLanes(r, b, g), mask);
-    const b_slices = shuffle(mixLanes(g, r, b), mask);
-    const c_slices = shuffle(mixLanes(b, g, r), mask);
+    const a_slices = avx2.shuffleBytes(mixLanes(r, b, g), mask);
+    const b_slices = avx2.shuffleBytes(mixLanes(g, r, b), mask);
+    const c_slices = avx2.shuffleBytes(mixLanes(b, g, r), mask);
 
     // The lower lanes cover pixels 0–15 and the upper lanes cover pixels 16–31.
     return .{

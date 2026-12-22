@@ -79,7 +79,7 @@ def run(args, directory):
         compile_highway = subprocess.run(cxx, cwd=repo, check=True, timeout=120)
         link_objects.append(str(highway_object))
         files += [adapter, "bench/palette_lookup/packed_avx2.zig", "src/block.zig", "src/ops/gather_x86.zig",
-                  "src/ops/lookup_x86.zig", "src/interleaved.zig", "src/interleaved/x86.zig",
+                  "src/ops/lookup_x86.zig", "src/interleaved.zig", "src/interleaved/x86.zig", "src/intrinsics/x86_avx2.zig",
                   "tools/benchmark_palette_lookup.py"]
         cpuinfo = Path("/proc/cpuinfo").read_text().splitlines()
         native = {
