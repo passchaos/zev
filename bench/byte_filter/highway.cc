@@ -13,14 +13,69 @@ static size_t Filter(const uint8_t* input, size_t length, uint8_t* output,
   namespace hn = hwy::HWY_NAMESPACE;
   const hn::CappedTag<uint8_t, MaxLanes> d;
   const size_t lanes = hn::Lanes(d);
-  size_t i = 0;
-  size_t written = 0;
-  for (; length - i >= lanes; i += lanes) {
-    auto value = hn::LoadU(d, input + i);
+  const auto keep_bytes = [d](auto value) {
     auto space = hn::Or(hn::Eq(value, hn::Set(d, 32)),
                         hn::Le(hn::Sub(value, hn::Set(d, 9)), hn::Set(d, 4)));
-    auto keep = hn::Not(space);
-    if (hn::AllTrue(d, keep) && capacity - written >= lanes) {
+    return hn::Not(space);
+  };
+  size_t i = 0;
+  size_t written = 0;
+#if defined(__x86_64__)
+  if constexpr (MaxLanes == 32 && Scratch) {
+    constexpr size_t kBatch = 4 * MaxLanes;
+    const bool scan_dropped = length >= kBatch &&
+        (capacity == 0 || (capacity >= kBatch &&
+                           hn::AllFalse(d, keep_bytes(hn::LoadU(d, input)))));
+    if (!scan_dropped && length >= kBatch && capacity >= kBatch) {
+      const size_t limit = length < capacity ? length : capacity;
+      for (; limit - i >= kBatch; i += kBatch) {
+        const auto v0 = hn::LoadU(d, input + i);
+        const auto v1 = hn::LoadU(d, input + i + MaxLanes);
+        const auto v2 = hn::LoadU(d, input + i + 2 * MaxLanes);
+        const auto v3 = hn::LoadU(d, input + i + 3 * MaxLanes);
+        const auto keep = hn::And(hn::And(keep_bytes(v0), keep_bytes(v1)),
+                                  hn::And(keep_bytes(v2), keep_bytes(v3)));
+        if (!hn::AllTrue(d, keep)) break;
+        hn::StoreU(v0, d, output + i);
+        hn::StoreU(v1, d, output + i + MaxLanes);
+        hn::StoreU(v2, d, output + i + 2 * MaxLanes);
+        hn::StoreU(v3, d, output + i + 3 * MaxLanes);
+      }
+      written = i;
+    } else if (scan_dropped) {
+      for (; length - i >= kBatch; i += kBatch) {
+        const auto k0 = keep_bytes(hn::LoadU(d, input + i));
+        const auto k1 = keep_bytes(hn::LoadU(d, input + i + MaxLanes));
+        const auto k2 = keep_bytes(hn::LoadU(d, input + i + 2 * MaxLanes));
+        const auto k3 = keep_bytes(hn::LoadU(d, input + i + 3 * MaxLanes));
+        if (hn::AllFalse(d, hn::Or(hn::Or(k0, k1), hn::Or(k2, k3)))) continue;
+
+        const decltype(k0) masks[] = {k0, k1, k2, k3};
+        for (size_t block = 0; block < 4; ++block) {
+          const intptr_t lane = hn::FindFirstTrue(d, masks[block]);
+          if (lane < 0) continue;
+          i += block * MaxLanes + static_cast<size_t>(lane);
+          break;
+        }
+        if (capacity == 0) {
+          *consumed = i;
+          return 0;
+        }
+        break;
+      }
+    }
+  }
+#endif
+  for (; length - i >= lanes; i += lanes) {
+    auto value = hn::LoadU(d, input + i);
+    auto keep = keep_bytes(value);
+    if (hn::AllTrue(d, keep)) {
+      const size_t remaining = capacity - written;
+      if (remaining < lanes) {
+        if (remaining != 0) std::memcpy(output + written, input + i, remaining);
+        *consumed = i + remaining;
+        return capacity;
+      }
       hn::StoreU(value, d, output + written);
       written += lanes;
       continue;

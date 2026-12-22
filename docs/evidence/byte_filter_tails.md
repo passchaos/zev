@@ -20,6 +20,10 @@
 
 保留六批单进程试跑的样本及统计。拼接读取 2–7 字节、外提短尾以及空目标首命中快路，在试跑中使 16 或 32 字节完整块变慢。保持一 lane 结构的布尔标量重写和 `u1` 转换未获得短尾收益。[原型与负证据](byte_filter_tails/pilots.tar.gz)
 
+后续复测加入 128 字节批处理和容量边界路径。 [批处理证据](byte_filter_batches.md)
+
+在 Zev `391a3da` 的工作树执行下列命令以复现本页对照。
+
 ```sh
 python3 tools/benchmark_byte_filter.py --vort ../vort --highway /path/to/highway \
   --zev-before 9ce8b64 --cpu 6 --output /tmp/zev-filter-tails

@@ -34,6 +34,8 @@ def run(args, root, repo):
 
     x86 = platform.system() == "Linux"
     modes = X86_MODES if x86 else MODES
+    if args.aa:
+        modes += ("portable_b",)
     candidate = "adaptive" if x86 else "neon"
     highway = HIGHWAY_X86 if x86 else HIGHWAY
     if command("git", "-C", args.highway, "rev-parse", "HEAD").decode().strip() != highway:
@@ -92,6 +94,12 @@ def run(args, root, repo):
         "replay_13m": (a * 8192, len(a) * 8192),
         "half_kept": (mixed, len(mixed)), "none_kept": (b" " * 16384, 0),
         "all_kept": (b"0" * 16384, 16384),
+        "all_128": (b"0" * 128, 128), "all_129": (b"0" * 129, 129),
+        "none_with_capacity": (b" " * 16384, 16384),
+        "mixed_after_prefix": (b"0" * 384 + mixed[:384], 768),
+        "retained_prefix_exact_capacity": (b"0" * 128 + b" " * 149 + b"x", 128),
+        "late_hit_zero_capacity": (b" " * 1023 + b"x", 0),
+        "late_hit_with_capacity": (b" " * 997 + b"x" + mixed[:155], 128),
     }
     raw, results = [], {}
     for name, (data, capacity) in cases.items():
@@ -99,7 +107,7 @@ def run(args, root, repo):
         text.write_bytes(data)
         processes = []
         for process in range(args.processes):
-            output = command(binary, text, str(capacity), str(args.rounds), text=True)
+            output = command(binary, text, str(capacity), str(args.rounds), *(("aa",) if args.aa else ()), text=True)
             rows = list(map(json.loads, output.splitlines()))
             if len(rows) != args.rounds * len(modes):
                 raise RuntimeError("incomplete timings")
@@ -111,11 +119,14 @@ def run(args, root, repo):
                     raise RuntimeError("invalid sample order")
                 samples[mode].append(record["ns"] / record["iterations"])
                 raw.append(dict(record, case=name, process=process))
-            processes.append({
+            report = {
                 "median_ns": {mode: statistics.median(v) for mode, v in samples.items()},
                 "p95_ns": {mode: percentile(v, .95) for mode, v in samples.items()},
                 "speedup": {mode: paired(samples[mode], samples[candidate]) for mode in modes if mode != candidate},
-            })
+            }
+            if args.aa:
+                report["aa"] = paired(samples["portable"], samples["portable_b"])
+            processes.append(report)
         results[name] = {"input_sha256": sha(data), "bytes": len(data), "capacity": capacity,
                          "consumed": rows[-1]["consumed"], "written": rows[-1]["written"], "processes": processes}
         print(name, {mode: round(statistics.median(p["median_ns"][mode] for p in processes), 2) for mode in modes},
@@ -137,7 +148,7 @@ def run(args, root, repo):
             "bench/byte_filter/main.zig", "bench/byte_filter/highway.cc")},
         "compilation_seconds": build_seconds, "builds": builds,
         "artifact_sha256": sha(binary.read_bytes()), "artifact_text_bytes": text_bytes,
-        "rounds": args.rounds, "raw_sha256": sha(encoded), "archive_sha256": sha(archive), "cases": results,
+        "rounds": args.rounds, "modes": modes, "raw_sha256": sha(encoded), "archive_sha256": sha(archive), "cases": results,
     }, indent=2) + "\n")
 
 
@@ -152,13 +163,16 @@ def main():
     parser.add_argument("--cpu", type=int)
     parser.add_argument("--cxx")
     parser.add_argument("--zev-before", default=ZEV_BEFORE)
+    parser.add_argument("--aa", action="store_true", help="repeat the same Zev baseline as a separate timed label on x86")
     args = parser.parse_args()
     host = (platform.system(), platform.machine())
     if host == ("Linux", "x86_64"):
         if args.cpu not in os.sched_getaffinity(0):
             parser.error("provide --cpu from the current affinity mask")
-        cycle = 2 * len(X86_MODES)
+        cycle = 2 * (len(X86_MODES) + args.aa)
     elif host == ("Darwin", "arm64"):
+        if args.aa:
+            parser.error("--aa requires the x86 baseline module")
         cycle = 2 * len(MODES)
     else:
         parser.error("this comparison requires Linux x86_64 AVX2 or macOS arm64 NEON")
