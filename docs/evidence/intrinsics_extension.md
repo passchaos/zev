@@ -37,7 +37,7 @@
 
 [instructions.json](intrinsics_extension/instructions.json) 记录实际产物摘要及反汇编结果：本机 AArch64 产物有 TBL，x86 Debug/ReleaseSafe 产物有 PSHUFB、PMULHUW、PMULHW、PAVGB、PAVGW。它证明指令存在，不代替整个部署程序的 ISA 隔离审计。Wasm 的真实运行输出与摘要见 [wasm_execution.json](intrinsics_extension/wasm_execution.json)。
 
-CI 在三个平台增加 native 扩展与切片消费验证。新增 x86 直接接口的硬件差分仍等待该提交的 CI；本机交叉编译及反汇编不计为 x86 实际执行。本批没有性能测量、默认策略提升或完整设计完成声明。
+CI 在三个平台增加 native 扩展与切片消费验证。后续 [31b8c49 CI](https://github.com/passchaos/zev/actions/runs/50934076019) 的 Linux native 扩展步骤通过；528 组 packed 实际输入命中 x86_v3，后端为 `stage2_llvm`，LLVM 与自托管对象共存步骤也通过，见 [ci.json](intrinsics_extension/ci.json)。RISC-V 新发现的单 lane 窄整数移位问题及后续修复另见 [riscv_shift.md](riscv_shift.md)。本批没有性能测量、默认策略提升或完整设计完成声明。
 
 ```sh
 zig build test-ops-extension test-intrinsics-examples -Doptimize=ReleaseSafe -j1

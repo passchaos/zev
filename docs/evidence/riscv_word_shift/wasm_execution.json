@@ -1,0 +1,54 @@
+{
+  "schema": "zev.wasm-execution/1",
+  "status": "passed",
+  "runner": "wasmtime 52.0.0 (78604e5c0 2026-12-21)",
+  "optimize": "Debug",
+  "cases": [
+    {
+      "case": "scalar_without_simd",
+      "module_sha256": "b905c6aa6f7bd7b4dbac33852c64cd0e006dc7c48a6f0962f7f0c4f44b8a4713",
+      "argv": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "-W",
+        "simd=n",
+        "-W",
+        "relaxed-simd=n",
+        "/tmp/zev-riscv-word-wasm-scalar/bin/zev-ops-extension-tests.wasm"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "1/8 root.test_0...OK\n2/8 ops.extended_tests.test.extended byte lookup zeros every invalid index at every logical width...OK\n3/8 ops.extended_tests.test.extended high products and averages match wide scalar arithmetic...OK\n4/8 ops.extended_tests.test.extended eight-bit averages and products exhaust every operand pair...OK\n5/8 ops.extended_tests.test.extended single-lane unsigned shifts and averages retain the high bit...OK\n6/8 ops.extended_tests.test.extended shifts and rotations match scalar at every count and integer boundary...OK\n7/8 ops.extended_tests.test.extended ties-even preserves zeros NaN payloads and exact large values...OK\n8/8 ops.extended_tests.test.extended saturating conversions cover exact exclusive integer bounds...OK\nAll 8 tests passed.\n",
+      "tests_passed": 8
+    },
+    {
+      "case": "simd_enabled",
+      "module_sha256": "61aebdd8ecf478245db193e6a5721e75fe999dbf93811779817d69f8e60c71cb",
+      "argv": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "/tmp/zev-riscv-word-wasm-simd/bin/zev-ops-extension-tests.wasm"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "1/8 root.test_0...OK\n2/8 ops.extended_tests.test.extended byte lookup zeros every invalid index at every logical width...OK\n3/8 ops.extended_tests.test.extended high products and averages match wide scalar arithmetic...OK\n4/8 ops.extended_tests.test.extended eight-bit averages and products exhaust every operand pair...OK\n5/8 ops.extended_tests.test.extended single-lane unsigned shifts and averages retain the high bit...OK\n6/8 ops.extended_tests.test.extended shifts and rotations match scalar at every count and integer boundary...OK\n7/8 ops.extended_tests.test.extended ties-even preserves zeros NaN payloads and exact large values...OK\n8/8 ops.extended_tests.test.extended saturating conversions cover exact exclusive integer bounds...OK\nAll 8 tests passed.\n",
+      "tests_passed": 8
+    },
+    {
+      "case": "simd_disabled_rejection",
+      "module_sha256": "61aebdd8ecf478245db193e6a5721e75fe999dbf93811779817d69f8e60c71cb",
+      "argv": [
+        "/tmp/zev-wasmtime-v52/wasmtime-v52.0.0-aarch64-macos/wasmtime",
+        "run",
+        "-W",
+        "simd=n",
+        "-W",
+        "relaxed-simd=n",
+        "/tmp/zev-riscv-word-wasm-simd/bin/zev-ops-extension-tests.wasm"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: failed to parse WebAssembly module\n\nCaused by:\n    SIMD support is not enabled (at offset 0xec)\n\n"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "schema": "zev.arm-linux-execution-ci/1",
+  "run_id": 50934076019,
+  "head": "31b8c49e71704641184207fae93d563d2cc59a34",
+  "job_id": 157233475153,
+  "url": "https://github.com/passchaos/zev/actions/runs/50934076019",
+  "step": {
+    "name": "Linux AArch64 HWCAP and specialized execution",
+    "status": "completed",
+    "conclusion": "success",
+    "number": 37,
+    "started_at": "2026-12-22T00:29:06Z",
+    "completed_at": "2026-12-22T00:29:27Z"
+  },
+  "annotations": [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/31b8c49e71704641184207fae93d563d2cc59a34/.github",
+      "start_line": 51,
+      "start_column": null,
+      "end_line": 51,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "arm_linux hwcap=0x1effffffb hwcap2=0xbff47fc77fff scope=process inputs=4112 id=bb5c919832b6066f4d049f92ecae402c0fc2c4f8212aeb6603567a95807164f2",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/31b8c49e71704641184207fae93d563d2cc59a34/.github",
+      "start_line": 50,
+      "start_column": null,
+      "end_line": 50,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "arm_linux kernel=castagnoli selected=arm_crc32 source=hwcap backend=stage2_llvm calls=1 inputs=4112 id=bb5c919832b6066f4d049f92ecae402c0fc2c4f8212aeb6603567a95807164f2",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/31b8c49e71704641184207fae93d563d2cc59a34/.github",
+      "start_line": 49,
+      "start_column": null,
+      "end_line": 49,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "arm_linux kernel=ieee selected=arm_pmull source=hwcap backend=stage2_llvm calls=1 inputs=4112 id=bb5c919832b6066f4d049f92ecae402c0fc2c4f8212aeb6603567a95807164f2",
+      "raw_details": ""
+    }
+  ],
+  "execution": "passed: qemu-aarch64 -cpu max; sealed HWCAP agrees with native startup auxv; 4112 input pairs and incremental CRC updates",
+  "throughput": "not_measured: QEMU behavior is not hardware throughput"
+}

@@ -51,32 +51,32 @@ pub fn Of(comptime D: type) type {
         /// Signed elements use arithmetic right shift; unsigned elements use logical shift.
         pub inline fn shiftRight(value: V, count: std.math.Log2Int(T)) V {
             requireInt();
-            if (comptime (builtin.cpu.arch.isWasm() or builtin.cpu.arch == .riscv64) and @bitSizeOf(T) < 32) {
-                // Make the signedness explicit before LLVM legalizes a small
-                // vector into scalar i32 lanes. Logical shifts must zero-extend;
-                // stock RISC-V Debug also sign-extends a single subword lane.
-                const Wide = if (@typeInfo(T).int.signedness == .signed) i32 else u32;
+            return rightShiftBits(T, value, count);
+        }
+
+        inline fn rightShiftBits(comptime Element: type, value: @Vector(N, Element), count: std.math.Log2Int(Element)) @Vector(N, Element) {
+            const wide_bits = if (builtin.cpu.arch == .riscv64) 64 else 32;
+            if (comptime (builtin.cpu.arch.isWasm() or builtin.cpu.arch == .riscv64) and @bitSizeOf(Element) < wide_bits) {
+                // Align to the scalar register width before vector legalization.
+                // Stock RV64 Debug can shift a sign-extended u32 as a full u64;
+                // Wasm subword shifts also need explicit signedness and width.
+                const Wide = @Int(@typeInfo(Element).int.signedness, wide_bits);
+                const Shift = std.math.Log2Int(Wide);
                 const widened: @Vector(N, Wide) = @intCast(value);
-                const padding: u5 = @intCast(32 - @bitSizeOf(T));
+                const padding: Shift = @intCast(wide_bits - @bitSizeOf(Element));
                 // Align the source bits first so LLVM cannot narrow a plain
                 // zext/shift/trunc back to the broken small-vector operation.
-                const aligned = widened << @as(@Vector(N, u5), @splat(padding));
-                const shifted = aligned >> @as(@Vector(N, u5), @splat(padding + @as(u5, @intCast(count))));
-                // Right shift of aligned original bits stays within T's range.
+                const aligned = widened << @as(@Vector(N, Shift), @splat(padding));
+                const shifted = aligned >> @as(@Vector(N, Shift), @splat(padding + @as(Shift, @intCast(count))));
+                // Right shift of aligned bits stays within Element's range.
                 // Truncation avoids LLVM's invalid small-vector range-check DAG.
                 return @truncate(shifted);
             }
-            return value >> @as(@Vector(N, std.math.Log2Int(T)), @splat(count));
+            return value >> @as(@Vector(N, std.math.Log2Int(Element)), @splat(count));
         }
 
         inline fn logicalRight(value: @Vector(N, @Int(.unsigned, @bitSizeOf(T))), count: std.math.Log2Int(T)) @Vector(N, @Int(.unsigned, @bitSizeOf(T))) {
-            if (comptime (builtin.cpu.arch.isWasm() or builtin.cpu.arch == .riscv64) and @bitSizeOf(T) < 32) {
-                const widened: @Vector(N, u32) = @intCast(value);
-                const padding: u5 = @intCast(32 - @bitSizeOf(T));
-                const aligned = widened << @as(@Vector(N, u5), @splat(padding));
-                return @truncate(aligned >> @as(@Vector(N, u5), @splat(padding + @as(u5, @intCast(count)))));
-            }
-            return value >> @as(@Vector(N, std.math.Log2Int(T)), @splat(count));
+            return rightShiftBits(@Int(.unsigned, @bitSizeOf(T)), value, count);
         }
 
         pub inline fn rotateLeft(value: V, count: std.math.Log2Int(T)) V {

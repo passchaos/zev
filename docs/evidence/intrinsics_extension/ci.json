@@ -1,0 +1,84 @@
+{
+  "schema": "zev.intrinsics-extension-ci/1",
+  "run_id": 50934076019,
+  "head": "31b8c49e71704641184207fae93d563d2cc59a34",
+  "job_id": 157233475153,
+  "url": "https://github.com/passchaos/zev/actions/runs/50934076019",
+  "steps": [
+    {
+      "name": "Native extended intrinsics and slice consumers",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-22T00:22:01Z",
+      "completed_at": "2026-12-22T00:22:16Z"
+    },
+    {
+      "name": "Generated object backend contracts",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-22T00:22:52Z",
+      "completed_at": "2026-12-22T00:22:56Z"
+    },
+    {
+      "name": "Native self-hosted and LLVM object coexistence",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12,
+      "started_at": "2026-12-22T00:22:56Z",
+      "completed_at": "2026-12-22T00:22:58Z"
+    }
+  ],
+  "annotations": [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/31b8c49e71704641184207fae93d563d2cc59a34/.github",
+      "start_line": 47,
+      "start_column": null,
+      "end_line": 47,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "packed selected=x86_v3 backend=stage2_llvm inputs=528 id=0603461112bad43122896ce757ddc7c6622e63a62d241068d9aba7f18c36d29b",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/31b8c49e71704641184207fae93d563d2cc59a34/.github",
+      "start_line": 46,
+      "start_column": null,
+      "end_line": 46,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "object_backend requested=self_hosted actual=stage2_x86_64 selected=x86_v3 id=754b1551069c1eea328e6cdd263d087da01d2eba17e354833ae6ec7270f4915e manifest=fa4465de1593f12dfea542afe1f7d19574762ef4a9596b86941e05834d6d7129",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/31b8c49e71704641184207fae93d563d2cc59a34/.github",
+      "start_line": 47,
+      "start_column": null,
+      "end_line": 47,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "packed selected=x86_v3 backend=stage2_llvm inputs=528 id=0603461112bad43122896ce757ddc7c6622e63a62d241068d9aba7f18c36d29b",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/passchaos/zev/blob/31b8c49e71704641184207fae93d563d2cc59a34/.github",
+      "start_line": 46,
+      "start_column": null,
+      "end_line": 46,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "Zev workload execution",
+      "message": "object_backend requested=llvm actual=stage2_llvm selected=x86_v3 id=3932d10c20a60415e2afe90b1156a561edf712e8e9f0fc4bb18ac98d93f534c4 manifest=1a659f9060547adc094b9d875ae2206683431c5da34b41c1bce883a73e3d0b40",
+      "raw_details": ""
+    }
+  ],
+  "scope": "native Linux x86 extended intrinsics and slice consumers, 528 packed input cases under the LLVM backend; no throughput claim"
+}
