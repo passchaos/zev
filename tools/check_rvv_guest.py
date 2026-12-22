@@ -44,7 +44,8 @@ def main():
         case.update(exit_code=result.returncode, output=result.stdout)
         args.output.write_text(json.dumps(evidence, indent=2) + "\n")
         report = re.search(r"rvv guest status=passed isa=(yes|no) permission=(yes|no|unknown) selected=(rvv|base) "
-                           r"vl_bytes=(\d+) inputs=16416 protected_tails=(\d+) calls=(\d+) transitions=(\d+)", result.stdout)
+                           r"vl_bytes=(\d+) inputs=16416 protected_tails=(\d+) calls=(\d+) transitions=(\d+) "
+                           r"plan=thread build_id=([0-9a-f]{64})", result.stdout)
         if (result.returncode or report is None or int(report[4]) != vl or report[3] != ("rvv" if vl else "base")
                 or report[1] != ("yes" if vl else "no") or (vl and report[2] != "yes")
                 or int(report[5]) != (vl or 16) * 2 + 1 or int(report[6]) != bool(vl) or int(report[7]) != bool(vl)

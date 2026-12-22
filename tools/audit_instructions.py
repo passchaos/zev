@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from isa_audit import arm, x86
+from isa_audit import arm, riscv, x86
 from isa_audit.disassembly import closure, disassemble, edges, normalized, program
 from isa_audit.sections import sections, verify_companion
 
@@ -38,14 +38,16 @@ def check(functions, addresses, manifest, component=None):
             return x86.verify(functions, addresses, component["features"] if component else manifest["baseline_features"], allow_xgetbv=component is None)
         if manifest["arch"] == "aarch64":
             return arm.verify(functions, addresses, component["llvm_features"] if component else manifest["baseline_llvm_features"], manifest["os"])
+        if manifest["arch"] == "riscv64":
+            return riscv.verify(functions, addresses, component["llvm_features"] if component else manifest["baseline_llvm_features"], manifest.get("zig", "zig"))
         raise RuntimeError("instruction audit does not yet support " + manifest["arch"])
     except RuntimeError as error:
         profile = component["profile"] if component else "base"
         raise RuntimeError(f"{profile}: {error}") from error
 
 
-def audit(manifest, artifact, groups, objects, symbol_companion=None):
-    objdump = program("llvm-objdump", "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump")
+def audit(manifest, artifact, groups, objects, symbol_companion=None, objdump=None):
+    objdump = objdump or program("llvm-objdump", "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump")
     companion_report = verify_companion(artifact, symbol_companion) if symbol_companion else None
     symbols_path = symbol_companion or artifact
     symbols = subprocess.run([objdump, "-t", str(symbols_path)], text=True, capture_output=True, check=True).stdout
@@ -158,11 +160,12 @@ def main():
     parser.add_argument("--group", nargs=3, action="append", required=True)
     parser.add_argument("--object", nargs=3, action="append", default=[])
     parser.add_argument("--output", required=True)
+    parser.add_argument("--objdump")
     args = parser.parse_args()
     try:
         groups = {int(index): (stamp, baseline) for index, stamp, baseline in args.group}
         objects = {(int(index), profile): path for index, profile, path in args.object}
-        result = audit(json.loads(Path(args.manifest).read_text()), args.artifact, groups, objects, args.symbols)
+        result = audit(json.loads(Path(args.manifest).read_text()), args.artifact, groups, objects, args.symbols, args.objdump)
     except Exception as error:
         result = {"schema": "zev.audit/2", "status": "unverified", "error": str(error)}
         Path(args.output).write_text(json.dumps(result, indent=2) + "\n")

@@ -12,7 +12,7 @@
 
 Linux AArch64 还提供 `intrinsics.sve.countStarts` 与独立的 `arm_sve` 候选，按执行线程实际有效的 lane 处理切片。HWCAP、OS 状态与探测时的线程 VL 分别记录，默认策略仍保留基线；构建、执行与性能证据见 [SVE 说明](docs/evidence/sve.md)。
 
-RISC-V 的 `intrinsics.rvv.countStarts/vectorBytes` 已有实际 lane 原语和独立对象审计；ELF 初始状态、HWPROBE 硬件能力与当前线程许可分别建模。通用 RVV runtime、实际内核执行与线程状态集成仍待完成，见 [RVV 说明](docs/evidence/rvv.md)。
+RISC-V 的 `intrinsics.rvv.countStarts/vectorBytes` 已有实际 lane 原语和完整 Linux guest 执行证据。Linux 的 `riscv_v` 仅在 `.scope = .thread` 编入，ELF 初始状态、HWPROBE 硬件能力与当前线程许可分别建模；真实 ThreadHost/runtime 与最终 ISA 已接入，新生成 Plan 的目标执行待 CI，见 [RVV runtime](docs/evidence/rvv_runtime.md)。
 
 `addKernels` 可用 `.scope = .thread` 生成绑定到初始化线程的 Plan，错误线程会在进入内核前被拒绝；`checkThread()` 提供显式错误检查。默认 process Plan 可只读共享。身份、重新探测前提与证据见 [线程 Plan](docs/evidence/thread_plan.md)。
 

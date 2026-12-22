@@ -1,0 +1,6 @@
+{
+  "status": "passed",
+  "rejected": true,
+  "object": "/tmp/zev-rvv-runtime-cache/o/fbfde772e123d3a8deb2998914d1684b/zev-ca76e148e77308db9ea2b1ad-riscv_v.o",
+  "error": "encoded RVV CSR requires vector state"
+}

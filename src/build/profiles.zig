@@ -6,6 +6,7 @@ pub fn arch(id: m.Profile) ?std.Target.Cpu.Arch {
     return switch (id) {
         .base => null,
         .arm_dotprod, .arm_i8mm, .arm_fp16, .arm_neon, .arm_pmull, .arm_crc32, .arm_sve => .aarch64,
+        .riscv_v => .riscv64,
         else => .x86_64,
     };
 }
@@ -32,13 +33,15 @@ pub fn query(base: std.Target.Query, id: m.Profile) std.Target.Query {
         .arm_pmull => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.aes}),
         .arm_crc32 => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.crc}),
         .arm_sve => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.sve}),
+        .riscv_v => q.cpu_features_add = std.Target.riscv.featureSet(&.{.v}),
     }
     return q;
 }
 
-pub fn runtimeSupported(target: std.Target) bool {
+pub fn runtimeSupported(target: std.Target, scope: m.Scope) bool {
     return (target.cpu.arch == .x86_64 and target.os.tag == .linux) or
-        (target.cpu.arch == .aarch64 and (target.os.tag == .linux or target.os.tag == .macos));
+        (target.cpu.arch == .aarch64 and (target.os.tag == .linux or target.os.tag == .macos)) or
+        (target.cpu.arch == .riscv64 and target.os.tag == .linux and scope == .thread);
 }
 
 pub fn standardBaseline(q: std.Target.Query) bool {
@@ -71,6 +74,8 @@ pub fn requirements(base: std.Target, candidate: std.Target) m.Features {
                 found = true;
                 break;
             };
+        } else if (candidate.cpu.arch == .riscv64) {
+            found = @import("../dispatch/rvv_features.zig").standard.isEnabled(index);
         }
         if (!found) std.debug.panic("zev cannot publish unclassified target feature {s}", .{candidate.cpu.arch.allFeaturesList()[i].name});
     }

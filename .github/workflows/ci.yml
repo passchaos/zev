@@ -314,7 +314,10 @@ jobs:
       - name: Prepare checksum-pinned stock Linux kernel
         run: python tools/report_ci.py -- python tools/prepare_rvv_kernel.py --output zig-out/rvv-guest/kernel
       - name: Compile baseline guest and separate RVV object
-        run: python tools/report_ci.py -- zig build rvv-guest-artifact rvv-intrinsics-audit -Doptimize=${{ matrix.optimize }} -Drvv-objdump=llvm-objdump -j1 --summary all
+        run: |
+          python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
+          python tools/report_ci.py -- python tools/test_riscv_flow.py
+          python tools/report_ci.py -- zig build rvv-guest-artifact rvv-guest-audit rvv-intrinsics-audit -Doptimize=${{ matrix.optimize }} -Drvv-objdump=llvm-objdump -Daudit-objdump=llvm-objdump -Daudit-python=python -j1 --summary all
       - name: Prepare deterministic guest initramfs
         run: python tools/report_ci.py -- python tools/prepare_rvv_initramfs.py --artifact zig-out/bin/zev-rvv-guest --output zig-out/rvv-guest/initramfs.gz
       - name: Execute real Linux permission and RVV kernels
@@ -328,6 +331,7 @@ jobs:
             zig-out/rvv-guest/
             zig-out/bin/zev-rvv-guest
             .zig-cache/o/*/rvv_object_audit.json
+            .zig-cache/o/*/instruction_audit.json
           include-hidden-files: true
           if-no-files-found: warn
 

@@ -92,7 +92,8 @@ fn candidate(b: *std.Build, options: Options, entry: *Entry, id: m.Profile, impl
         std.debug.panic("zev {s}: length_arg is required for length constraints", .{entry.name});
     if (profiles.arch(id) != options.target.result.cpu.arch) return;
     if (id == .arm_sve and options.target.result.os.tag != .linux) return;
-    if (options.mode == .direct or !profiles.standardBaseline(options.target.query) or !profiles.runtimeSupported(options.target.result)) return;
+    if (id == .riscv_v and (options.target.result.os.tag != .linux or options.scope != .thread)) return;
+    if (options.mode == .direct or !profiles.standardBaseline(options.target.query) or !profiles.runtimeSupported(options.target.result, options.scope)) return;
     const target = b.resolveTargetQuery(profiles.query(options.target.query, id));
     if (target.result.cpu.features.eql(options.target.result.cpu.features) and std.mem.eql(u8, implementation, entry.name)) return;
     entry.cases.append(b.allocator, .{ .profile = id, .entry = implementation, .requires_len = required, .prefer_from = preferred, .target = target, .need = profiles.requirements(options.target.result, target.result) }) catch @panic("OOM");
@@ -192,7 +193,7 @@ fn caseSource(out: *text.Text, c: Case, scope: m.Scope) void {
     const x = c.target.result.cpu.arch == .x86_64;
     out.print(", .need_xsave = {}, .need_avx = {}, .need_avx512 = {}, .requires_len = {d}, .prefer_from = ", .{ x and std.Target.x86.featureSetHas(c.need, .xsave), x and std.Target.x86.featureSetHas(c.need, .avx), x and std.Target.x86.featureSetHas(c.need, .avx512f), c.requires_len });
     if (c.prefer_from) |len| out.print("{d}", .{len}) else out.add("null");
-    out.print(", .need_sve = {}, .scope = .{s} }},\n", .{ c.target.result.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(c.need, .sve), @tagName(scope) });
+    out.print(", .need_sve = {}, .need_rvv = {}, .scope = .{s} }},\n", .{ c.target.result.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(c.need, .sve), c.target.result.cpu.arch == .riscv64 and std.Target.riscv.featureSetHas(c.need, .v), @tagName(scope) });
 }
 
 fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, scope: m.Scope, target: []const u8, instance: []const u8, observer: ?[]const u8) void {
@@ -253,7 +254,7 @@ fn planSource(out: *text.Text, entries: []const Entry, mode: m.Mode, scope: m.Sc
             out.print("for (candidates_{d}, 0..) |c, j| {{ if (chosen == j) selected = c.profile; if (reasons[j] == .eligible) {{ if (len < c.requires_len) {{ reasons[j] = .below_required_length; }} else if (self.policy.require.{s} == null and self.policy.pick == .planned and len < (c.prefer_from orelse 0)) {{ reasons[j] = .below_preferred_length; }} else if (chosen != j) {{ reasons[j] = .lower_priority; }} }} }}\n", .{ index, text.identifier(out.b, entry.name) });
             out.print("return .{{ .kernel = {s}, .mode = .runtime, .target = {s}, .manifest_id = manifest_id, .length = len, .compiled = .{{ .base,", .{ text.quoted(out.b, entry.name), text.quoted(out.b, target) });
             for (entry.cases.items) |c| out.print(".{s},", .{@tagName(c.profile)});
-            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .probe_failure = self.host.failure, .sve_vector_bytes = self.host.sve_vector_bytes, .build_id = build_id, .backend = backendFor(selected)");
+            out.add("}, .reasons = reasons, .selected = selected, .probe_source = @tagName(self.host.source), .probe_failure = self.host.failure, .sve_vector_bytes = self.host.sve_vector_bytes, .rvv_control = self.host.rvv_control, .build_id = build_id, .backend = backendFor(selected)");
             if (scope == .thread) out.add(", .scope = .thread, .thread_owner = self.owner.id");
             out.add(" };\n");
         } else {
@@ -306,8 +307,8 @@ pub fn addKernels(b: *std.Build, dep: *std.Build.Dependency, options: Options, c
     const entries = collect(b, options, api);
     var has_candidates = false;
     for (entries) |entry| has_candidates = has_candidates or entry.cases.items.len != 0;
-    const can_runtime = profiles.standardBaseline(options.target.query) and profiles.runtimeSupported(options.target.result) and has_candidates;
-    const reason: m.ModeReason = if (options.mode == .direct) .explicit_direct else if (can_runtime) .runtime_selected else if (options.target.query.cpu_model == .native or (options.target.query.cpu_model == .determined_by_arch_os and options.target.query.cpu_arch == null)) .native_target else if (!profiles.standardBaseline(options.target.query)) .nonbaseline_target else if (!profiles.runtimeSupported(options.target.result)) .unsupported_platform else .no_candidates;
+    const can_runtime = profiles.standardBaseline(options.target.query) and profiles.runtimeSupported(options.target.result, options.scope) and has_candidates;
+    const reason: m.ModeReason = if (options.mode == .direct) .explicit_direct else if (can_runtime) .runtime_selected else if (options.target.query.cpu_model == .native or (options.target.query.cpu_model == .determined_by_arch_os and options.target.query.cpu_arch == null)) .native_target else if (!profiles.standardBaseline(options.target.query)) .nonbaseline_target else if (!profiles.runtimeSupported(options.target.result, options.scope)) .unsupported_platform else .no_candidates;
     const mode: m.Mode = switch (options.mode) {
         .direct => .direct,
         .auto => if (can_runtime) .runtime else .direct,

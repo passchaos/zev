@@ -56,6 +56,8 @@ RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独�
 
 完整 RVV Linux guest 已新增基线 PID 1、独立对象入口计数、16,416 组差分、保护页尾部和真实 exec/off/on 许可转换验证程序；固定 initramfs 不需要宿主 root，独立归档工具核对 ELF 与设备节点、确定性通过。ReleaseSafe 10/10、ReleaseFast 8/8 编译/原语对象审计通过；修正 Ubuntu RISC-V QEMU 包名后，2d896d7 两个完整 guest 任务的真实许可、VLEN、内核执行、保护页和转换共 131,328 输入全部通过，见 [rvv_guest.md](evidence/rvv_guest.md)。它不替代最终 RISC-V ISA 隔离和 ThreadHost/runtime 接入。
 
+RVV 已新增 Linux `.scope = .thread` 的 riscv_v Profile、真实 ThreadHost 的独立 ISA/current permission 与 control seal，并将完整 guest 改为生成式普通方法。RISC-V 最终 transfer/CSR/ISA 与对象身份检查接入，两优化等级各 20/20 步、31/31 dispatch、实际 baseline 低报拒绝通过；现有线程/process 行为及热路径为 68/68 步回归通过。新生成 Plan 的 full guest 执行待 CI，不能复用旧 raw ABI 成功作为证明，见 [rvv_runtime.md](evidence/rvv_runtime.md)。默认 planned 保留基线。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
