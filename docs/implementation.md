@@ -36,6 +36,8 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 
 进一步补齐独立 v2/v3/v4/VPOPCNTDQ 档位验证，修正 EVEX-512 执行模式与三项调优信息分类；27/27 编译/ISA 审计和 13 项分派测试通过，新 CI 分别验证原生和 qemu64，见 [profile_execution.md](evidence/profile_execution.md)。QEMU 已定位 RISC-V 浮点附近的断言失败，保留原契约增加位模式诊断；Windows 新出现测试进程未响应，已给各测试产物命名并串行构建。两者均未计为修复验证通过。
 
+c6da1ea 的四个 x86 额外档位各自原生执行 4,112 组输入通过，qemu64 全部拒绝强选，见 [profile_execution/ci.json](evidence/profile_execution/ci.json)。完整注释现将 RISC-V 失败明确定位为整数 `averageCeil` 的 128/0 位差；单 lane 子字宽移位代码生成已复现并修正，本机 7/7 扩展及 RISC-V 编译通过，新的目标执行等待 CI，见 [riscv_shift.md](evidence/riscv_shift.md)。AArch64 Linux 新增真实 HWCAP/原生 auxv 与 PMULL/CRC 计划验证，18/18 交叉链接/ISA 审计通过，实际执行待 CI，见 [arm_linux_execution.md](evidence/arm_linux_execution.md)。
+
 ## 实现与证据
 
 | 设计要求 | 当前状态 | 完成所需证据 |
@@ -57,7 +59,7 @@ IEEE / Castagnoli 的 11 路径真实 Highway 对照、78 份归档、增量更�
 | §4.3 按组复用对象、同名冲突与导入图身份 | 同名不同 namespace、相同注册复用、独立对象和模块身份通过，两个 runtime 静态库独立身份通过 | 扩展依赖配置矩阵 |
 | §4.3 完整目标配置、强符号、跨 ISA 隔离 | 强符号、缺对象和重复静态 namespace 负例通过，三个优化等级静态库/裁剪运行通过，ELF full/thin LTO 多组最终 ISA 审计通过 | 剩余平台执行矩阵；Mach-O LTO 被 Zig 0.16 拒绝 |
 | §4.3 缓存键、性能分界不重编内核、build_id | 源码/配置/实际对象 build_id 已实现；显式对象后端、身份变化/缓存复用及不同后端混合 ABI 通过，最终产物另记录摘要 | 扩展静态库与链接选项矩阵 |
-| §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、未知特性拒绝及独立子集/OS 状态测试通过 | 新档位硬件执行、其他目标及更多低报负例 |
+| §5 特性闭包与完整执行需求 | 使用解析后特性集合，v2/v3/v4/VPOPCNTDQ 分类、EVEX-512 实际权限、独立子集/OS 状态和四个档位实际执行通过 | 其他目标及更多低报负例 |
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；CPUinfo 行消费停滞已修复；55b4c2d Linux 原生命中 v3/PCLMUL/SSE4.2，qemu64 保守回退 | 更多档位与优化矩阵 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 已交叉编译与链接 | Linux 实际执行与平台审计 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm scalar/simd128 独立交付，三个优化等级 21/21 执行及 SIMD 禁用拒绝通过；SVE/RVV 待扩展 | 可伸缩专用后端与其他宿主分别验证 |

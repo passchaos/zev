@@ -78,6 +78,19 @@ test "extended eight-bit averages and products exhaust every operand pair" {
     }
 }
 
+test "extended single-lane unsigned shifts and averages retain the high bit" {
+    inline for (.{ u8, u16 }) |T| {
+        const D = z.Block(T, .{ .fixed = 1 });
+        const maximum = std.math.maxInt(T);
+        const shifted: [1]T = D.shiftRight(D.splat(maximum), 1);
+        const floor: [1]T = D.averageFloor(D.splat(0), D.splat(maximum));
+        const ceil: [1]T = D.averageCeil(D.splat(0), D.splat(maximum));
+        try std.testing.expectEqual(maximum / 2, shifted[0]);
+        try std.testing.expectEqual(maximum / 2, floor[0]);
+        try std.testing.expectEqual(maximum / 2 + 1, ceil[0]);
+    }
+}
+
 test "extended ties-even preserves zeros NaN payloads and exact large values" {
     inline for (.{ f32, f64 }) |T| {
         const Bits = @Int(.unsigned, @bitSizeOf(T));

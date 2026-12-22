@@ -1,0 +1,12 @@
+{
+  "schema": "zev.riscv-shift-fix/1",
+  "ci_run": 50929434624,
+  "observed": "RISC-V averageCeil expected 128 found 0",
+  "before_assembly_sha256": "6e13f0241315104543e7a5879dfa336a97d061aa772357ab8ad72f0b832186e1",
+  "after_assembly_sha256": "acace4ff0ef76bd2ceb091299013d0a872483b4085ea96742427dd14bcf4adea",
+  "source_sha256": "03a25eaba71bd51a963a5b5cabfb8a79eaf92a537b8bf412342edab69a9ed7d0",
+  "local_native": "passed 7/7 extended tests in Debug",
+  "riscv_debug_compile": "passed 2/2 build steps",
+  "riscv_execution": "not_run: new CI pending",
+  "scope": "original numeric and bit contracts retained"
+}

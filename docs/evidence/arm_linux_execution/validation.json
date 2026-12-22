@@ -1,0 +1,8 @@
+{
+  "schema": "zev.arm-linux-execution-validation/1",
+  "compile_and_isa_audit": "passed: 18/18 build steps",
+  "artifact_sha256": "46392ce14c6712fc3806d42db27fc1b4679387722a84b8a7bc171a6d39d5a0b7",
+  "build_id": "bb9c8510be2be25e806b2f32ee2e2133d23559d70b5425501be10509cb324e8c",
+  "execution": "not_run: requires Linux AArch64 or QEMU",
+  "scope": "independent native auxv facts compared with sealed process HWCAP probe; 4112 CRC input pairs and incremental updates"
+}
