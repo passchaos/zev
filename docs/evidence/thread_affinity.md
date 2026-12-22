@@ -12,6 +12,8 @@ Linux x86 CI 的 ReleaseSafe 和 ReleaseFast 都会生成运行报告。线程�
 
 `abaf781` 的两个 Linux x86 原生任务已通过真实亲和性切换、在线读取变化注入、迁移和最终 ISA 检查。公开步骤见 [ci.json](thread_affinity/ci.json)。同一次 CI 的 AArch64 任务发现并复现了跨挂起的 TLS 基址缓存，见 [thread_migration.md](thread_migration.md#linux-aarch64-tls-回归)。
 
+TLS 修复后，`cd29896` 的两个 Linux x86 任务均公开了 CPU 0→1、原掩码恢复、实际 `x86_v2`、六次有效入口调用和注入后一次基线调用。记录含 process 与 thread 各自的构建 ID。[修复后的执行报告](thread_migration/arm_tls_ci.json)
+
 原版 Zig 0.16.0 的本机 ReleaseSafe dispatch、线程归属、fork 和迁移验证共 50/50 步骤、31/31 测试通过。本机 macOS 的迁移仅验证 switch driver。Linux x86 和 AArch64 的 ReleaseSafe、ReleaseFast 线程 Plan 与迁移程序交叉链接及最终 ISA 审计分别为 51/51 步骤。命令和结果见 [validation.json](thread_affinity/validation.json)。
 
 ```sh
