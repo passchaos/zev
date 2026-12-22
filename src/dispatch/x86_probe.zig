@@ -1,6 +1,7 @@
 const std = @import("std");
 const m = @import("model.zig");
 const rules = @import("feature_rules.zig");
+const cpuinfo = @import("cpuinfo.zig");
 
 const Leaf = struct { eax: u32, ebx: u32, ecx: u32, edx: u32 };
 
@@ -72,35 +73,33 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
         host.avx = if (xcr0 & 0x6 == 0x6) .yes else .no;
         host.avx512 = if (xcr0 & 0xe6 == 0xe6) .yes else .no;
     }
-    // CPUID observes the current CPU. Intersect independently reported flags for
-    // all online CPUs, without modifying anyone's affinity or thread state.
+    // CPUID observes the current CPU. Require every online CPU's flags and a
+    // stable online set around the read, without changing affinity or state.
+    var before_buffer: [4096]u8 = undefined;
+    const before = readOnline(io, &before_buffer) catch return;
     const file = std.Io.Dir.cwd().openFile(io, "/proc/cpuinfo", .{}) catch return;
     defer file.close(io);
     var buffer: [16 * 1024]u8 = undefined;
     var reader = file.reader(io, &buffer);
     var common = host.yes;
-    const cpu_count = intersectCpuFlags(&reader.interface, &common) catch return;
+    const cpu_count = cpuinfo.intersectCpuFlags(&reader.interface, &common, before) catch return;
     if (cpu_count == 0) return;
+    var after_buffer: [4096]u8 = undefined;
+    const after = readOnline(io, &after_buffer) catch return;
+    if (!std.mem.eql(u8, before, after)) return;
     host.yes = common;
     host.scope = .process;
     host.source = .cpuid_cpuinfo;
 }
 
-/// Consume each newline, including empty lines, and intersect every CPU record.
-pub fn intersectCpuFlags(reader: *std.Io.Reader, common: *m.Features) !usize {
-    var cpu_count: usize = 0;
-    while (try reader.takeDelimiter('\n')) |line| {
-        if (!std.mem.startsWith(u8, line, "flags")) continue;
-        const colon = std.mem.indexOfScalar(u8, line, ':') orelse return error.InvalidCpuInfo;
-        var flags: m.Features = .empty;
-        var tokens = std.mem.tokenizeAny(u8, line[colon + 1 ..], " \t\r");
-        while (tokens.next()) |token| for (rules.x86) |rule| if (std.mem.eql(u8, token, rule.linux)) {
-            flags.addFeature(@intFromEnum(rule.feature));
-        };
-        for (rules.x86) |rule| if (!flags.isEnabled(@intFromEnum(rule.feature))) {
-            common.removeFeature(@intFromEnum(rule.feature));
-        };
-        cpu_count += 1;
-    }
-    return cpu_count;
+fn readOnline(io: std.Io, buffer: []u8) ![]const u8 {
+    const file = try std.Io.Dir.cwd().openFile(io, "/sys/devices/system/cpu/online", .{});
+    defer file.close(io);
+    var scratch: [128]u8 = undefined;
+    var reader = file.reader(io, &scratch);
+    const n = try reader.interface.readSliceShort(buffer);
+    if (n == buffer.len) return error.StreamTooLong;
+    const result = std.mem.trim(u8, buffer[0..n], " \t\r\n");
+    if (result.len == 0) return error.IncompleteCpuSnapshot;
+    return result;
 }

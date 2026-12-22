@@ -191,9 +191,9 @@ test "real probe snapshots are copyable and edited seals are rejected" {
 }
 
 test "cpuinfo parser consumes newlines and intersects all CPU records" {
-    var reader = std.Io.Reader.fixed("processor : 0\n\nflags : avx avx2 bmi1 sse4_2\n\nprocessor : 1\nflags : avx bmi1 sse4_2");
+    var reader = std.Io.Reader.fixed("processor : 0\nflags : avx avx2 bmi1 sse4_2\n\nprocessor : 1\nflags : avx bmi1 sse4_2");
     var common = std.Target.x86.featureSet(&.{ .avx, .avx2, .bmi, .sse4_2, .crc32 });
-    try std.testing.expectEqual(@as(usize, 2), try @import("x86_probe.zig").intersectCpuFlags(&reader, &common));
+    try std.testing.expectEqual(@as(usize, 2), try @import("cpuinfo.zig").intersectCpuFlags(&reader, &common, "0-1"));
     try std.testing.expect(std.Target.x86.featureSetHas(common, .avx));
     try std.testing.expect(!std.Target.x86.featureSetHas(common, .avx2));
     try std.testing.expect(std.Target.x86.featureSetHas(common, .bmi));
@@ -204,7 +204,62 @@ test "cpuinfo parser consumes newlines and intersects all CPU records" {
 test "cpuinfo parser reports missing and malformed CPU flag records" {
     var empty = std.Io.Reader.fixed("processor : 0\n\n");
     var common: m.Features = .empty;
-    try std.testing.expectEqual(@as(usize, 0), try @import("x86_probe.zig").intersectCpuFlags(&empty, &common));
+    try std.testing.expectError(error.InvalidCpuInfo, @import("cpuinfo.zig").intersectCpuFlags(&empty, &common, null));
     var malformed = std.Io.Reader.fixed("flags avx\n");
-    try std.testing.expectError(error.InvalidCpuInfo, @import("x86_probe.zig").intersectCpuFlags(&malformed, &common));
+    try std.testing.expectError(error.InvalidCpuInfo, @import("cpuinfo.zig").intersectCpuFlags(&malformed, &common, null));
+}
+
+test "cpuinfo parser rejects an incomplete CPU after a complete record" {
+    var reader = std.Io.Reader.fixed("processor : 0\nflags : avx2\n\nprocessor : 1\nmodel name : missing flags\n");
+    var common = std.Target.x86.featureSet(&.{.avx2});
+    try std.testing.expectError(error.InvalidCpuInfo, @import("cpuinfo.zig").intersectCpuFlags(&reader, &common, null));
+}
+
+test "cpuinfo parser requires one flags line for each unique processor" {
+    const inputs = [_][]const u8{
+        "flags : avx2\n",
+        "processor : 0\nflags : avx2\nflags : avx2\n",
+        "processor : 0\nflags : avx2\n\nprocessor : 0\nflags : avx2\n",
+        "processor : 1\nflags : avx2\n\nprocessor : 0\nflags : avx2\n",
+        "processor : invalid\nflags : avx2\n",
+        "processor : 0\nmodel name : no flags\n\nprocessor : 1\nflags : avx2\n",
+    };
+    for (inputs) |input| {
+        var reader = std.Io.Reader.fixed(input);
+        var common = std.Target.x86.featureSet(&.{.avx2});
+        try std.testing.expectError(error.InvalidCpuInfo, @import("cpuinfo.zig").intersectCpuFlags(&reader, &common, null));
+    }
+}
+
+test "cpuinfo parser matches sparse online ranges and removes missing capabilities" {
+    var reader = std.Io.Reader.fixed("\nprocessor\t: 0\nflags\t: avx avx2\n\n\nprocessor : 2\nflags : avx\n\nprocessor : 3\nflags : \n");
+    var common = std.Target.x86.featureSet(&.{ .avx, .avx2 });
+    try std.testing.expectEqual(@as(usize, 3), try @import("cpuinfo.zig").intersectCpuFlags(&reader, &common, " 0,2-3\n"));
+    try std.testing.expect(!std.Target.x86.featureSetHas(common, .avx));
+    try std.testing.expect(!std.Target.x86.featureSetHas(common, .avx2));
+}
+
+test "cpuinfo parser rejects missing extra and different online CPU records" {
+    const inputs = [_][]const u8{
+        "processor : 0\nflags : avx2\n",
+        "processor : 0\nflags : avx2\n\nprocessor : 2\nflags : avx2\n",
+        "processor : 0\nflags : avx2\n\nprocessor : 1\nflags : avx2\n",
+        "processor : 1\nflags : avx2\n",
+        "",
+    };
+    const online = [_][]const u8{ "0-1", "0-2", "0", "0", "0" };
+    for (inputs, online) |input, cpus| {
+        var reader = std.Io.Reader.fixed(input);
+        var common = std.Target.x86.featureSet(&.{.avx2});
+        try std.testing.expectError(error.IncompleteCpuSnapshot, @import("cpuinfo.zig").intersectCpuFlags(&reader, &common, cpus));
+    }
+}
+
+test "cpuinfo parser rejects malformed overlapping and repeated online ranges" {
+    const inputs = [_][]const u8{ "0,", "0,,1", "0-", "-0", "+0", "0x0", "0,2-1", "0-1,1", "0-1,0", "0-0,0" };
+    for (inputs) |cpus| {
+        var reader = std.Io.Reader.fixed("processor : 0\nflags : avx2\n\nprocessor : 1\nflags : avx2\n");
+        var common = std.Target.x86.featureSet(&.{.avx2});
+        try std.testing.expectError(error.InvalidCpuInfo, @import("cpuinfo.zig").intersectCpuFlags(&reader, &common, cpus));
+    }
 }

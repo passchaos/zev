@@ -1,0 +1,3 @@
+1/1 tests.test.cpuinfo parser rejects an incomplete CPU after a complete record...expected error.InvalidCpuInfo, found 1
+FAIL (TestExpectedError)
+0 passed; 0 skipped; 1 failed.

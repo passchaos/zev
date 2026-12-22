@@ -12,4 +12,6 @@ CI [50929434624](https://github.com/passchaos/zev/actions/runs/50929434624) 的�
 
 新的独立最小入口确认：RV64 ABI 的 u32 参数可按符号扩展到 64 位，单 lane 向量路径却生成全寄存器 `srli`；独立标量路径生成 `srliw`。例如 0xffffffff 经符号扩展后右移一位，再截为 u32，就会错误地保持 0xffffffff。现在 RISC-V 中小于 64 位的元素先对齐到 64 位寄存器；Wasm 继续对齐到 32 位。移位与旋转共用同一显式带符号的实现。修正后的单 lane u32 入口和平均值入口生成 `srliw`，i32 生成 `sraiw`，见归档的 [before-functions.s](riscv_word_shift/before-functions.s)、[after-functions.s](riscv_word_shift/after-functions.s) 与 [proof.zig](riscv_word_shift/proof.zig)。
 
-回归现覆盖 u8/u16/u32/u64 最大值，以及八种整数类型、1/4/16 lane、全部合法移位量、边界位模式和左右旋转的独立标量参考。平均值差分失败同时报告类型、宽度、输入和 lane。本机 Debug/ReleaseSafe 均为 8/8 扩展测试通过，RISC-V Debug 扩展编译 2/2 步骤通过；Wasm Debug scalar/SIMD 各实际执行 8 个测试通过，禁用 SIMD 时也正确拒绝 SIMD 模块，见 [wasm_execution.json](riscv_word_shift/wasm_execution.json)。修正后的 RISC-V 实际执行继续等待新 CI。
+回归现覆盖 u8/u16/u32/u64 最大值，以及八种整数类型、1/4/16 lane、全部合法移位量、边界位模式和左右旋转的独立标量参考。平均值差分失败同时报告类型、宽度、输入和 lane。本机 Debug/ReleaseSafe 均为 8/8 扩展测试通过，RISC-V Debug 扩展编译 2/2 步骤通过；Wasm Debug scalar/SIMD 各实际执行 8 个测试通过，禁用 SIMD 时也正确拒绝 SIMD 模块，见 [wasm_execution.json](riscv_word_shift/wasm_execution.json)。
+
+[4bec03b CI](https://github.com/passchaos/zev/actions/runs/50936491367) 的 Linux 完整任务现已通过，包括 `test-qemu` 以默认 Debug 优化等级实际执行 AArch64 和 RISC-V 核心测试。RISC-V 中的整数平均值与全部移位量/旋转回归已实际通过，见 [ci.json](riscv_word_shift/ci.json)。该结果关闭本次 RISC-V 数值缺陷的执行验证，不计为硬件吞吐，也不代替完整设计验收。

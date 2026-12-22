@@ -1,0 +1,32 @@
+{
+  "schema": "zev.riscv-word-shift-ci/1",
+  "run_id": 50936491367,
+  "head": "4bec03bf5cccb37e62a1602e11926249fada2066",
+  "job_id": 157241575955,
+  "url": "https://github.com/passchaos/zev/actions/runs/50936491367",
+  "job_conclusion": "success",
+  "step": {
+    "name": "Linux QEMU run-on-target tests",
+    "status": "completed",
+    "conclusion": "success",
+    "number": 34,
+    "started_at": "2026-12-22T00:43:32Z",
+    "completed_at": "2026-12-22T00:43:43Z"
+  },
+  "command": [
+    "python",
+    "tools/report_ci.py",
+    "--",
+    "zig",
+    "build",
+    "test-qemu",
+    "-Daarch64-runner=qemu-aarch64",
+    "-Driscv64-runner=qemu-riscv64",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "riscv64_execution": "passed: actual Debug core tests including integer averages and all-count shifts/rotations",
+  "aarch64_execution": "passed: actual Debug core tests",
+  "scope": "QEMU behavior; no hardware throughput claim"
+}
