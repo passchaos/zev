@@ -39,6 +39,8 @@ jobs:
         run: zig build test-kernels test-dispatch test-kernels-negative test-kernels-import-graph-negative -Doptimize=ReleaseSafe --summary all -j1
       - name: Generated object backend contracts
         run: python tools/report_ci.py -- zig build test-object-backends -Dtest-consumer-backend=llvm -Doptimize=Debug -j1 --summary all
+      - name: Complete scalar ABI matrix
+        run: python tools/report_ci.py -- zig build test-scalar-abi -Doptimize=ReleaseSafe -j1 --summary all
       - name: Native self-hosted and LLVM object coexistence
         if: runner.os == 'Linux'
         run: python tools/report_ci.py -- zig build test-object-backends -Dtest-object-backend=self_hosted -Dtest-consumer-backend=llvm -Doptimize=Debug -j1 --summary all
@@ -146,6 +148,12 @@ jobs:
         run: |
           python tools/report_ci.py -- zig build arm-linux-execution-artifact arm-linux-execution-audit -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all
           python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/bin/zev-arm-linux-execution
+      - name: Linux AArch64 scalar ABI execution
+        if: runner.os == 'Linux' && !cancelled()
+        shell: bash
+        run: |
+          python tools/report_ci.py -- zig build scalar-abi-artifacts -Dtarget=aarch64-linux-musl -Doptimize=ReleaseSafe -j1 --summary all
+          python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/bin/zev-scalar-abi-1
       - name: Release tag consistency smoke check
         run: python tools/report_ci.py -- zig build check-release-tag "-Drelease-tag=v0.1.0"
       - name: Signed tag diagnostic smoke check

@@ -1,0 +1,21 @@
+Build Summary: 16/16 steps succeeded
+scalar-abi-artifacts success
++- install zev-scalar-abi-0 success
+|  +- compile test zev-scalar-abi-0 ReleaseSafe wasm32-wasi success 1s MaxRSS:201M
+|     +- WriteFile 937a260ac3ea294fb16bc275/plan.zig success
+|     +- run exe zev-build-identity success 14ms
+|        +- compile exe zev-build-identity ReleaseFast native cached 885ms MaxRSS:31M
+|        +- WriteFile configuration.txt success
+|        +- WriteFile configuration.txt (reused)
+|        +- compile obj zev-937a260ac3ea294fb16bc275-identity-base ReleaseSafe wasm32-wasi success 848ms MaxRSS:108M
+|           +- WriteFile base_identity.zig cached
++- install zev-scalar-abi-1 success
+   +- compile test zev-scalar-abi-1 ReleaseSafe wasm32-wasi success 1s MaxRSS:200M
+      +- WriteFile 0717046af41343b1927b0e86/plan.zig success
+      +- run exe zev-build-identity success 6ms
+         +- compile exe zev-build-identity ReleaseFast native (reused)
+         +- WriteFile configuration.txt success
+         +- WriteFile configuration.txt (reused)
+         +- compile obj zev-0717046af41343b1927b0e86-identity-base ReleaseSafe wasm32-wasi success 355ms MaxRSS:108M
+            +- WriteFile base_identity.zig cached
+

@@ -91,6 +91,7 @@ const report = ops.explain(.countStarts, 128);
 zig build test-core --summary all
 zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels-package -j1 --summary all
+zig build test-scalar-abi -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-workloads test-workloads-audit -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels-static-strip -Doptimize=ReleaseFast -j1 --summary all
 zig build run

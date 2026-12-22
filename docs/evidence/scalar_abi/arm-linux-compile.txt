@@ -1,0 +1,29 @@
+Build Summary: 20/20 steps succeeded
+test-scalar-abi-compile success
++- compile test zev-scalar-abi-0 ReleaseSafe aarch64-linux-musl success 6s MaxRSS:438M
+|  +- WriteFile 937a260ac3ea294fb16bc275/plan.zig success
+|  +- WriteFile cached
+|  +- compile obj zev-937a260ac3ea294fb16bc275-arm_i8mm ReleaseSafe aarch64-linux-musl success 338ms MaxRSS:112M
+|  |  +- WriteFile 937a260ac3ea294fb16bc275/arm_i8mm.zig success
+|  +- compile obj zev-937a260ac3ea294fb16bc275-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+|  +- run exe zev-build-identity success 6ms
+|     +- compile exe zev-build-identity ReleaseFast native cached 254ms MaxRSS:31M
+|     +- WriteFile configuration.txt success
+|     +- WriteFile configuration.txt (reused)
+|     +- compile obj zev-937a260ac3ea294fb16bc275-identity-base ReleaseSafe aarch64-linux-musl success 337ms MaxRSS:112M
+|     |  +- WriteFile base_identity.zig cached
+|     +- compile obj zev-937a260ac3ea294fb16bc275-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
++- compile test zev-scalar-abi-1 ReleaseSafe aarch64-linux-musl success 6s MaxRSS:443M
+   +- WriteFile 0717046af41343b1927b0e86/plan.zig success
+   +- WriteFile cached
+   +- compile obj zev-0717046af41343b1927b0e86-arm_i8mm ReleaseSafe aarch64-linux-musl success 358ms MaxRSS:112M
+   |  +- WriteFile 0717046af41343b1927b0e86/arm_i8mm.zig cached
+   +- compile obj zev-0717046af41343b1927b0e86-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+   +- run exe zev-build-identity success 6ms
+      +- compile exe zev-build-identity ReleaseFast native (reused)
+      +- WriteFile configuration.txt success
+      +- WriteFile configuration.txt (reused)
+      +- compile obj zev-0717046af41343b1927b0e86-identity-base ReleaseSafe aarch64-linux-musl success 313ms MaxRSS:112M
+      |  +- WriteFile base_identity.zig cached
+      +- compile obj zev-0717046af41343b1927b0e86-arm_i8mm ReleaseSafe aarch64-linux-musl (+1 more reused dependencies)
+
