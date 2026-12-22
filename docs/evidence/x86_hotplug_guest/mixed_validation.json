@@ -1,0 +1,53 @@
+{
+  "schema": "zev.x86-hotplug-mixed-validation/1",
+  "status": "passed",
+  "checks": [
+    {
+      "optimize": "ReleaseSafe",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "x86-hotplug-guest-artifact",
+        "test-x86-hotplug-guest-audit",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dcpu=baseline",
+        "-Doptimize=ReleaseSafe",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "--prefix",
+        "/tmp/zev-x86-hotplug/mixed-ReleaseSafe",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "output": "Build Summary: 27/27 steps succeeded\nx86-hotplug-guest-artifact success\ntest-x86-hotplug-guest-audit success\n\n"
+    },
+    {
+      "optimize": "ReleaseFast",
+      "command": [
+        "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+        "build",
+        "x86-hotplug-guest-artifact",
+        "test-x86-hotplug-guest-audit",
+        "-Dtarget=x86_64-linux-musl",
+        "-Dcpu=baseline",
+        "-Doptimize=ReleaseFast",
+        "-Daudit-objdump=/Users/bytedance/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-objdump",
+        "-Daudit-python=/tmp/zev-audit-venv/bin/python",
+        "--cache-dir",
+        "/tmp/zev-thread-fork-cache",
+        "--prefix",
+        "/tmp/zev-x86-hotplug/mixed-ReleaseFast",
+        "-j1",
+        "--summary",
+        "all"
+      ],
+      "exit_code": 0,
+      "output": "Build Summary: 27/27 steps succeeded\nx86-hotplug-guest-artifact success\ntest-x86-hotplug-guest-audit success\n\n"
+    }
+  ],
+  "negative_report": "changing the recorded secondary CPU to SSE4.2-positive rejects the mixed evidence"
+}

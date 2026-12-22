@@ -10,7 +10,7 @@
 
 | 范围 | 已完成 | 当前差距与完成条件 |
 |---|---|---|
-| 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、线程零入口、在线集合与 fork 冷绑定已验证。`cd29896` 在原生 Linux x86/AArch64 及 RISC-V guest 的两个优化等级通过真实 probe I/O 迁移。两个优化等级的 x86 Linux guest 各通过 CPU 下线、恢复、两阶段拒绝和重新解析，见 [x86_hotplug_guest.md](evidence/x86_hotplug_guest.md) | 物理 CPU 热插拔、同一执行域内异构 ISA 及完整平台矩阵仍需验证。调用方改变许可、依赖的 VL 或执行域后须重新解析。 |
+| 线程与执行范围 | ThreadHost seal、非复用 TLS 身份、线程零入口、在线集合与 fork 冷绑定已验证。`cd29896` 在原生 Linux x86/AArch64 及 RISC-V guest 的两个优化等级通过真实 probe I/O 迁移。x86 Linux guest 的两个优化等级验证 CPU 上下线、覆盖不完整与最终集合变化拒绝，以及同一 guest 中不同 vCPU ISA 时的共同能力，见 [x86_hotplug_guest.md](evidence/x86_hotplug_guest.md) | 这些拓扑行为已在虚拟机验证；裸机拓扑变化和完整平台矩阵仍缺证据。调用方改变许可、依赖的 VL 或执行域后须重新解析。 |
 | 同版本平台矩阵 | 历史 Linux/macOS/Windows native、Wasm、ARM/SVE/RVV 专项各有执行证据 | 新线程矩阵和当前完整 native CI 尚未归档为全部成功。此前 macOS ReleaseFast 线程任务因未取得 Runner 取消，不算执行。需要对指定发布配置逐项关联源码、对象/最终产物、执行及 ISA。 |
 | 指令和链接配置 | x86/ARM、裁剪、ELF LTO 和 RISC-V guest 最终 ISA 已验证；后续解除其他 OS direct 构建被线程测试阻断，FreeBSD 内核 18/18 编译/链接通过 | RISC-V 裁剪/LTO及特殊控制流仍需负例；严格 x86 Debug 和 FreeBSD 默认 ReleaseSafe 消费程序的 TZCNT/BMI 审计已拒绝，Mach-O LTO 被 Zig 0.16 拒绝。未认证配置单列，见 [direct_other_os.md](evidence/direct_other_os.md)。 |
 | 发布门禁 | CI 分别执行核心、线程、SVE/RVV、真实负载与 ISA；release-gate 已纳入当前目标的线程行为、Host 负例、fork 与最终线程 ISA，保留核心/包/Wasm/count 检查 | SVE/RVV 外部执行结果仍需聚合；bench-gate 只复算冻结 count 决定。需要定义各平台发布所需证据，并拒绝漏项、旧提交或未运行报告；本批针对性检查不计为完整 release-gate 已通过。 |

@@ -16,17 +16,29 @@ fn expectOnline(cpu1: bool) !void {
     const n = linux.read(@intCast(fd), &bytes, bytes.len);
     if (n > bytes.len or !std.mem.eql(u8, bytes[0..n], if (cpu1) "0-1\n" else "0\n"))
         return error.UnexpectedOnlineCpus;
+}
+
+fn expectCpu(cpu: u1) !void {
     var current: usize = 0;
-    if (linux.getcpu(&current, null) != 0 or current != 0) return error.Cpu0AffinityLost;
+    if (linux.getcpu(&current, null) != 0 or current != cpu) return error.CpuAffinityLost;
+}
+
+fn pin(cpu: u1) !void {
+    var mask: linux.cpu_set_t = @splat(0);
+    mask[0] = @as(usize, 1) << cpu;
+    try linux.sched_setaffinity(0, &mask);
+    try expectCpu(cpu);
 }
 
 fn setCpu1(online: bool) !void {
+    try expectCpu(0);
     const fd = linux.openat(linux.AT.FDCWD, cpu1_path, .{ .ACCMODE = .WRONLY }, 0);
     if (linux.errno(fd) != .SUCCESS) return error.OpenCpu1Failed;
     defer _ = linux.close(@intCast(fd));
     const value = if (online) "1\n" else "0\n";
     if (linux.write(@intCast(fd), value, value.len) != value.len) return error.CpuHotplugWriteFailed;
     try expectOnline(online);
+    try expectCpu(0);
 }
 
 // Keep all probe I/O real. Interpose on the open only to complete a genuine
@@ -73,8 +85,48 @@ fn expectStable(comptime K: type, io: std.Io, selected: K.Profile) !void {
     try checks.expectEntry(K, plan, selected);
 }
 
+fn expectSse42(expected: bool) !void {
+    const flags = asm volatile ("cpuid"
+        : [_] "={ecx}" (-> u32),
+        : [_] "{eax}" (@as(u32, 1)),
+          [_] "{ecx}" (@as(u32, 0)),
+        : .{ .eax = true, .ebx = true, .edx = true });
+    if ((flags & (1 << 20) != 0) != expected) return error.WrongGuestCpuFeatures;
+}
+
+fn mixed(io: std.Io) !void {
+    try expectOnline(true);
+    try pin(1);
+    try expectSse42(false);
+    try expectStable(shared, io, .base);
+    try expectStable(scoped, io, .base);
+    try pin(0);
+    try expectSse42(true);
+    try expectStable(shared, io, .base);
+    try expectStable(scoped, io, .base);
+    std.debug.print("thread_hotplug mixed online=0-1 cpu0_sse42=yes cpu1_sse42=no selected=base process_calls=2 thread_calls=2 force=rejected\n", .{});
+
+    try setCpu1(false);
+    try expectSse42(true);
+    try expectStable(shared, io, .x86_v2);
+    try expectStable(scoped, io, .x86_v2);
+    std.debug.print("thread_hotplug mixed online=0 cpu0_sse42=yes selected=x86_v2 process_calls=1 thread_calls=1 force=accepted\n", .{});
+
+    try setCpu1(true);
+    try pin(1);
+    try expectSse42(false);
+    try pin(0);
+    try expectSse42(true);
+    try expectStable(shared, io, .base);
+    try expectStable(scoped, io, .base);
+    std.debug.print("thread_hotplug mixed status=passed online=0-1 selected=base process_calls=1 thread_calls=1 force=rejected id={s} thread_build={s}\n", .{
+        shared.build_id, scoped.build_id,
+    });
+}
+
 fn stable(io: std.Io, cpu1: bool, selected: shared.Profile) !void {
     try expectOnline(cpu1);
+    try expectCpu(0);
     try expectStable(shared, io, selected);
     try expectStable(scoped, io, selected);
     std.debug.print("thread_hotplug stable online={s} selected={s} process_calls=1 thread_calls=1\n", .{
@@ -120,13 +172,11 @@ fn run(init: std.process.Init) !void {
     defer args.deinit();
     _ = args.next();
     const mode = args.next() orelse return error.ExpectedGuestMode;
-    const selected: shared.Profile = if (std.mem.eql(u8, mode, "v2")) .x86_v2 else if (std.mem.eql(u8, mode, "base")) .base else return error.InvalidGuestMode;
-
     if (linux.mount("proc", "/proc", "proc", 0, 0) != 0 or linux.mount("sysfs", "/sys", "sysfs", 0, 0) != 0)
         return error.GuestMountFailed;
-    var mask: linux.cpu_set_t = @splat(0);
-    mask[0] = 1;
-    try linux.sched_setaffinity(0, &mask);
+    if (std.mem.eql(u8, mode, "mixed")) return mixed(init.io);
+    const selected: shared.Profile = if (std.mem.eql(u8, mode, "v2")) .x86_v2 else if (std.mem.eql(u8, mode, "base")) .base else return error.InvalidGuestMode;
+    try pin(0);
 
     try stable(init.io, true, selected);
     try transition(shared, init.io, .before_final_online, false);
