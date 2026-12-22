@@ -18,6 +18,8 @@
 
 性能验收不要求每个候选胜出。冻结 count 的候选相对最佳合法对照加速比为 0.880，95% 区间 0.877–0.892，关键长度还出现超过 3% 的重复退化，因此保留基线是正确的准入决定。其他入口需要同样完成复验；普通 lexical native/Plan 在部分形状落后于 Fearless，不能将固定宽度局部收益解释为整体领先。
 
+x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对照。在选定实现后加入的 ICUZ README 上，相对最快 Highway 为 1.436–1.594×。ICUZ 32 KiB 公开计数达到固定 32 字节循环的 2.311–2.318×，完整排序键与排序元素的区间均跨过持平。极短输入仍有差距。 [x86 计数与 ICUZ 复验](evidence/count_bytes_x86.md)
+
 ## 原语成本与后续平台扩展
 
 参考 Fearless 的原语扩充已包括精确查表、高位乘法、无溢出平均值、取偶数舍入、饱和浮点转换、PSHUFB/TBL、packed 整数，以及 PMULL/PCLMUL/CRC、DotProd 和实际 lane 的 SVE/RVV 切片内核，见 [intrinsics.md](intrinsics.md)。AArch64 LLVM 的 32/64-byte 全宽查表已有多寄存器 TBL 和真实 PNG 索引展开对照。AVX2 的全宽查表和三通道写入在两份缓存内重放达到最快 Highway 对照的 1.27–1.34×。显式 32 位 AVX2 掩码 gather 已在预制词表上验证短行 RGB 展开，并在 i9-13900K 上测量整次 PNG 解码。其他微架构待测。VBMI 已完成 VL 两种配置的最终 ISA 审计，目标执行和硬件吞吐待测。16 字节压缩可显式选择 NEON 路径，通用筛选保留现有实现。通用 compress/expand、gather/scatter、部分 64-bit 高位乘法仍有逐 lane 路径。[NEON 调色板](evidence/palette_lookup.md) · [AVX2 查表](evidence/palette_lookup_x86.md) · [AVX2 RGB 展开](evidence/avx2_rgb_store.md) · [AVX2 短行](evidence/avx2_rgb_gather.md) · [字节压缩](evidence/byte_filter.md)

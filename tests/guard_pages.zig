@@ -9,6 +9,91 @@ fn identity(comptime D: type, x: D.V) D.V {
     return x;
 }
 
+fn countNonzeroGreaterThan90(comptime D: type, value: D.V) D.Mask {
+    if (D.eq(value, D.splat(0)).any()) @panic("countIf predicate received a zero byte");
+    return D.gt(value, D.splat(90));
+}
+
+fn expectCountIfBytes(comptime T: type, src: []const T) !void {
+    var expected: usize = 0;
+    for (src) |value| {
+        if (value > 90) expected += 1;
+    }
+    std.mem.doNotOptimizeAway(src.ptr);
+    try std.testing.expectEqual(expected, z.countIf(T, src, countNonzeroGreaterThan90));
+}
+
+test "countIf evaluates u8 and i8 predicates across every short tail at protected pages" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 3, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const middle = mapping[page..][0..page];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(middle.ptr)), page, .{ .READ = true, .WRITE = true }));
+
+    // Include the comparison threshold and the signedness boundary without zero fill bytes.
+    const pattern = [_]u8{ 1, 90, 91, 127, 128, 255, 29 };
+    inline for (.{ u8, i8 }) |T| {
+        const live = std.mem.bytesAsSlice(T, middle);
+        const hit: T = if (T == u8) 243 else 97;
+        const miss: T = if (T == i8) -81 else 81;
+        try expectCountIfBytes(T, std.mem.bytesAsSlice(T, mapping[0..0]));
+        for (0..130) |len| {
+            for ([_][]T{ live[0..len], live[live.len - len ..] }) |src| {
+                for (src, 0..) |*value, i| value.* = @bitCast(pattern[(i * 3 + i / 8) % pattern.len]);
+                try expectCountIfBytes(T, src);
+                if (len > 65) continue;
+
+                // One hit at every position catches a dropped or repeated lane, including the last.
+                @memset(src, miss);
+                for (src) |*value| {
+                    value.* = hit;
+                    try expectCountIfBytes(T, src);
+                    value.* = miss;
+                }
+            }
+        }
+    }
+}
+
+test "countIf preserves byte counts across accumulation batches at protected pages" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const lanes = 32;
+    const counter_limit = 255 * lanes;
+    const boundaries = [_]usize{ counter_limit, counter_limit + lanes, 4 * counter_limit, 32 * 1024, 64 * 1024 + 37 };
+    const page = std.heap.pageSize();
+    const live_len = std.mem.alignForward(usize, boundaries[boundaries.len - 1] + 1, page);
+    const mapping = try std.posix.mmap(null, live_len + page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const middle = mapping[page..][0..live_len];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(middle.ptr)), live_len, .{ .READ = true, .WRITE = true }));
+
+    inline for (.{ u8, i8 }) |T| {
+        const live = std.mem.bytesAsSlice(T, middle);
+        const hit: T = if (T == u8) 251 else 109;
+        const miss: T = if (T == i8) -117 else 61;
+        for (boundaries) |boundary| {
+            for ([_]usize{ boundary - 1, boundary, boundary + 1 }) |len| {
+                for ([_][]T{ live[0..len], live[live.len - len ..] }) |src| {
+                    @memset(src, hit);
+                    try expectCountIfBytes(T, src);
+                    @memset(src, miss);
+                    try expectCountIfBytes(T, src);
+
+                    // Four different hit rates, with a rotating set of matching lanes per block.
+                    const hits = [_]usize{ 32, 19, 7, 0 };
+                    for (src, 0..) |*value, i| {
+                        const block = i / lanes;
+                        const lane = (i % lanes + block / hits.len) % lanes;
+                        value.* = if (lane < hits[block % hits.len]) hit else miss;
+                    }
+                    try expectCountIfBytes(T, src);
+                }
+            }
+        }
+    }
+}
+
 test "integer extrema read only the declared slice at protected pages" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const page = std.heap.pageSize();
