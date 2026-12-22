@@ -23,6 +23,7 @@
 | minNumber、maxNumber | 忽略单个 NaN，两个 NaN 返回规范 quiet NaN；零并列时 min 取负零、max 取正零 | 比较、位操作与 select |
 | shuffle | 编译期 lane 索引，越界为编译错误 | @shuffle |
 | interleaveLow/High、deinterleaveEven/Odd | 按逻辑 lane 交织与反交织，支持单 lane | @shuffle |
+| loadInterleaved、storeInterleaved | 连续帧与 2/3/4/8 个通道向量互换；元素对齐、逐位保留；Full/Tail 的 offset 和 len 按帧计，尾部 fill 按通道提供 | 2/4/8 通道用 zip/unzip 网络，3 通道用静态 shuffle；128/64-bit NEON 向量用 LD2/3/4、ST2/3/4；尾部递归使用精确较窄块 |
 | tableLookup、tableLookup2 | `u8` 向量的运行时全宽查表；分别从一个表或 a 后接 b 的表取值，越界一律为零；索引类型与值向量相同 | 16-byte NEON 目标用 TBL，SSSE3 目标用索引清理加 PSHUFB；其余宽度/目标逐 lane |
 | compress、expand | 稳定压缩到低 lane，再按 mask 展开；保留 NaN payload 与符号零 | 逐 lane 可移植实现 |
 | compressStore、gather、scatter | 精确写入、失活 lane 不访问地址、重复下标按 lane 升序提交 | 逐 lane 可移植实现 |
@@ -58,6 +59,8 @@ const zeroing = z.intrinsics.aarch64.tableLookup(bytes, indices);
 | aarch64.tableLookup | TBL，NEON，16 个字节 | 索引 0..15 取值，其余全部为零 |
 | x86.mulHighU16 / mulHighI16 | PMULHUW / PMULHW，SSE2，8 个 lane | 无符号/有符号 16×16 完整乘积的高 16 位 |
 | x86.averageU8 / averageU16 | PAVGB / PAVGW，SSE2，16/8 个 lane | 无溢出的向上取整平均值 |
+| aarch64.loadInterleaved128 / storeInterleaved128 | LD2/3/4、ST2/3/4，NEON，每通道 128 bit | 支持十种标准元素与 2/3/4 通道，只要求元素对齐，精确访问 channels×16 字节 |
+| aarch64.loadInterleaved64 / storeInterleaved64 | LD2/3/4、ST2/3/4，NEON，每通道 64 bit | 支持不超过 32 bit 的标准元素与 2/3/4 通道，精确访问 channels×8 字节 |
 
 PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u8, ...).tableLookup` 对所有架构统一越界清零；尤其 32/64-byte 的可移植接口跨越整个逻辑向量，不会在 128-bit 块内循环索引。更宽的逻辑表当前逐 lane 实现，不能据函数名宣称使用 AVX2/AVX-512 全宽重排。
 
@@ -84,6 +87,8 @@ PSHUFB 与 TBL 的原始契约不同，直接接口保留硬件语义。`Block(u
 `floatToIntSat` 使用排他的二次幂上界，不将 `maxInt` 转成浮点后直接比较；后者会在 f32/i32 或 f64/i64 上将最大整数舍入为超出目标范围的值。需要先取偶数舍入时，显式组合 `D.floatToIntSat(u8, D.roundTiesEven(x))`。
 
 [消费示例](../examples/intrinsics.zig) 包含普通切片形式的十六进制编码、Q0.16 增益混合、PCM 转换与灰度量化。它们覆盖本批所有可移植接口类别，并分别说明长度、数值及尾部契约。相邻项目的 ICUZ UTF 转换控制表和 Xun PCM 模块是需求参考；本批没有修改这些项目的依赖或生产路径。
+
+[布局消费示例](../examples/interleaved.zig) 使用交错访存交换 RGB 通道及合并平面立体声。纯 RGBA 通道交换使用四个预加载的字节向量与静态 shuffle，尾部处理完整 16 字节和精确单像素；不需要逐通道算术时，避免平面拆分能降低成本。真实 Highway/Fearless 的同条件比较、负候选和最终指令证据见 [interleaved.md](evidence/interleaved.md)。
 
 函数检查**当前编译对象**的架构和必需特性。缺失特性是编译错误，不退到另一种算法。编译目标准入不证明运行机器具有该能力；通用发行程序须通过真实硬件探测和生成计划选择对象。运行时计划已实现，可以将直接接口放在专用入口中，用 `cases` 注册对应档位；基线入口必须提供满足同一契约的实现。
 

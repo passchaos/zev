@@ -1,0 +1,164 @@
+const std = @import("std");
+const z = @import("root.zig");
+
+fn scalar(comptime T: type, value: usize) T {
+    if (@typeInfo(T) == .float) return @floatFromInt(value);
+    return @intCast(value);
+}
+
+test "layout interleaved full memory has independent frame/channel order" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
+        const D = z.Block(T, .{ .fixed = 4 });
+        inline for (.{ 2, 3, 4, 8 }) |channels| {
+            var frames_data: [D.N * channels + 2]T = @splat(scalar(T, 99));
+            for (frames_data[1 .. frames_data.len - 1], 0..) |*v, i| v.* = scalar(T, i + 1);
+            const planes = D.loadInterleaved(channels, frames_data[1..]);
+            inline for (0..channels) |c| {
+                const values: [D.N]T = planes[c];
+                for (0..D.N) |lane| try std.testing.expectEqual(scalar(T, lane * channels + c + 1), values[lane]);
+            }
+            var different: [channels]D.V = undefined;
+            inline for (0..channels) |c| {
+                var values: [D.N]T = undefined;
+                for (&values, 0..) |*v, lane| v.* = scalar(T, c * 7 + lane);
+                different[c] = values;
+            }
+            D.storeInterleaved(channels, frames_data[1..], different);
+            for (frames_data[1 .. frames_data.len - 1], 0..) |v, i| {
+                try std.testing.expectEqual(scalar(T, (i % channels) * 7 + i / channels), v);
+            }
+            try std.testing.expectEqual(scalar(T, 99), frames_data[0]);
+            try std.testing.expectEqual(scalar(T, 99), frames_data[frames_data.len - 1]);
+        }
+    }
+}
+
+test "layout interleaved supports fixed widths through sixty four lanes" {
+    inline for (.{ 1, 2, 8, 16, 32, 64 }) |lanes| {
+        const D = z.Block(u8, .{ .fixed = lanes });
+        inline for (.{ 2, 3, 4, 8 }) |channels| {
+            var frames_data: [lanes * channels]u8 = undefined;
+            for (&frames_data, 0..) |*v, i| v.* = @truncate(i * 37 + 11);
+            const planes = D.loadInterleaved(channels, &frames_data);
+            inline for (0..channels) |c| {
+                const values: [lanes]u8 = planes[c];
+                for (0..lanes) |lane| try std.testing.expectEqual(frames_data[lane * channels + c], values[lane]);
+            }
+            var out: [lanes * channels]u8 = undefined;
+            D.storeInterleaved(channels, &out, planes);
+            try std.testing.expectEqualSlices(u8, &frames_data, &out);
+        }
+    }
+}
+
+test "layout interleaved chunk offsets tails and inactive fill are exact" {
+    const D = z.Block(u16, .{ .fixed = 8 });
+    inline for (.{ 2, 3, 4, 8 }) |channels| {
+        for (0..D.N * 3) |frames| {
+            var frames_data: [D.N * 3 * channels + 2]u16 = undefined;
+            var output: [D.N * 3 * channels + 2]u16 = @splat(0xffff);
+            for (&frames_data, 0..) |*v, i| v.* = @intCast(i * 3 + 2);
+            const src = frames_data[1..][0 .. frames * channels];
+            const dst = output[1..][0 .. frames * channels];
+            var chunks = D.chunks(frames);
+            while (chunks.full()) |block| {
+                const values = block.loadInterleaved(channels, src);
+                block.storeInterleaved(channels, dst, values);
+            }
+            if (chunks.tail()) |tail| {
+                var fill: [channels]u16 = undefined;
+                inline for (0..channels) |c| fill[c] = @intCast(60000 + c);
+                const values = tail.loadInterleavedOr(channels, src, fill);
+                inline for (0..channels) |c| {
+                    const plane: [D.N]u16 = values[c];
+                    for (0..D.N) |lane| {
+                        const expected = if (lane < tail.len) src[(tail.offset + lane) * channels + c] else fill[c];
+                        try std.testing.expectEqual(expected, plane[lane]);
+                    }
+                }
+                tail.storeInterleaved(channels, dst, values);
+            }
+            try std.testing.expect(chunks.tail() == null);
+            try std.testing.expectEqualSlices(u16, src, dst);
+            try std.testing.expectEqual(@as(u16, 0xffff), output[0]);
+            for (output[1 + frames * channels ..]) |v| try std.testing.expectEqual(@as(u16, 0xffff), v);
+        }
+    }
+}
+
+test "layout interleaved preserves floating bit patterns" {
+    const D = z.Block(f32, .{ .fixed = 4 });
+    const bits = [_]u32{ 0, 0x80000000, 0x7fc01234, 0x7f801234, 0x7f800000, 0xff800000, 1, 0x80000001, 0x00800000, 0x80800000, 0x3f800000, 0xbf800000, 0x7fffffff, 0xffffffff, 0x7f7fffff, 0xff7fffff };
+    var input: [bits.len]f32 = undefined;
+    for (&input, bits) |*value, raw| value.* = @bitCast(raw);
+    const planes = D.loadInterleaved(4, &input);
+    var out: [bits.len]f32 = undefined;
+    D.storeInterleaved(4, &out, planes);
+    for (out, bits) |value, raw| try std.testing.expectEqual(raw, @as(u32, @bitCast(value)));
+}
+
+test "layout interleaved floating tails preserve signaling NaNs and channel fill" {
+    inline for (.{ f32, f64 }) |T| {
+        const Bits = std.meta.Int(.unsigned, @bitSizeOf(T));
+        const patterns = if (T == f32)
+            [_]Bits{ 0, 0x80000000, 0x7f801234, 0x7fc01234, 0x7f800000, 0xff800000, 1, 0x80000001 }
+        else
+            [_]Bits{ 0, 0x8000000000000000, 0x7ff0000000001234, 0x7ff8000000001234, 0x7ff0000000000000, 0xfff0000000000000, 1, 0x8000000000000001 };
+        const D = z.Block(T, .{ .fixed = 8 });
+        inline for (.{ 2, 3, 4, 8 }) |channels| {
+            var input: [10 * channels]T = undefined;
+            for (&input, 0..) |*value, i| value.* = @bitCast(patterns[i % patterns.len]);
+            var fill: [channels]T = undefined;
+            inline for (0..channels) |c| fill[c] = @bitCast(patterns[c]);
+            for (1..D.N) |frames| {
+                const tail: D.Tail = .{ .offset = 2, .len = frames };
+                const src = input[0 .. (frames + 2) * channels];
+                const planes = tail.loadInterleavedOr(channels, src, fill);
+                inline for (0..channels) |c| {
+                    const values: [D.N]T = planes[c];
+                    for (values, 0..) |value, lane| {
+                        const expected = if (lane < frames) src[(lane + 2) * channels + c] else fill[c];
+                        try std.testing.expectEqual(@as(Bits, @bitCast(expected)), @as(Bits, @bitCast(value)));
+                    }
+                }
+                var out: [10 * channels]T = @splat(@bitCast(patterns[2]));
+                tail.storeInterleaved(channels, out[0..src.len], planes);
+                for (out, 0..) |value, i| {
+                    const expected = if (i >= 2 * channels and i < src.len) @as(Bits, @bitCast(src[i])) else patterns[2];
+                    try std.testing.expectEqual(expected, @as(Bits, @bitCast(value)));
+                }
+            }
+        }
+    }
+}
+
+test "layout interleaved tail does not cross protected pages" {
+    const builtin = @import("builtin");
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const input = try std.posix.mmap(null, page * 2, .{ .READ = true, .WRITE = true }, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(input);
+    const output = try std.posix.mmap(null, page * 2, .{ .READ = true, .WRITE = true }, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(output);
+    if (std.posix.system.mprotect(@ptrCast(@alignCast(input.ptr + page)), page, .{}) != 0 or
+        std.posix.system.mprotect(@ptrCast(@alignCast(output.ptr + page)), page, .{}) != 0) return error.ProtectFailed;
+    inline for (.{ 8, 16 }) |lanes| {
+        const D = z.Block(u8, .{ .fixed = lanes });
+        inline for (.{ 2, 3, 4, 8 }) |channels| {
+            for (1..D.N) |frames| {
+                const bytes = frames * channels;
+                const src = input[page - bytes .. page];
+                const dst = output[page - bytes .. page];
+                for (src, 0..) |*v, i| v.* = @intCast(i + 1);
+                @memset(output[0..page], 0xee);
+                const tail: D.Tail = .{ .offset = 0, .len = frames };
+                const values = tail.loadInterleavedOr(channels, src, @splat(0xaa));
+                tail.storeInterleaved(channels, dst, values);
+                try std.testing.expectEqualSlices(u8, src, dst);
+                try std.testing.expectEqual(@as(u8, 0xee), output[page - bytes - 1]);
+            }
+        }
+        var empty = D.chunks(0);
+        try std.testing.expect(empty.full() == null and empty.tail() == null);
+    }
+}
