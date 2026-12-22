@@ -28,6 +28,7 @@
 | compress、expand | 稳定压缩到低 lane，再按 mask 展开；保留 NaN payload 与符号零 | 逐 lane 可移植实现 |
 | compressStore、gather、scatter | 精确写入、失活 lane 不访问地址、重复下标按 lane 升序提交 | 逐 lane 可移植实现 |
 | compressStoreNeon | 16 个 `u8` 或 `i8` lane 的稳定压缩，目标至少有 `mask.count()` 个元素，无需 padding | 小端 AArch64 LLVM + NEON；全选整块写，全空不访问目标，混合 mask 用 TBL 和精确子块写入。[实测与指令](evidence/byte_filter.md) |
+| gatherAvx2 | 4/8 个 `u32`、`i32` 或 `f32` lane；活跃 `u32` 元素下标须小于切片长度并落入非负 `i32` 范围。失活 lane 逐位保留 `fill` | x86-64 LLVM AVX2 的带掩码 `VPGATHERDD`。安全检查模式验证活跃下标。[短 RGB 展开与保护页](evidence/avx2_rgb_gather.md) |
 
 mask 的 `andWith/orWith/xorWith/invert` 表达布尔代数。`select` 对值进行选择，不短路计算，不代替掩码访存。
 

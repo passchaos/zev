@@ -7,7 +7,7 @@ const D = z.Block(u8, .{ .fixed = 16 });
 const Palette = [3][64]u8;
 const x86 = builtin.cpu.arch == .x86_64;
 const Mode = if (x86)
-    enum { imx, highway, highway_gather, zev_before, zev_avx2 }
+    enum { imx, highway, highway_gather, zev_before, zev_avx2, zev_packed }
 else
     enum { imx, per_lane, tbl1, tbl2_tbl4 };
 
@@ -72,6 +72,7 @@ noinline fn expand(comptime mode: Mode, indices: []const u8, table: *const Palet
     if (x86) {
         if (mode == .highway) return zev_palette_highway(indices.ptr, indices.len, table, palette_len, out.ptr);
         if (mode == .highway_gather) return zev_palette_highway_gather(indices.ptr, indices.len, words, out.ptr);
+        if (mode == .zev_packed) return @import("packed_avx2.zig").expand(indices, words, out);
         const zev = if (mode == .zev_before) @import("zev_before") else z;
         if (palette_len <= 32) return expandAvx2(zev, 32, indices, table, out);
         return expandAvx2(zev, 64, indices, table, out);
@@ -95,7 +96,7 @@ inline fn expandWidth(comptime lanes: usize, comptime mode: Mode, indices: []con
 }
 
 noinline fn prepare(comptime mode: Mode, palette: []const u8, table: *Palette, words: *imx.RgbWordLookup) !void {
-    if (mode == .imx or (x86 and mode == .highway_gather)) {
+    if (mode == .imx or (x86 and (mode == .highway_gather or mode == .zev_packed))) {
         try imx.fillRgbWordLookup(palette, words);
     } else {
         table.* = @splat(@splat(0));

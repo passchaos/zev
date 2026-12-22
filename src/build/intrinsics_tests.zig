@@ -49,7 +49,16 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
     intrinsic_artifact_step.dependOn(&b.addInstallArtifact(intrinsic_tests, .{}).step);
 
     const intrinsics_negative_step = b.step("test-intrinsics-negative", "Reject ISA intrinsics outside their compiled target features");
-    for (0..6) |operation| {
+    const packed_errors = [_][]const u8{
+        "zev shuffleBytes requires an x86_64 object compiled with ssse3",
+        "zev packed integer instruction requires an x86_64 object compiled with sse2",
+        "zev packed integer instruction requires an x86_64 object compiled with sse2",
+        "zev packed integer instruction requires an x86_64 object compiled with sse2",
+        "zev packed integer instruction requires an x86_64 object compiled with sse2",
+        "zev tableLookup requires an aarch64 object compiled with neon",
+        "gatherAvx2 requires an x86_64 target compiled with AVX2",
+    };
+    for (packed_errors, 0..) |message, operation| {
         const architecture: std.Target.Cpu.Arch = if (operation == 5) .aarch64 else .x86_64;
         const sub = if (architecture == .aarch64) std.Target.aarch64.featureSet(&.{.neon}) else if (operation != 0) std.Target.x86.featureSet(&.{.sse2}) else std.Target.Cpu.Feature.Set.empty;
         const baseline = b.resolveTargetQuery(.{ .cpu_arch = architecture, .os_tag = .linux, .abi = .musl, .cpu_model = .baseline, .cpu_features_sub = sub });
@@ -64,24 +73,26 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
         });
         mod.addOptions("negative_options", options);
         const obj = b.addObject(.{ .name = b.fmt("extended-intrinsics-negative-{d}", .{operation}), .root_module = mod });
-        obj.expect_errors = .{ .contains = if (operation == 0) "zev shuffleBytes requires an x86_64 object compiled with ssse3" else if (operation == 5) "zev tableLookup requires an aarch64 object compiled with neon" else "zev packed integer instruction requires an x86_64 object compiled with sse2" };
+        obj.expect_errors = .{ .contains = message };
         intrinsics_negative_step.dependOn(&obj.step);
     }
     const self_hosted_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl, .cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64_v3 } });
     const self_hosted_lib = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = self_hosted_target, .optimize = .Debug });
-    const self_hosted_options = b.addOptions();
-    self_hosted_options.addOption(usize, "operation", 0);
-    const self_hosted_module = b.createModule(.{
-        .root_source_file = b.path("tests/negative_extended_intrinsics.zig"),
-        .target = self_hosted_target,
-        .optimize = .Debug,
-        .imports = &.{.{ .name = "zev", .module = self_hosted_lib }},
-    });
-    self_hosted_module.addOptions("negative_options", self_hosted_options);
-    const self_hosted = b.addObject(.{ .name = "packed-self-hosted-negative", .root_module = self_hosted_module });
-    self_hosted.use_llvm = false;
-    self_hosted.expect_errors = .{ .contains = "zev x86 packed intrinsics require Zig's LLVM backend (-fllvm)" };
-    intrinsics_negative_step.dependOn(&self_hosted.step);
+    for ([_]usize{ 0, 6 }) |operation| {
+        const options = b.addOptions();
+        options.addOption(usize, "operation", operation);
+        const mod = b.createModule(.{
+            .root_source_file = b.path("tests/negative_extended_intrinsics.zig"),
+            .target = self_hosted_target,
+            .optimize = .Debug,
+            .imports = &.{.{ .name = "zev", .module = self_hosted_lib }},
+        });
+        mod.addOptions("negative_options", options);
+        const obj = b.addObject(.{ .name = b.fmt("packed-self-hosted-negative-{d}", .{operation}), .root_module = mod });
+        obj.use_llvm = false;
+        obj.expect_errors = .{ .contains = if (operation == 0) "zev x86 packed intrinsics require Zig's LLVM backend (-fllvm)" else "gatherAvx2 requires Zig's LLVM backend (-fllvm)" };
+        intrinsics_negative_step.dependOn(&obj.step);
+    }
     const extension_negative = b.step("test-ops-extension-negative", "Reject invalid extended operation element categories");
     const extension_errors = [_][]const u8{
         "zev table lookup requires u8 elements",
@@ -92,6 +103,8 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
         "zev intToFloat requires integer input and floating output",
         "zev floatToIntSat requires integer output",
         "compressStoreNeon requires 16 byte lanes and a little-endian AArch64 LLVM target with NEON",
+        "gatherAvx2 requires u32, i32, or f32 elements",
+        "gatherAvx2 requires four or eight lanes",
     };
     for (extension_errors, 0..) |message, operation| {
         const options = b.addOptions();

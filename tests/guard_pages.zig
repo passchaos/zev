@@ -93,3 +93,46 @@ test "compressStore preserves all 16-lane masks at an exact destination boundary
         }
     }
 }
+
+test "AVX2 gather preserves inactive bits and never reads their addresses" {
+    if (comptime (builtin.os.tag != .linux and builtin.os.tag != .macos) or
+        builtin.cpu.arch != .x86_64 or builtin.zig_backend != .stage2_llvm or
+        !std.Target.x86.featureSetHas(builtin.cpu.features, .avx2)) return error.SkipZigTest;
+
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 3, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const live = mapping[page..][0..page];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }));
+    const original: []u32 = @ptrCast(@alignCast(live));
+    for (original, 0..) |*word, i| word.* = @as(u32, @intCast(i)) *% 0x9e37_79b9;
+    original[0] = 0x7f80_0001;
+    original[original.len - 1] = 0x8000_0000;
+    const fill_bits: u32 = 0x7fc0_1234;
+
+    inline for (.{ u32, i32, f32 }) |T| {
+        const src: []const T = @ptrCast(original);
+        const fill: T = @bitCast(fill_bits);
+        inline for (.{ 4, 8 }) |lanes| {
+            const D = z.Block(T, .{ .fixed = lanes });
+            for (0..(@as(usize, 1) << lanes)) |bits| {
+                var offsets: [lanes]u32 = undefined;
+                for (&offsets, 0..) |*offset, i| {
+                    offset.* = if ((bits >> @intCast(i)) & 1 != 0)
+                        @intCast(if (i == lanes - 1) original.len - 1 else i * 13)
+                    else if (i % 2 == 0)
+                        std.math.maxInt(u32) // One word into the preceding protected page.
+                    else
+                        @intCast(original.len); // First word of the following protected page.
+                }
+                std.mem.doNotOptimizeAway(&offsets);
+                const data = if (bits == 0) src[src.len..] else src;
+                const actual: [lanes]u32 = @bitCast(D.gatherAvx2(data, offsets, D.Mask.fromBits(@intCast(bits)), fill));
+                for (actual, offsets, 0..) |word, offset, i| {
+                    const expected = if ((bits >> @intCast(i)) & 1 != 0) original[offset] else fill_bits;
+                    try std.testing.expectEqual(expected, word);
+                }
+            }
+        }
+    }
+}
