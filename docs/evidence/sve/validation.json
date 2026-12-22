@@ -1,0 +1,65 @@
+{
+  "schema": "zev.sve-validation/1",
+  "toolchain": "stock Zig 0.16.0",
+  "host": "aarch64-macos",
+  "checks": [
+    {
+      "name": "SVE artifact, final ISA isolation and three compile rejections",
+      "optimize": "ReleaseSafe",
+      "command": "zig build sve-execution-artifact sve-execution-audit test-sve-negative -Doptimize=ReleaseSafe -Daudit-python=python -j1 --summary all",
+      "status": "passed",
+      "steps": 21
+    },
+    {
+      "name": "SVE artifact, final ISA isolation and three compile rejections",
+      "optimize": "ReleaseFast",
+      "command": "zig build sve-execution-artifact sve-execution-audit test-sve-negative -Doptimize=ReleaseFast -Daudit-python=python -j1 --summary all",
+      "status": "passed",
+      "steps": 21
+    },
+    {
+      "name": "dispatch and generated native Plan",
+      "optimize": "ReleaseSafe",
+      "command": "zig build test-dispatch test-kernels -Doptimize=ReleaseSafe -j1 --summary all",
+      "status": "passed",
+      "steps": 26,
+      "tests_passed": 30,
+      "tests_skipped": 1,
+      "dispatch_tests_passed": 25
+    },
+    {
+      "name": "final sealed VL and state dispatch checks",
+      "optimize": "Debug",
+      "command": "zig build test-dispatch -Doptimize=Debug -j1 --summary all",
+      "status": "passed",
+      "steps": 3,
+      "tests_passed": 25
+    },
+    {
+      "name": "generic x86 baseline generated Plan cross-link",
+      "optimize": "ReleaseSafe",
+      "command": "zig build test-kernels-compile -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all",
+      "status": "passed",
+      "steps": 24
+    },
+    {
+      "name": "format, whitespace and Python syntax",
+      "status": "passed"
+    }
+  ],
+  "target_execution": {
+    "status": "pending_ci",
+    "reason": "no local qemu-aarch64",
+    "configurations": [
+      "max,sve-max-vq=1",
+      "max,sve-max-vq=2",
+      "max,sve-max-vq=4",
+      "cortex-a53"
+    ]
+  },
+  "performance": {
+    "status": "not_measured",
+    "default_promotion": false
+  },
+  "scope": "Linux SVE slice kernel and sealed state; full design goal remains incomplete"
+}

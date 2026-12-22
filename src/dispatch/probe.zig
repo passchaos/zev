@@ -12,7 +12,7 @@ fn seal(e: m.Evidence) u64 {
     var hash = std.hash.Wyhash.init(@intFromPtr(&witness));
     for (e.yes.ints) |word| hash.update(std.mem.asBytes(&word));
     for (e.known.ints) |word| hash.update(std.mem.asBytes(&word));
-    const fields = [_]u64{ @intFromEnum(e.arch), @intFromEnum(e.os), @intFromEnum(e.abi), @intFromEnum(e.xsave), @intFromEnum(e.avx), @intFromEnum(e.avx512), @intFromEnum(e.scope), @intFromEnum(e.source), @intFromBool(e.failure != null), if (e.failure) |failure| @intFromEnum(failure.stage) else 0, if (e.failure) |failure| @intFromEnum(failure.reason) else 0 };
+    const fields = [_]u64{ @intFromEnum(e.arch), @intFromEnum(e.os), @intFromEnum(e.abi), @intFromEnum(e.xsave), @intFromEnum(e.avx), @intFromEnum(e.avx512), @intFromEnum(e.sve), e.sve_vector_bytes orelse 0, @intFromEnum(e.scope), @intFromEnum(e.source), @intFromBool(e.failure != null), if (e.failure) |failure| @intFromEnum(failure.stage) else 0, if (e.failure) |failure| @intFromEnum(failure.reason) else 0 };
     hash.update(std.mem.asBytes(&fields));
     return hash.final();
 }
@@ -35,8 +35,9 @@ pub fn probe(io: std.Io) Host {
         @import("x86_probe.zig").probe(io, &e);
     } else if (comptime builtin.cpu.arch == .aarch64 and builtin.os.tag == .macos) {
         for (rules.arm) |rule| {
-            const first = sysctlTruth(rule.sysctl);
-            const observed = if (rule.extra_sysctl) |property| rules.conjunction(first, sysctlTruth(property)) else first;
+            const property = rule.sysctl orelse continue;
+            const first = sysctlTruth(property);
+            const observed = if (rule.extra_sysctl) |extra_property| rules.conjunction(first, sysctlTruth(extra_property)) else first;
             if (observed == .unknown and e.failure == null) e.failure = .{ .stage = .sysctl, .reason = .capability_unknown };
             if (observed != .unknown) {
                 e.known.addFeature(@intFromEnum(rule.feature));
@@ -65,6 +66,7 @@ pub fn probe(io: std.Io) Host {
         @import("arm_auxv.zig").apply(bytes[0..len], &e) catch |err| {
             e.failure = .{ .stage = .auxv, .reason = if (err == error.IncompleteAuxv) .incomplete_data else .invalid_data };
         };
+        if (e.scope == .process) @import("sve_state.zig").probe(&e);
     } else {
         e.failure = .{ .stage = .platform, .reason = .unsupported_platform };
     }

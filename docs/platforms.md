@@ -11,7 +11,8 @@
 | RISC-V 64 Linux，QEMU | Debug 核心及窄整数移位/平均值回归实际执行通过；ReleaseSafe 扩展编译通过 | 当前使用固定宽度语义；RVV 专用对象和 runtime 准入尚未开放 | 未测硬件吞吐 |
 | Wasm32 WASI，scalar / simd128 | 两个模块独立交付，三个优化等级有执行证据；32 位标准标量 ABI 实际通过 | scalar 在禁用 SIMD 的引擎中执行；SIMD 模块在禁用 SIMD 时于实例化前被拒绝 | 未作为其他 CPU 的吞吐证据 |
 | Windows native CI | 核心、intrinsics、标准标量 ABI、独立消费包、静态库和真实 Huffman 已执行 | 当前 auto 使用 direct；runtime 探测与 PE 最终 ISA 审计尚未开放 | 未完成 Windows 部署性能准入 |
-| SVE/SVE2 与 RVV 可伸缩专用后端 | 尚未实现；现有 `Block` 保持编译期固定 lane | OS 许可、线程 VL 和绑定线程的专用计划仍待实现 | 未验证 |
+| Linux AArch64 SVE 可伸缩切片内核 | ReleaseSafe/ReleaseFast 交叉编译通过；128/256/512-bit、改变线程 VL 与无 SVE 目标执行待独立 CI | HWCAP_SVE、OS 状态与密封 VL 诊断已实现；对象/最终基线隔离、真实对象低报及错误目标/后端拒绝通过 | 未测硬件吞吐；默认计划保留基线 |
+| SVE2 与 RVV 可伸缩专用后端 | 尚未实现；现有 `Block` 保持编译期固定 lane | OS 许可、线程 VL 和绑定线程的专用计划仍待实现 | 未验证 |
 
 baseline 是部署承诺。需要通用发行时，消费程序自身也按相应目标的 baseline 构建；`-Dcpu=native` 面向已知部署 CPU。`Manifest` 与 `Plan.explain` 给出实际模式、选档、后端和拒绝原因。
 

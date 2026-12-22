@@ -10,6 +10,8 @@
 
 额外原语与直接 ISA 接口见 [intrinsics 说明](docs/intrinsics.md)。可移植层包含位计数、移位/旋转、宽化、饱和、运行时字节查表、高位乘法、平均值、ties-to-even 舍入与饱和数值转换；直接层包含 x86 PCLMULQDQ/PSHUFB/SSE2 整数操作，以及 AArch64 PMULL、CRC、UDOT/SDOT、TBL。普通切片消费示例见 [examples/intrinsics.zig](examples/intrinsics.zig)。
 
+Linux AArch64 还提供 `intrinsics.sve.countStarts` 与独立的 `arm_sve` 候选，按执行线程实际有效的 lane 处理切片。HWCAP、OS 状态与探测时的线程 VL 分别记录，默认策略仍保留基线；构建、执行与性能证据见 [SVE 说明](docs/evidence/sve.md)。
+
 ## 获取依赖
 
 在新的消费项目中初始化构建根，再获取已验证的 Git 快照。Zig 会将 URL 与实际包哈希写入 `build.zig.zon`；版本更新时替换所选提交即可。

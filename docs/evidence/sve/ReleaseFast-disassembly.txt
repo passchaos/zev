@@ -1,0 +1,36 @@
+
+/tmp/zev-sve-cache/o/1f0b489ac903a8c54add0717507a305f/zev-0175809b772dfbc1589f753e-arm_sve.o:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+0000000000000000 <zev_abi1_0175809b772dfbc1589f753e_3c422c0d0da4a73b_eab3bd907df3e3c6>:
+       0:      	stp	x29, x30, [sp, #-0x20]!
+       4:      	stp	x20, x19, [sp, #0x10]
+       8:      	mov	x29, sp
+       c:      	mov	x19, x1
+      10:      	mov	x20, x0
+      14:      	mov	x0, xzr
+      18:      	mov	w1, #0xd                // =13
+      1c:      	bl	0x1c <zev_abi1_0175809b772dfbc1589f753e_3c422c0d0da4a73b_eab3bd907df3e3c6+0x1c>
+      20:      	cbz	x19, 0x68 <zev_abi1_0175809b772dfbc1589f753e_3c422c0d0da4a73b_eab3bd907df3e3c6+0x68>
+      24:      	mov	x8, xzr
+      28:      	mov	x0, xzr
+      2c:      	add	x9, x20, x8
+      30:      	whilelo	p0.b, x8, x19
+      34:      	ld1b	{ z0.b }, p0/z, [x9]
+      38:      	and	z0.b, z0.b, #0xc0
+      3c:      	mov	z1.b, #0x80             // =128
+      40:      	cmpne	p1.b, p0/z, z0.b, z1.b
+      44:      	cntp	x11, p0, p1.b
+      48:      	cntp	x10, p0, p0.b
+      4c:      	add	x8, x10, x8
+      50:      	cmp	x8, x19
+      54:      	add	x0, x11, x0
+      58:      	b.lo	0x2c <zev_abi1_0175809b772dfbc1589f753e_3c422c0d0da4a73b_eab3bd907df3e3c6+0x2c>
+      5c:      	ldp	x20, x19, [sp, #0x10]
+      60:      	ldp	x29, x30, [sp], #0x20
+      64:      	ret
+      68:      	mov	x0, xzr
+      6c:      	ldp	x20, x19, [sp, #0x10]
+      70:      	ldp	x29, x30, [sp], #0x20
+      74:      	ret
