@@ -7,6 +7,7 @@ import re
 import subprocess
 
 from release_report_checks import Reports, RVV_CPUS, build_ids, cases, digest, guest, linked, read_json, require, sha256
+from release_source import ARCHIVE, SOURCE_DIR, SOURCE_REPORT, checkout_commit, read_candidate, verify_checkout
 
 
 RUNNERS = {"ubuntu-latest": ("Linux", "X64", "x86_64", "linux"),
@@ -14,8 +15,9 @@ RUNNERS = {"ubuntu-latest": ("Linux", "X64", "x86_64", "linux"),
            "macos-latest": ("macOS", "ARM64", "aarch64", "macos"),
            "windows-latest": ("Windows", "X64", "x86_64", "windows")}
 OPTIMIZATIONS = ("ReleaseSafe", "ReleaseFast")
-REQUIRED_JOBS = ("test", "thread-plan", "sve", "rvv-foundation", "rvv-guest", "x86-hotplug-guest")
-SCHEMA = "zev.release-evidence-receipt/1"
+REQUIRED_JOBS = ("release-source", "test", "thread-plan", "sve", "rvv-foundation", "rvv-guest", "x86-hotplug-guest")
+SCHEMA = "zev.release-evidence-receipt/2"
+SUMMARY_SCHEMA = "zev.release-evidence/2"
 NATIVE_REQUIRED = ("unit_tests", "kernel_contracts", "scalar_abi", "layouts", "workloads", "fetched_archive", "static_libraries")
 
 
@@ -75,6 +77,49 @@ def verify_native(reports, target):
         layout = reports.artifact("zig-out/bin/zev-interleaved-codegen")
         codegen = reports.report("neon-codegen", "zig-out/interleaved_codegen.json", "zev.interleaved-codegen/1", layout)
         require(codegen["os"] == "macos" and len(codegen["kernels"]) == 21, "NEON: missing macOS layout instruction checks")
+
+
+def verify_archive(reports, system, commit):
+    archive = reports.artifact(f"{SOURCE_DIR}/{ARCHIVE}")
+    execution = reports.report("archive-consumer", SOURCE_REPORT, "zev.archive-package/1", archive, field="archive_sha256")
+    package = execution["package_hash"]
+    require(execution["commit"] == commit and execution["archive_origin"] == "release_candidate" and
+            execution["zig"] == "0.16.0" and execution["dependency_kind"] == "url_and_zig_hash" and
+            execution["fetched_cache_isolated"] is True and digest(execution["business_source_sha256"]) and
+            re.fullmatch(r"zev-[A-Za-z0-9_.-]+", package) and
+            execution["package_cache_layout"] == "consumer/zig-pkg/<hash>" and
+            type(execution["archive_bytes"]) is int and execution["archive_bytes"] > 0,
+            "archive: missing isolated candidate execution identity")
+    rows = execution["results"]
+    require([row["case"] for row in rows] == ["native", "baseline", "withdrawn"], "archive: missing execution cases")
+    for row in rows:
+        identity = row["build_id"]
+        require(row["inputs"] == 8320 and type(row["observed"]) is int and row["observed"] == 1 and digest(identity),
+                f"archive: incomplete differential result for {row['case']}")
+        line = (f"archive_package mode={row['mode']} reason={row['reason']} selected={row['selected']}"
+                f" inputs=8320 observed=1 id={identity}")
+        require(line in row["output"].splitlines(), f"archive: missing executed build identity for {row['case']}")
+    require(len({row["build_id"] for row in rows}) == 3, "archive: release configurations share a build identity")
+    modes = [(row["mode"], row["reason"], row["selected"]) for row in rows]
+    require(modes[0] == ("direct", "native_target", "base"), "archive: native build must use direct")
+    if system == "windows":
+        require(modes[1:] == [("direct", "unsupported_platform", "base")] * 2,
+                "archive: unsupported platform must use direct")
+    else:
+        specialized = "x86_v3" if system == "linux" else "arm_i8mm"
+        require(modes[1][:2] == ("runtime", "runtime_selected") and modes[1][2] in ("base", specialized) and
+                modes[2] == ("direct", "no_candidates", "base"), "archive: missing runtime or withdrawal outcome")
+    return archive, execution["archive_bytes"], package, execution["business_source_sha256"]
+
+
+def verify_source_agreement(receipts, candidate):
+    require(len(receipts) == 3, "source candidate lacks three native execution receipts")
+    expected = candidate["archive_sha256"], candidate["archive_bytes"]
+    require(all(receipt[:2] == expected for receipt in receipts), "archive: tested source differs from the release candidate")
+    packages = {receipt[2] for receipt in receipts}
+    require(len(packages) == 1, "Zig package hash differs between native configurations")
+    require(len({receipt[3] for receipt in receipts}) == 1, "business source hash differs between native configurations")
+    return packages.pop()
 
 
 def verify_thread(reports, target):
@@ -164,11 +209,13 @@ def capture(configuration, row, identity, root):
     steps = required_steps(json.loads(os.environ["ZEV_RELEASE_STEPS"]), row[3])
     reports = Reports(root=root)
     verify_reports(row, reports)
+    if row[0] == "native":
+        verify_archive(reports, RUNNERS[row[1]][3], identity["commit"])
     return {"schema": SCHEMA, **identity, "configuration": configuration, "runner": list(RUNNERS[row[1]][:2]),
             "zig": zig, "steps": steps, "artifacts": reports.artifacts, "reports": reports.reports}
 
 
-def verify_matrix(directory, identity, needs):
+def verify_matrix(directory, identity, needs, candidate):
     broken = [job for job in REQUIRED_JOBS if needs.get(job, {}).get("result") != "success"]
     require(not broken, "required matrix jobs did not succeed: " + ", ".join(broken))
     expected = matrix()
@@ -177,6 +224,7 @@ def verify_matrix(directory, identity, needs):
     unexpected = sorted(set(found) - set(expected))
     require(not missing and not unexpected, f"receipt coverage mismatch, missing={missing}, unexpected={unexpected}")
     results = []
+    source_receipts = []
     for configuration, row in sorted(expected.items()):
         path = found[configuration] / "receipt.json"
         record = read_json(path)
@@ -188,12 +236,36 @@ def verify_matrix(directory, identity, needs):
             require(record["steps"] == dict.fromkeys(row[3], "success"), "failed, skipped or missing required step")
             reports = Reports(artifacts=record["artifacts"], reports=record["reports"])
             verify_reports(row, reports)
+            if row[0] == "native":
+                source_receipts.append(verify_archive(reports, RUNNERS[row[1]][3], identity["commit"]))
             reports.verify_consumed()
         except (KeyError, TypeError, ValueError, RuntimeError) as error:
             raise RuntimeError(f"{configuration}: {error}") from error
         results.append({"configuration": configuration, "attempt": record["attempt"], "receipt_sha256": sha256(path),
                         "artifacts": record["artifacts"]})
-    return {"schema": "zev.release-evidence/1", "status": "passed", **identity, "configurations": results}
+    return {"schema": SUMMARY_SCHEMA, "status": "passed", **identity, "configurations": results,
+            "source": {**candidate, "package_hash": verify_source_agreement(source_receipts, candidate)}}
+
+
+def verify_source(directory, evidence, identity, repo):
+    candidate = read_candidate(directory, identity["commit"])
+    summary = read_json(evidence)
+    require(summary["schema"] == SUMMARY_SCHEMA and summary["status"] == "passed" and
+            summary["commit"] == identity["commit"] and summary["run_id"] == identity["run_id"] and
+            type(summary["attempt"]) is int and 1 <= summary["attempt"] <= identity["attempt"],
+            "release summary does not belong to this workflow and commit")
+    source = summary["source"]
+    require(all(source[key] == value for key, value in candidate.items()) and
+            re.fullmatch(r"zev-[A-Za-z0-9_.-]+", source["package_hash"]),
+            "release summary did not verify this source candidate")
+    rows = summary["configurations"]
+    require([row["configuration"] for row in rows] == sorted(matrix()) and
+            all(digest(row["receipt_sha256"]) for row in rows),
+            "release summary does not contain the full receipt matrix")
+    require(all(row["artifacts"].get(f"{SOURCE_DIR}/{ARCHIVE}") == candidate["archive_sha256"]
+                for row in rows if row["configuration"].startswith("native-")),
+            "release summary contains a different native source archive")
+    verify_checkout(candidate, directory, repo)
 
 
 def main():
@@ -205,17 +277,28 @@ def main():
     record.add_argument("--output", required=True, type=Path)
     verify = commands.add_parser("verify")
     verify.add_argument("--directory", required=True, type=Path)
+    verify.add_argument("--candidate", required=True, type=Path)
     verify.add_argument("--output", required=True, type=Path)
+    source = commands.add_parser("verify-source")
+    source.add_argument("--candidate", required=True, type=Path)
+    source.add_argument("--evidence", required=True, type=Path)
     args = parser.parse_args()
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    repo = Path.cwd()
+    commit = checkout_commit(repo)
     try:
         require(commit == os.environ["GITHUB_SHA"] and re.fullmatch(r"[0-9a-f]{40}", commit), "checkout does not match workflow commit")
         require(subprocess.run(["git", "diff", "--quiet", "HEAD", "--"]).returncode == 0, "tracked checkout has changed")
         identity = {"commit": commit, "run_id": os.environ["GITHUB_RUN_ID"], "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"])}
         if args.command == "capture":
             result = capture(args.configuration, matrix()[args.configuration], identity, args.root.resolve())
+        elif args.command == "verify":
+            candidate = read_candidate(args.candidate, commit)
+            verify_checkout(candidate, args.candidate, repo)
+            result = verify_matrix(args.directory, identity, json.loads(os.environ["ZEV_RELEASE_NEEDS"]), candidate)
         else:
-            result = verify_matrix(args.directory, identity, json.loads(os.environ["ZEV_RELEASE_NEEDS"]))
+            verify_source(args.candidate, args.evidence, identity, repo)
+            print(f"release source verified for {commit} run={identity['run_id']}")
+            return
     except (KeyError, ValueError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as error:
         raise SystemExit(f"release evidence: {error}") from error
     args.output.parent.mkdir(parents=True, exist_ok=True)

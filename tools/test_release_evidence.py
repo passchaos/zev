@@ -1,13 +1,16 @@
 """Regression tests for missing, stale, skipped, and mismatched release evidence."""
 import copy
+import gzip
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
-from release_evidence import (REQUIRED_JOBS, RUNNERS, SCHEMA, matrix, required_steps, verify_matrix,
-                              verify_native, verify_reports, verify_wasm)
-from release_report_checks import Reports, linked
+from release_evidence import (REQUIRED_JOBS, RUNNERS, SCHEMA, SUMMARY_SCHEMA, matrix, required_steps, verify_archive,
+                              verify_matrix, verify_native, verify_reports, verify_source, verify_source_agreement, verify_wasm)
+from release_report_checks import Reports, linked, sha256
+from release_source import ARCHIVE, MANIFEST, SOURCE_DIR, prepare
 
 
 class ReleaseEvidenceTests(unittest.TestCase):
@@ -17,6 +20,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.directory = Path(temp.name)
         self.identity = {"commit": "a" * 40, "run_id": "42", "attempt": 2}
         self.needs = {job: {"result": "success"} for job in REQUIRED_JOBS}
+        self.candidate = {"archive_sha256": "c" * 64, "archive_bytes": 42}
 
     def test_unrun_step_and_failed_matrix_are_rejected(self):
         for steps in ({}, {"execute": {"outcome": "skipped"}},
@@ -25,12 +29,12 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 required_steps(steps, ("execute",))
         self.needs["rvv-guest"] = {"result": "cancelled"}
         with self.assertRaisesRegex(RuntimeError, "rvv-guest"):
-            verify_matrix(self.directory, self.identity, self.needs)
+            verify_matrix(self.directory, self.identity, self.needs, self.candidate)
 
     def test_missing_and_unexpected_matrix_rows_are_rejected(self):
         (self.directory / "release-evidence-extra").mkdir()
         with self.assertRaisesRegex(RuntimeError, "missing=.*sve-ReleaseSafe.*unexpected=.*extra"):
-            verify_matrix(self.directory, self.identity, self.needs)
+            verify_matrix(self.directory, self.identity, self.needs, self.candidate)
 
     def test_mixed_hotplug_receipt_preserves_real_report_chain(self):
         evidence = Path(__file__).resolve().parents[1] / "docs/evidence/x86_hotplug_guest"
@@ -114,7 +118,81 @@ class ReleaseEvidenceTests(unittest.TestCase):
                                ({"attempt": 3}, "invalid workflow attempt"), ({"steps": {}}, "missing required step")]:
             path.write_text(json.dumps({**record, **problem}))
             with self.subTest(error=error), self.assertRaisesRegex(RuntimeError, error):
-                verify_matrix(self.directory, self.identity, self.needs)
+                verify_matrix(self.directory, self.identity, self.needs, self.candidate)
+
+    def test_source_archive_consumer_needs_the_candidate_and_executed_build_ids(self):
+        root = Path(__file__).resolve().parents[1] / "docs/evidence/archive_package"
+        execution = json.loads((root / "validation.json").read_text())
+        execution["archive_origin"] = "release_candidate"
+        artifact = f"{SOURCE_DIR}/{ARCHIVE}"
+        artifacts = {artifact: execution["archive_sha256"]}
+        reports = {"archive-consumer": execution}
+        verified = Reports(artifacts=artifacts, reports=reports)
+        self.assertEqual(verify_archive(verified, "macos", execution["commit"]),
+                         (execution["archive_sha256"], execution["archive_bytes"], execution["package_hash"],
+                          execution["business_source_sha256"]))
+        verified.verify_consumed()
+        with self.assertRaisesRegex(RuntimeError, "mismatched report"):
+            verify_archive(Reports(artifacts={artifact: "a" * 64}, reports=reports), "macos", execution["commit"])
+        for update, message in (
+            (lambda changed: changed.update(archive_origin="git_archive"), "isolated candidate"),
+            (lambda changed: changed["results"][0].update(output=""), "executed build identity"),
+            (lambda changed: changed["results"].pop(), "execution cases"),
+        ):
+            changed = copy.deepcopy(execution)
+            update(changed)
+            with self.assertRaisesRegex(RuntimeError, message):
+                verify_archive(Reports(artifacts=artifacts, reports={"archive-consumer": changed}), "macos", execution["commit"])
+
+    def test_native_receipts_require_the_same_archive_and_package(self):
+        identity = self.candidate["archive_sha256"], self.candidate["archive_bytes"], "zev-hash", "f" * 64
+        self.assertEqual(verify_source_agreement([identity] * 3, self.candidate), "zev-hash")
+        with self.assertRaisesRegex(RuntimeError, "lacks three"):
+            verify_source_agreement([identity] * 2, self.candidate)
+        with self.assertRaisesRegex(RuntimeError, "differs from the release candidate"):
+            verify_source_agreement([identity] * 2 + [("d" * 64, *identity[1:])], self.candidate)
+        with self.assertRaisesRegex(RuntimeError, "package hash differs"):
+            verify_source_agreement([identity] * 2 + [(*identity[:2], "zev-other", identity[3])], self.candidate)
+        with self.assertRaisesRegex(RuntimeError, "business source hash differs"):
+            verify_source_agreement([identity] * 2 + [(*identity[:3], "d" * 64)], self.candidate)
+
+    def test_later_release_gate_rechecks_the_archive_and_workflow(self):
+        repo = self.directory / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        (repo / "file").write_text("release content\n")
+        subprocess.run(["git", "add", "file"], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "-c", "commit.gpgSign=false", "commit", "-qm", "candidate"], cwd=repo, check=True)
+        directory = self.directory / "source"
+        candidate = prepare(directory, repo)
+        identity = {**self.identity, "commit": candidate["commit"]}
+        summary = self.directory / "verified.json"
+        rows = [{"configuration": name, "receipt_sha256": "e" * 64,
+                 "artifacts": {f"{SOURCE_DIR}/{ARCHIVE}": candidate["archive_sha256"]}}
+                for name in sorted(matrix())]
+        evidence = {"schema": SUMMARY_SCHEMA, "status": "passed", **identity, "configurations": rows,
+                    "source": {**candidate, "package_hash": "zev-hash"}}
+        summary.write_text(json.dumps(evidence))
+        verify_source(directory, summary, identity, repo)
+        with self.assertRaisesRegex(RuntimeError, "workflow and commit"):
+            verify_source(directory, summary, {**identity, "run_id": "43"}, repo)
+        summary.write_text(json.dumps({**evidence, "configurations": rows[1:]}))
+        with self.assertRaisesRegex(RuntimeError, "full receipt matrix"):
+            verify_source(directory, summary, identity, repo)
+        archive = directory / ARCHIVE
+        archive.write_bytes(gzip.compress(b"not the checkout", mtime=0))
+        summary.write_text(json.dumps(evidence))
+        with self.assertRaisesRegex(RuntimeError, "digest or size"):
+            verify_source(directory, summary, identity, repo)
+        candidate.update(archive_sha256=sha256(archive), archive_bytes=archive.stat().st_size)
+        (directory / MANIFEST).write_text(json.dumps(candidate))
+        evidence["source"].update(candidate)
+        for row in rows:
+            row["artifacts"][f"{SOURCE_DIR}/{ARCHIVE}"] = candidate["archive_sha256"]
+        summary.write_text(json.dumps(evidence))
+        with self.assertRaisesRegex(RuntimeError, "differ from the committed source"):
+            verify_source(directory, summary, identity, repo)
 
 
 if __name__ == "__main__":

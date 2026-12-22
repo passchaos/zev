@@ -1,0 +1,81 @@
+{
+  "schema": "zev.release-source-rehearsal/1",
+  "host": "macOS-26.6.2-arm64-arm-64bit",
+  "candidate": {
+    "schema": "zev.release-source/1",
+    "status": "prepared",
+    "commit": "008161ad83883f1ab287cd48b4f649ea1d64d1bc",
+    "archive_sha256": "8bbf8f5f2e95b1bb00dbd68dbd7349ebc5162f03507ba1d7aeb04ce2865bed4c",
+    "archive_bytes": 11852220
+  },
+  "zig": "0.16.0",
+  "package_hash": "zev-0.1.0-8uUgx00ChAHxAWFfPi_6wDy5Q3sFPKIqj9C-j9PMWtz4",
+  "business_source_sha256": "9acda28cd82428a4b560e2cd718937effbd4c7712d87c6651e4ad49d0fa0d5bf",
+  "total_inputs": 24960,
+  "execution": [
+    {
+      "case": "native",
+      "mode": "direct",
+      "reason": "native_target",
+      "selected": "base",
+      "inputs": 8320,
+      "observed": 1,
+      "build_id": "f7f7330764a7774db2ec735212011d1bf6ba853c82d898c77fbf37f9f8253b4a"
+    },
+    {
+      "case": "baseline",
+      "mode": "runtime",
+      "reason": "runtime_selected",
+      "selected": "arm_i8mm",
+      "inputs": 8320,
+      "observed": 1,
+      "build_id": "0ee46a23d4a3b94e261b5a3c3c17afae927e7db094e63edf242c46ebfee954bf"
+    },
+    {
+      "case": "withdrawn",
+      "mode": "direct",
+      "reason": "no_candidates",
+      "selected": "base",
+      "inputs": 8320,
+      "observed": 1,
+      "build_id": "5c7290338f2480ac70c2b71ba99e130fa0f899427c4f5ef7abd63859bf41800c"
+    }
+  ],
+  "console_evidence": [
+    "archive_package mode=direct reason=native_target selected=base inputs=8320 observed=1 id=f7f7330764a7774db2ec735212011d1bf6ba853c82d898c77fbf37f9f8253b4a",
+    "archive_package mode=runtime reason=runtime_selected selected=arm_i8mm inputs=8320 observed=1 id=0ee46a23d4a3b94e261b5a3c3c17afae927e7db094e63edf242c46ebfee954bf",
+    "archive_package mode=direct reason=no_candidates selected=base inputs=8320 observed=1 id=5c7290338f2480ac70c2b71ba99e130fa0f899427c4f5ef7abd63859bf41800c"
+  ],
+  "tag_rehearsal": {
+    "published": false,
+    "scope": "isolated Git SSH test signing, no remote",
+    "signed_commit": "008161ad83883f1ab287cd48b4f649ea1d64d1bc",
+    "cases": [
+      {
+        "case": "missing",
+        "exit_code": 1,
+        "expected_diagnostic": "release tag is not present"
+      },
+      {
+        "case": "unsigned",
+        "exit_code": 1,
+        "expected_diagnostic": "git tag signature verification failed"
+      },
+      {
+        "case": "signed at HEAD",
+        "exit_code": 0,
+        "expected_diagnostic": "signed release tag OK"
+      },
+      {
+        "case": "untrusted",
+        "exit_code": 1,
+        "expected_diagnostic": "git tag signature verification failed"
+      },
+      {
+        "case": "signed at different commit",
+        "exit_code": 1,
+        "expected_diagnostic": "does not point to the checked out commit"
+      }
+    ]
+  }
+}

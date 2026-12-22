@@ -12,6 +12,7 @@ import tempfile
 import threading
 
 from check_kernel_package import API, SOURCE, build_text
+from release_source import ARCHIVE, checkout_commit, read_candidate
 
 
 MAIN = r'''
@@ -65,11 +66,16 @@ def main():
     parser.add_argument("--zig", required=True)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--archive", type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archive", type=Path)
+    source.add_argument("--candidate", type=Path)
     parser.add_argument("--expected-hash")
     args = parser.parse_args()
     repo = args.repo.resolve()
-    commit = None if args.archive else command(["git", "rev-parse", "HEAD"], repo).strip()
+    commit = None if args.archive else checkout_commit(repo)
+    candidate = read_candidate(args.candidate, commit) if args.candidate else None
+    if args.candidate:
+        args.archive = args.candidate / ARCHIVE
     version = command([args.zig, "version"], repo).strip()
     with tempfile.TemporaryDirectory(prefix="zev-archive-consumer-") as temporary:
         directory = Path(temporary)
@@ -78,6 +84,9 @@ def main():
             shutil.copyfile(args.archive, archive)
         else:
             command(["git", "archive", "--format=tar.gz", "--prefix=zev/", "--output=" + str(archive), commit], repo)
+        archive_sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+        if candidate and archive_sha256 != candidate["archive_sha256"]:
+            raise RuntimeError("copied archive differs from the release source candidate")
         cache = directory / "compiler-cache"
         consumer = directory / "consumer"
         consumer.mkdir()
@@ -142,9 +151,9 @@ def main():
             # Refetching the same archive through Zig must preserve its identity.
             if command([args.zig, "fetch", "--global-cache-dir", str(cache), url], consumer).strip() != package_hash:
                 raise RuntimeError("repeated archive fetch changed its package identity")
-            report = {"schema": "zev.archive-package/1", "status": "passed", "commit": None if args.archive else commit,
-                      "zig": version, "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
-                      "archive_origin": "provided_file" if args.archive else "git_archive",
+            report = {"schema": "zev.archive-package/1", "status": "passed", "commit": commit,
+                      "zig": version, "archive_sha256": archive_sha256,
+                      "archive_origin": "release_candidate" if candidate else "provided_file" if args.archive else "git_archive",
                       "expected_package_hash": args.expected_hash,
                       "archive_bytes": archive.stat().st_size, "package_hash": package_hash,
                       "dependency_kind": "url_and_zig_hash", "fetched_cache_isolated": True,

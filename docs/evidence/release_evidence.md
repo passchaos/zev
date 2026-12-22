@@ -2,6 +2,8 @@
 
 CI 汇总六个目标任务组的 19 个配置。每个配置在完成相应构建、执行和指令检查后，在实际执行的 runner 上核对文件，再上传一份包含报告和摘要的 JSON。执行和 ISA 报告按最终二进制的 SHA-256 关联。分派测试还核对日志中的 Plan 构建 ID 已出现在同一产物的最终 ISA 报告中。完整 guest 报告额外核对 `/init`、initramfs 和全部预定启动配置。矩阵任务使用干净的本地 Zig 缓存，避免复用其他工作流留下的执行报告。
 
+`release-source` 从工作流提交生成一份 `zev.tar.gz`。Linux、macOS 和 Windows 各自通过原版 Zig 从同一份归档构建独立消费程序，检查 native、baseline 和撤销优化三个实际执行结果。汇总重新比对归档中的 tar 与提交树，并要求三份收据的归档 SHA-256、文件大小、Zig 包哈希和业务源码摘要一致。[候选包验证](release_source_candidate.md)
+
 macOS 原生和两档线程验证在同一个托管任务内完成，一个工作流只需取得一次 macOS ARM64 runner。原生配置以及两个线程优化等级分别上传收据。线程行动通过各自的安装目录读取二进制和执行报告，再用二进制摘要关联同一构建缓存里的最终 ISA 报告。[macOS 本机验证](macos_ci_runner.md)
 
 | 配置 | 数量 | 必需证据 |
@@ -15,7 +17,7 @@ macOS 原生和两档线程验证在同一个托管任务内完成，一个工�
 
 `release-evidence` 只下载当前 GitHub Actions 运行中的报告。它拒绝失败的依赖任务、缺失或多余的配置、非成功的必需步骤、其他提交或运行、错误的架构或优化等级，以及不相符的报告和摘要。重跑失败任务时，可保留同一个工作流运行中已经通过的早期 attempt。每项汇总保留原报告文件的 SHA-256，以便与该任务的归档核对。
 
-标签与手动发布入口依赖 `release-evidence`，之后分别执行现有的 `publish-gate` 与 `release-gate`。标签必须指向被验证的提交并通过签名校验。日常本地 `zig build release-gate` 继续执行本机可验证的项目，远端矩阵由 CI 汇总。Windows 记录 direct 构建和原生执行，PE ISA 审计仍未开放。SVE/RVV/热插拔的 guest 证据验证行为和指令，性能仍需实际硬件和冻结业务分布。
+标签与手动运行依赖 `release-evidence`。最终任务下载同一轮的归档和汇总，重新核对提交、运行 ID、19 项收据以及候选包 SHA-256，之后分别执行 `publish-gate` 与 `release-gate`。标签须指向被验证的提交并通过签名校验。Windows 收据覆盖 direct 构建和原生执行，PE ISA 审计仍未开放。SVE/RVV/热插拔的 guest 证据验证行为和指令，性能仍需实际硬件和冻结业务分布。
 
 `python3 tools/test_release_evidence.py` 覆盖其他提交或工作流、检查跳过、缺行、额外配置、错误 ELF 和优化等级、缺失 guest 运行、错误的 LTO 档位或伴随文件，以及 Wasm SIMD 模块未被拒绝等负例。其中 x86 guest 和 Wasm 回归使用真实归档作为通过样本。
 
