@@ -102,22 +102,28 @@ pub inline fn count(comptime T: type, src: []const T, comptime predicate: anytyp
     return countMedium(D, src, predicate);
 }
 
-noinline fn countMedium(comptime D: type, src: []const D.T, comptime predicate: anytype) usize {
+noinline fn countMedium(comptime D: type, src: []const D.T, comptime predicate: anytype) align(64) usize {
     const group = 4 * D.N;
-    if (src.len <= 2 * group) {
+    const pair_bytes = 2 * D.N;
+    if (src.len <= 2 * group + pair_bytes) {
         var misses: usize = 0;
         inline for (0..4) |i| {
             const mask = predicate(D, D.load(src[i * D.N ..]));
             misses += @popCount(@as(u32, @bitCast(!mask.lanes)));
         }
-        const rest = src.len - group;
-        if (rest == 1) return group - misses + @intFromBool(predicate(D, D.splat(src[group])).lanes[0]);
-        if (rest > 2 * D.N) {
-            inline for (0..2) |i| {
-                const mask = predicate(D, D.load(src[group + i * D.N ..]));
-                misses += @popCount(@as(u32, @bitCast(!mask.lanes)));
+        if (src.len == group + 1) return group - misses + @intFromBool(predicate(D, D.splat(src[group])).lanes[0]);
+        // Count whole pairs only when at least one byte follows them.
+        inline for (0..2) |pair| {
+            const start = group + pair * pair_bytes;
+            if (src.len > start + pair_bytes) {
+                inline for (0..2) |i| {
+                    const mask = predicate(D, D.load(src[start + i * D.N ..]));
+                    misses += @popCount(@as(u32, @bitCast(!mask.lanes)));
+                }
             }
         }
+        const rest = (src.len - 1) % pair_bytes + 1;
+        if (rest == 1) return src.len - 1 - misses + @intFromBool(predicate(D, D.splat(src[src.len - 1])).lanes[0]);
         const lo: u32 = @bitCast(!predicate(D, D.load(src[src.len - 2 * D.N ..])).lanes);
         const hi: u32 = @bitCast(!predicate(D, D.load(src[src.len - D.N ..])).lanes);
         const last = @as(u64, hi) << 32 | lo;

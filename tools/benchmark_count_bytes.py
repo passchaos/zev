@@ -40,6 +40,20 @@ GROUP_BOUNDARIES = (
 CASES = (*CORPORA, *CORPUS_SUBSETS, *map(str, sorted({*LENGTHS, *range(32), *GROUP_BOUNDARIES})))
 
 
+def case_name(value):
+    if value in CASES:
+        return value
+    # readFileAlloc rejects a bank that reaches its 8 MiB limit, including both u64 fields.
+    max_length = (8 << 20) - 1 - len(MAGIC) - 2 * struct.calcsize("<Q")
+    if value.isascii() and value.isdecimal():
+        digits = value.lstrip("0") or "0"
+        if len(digits) <= len(str(max_length)) and int(digits) <= max_length:
+            return digits
+    raise argparse.ArgumentTypeError(
+        f"expected a corpus name or a byte length between 0 and {max_length}"
+    )
+
+
 def run(*argv):
     return subprocess.check_output(argv, cwd=REPO, text=True, timeout=120)
 
@@ -246,7 +260,8 @@ def main():
     parser.add_argument("--rounds", type=int, default=10)
     parser.add_argument("--processes", type=int, default=3)
     inputs = parser.add_mutually_exclusive_group()
-    inputs.add_argument("--case", action="append", choices=CASES)
+    inputs.add_argument("--case", action="append", type=case_name, metavar="NAME_OR_BYTES",
+                        help="frozen corpus name or synthetic byte length (repeatable)")
     inputs.add_argument("--bank", type=Path, help="measure a supplied zev.lines/1 bank in its original row order")
     layout = parser.add_mutually_exclusive_group()
     layout.add_argument("--input-offset", type=int, metavar="0..63", help="address of the first row modulo 64")
