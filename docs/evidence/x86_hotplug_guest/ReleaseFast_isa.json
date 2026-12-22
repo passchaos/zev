@@ -1,0 +1,244 @@
+{
+  "schema": "zev.audit/2",
+  "status": "passed",
+  "build_id": "6d928589d934b423b9ad560349105508200703ca1a641b552021ed2c2da48c13",
+  "build_ids": [
+    "33a12de89f13e58171fe66ccf6252db31d60516d5eed9d31d2fca41fb88cd93f",
+    "59d49181558b3d925e243773facd31dbe7c6cfaebfb5a7f022b9c40a39c80d03"
+  ],
+  "artifact_sha256": "521d14b2e52f6ee452d9938d59cad17a4647add24f612acd77e56210720d2bc9",
+  "configuration": {
+    "schema": "zev.audit/2",
+    "zig": "/Users/bytedance/Temp/zig-aarch64-macos-0.16.0/zig",
+    "arch": "x86_64",
+    "os": "linux",
+    "baseline_features": [
+      "64bit",
+      "cmov",
+      "cx8",
+      "fxsr",
+      "idivq_to_divl",
+      "macrofusion",
+      "mmx",
+      "nopl",
+      "slow_3ops_lea",
+      "slow_incdec",
+      "sse",
+      "sse2",
+      "vzeroupper",
+      "x87"
+    ],
+    "baseline_llvm_features": [
+      "64bit",
+      "cmov",
+      "cx8",
+      "fxsr",
+      "idivq-to-divl",
+      "macrofusion",
+      "mmx",
+      "nopl",
+      "slow-3ops-lea",
+      "slow-incdec",
+      "sse",
+      "sse2",
+      "vzeroupper",
+      "x87"
+    ],
+    "groups": [
+      {
+        "identity_symbol": "zev_build_id_b7744e8933da3da6c58af796",
+        "components": [
+          {
+            "profile": "x86_v2",
+            "features": [
+              "64bit",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "false_deps_popcnt",
+              "fast_15bytenop",
+              "fast_scalar_fsqrt",
+              "fast_shld_rotate",
+              "fxsr",
+              "idivq_to_divl",
+              "macrofusion",
+              "mmx",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow_3ops_lea",
+              "slow_unaligned_mem_32",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4_1",
+              "sse4_2",
+              "ssse3",
+              "vzeroupper",
+              "x87"
+            ],
+            "llvm_features": [
+              "64bit",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "false-deps-popcnt",
+              "fast-15bytenop",
+              "fast-scalar-fsqrt",
+              "fast-shld-rotate",
+              "fxsr",
+              "idivq-to-divl",
+              "macrofusion",
+              "mmx",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow-3ops-lea",
+              "slow-unaligned-mem-32",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4.1",
+              "sse4.2",
+              "ssse3",
+              "vzeroupper",
+              "x87"
+            ],
+            "symbols": [
+              "zev_abi1_b7744e8933da3da6c58af796_3c422c0d0da4a73b_778efef64046d169"
+            ]
+          }
+        ]
+      },
+      {
+        "identity_symbol": "zev_build_id_21a9bef2db4f4c84d9cd3f12",
+        "components": [
+          {
+            "profile": "x86_v2",
+            "features": [
+              "64bit",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "false_deps_popcnt",
+              "fast_15bytenop",
+              "fast_scalar_fsqrt",
+              "fast_shld_rotate",
+              "fxsr",
+              "idivq_to_divl",
+              "macrofusion",
+              "mmx",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow_3ops_lea",
+              "slow_unaligned_mem_32",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4_1",
+              "sse4_2",
+              "ssse3",
+              "vzeroupper",
+              "x87"
+            ],
+            "llvm_features": [
+              "64bit",
+              "cmov",
+              "crc32",
+              "cx16",
+              "cx8",
+              "false-deps-popcnt",
+              "fast-15bytenop",
+              "fast-scalar-fsqrt",
+              "fast-shld-rotate",
+              "fxsr",
+              "idivq-to-divl",
+              "macrofusion",
+              "mmx",
+              "nopl",
+              "popcnt",
+              "sahf",
+              "slow-3ops-lea",
+              "slow-unaligned-mem-32",
+              "sse",
+              "sse2",
+              "sse3",
+              "sse4.1",
+              "sse4.2",
+              "ssse3",
+              "vzeroupper",
+              "x87"
+            ],
+            "symbols": [
+              "zev_abi1_21a9bef2db4f4c84d9cd3f12_3c422c0d0da4a73b_778efef64046d169"
+            ]
+          }
+        ]
+      }
+    ],
+    "optimize": "ReleaseFast",
+    "pic": null,
+    "strip": false,
+    "lto": "none",
+    "link_gc_sections": null
+  },
+  "objects": [
+    {
+      "group": 0,
+      "profile": "base",
+      "sha256": "96e4922113d7e0e07b5f25d87c3cc453a54b1207c1558eca5550bcf1425e5bd6",
+      "instructions": 64
+    },
+    {
+      "group": 1,
+      "profile": "base",
+      "sha256": "76c3e3b51458cfb0cc3a667e5bca89e4c0c19c8a7a0acc314d9faddcd5a2fa39",
+      "instructions": 64
+    },
+    {
+      "group": 0,
+      "profile": "x86_v2",
+      "sha256": "a6dbf9686a668aba2e30094ae40ae430535d6bcc6544199bef37990083a244a4",
+      "instructions": 74
+    },
+    {
+      "group": 1,
+      "profile": "x86_v2",
+      "sha256": "844694b2ecf8ce8df66c4577e488dd01a6444a28cd9c28ad9a9ed1983ea219a6",
+      "instructions": 74
+    }
+  ],
+  "linked": [
+    {
+      "profile": "base",
+      "functions": 352,
+      "instructions": 103135
+    },
+    {
+      "group": 0,
+      "profile": "x86_v2",
+      "functions": 104,
+      "instructions": 53764
+    },
+    {
+      "group": 1,
+      "profile": "x86_v2",
+      "functions": 104,
+      "instructions": 53764
+    }
+  ],
+  "probe_guard": {
+    "xgetbv": 1,
+    "guarded_edges": 1
+  },
+  "low_report": {
+    "profile": "x86_v2",
+    "feature": "popcnt",
+    "rejected": true
+  },
+  "symbol_companion": null
+}

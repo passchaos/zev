@@ -6,7 +6,7 @@ Linux x86 的 process Host 覆盖全部在线 CPU，即使当前线程只允许�
 
 同一程序用真实 `/proc/cpuinfo` 以及首次 sysfs 在线集合，仅替换第二次打开的在线文件内容，确定性构造读取期间在线范围变化。失败快照只能绑定基线路径，强制 `x86_v2` 返回 `UnavailableProfile`。检查同时要求 `online_after/scope_changed`、无额外 ISA 或向量状态事实，并观测一次基线调用和零次额外入口调用。
 
-两种现象分别记录。绑核使用实际系统调用。在线集合变化由文件内容注入，尚没有物理热插拔和异构 ISA 机器上的执行证据。应用在执行域变化后重新探测并替换现有快照和 Plan，调用路径只使用解析时已验证的状态。
+本页的绑核使用实际系统调用，在线集合变化由文件内容注入。独立 Linux guest 使用内核 CPU 上下线接口验证实际集合改变，见 [x86_hotplug_guest.md](x86_hotplug_guest.md)。应用在执行域变化后重新探测并替换现有快照和 Plan，调用路径只使用解析时已验证的状态。
 
 Linux x86 CI 的 ReleaseSafe 和 ReleaseFast 都会生成运行报告。线程迁移的同版本矩阵增加 Linux AArch64 两个优化等级，运行同一个真实 probe I/O 迁移用例。构建产物的报告包括生成组的 build ID 和最终验证程序的 SHA-256。
 
