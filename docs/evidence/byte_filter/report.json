@@ -1,0 +1,220 @@
+{
+  "artifact_sha256": "b252b45db550ccdceaf9e502e43ef6c06ceee1e6f723d50c7b77c4d67e99e4a6",
+  "artifact_text_bytes": 250648,
+  "compilation_seconds": 5.420284208841622,
+  "raw_sha256": "edcec6fa005f0c2267e4bedd82b01c20857afb0cb55851097ad10d3b60aa496b",
+  "archive_sha256": "345f80ff50089ed5df6712d8c375093c51066df89f7f5a3ad791e8b78f8bbcb0",
+  "source_sha256": {
+    "src/ops/compact_neon.zig": "8b9ef0bd4fb405d1842245cafca2b66c6fccb1cdc9f7127a583aca0cbc924307",
+    "src/block.zig": "9ae4640fd4e430fcf3416267767f8499274b4ce7c53557ef55dc0a12baf8cea1",
+    "src/algorithms.zig": "ffc8d014c616c6eca464e9d791e991adbfc76df9ee6d2465c3c66cbeeb45abb4",
+    "tools/benchmark_byte_filter.py": "67cfe022078530aeac6cfa4d8ea0747ef502c233c54fe492562c583880042426",
+    "bench/byte_filter/main.zig": "36edf880dd5185ff6d67f5dd612e21e7cd24ca80bddec40fe4b1b967cdee1d68",
+    "bench/byte_filter/highway.cc": "8322b419b42bd27589f6bf7cd1f9a9bc09d1d78fe74362a5b527db74b27abe24"
+  },
+  "host": "macOS-26.6.2-arm64-arm-64bit",
+  "cpu": "Apple M5 Pro",
+  "zig": "0.16.0",
+  "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "vort": "e3146d052d12469dee4a54a6524ccc883a14225b",
+  "highway": "63b07a61fa8db942df81ef573bff4400c5442986",
+  "vort_inputs": {
+    "src/lzfse/testdata/apple-zero-100k-v1.lzfse.hex": "6c9a0bd4bf4f911fe23ca27b5ec551b4ed0e7a10241588cf9a2c6e0b9ea609cf",
+    "src/lzfse/testdata/apple-zero-100k-v2.lzfse.hex": "7d927563f6bdccc40f266929310eec54e32460c69b78ea631d4f9d9680a0541d"
+  },
+  "samples": 5440,
+  "cases": {
+    "prefix_15": {
+      "median_ns": {
+        "scalar": 6.929585,
+        "portable": 9.376455,
+        "neon": 6.018545,
+        "highway": 6.75125
+      },
+      "speedup": {
+        "scalar": 1.1585191785142905,
+        "portable": 1.5586522387652204,
+        "highway": 1.1409000252051402
+      }
+    },
+    "prefix_31": {
+      "median_ns": {
+        "scalar": 12.748832224685883,
+        "portable": 13.553518107908353,
+        "neon": 6.298654841093866,
+        "highway": 7.043614190687361
+      },
+      "speedup": {
+        "scalar": 2.037006801359623,
+        "portable": 2.1519112039089303,
+        "highway": 1.1119041484971075
+      }
+    },
+    "lzfse_v1": {
+      "median_ns": {
+        "scalar": 784.294237012987,
+        "portable": 495.12987012987014,
+        "neon": 65.45900974025975,
+        "highway": 61.36728896103896
+      },
+      "speedup": {
+        "scalar": 11.989116959458675,
+        "portable": 7.52997796908215,
+        "highway": 0.9375340597574726
+      }
+    },
+    "lzfse_v2": {
+      "median_ns": {
+        "scalar": 178.10532475131657,
+        "portable": 121.27374683050516,
+        "neon": 16.294519212014823,
+        "highway": 17.712599960990833
+      },
+      "speedup": {
+        "scalar": 11.114907294815747,
+        "portable": 7.442609705297935,
+        "highway": 1.0859643360842335
+      }
+    },
+    "limited_v1": {
+      "median_ns": {
+        "scalar": 52.65827922077922,
+        "portable": 42.88433441558442,
+        "neon": 9.943181818181818,
+        "highway": 10.213474025974026
+      },
+      "speedup": {
+        "scalar": 5.3133673237740044,
+        "portable": 4.398855531023779,
+        "highway": 1.0504604657969558
+      }
+    },
+    "exact_v1": {
+      "median_ns": {
+        "scalar": 840.8754058441559,
+        "portable": 504.6838474025974,
+        "neon": 66.28814935064935,
+        "highway": 62.29707792207792
+      },
+      "speedup": {
+        "scalar": 11.931542573470036,
+        "portable": 7.588339033881505,
+        "highway": 0.942617029286583
+      }
+    },
+    "replay_13m": {
+      "median_ns": {
+        "scalar": 6617968.75,
+        "portable": 4138875.0,
+        "neon": 640333.5,
+        "highway": 524645.75
+      },
+      "speedup": {
+        "scalar": 10.196674010596343,
+        "portable": 6.434384955294284,
+        "highway": 0.8104890138425236
+      }
+    },
+    "half_kept": {
+      "median_ns": {
+        "scalar": 21500.4921875,
+        "portable": 7563.640625,
+        "neon": 2255.37109375,
+        "highway": 3220.86328125
+      },
+      "speedup": {
+        "scalar": 9.47426660287578,
+        "portable": 3.361752819790775,
+        "highway": 1.4188287047038655
+      }
+    },
+    "none_kept": {
+      "median_ns": {
+        "scalar": 3891.765625,
+        "portable": 2996.74609375,
+        "neon": 857.2578125,
+        "highway": 495.609375
+      },
+      "speedup": {
+        "scalar": 4.545822606853992,
+        "portable": 3.473282708997483,
+        "highway": 0.578374750134844
+      }
+    },
+    "all_kept": {
+      "median_ns": {
+        "scalar": 6470.05078125,
+        "portable": 4740.7265625,
+        "neon": 494.7890625,
+        "highway": 495.44140625
+      },
+      "speedup": {
+        "scalar": 13.082751022337558,
+        "portable": 9.582972879986357,
+        "highway": 1.0013113821652027
+      }
+    }
+  },
+  "automatic_candidate_rejected": {
+    "artifact_sha256": "b5d2620a5ef8ba2631675999785ac2dfa26bd72d58841179cf31877417026ec8",
+    "case": "prefix_15",
+    "baseline": "116a3ae",
+    "process_intervals": [
+      {
+        "median_speedup": 0.887216132225388,
+        "ci95": [
+          0.8838388865222534,
+          0.9961748549323017
+        ],
+        "pairs": 16,
+        "bootstrap_resamples": 2000
+      },
+      {
+        "median_speedup": 0.8607263347518586,
+        "ci95": [
+          0.8560184476757362,
+          0.929597485923792
+        ],
+        "pairs": 16,
+        "bootstrap_resamples": 2000
+      },
+      {
+        "median_speedup": 0.8701535327205765,
+        "ci95": [
+          0.855700843708599,
+          0.8835896671634378
+        ],
+        "pairs": 16,
+        "bootstrap_resamples": 2000
+      },
+      {
+        "median_speedup": 0.881938967390967,
+        "ci95": [
+          0.8633753344684992,
+          0.8926009315056399
+        ],
+        "pairs": 16,
+        "bootstrap_resamples": 2000
+      },
+      {
+        "median_speedup": 0.9379379401805941,
+        "ci95": [
+          0.8873317027385487,
+          1.027202205285454
+        ],
+        "pairs": 16,
+        "bootstrap_resamples": 2000
+      }
+    ],
+    "archive_sha256": "ec21c8842384a1b49977585b69575fe26fbac2125a0a2a2ec5b620729ffe85c7",
+    "raw_sha256": "a48034f73aead663eb4242563bbca800ceac3867f75ddf05413945beec9d3946",
+    "source_sha256": {
+      "src/ops/compact_neon.zig": "016a73812fdac36efa858b7412f798fa5014ec8e010ef53a3a183fa7de247462",
+      "src/block.zig": "622e497de323719052490f0731863a4be8696ffc9ff10cf602e05a2cd813e504",
+      "src/algorithms.zig": "3996e629f62986fb444a934ab4fb8b207f1ef78d82afd5a618c2e3ed61532613",
+      "bench/byte_filter/main.zig": "579491eadc37d9190969be7c6b9ab3ee548aee63ef477d6c0971903969cc00e6",
+      "bench/byte_filter/highway.cc": "8322b419b42bd27589f6bf7cd1f9a9bc09d1d78fe74362a5b527db74b27abe24"
+    }
+  },
+  "release_archive_sha256": "27201caeb2b6312df6ebea72e7f2acdc491ff941a4fb2333719f6a8da6bf7eea"
+}

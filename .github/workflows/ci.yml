@@ -181,6 +181,11 @@ jobs:
           zig build-exe -fllvm -rdynamic -OReleaseFast -target aarch64-linux-musl -mcpu=baseline --dep zev -Mroot=tests/lookup_codegen.zig -OReleaseFast -target aarch64-linux-musl -mcpu=baseline -Mzev=src/root.zig -femit-bin=zig-out/zev-lookup-codegen
           python tools/report_ci.py -- python tools/check_lookup_codegen.py --artifact zig-out/zev-lookup-codegen --objdump llvm-objdump --os linux
           python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/zev-lookup-codegen
+      - name: NEON byte compaction at the destination page boundary
+        if: runner.os == 'Linux'
+        run: |
+          zig test -fllvm -lc -OReleaseSafe -target aarch64-linux-musl -mcpu=baseline --test-no-exec --test-filter compressStore --dep zev -Mroot=tests/guard_pages.zig -OReleaseSafe -target aarch64-linux-musl -mcpu=baseline -Mzev=src/root.zig -femit-bin=zig-out/zev-neon-compress-test
+          python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/zev-neon-compress-test
       - name: Linux x86 Debug strict-baseline direct consumption
         if: runner.os == 'Linux'
         run: |

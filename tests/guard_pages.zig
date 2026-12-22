@@ -54,3 +54,42 @@ test "SIMD tails never read or write a neighboring protected page" {
     D.scatter(output_mapping[0..0], invalid, D.Mask.splat(false), D.splat(1));
     try std.testing.expectEqual(@as(usize, 0), D.compressStore(output_mapping[0..0], D.Mask.splat(false), D.splat(1)));
 }
+
+test "compressStore preserves all 16-lane masks at an exact destination boundary" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const use_neon = comptime builtin.cpu.arch == .aarch64 and builtin.zig_backend == .stage2_llvm and
+        std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(mapping.ptr, page, .{ .READ = true, .WRITE = true }));
+    const bytes = mapping[0..page];
+    inline for (.{ u8, i8 }) |T| {
+        const D = z.Block(T, .{ .fixed = 16 });
+        const input: [16]u8 = .{ 153, 1, 250, 32, 0, 255, 9, 200, 77, 8, 131, 4, 20, 35, 65, 127 };
+        for (0..65_536) |bits| {
+            const count: usize = @popCount(bits);
+            const start = page - count;
+            bytes[start - 1] = 84;
+            @memset(bytes[start..], 0xa5);
+            const dst = std.mem.bytesAsSlice(T, bytes[start..]);
+            const mask = D.Mask.fromBits(bits);
+            const value: D.V = @bitCast(input);
+            const written = if (use_neon)
+                D.compressStoreNeon(dst, mask, value)
+            else
+                D.compressStore(dst, mask, value);
+            try std.testing.expectEqual(count, written);
+            try std.testing.expectEqual(@as(u8, 84), bytes[start - 1]);
+            var expected: [16]u8 = @splat(0);
+            var i: usize = 0;
+            for (input, 0..) |byte, lane| {
+                if ((bits >> @intCast(lane)) & 1 == 0) continue;
+                expected[i] = byte;
+                i += 1;
+            }
+            try std.testing.expectEqualSlices(u8, expected[0..count], bytes[start..]);
+            try std.testing.expectEqual(expected, @as([16]u8, @bitCast(D.compress(mask, value))));
+        }
+    }
+}
