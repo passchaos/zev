@@ -1,10 +1,43 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const z = @import("zev");
 const imx = @import("imx_rgb8");
 
 const D = z.Block(u8, .{ .fixed = 16 });
 const Palette = [3][64]u8;
-const Mode = enum { imx, per_lane, tbl1, tbl2_tbl4 };
+const x86 = builtin.cpu.arch == .x86_64;
+const Mode = if (x86)
+    enum { imx, highway, highway_gather, zev_before, zev_avx2 }
+else
+    enum { imx, per_lane, tbl1, tbl2_tbl4 };
+
+extern fn zev_palette_highway([*]const u8, usize, *const Palette, usize, [*]u8) void;
+extern fn zev_palette_highway_gather([*]const u8, usize, *const imx.RgbWordLookup, [*]u8) void;
+
+inline fn expandAvx2(comptime zev: type, comptime lanes: usize, indices: []const u8, table: *const Palette, out: []u8) void {
+    const W = zev.Block(u8, .{ .fixed = 32 });
+    const low = [3]W.V{ W.load(&table[0]), W.load(&table[1]), W.load(&table[2]) };
+    const high = if (lanes == 32) undefined else [3]W.V{ W.load(table[0][32..]), W.load(table[1][32..]), W.load(table[2][32..]) };
+    var chunks = W.chunks(indices.len);
+    while (chunks.full()) |chunk| {
+        const index = chunk.load(indices);
+        var rgb: [3]W.V = undefined;
+        inline for (&rgb, low, 0..) |*channel, a, i| {
+            channel.* = if (lanes == 32) W.tableLookup(a, index) else W.tableLookup2(a, high[i], index);
+        }
+        chunk.storeInterleaved(3, out, rgb);
+    }
+    if (chunks.tail()) |tail| expandTail(indices, table, out, tail.offset, lanes);
+}
+
+inline fn expandTail(indices: []const u8, table: *const Palette, out: []u8, start: usize, limit: usize) void {
+    for (indices[start..], start..) |index, i| {
+        out[i * 3 ..][0..3].* = if (index < limit)
+            .{ table[0][index], table[1][index], table[2][index] }
+        else
+            .{ 0, 0, 0 };
+    }
+}
 
 inline fn lookup(comptime lanes: usize, comptime mode: Mode, table: *const [64]u8, indices: D.V) D.V {
     if (mode == .per_lane) {
@@ -36,6 +69,13 @@ inline fn lookup(comptime lanes: usize, comptime mode: Mode, table: *const [64]u
 
 noinline fn expand(comptime mode: Mode, indices: []const u8, table: *const Palette, words: *const imx.RgbWordLookup, palette_len: usize, out: []u8) void {
     if (mode == .imx) return imx.expandRgbWords(indices, words, out);
+    if (x86) {
+        if (mode == .highway) return zev_palette_highway(indices.ptr, indices.len, table, palette_len, out.ptr);
+        if (mode == .highway_gather) return zev_palette_highway_gather(indices.ptr, indices.len, words, out.ptr);
+        const zev = if (mode == .zev_before) @import("zev_before") else z;
+        if (palette_len <= 32) return expandAvx2(zev, 32, indices, table, out);
+        return expandAvx2(zev, 64, indices, table, out);
+    }
     if (palette_len <= 16) return expandWidth(16, mode, indices, table, out);
     if (palette_len <= 32) return expandWidth(32, mode, indices, table, out);
     return expandWidth(64, mode, indices, table, out);
@@ -51,18 +91,11 @@ inline fn expandWidth(comptime lanes: usize, comptime mode: Mode, indices: []con
             lookup(lanes, mode, &table[2], index),
         });
     }
-    if (chunks.tail()) |tail| {
-        for (indices[tail.offset..], tail.offset..) |index, i| {
-            out[i * 3 ..][0..3].* = if (index < lanes)
-                .{ table[0][index], table[1][index], table[2][index] }
-            else
-                .{ 0, 0, 0 };
-        }
-    }
+    if (chunks.tail()) |tail| expandTail(indices, table, out, tail.offset, lanes);
 }
 
 noinline fn prepare(comptime mode: Mode, palette: []const u8, table: *Palette, words: *imx.RgbWordLookup) !void {
-    if (mode == .imx) {
+    if (mode == .imx or (x86 and mode == .highway_gather)) {
         try imx.fillRgbWordLookup(palette, words);
     } else {
         table.* = @splat(@splat(0));
@@ -119,6 +152,7 @@ pub fn main(init: std.process.Init) !void {
     inline for (.{ false, true }) |prep| {
         for (0..rounds) |round| for (0..modes.len) |position| {
             const mode = modes[(round / 2 + if (round % 2 == 0) position else modes.len - 1 - position) % modes.len];
+            for (out, expected) |*byte, value| byte.* = ~value;
             const elapsed = switch (mode) {
                 inline else => |which| try measure(which, prep, palette, indices, out, iterations),
             };

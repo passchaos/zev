@@ -26,9 +26,13 @@ inline fn shuffle32(comptime table_len: usize, table: @Vector(table_len, u8), in
     const shuffle = @extern(*const fn (Bytes32, Bytes32) callconv(.c) Bytes32, .{
         .name = "llvm.x86.avx2.pshuf.b",
     });
+    // VPSHUFB zeros a lane when its index has bit 7 set. The saturating
+    // bias sets that bit exactly for invalid indices and keeps the low
+    // four lookup bits unchanged for valid ones.
+    const shuffle_indices = indices +| @as(Bytes32, @splat(128 - table_len));
     var candidates: [table_len / 16]Bytes32 = undefined;
     inline for (&candidates, 0..) |*block, i| {
-        block.* = shuffle(broadcast16(i * 16, table), indices);
+        block.* = shuffle(broadcast16(i * 16, table), shuffle_indices);
     }
     const levels = comptime std.math.log2_int(usize, table_len / 16);
     inline for (0..levels) |level| {
@@ -36,9 +40,7 @@ inline fn shuffle32(comptime table_len: usize, table: @Vector(table_len, u8), in
             candidates[i] = selectHalf(candidates[i * 2], candidates[i * 2 + 1], indices, 4 + level);
         }
     }
-    // VPSHUFB already zeros all indices with bit 7 set.
-    if (table_len == 128) return candidates[0];
-    return @select(u8, indices < @as(Bytes32, @splat(table_len)), candidates[0], @as(Bytes32, @splat(0)));
+    return candidates[0];
 }
 
 pub inline fn avx2(comptime n: usize, comptime table_len: usize, table: @Vector(table_len, u8), indices: @Vector(n, u8)) @Vector(n, u8) {
