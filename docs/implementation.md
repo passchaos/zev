@@ -60,7 +60,7 @@ RVV 已新增按 VSETVLI 实际 lane 推进的字节原语、VLENB 读取和独�
 
 RVV 已新增 Linux `.scope = .thread` 的 riscv_v Profile、真实 ThreadHost 的独立 ISA/current permission 与 control seal，并将完整 guest 改为生成式普通方法。RISC-V 最终 transfer/CSR/ISA 与对象身份检查接入，两优化等级各 20/20 步、31/31 dispatch、实际 baseline 低报拒绝通过；现有线程/process 行为及热路径为 68/68 步回归通过。0648229 的两个 full guest 任务已成功，八份新生成 Plan 的实际报告覆盖多 VLEN、无 V 与许可转换共 131,328 输入，未复用旧 raw ABI 成功作为证明，见 [rvv_runtime.md](evidence/rvv_runtime.md)。完整 native 矩阵尚未完成，默认 planned 保留基线。
 
-Linux 线程冷绑定已修正原版 Zig 0.16 的缓存 TID 在 fork 后被继承的问题，增加 runtime/direct 四种真实进程生命周期和完整 RVV guest 的 fork 检查；release-gate 已纳入当前目标的线程行为/Host 负例/fork 与最终线程 ISA。原始报告及本批目标执行状态见 [thread_fork.md](evidence/thread_fork.md)。迁移 I/O、亲和性与解析后拓扑保证仍继续推进。
+Linux 线程冷绑定已修正原版 Zig 0.16 的缓存 TID 在 fork 后被继承的问题；16e2e36 的两个 Linux native 线程和两个 RVV guest 任务均成功，原始报告及公开报告的保留范围见 [thread_fork.md](evidence/thread_fork.md)。release-gate 已纳入线程行为/Host 负例/fork 与最终线程 ISA，完整公开报告修正待新 CI。其他 OS 的 direct 构建已解除线程测试误阻断，FreeBSD 内核 18/18 编译/链接通过，但两个默认消费程序的最终 baseline 因标准库 TZCNT/BMI 被拒绝，见 [direct_other_os.md](evidence/direct_other_os.md)。迁移 I/O、亲和性与解析后拓扑保证仍继续推进。
 
 ## 实现与证据
 
@@ -87,7 +87,7 @@ Linux 线程冷绑定已修正原版 Zig 0.16 的缓存 TID 在 fork 后被继�
 | §5 x86 CPUID、XSAVE 守卫、XCR0 | 实际 x86 二进制守卫审计通过；完整 processor/flags 与稳定在线集合核对的 18 项 dispatch、最终 ISA 审计及 ab31760 原生四档/qemu64 实际执行通过 | 更多优化矩阵与计划创建后的拓扑变化验证 |
 | §5 AArch64 Linux/macOS 与真实 OS 基线 | macOS sysctl 真实命中与回退通过；Linux HWCAP/HWCAP2 与原生 auxv、PMULL/CRC 的 4,112 组 QEMU 实际执行及对象/最终 ISA 审计通过 | Linux 硬件吞吐与更多部署环境验证 |
 | §5 固定宽度 SVE/RVV、Wasm 模块分别交付 | Wasm 双模块与 Linux SVE 多 VL/无 SVE 实际执行通过；RVV thread-only riscv_v、真实 ThreadHost/生成 Plan 与最终 ISA 已接入，本地两优化等级检查及 0648229 full guest 131,328 输入通过，见 rvv_runtime.md | 硬件收益与更多发布配置未测；SVE2/其他宿主属于后续扩展 |
-| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread、快照 seal、在线集合、SVE 当前 lane、线程零入口与 RVV control 已验证；新增 Linux 冷绑定真实 gettid 与 runtime/direct fork 生命周期，见 thread_fork.md | 新 fork 的 Linux native/RVV guest、同版本线程矩阵、迁移 I/O、亲和性及解析后拓扑保证仍需验证；调用方改变许可或依赖的 VL 后须重新解析，自动监控与固定 VL 专用计划不属于当前保证 |
+| §5 作用域、亲和性、线程向量状态、失败解释 | process/thread、快照 seal、在线集合、SVE 当前 lane、线程零入口与 RVV control 已验证；真实 gettid/fork 生命周期已在本机和 16e2e36 Linux native/RVV guest 任务通过，见 thread_fork.md | 完整公开 fork 报告、同版本线程矩阵、迁移 I/O、亲和性及解析后拓扑保证仍需验证；调用方改变许可或依赖的 VL 后须重新解析，自动监控与固定 VL 专用计划不属于当前保证 |
 | §6 逐入口策略、requires_len/prefer_from、deny/require | 纯选择器边界与生成专用入口 127/128、511/512 等测试通过 | 扩展策略与档位矩阵 |
 | §6 纯选择器与真实可执行计划严格分离 | 选择器仅返回 ID；真实 Host 独立类型、seal 检查与受控绑定通过 | 完整 API 与调用路径审查 |
 | §6 Plan 可复制、只读共享、固定大小、无热点分配/锁 | 可复制计划、固定数组、四线程共享及 ARM/x86 LLVM/自托管最终 CFG/ISA 通过；Linux/Mac 原生及 ARM QEMU 热路径实际 CI 通过，见 hotpath.md | 新诊断冷数据布局 CI 与更多配置 |

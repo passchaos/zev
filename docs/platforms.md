@@ -11,6 +11,7 @@
 | RISC-V 64 Linux，QEMU | Debug 核心与窄整数回归已执行；thread-only 生成 Plan 的两优化等级编译及 0648229 full guest 多 VLEN/无 V、131,328 输入和真实许可转换通过 | RVV 独立对象、最终生成 Plan guest ISA 与实际低报拒绝通过；真实 ThreadHost 分开核对硬件/当前许可并密封 control，未知许可不授权；新生成 Plan 的八份报告另行归档，未复用旧 raw ABI 证据 | 未测硬件吞吐 |
 | Wasm32 WASI，scalar / simd128 | 两个模块独立交付，三个优化等级有执行证据；32 位标准标量 ABI 实际通过 | scalar 在禁用 SIMD 的引擎中执行；SIMD 模块在禁用 SIMD 时于实例化前被拒绝 | 未作为其他 CPU 的吞吐证据 |
 | Windows native CI | 核心、intrinsics、标准标量 ABI、独立消费包、静态库和真实 Huffman 已执行 | 当前 auto 使用 direct；runtime 探测与 PE 最终 ISA 审计尚未开放 | 未完成 Windows 部署性能准入 |
+| x86-64 FreeBSD direct，ReleaseSafe | 线程测试按支持 OS 注册后，构建图和原有内核 18/18 编译/链接通过；目标执行 not_run | auto 保持 direct；两个默认消费程序的最终严格 baseline 因标准库 TZCNT/BMI 被拒绝，见 direct_other_os.md；不计为已认证发行配置 | 未测硬件吞吐 |
 | Linux AArch64 SVE 可伸缩切片内核 | ReleaseSafe/ReleaseFast 交叉编译及 QEMU 的 128/256/512-bit、原 Plan 改变线程 VL 与无 SVE 回退全部通过，共 131,328 组输入 | HWCAP_SVE、OS 状态与密封 VL 诊断已实现；对象/最终基线隔离、真实对象低报及错误目标/后端拒绝通过 | 未测硬件吞吐；默认计划保留基线 |
 | SVE2 可伸缩专用后端 | 尚未实现；现有 `Block` 保持编译期固定 lane | 专用对象与部署验证仍待实现 | 未验证 |
 

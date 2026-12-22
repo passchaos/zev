@@ -1,0 +1,46 @@
+{
+  "schema": "zev.direct-other-os/1",
+  "toolchain": "stock Zig 0.16.0",
+  "target": "x86_64-freebsd",
+  "optimize": "ReleaseSafe",
+  "before": {
+    "source_commit": "16e2e364aa2d841b25a0d4b1de2563bcd5b3f78f",
+    "status": "configuration_failed",
+    "reason": "unsupported thread-scoped test registered for FreeBSD"
+  },
+  "after": {
+    "build_graph": "passed",
+    "kernel_compile_link": "passed",
+    "compile_steps": 18,
+    "target_execution": "not_run",
+    "final_baseline_isa": "rejected",
+    "audit_steps": {
+      "succeeded": 19,
+      "total": 22,
+      "failed": 2
+    },
+    "reason": "default consumer standard-library Thread.spawn and C allocator emit TZCNT while baseline lacks BMI"
+  },
+  "source_sha256": "f8ab15d2c8d9b7e93009a4d4704747aa4510b131f94abfc4fa49e8d4afa6636a",
+  "artifacts": [
+    {
+      "index": 0,
+      "artifact_sha256": "f69131924366044d8afd53df2d4d615c77f0fe2f2db2fe93d7315e492aecb72d",
+      "bytes": 3325576,
+      "elf_osabi": 0,
+      "manifest": "FreeBSD-ReleaseSafe-0-manifest.json",
+      "isa_report": "FreeBSD-ReleaseSafe-0-isa-rejection.json",
+      "runtime_components": 0
+    },
+    {
+      "index": 1,
+      "artifact_sha256": "db48d270e3ac33367e1bae5211c6946f8807e0a19a99e65bc38e93855dae1bbb",
+      "bytes": 3325576,
+      "elf_osabi": 0,
+      "manifest": "FreeBSD-ReleaseSafe-1-manifest.json",
+      "isa_report": "FreeBSD-ReleaseSafe-1-isa-rejection.json",
+      "runtime_components": 0
+    }
+  ],
+  "scope": "other-OS direct build availability and preserved negative strict-baseline evidence; no runtime or hardware performance certificate"
+}

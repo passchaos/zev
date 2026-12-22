@@ -79,11 +79,14 @@
     "build.zig": "58f8301d7fff8295d51c1f74ee811df97f716172770c6b329f4b969c0fea3672",
     ".github/workflows/ci.yml": "3730c92f866c3886c93e14841179a9c7bf705c5038677e21a5047b2f2afe4a58"
   },
-  "linux_fork_execution": "pending_ci",
-  "rvv_fork_execution": "pending_ci",
+  "linux_fork_execution": "passed_ci_step",
+  "rvv_fork_execution": "passed_ci_step",
   "migration_io": "not_run",
   "affinity_topology_change": "not_verified",
   "hardware_performance": "not_measured",
   "full_release_gate": "not_rerun",
-  "scope": "cold inherited Host rejection and stale Plan rejection after child reinitialization; no automatic hot fork detection"
+  "scope": "cold inherited Host rejection and stale Plan rejection after child reinitialization; no automatic hot fork detection",
+  "source_commit": "16e2e364aa2d841b25a0d4b1de2563bcd5b3f78f",
+  "ci_evidence": "ci.json",
+  "public_ci_reports": "partial_pending_reporting_fix"
 }

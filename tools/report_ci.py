@@ -7,7 +7,14 @@ import sys
 def notice_messages(output):
     messages = []
     scalar = {}
+    rvv = {}
     for line in output.splitlines():
+        if (line.startswith(("rvv guest status=passed ", "thread_plan fork "))
+                and re.search(r"\bcpu=rv64(?:,|\b)", line)):
+            identity = re.search(r"\b(?:build_id|id)=([0-9a-f]{64})\b", line)
+            if identity:
+                rvv.setdefault(identity[1], []).append(line)
+                continue
         report = re.search(r"\bscalar_abi type=(\w+) mode=(\w+) selected=(\w+) backend=(\w+) cases=(\d+) id=([0-9a-f]{64})\b", line)
         if report:
             kind, mode, profile, backend, cases, identity = report.groups()
@@ -23,6 +30,9 @@ def notice_messages(output):
         backends = ",".join(dict.fromkeys(value[1] for value in types.values()))
         cases = sum(value[2] for value in types.values())
         messages.append(f"scalar_abi mode={group['mode']} types={len(types)} cases={cases} profiles={profiles} backends={backends} id={identity}")
+    # Four RVV configurations each produce child, parent and kernel reports.
+    # One notice per generated Plan preserves all twelve within the step limit.
+    messages.extend("\n".join(dict.fromkeys(lines)) for lines in rvv.values())
     return messages
 
 

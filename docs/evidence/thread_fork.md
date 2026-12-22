@@ -19,7 +19,9 @@
 
 完整 RVV guest 同样执行正向 fork 生命周期。报告必须明确显示 `cached_std=stale`、旧 Host/Plan 拒绝、新 Plan 正确执行和父 Plan 有效，并与本次 guest 的 build_id 一致。它覆盖真实 Linux 内核及 VLEN/许可，但不提供硬件吞吐或任意多线程 fork 的系统调用安全保证。
 
-本机行为与最终 ISA 的原始报告位于 [thread_fork/](thread_fork/)。检查状态由 [validation.json](thread_fork/validation.json) 分别记录；Linux native 和完整 RVV guest 的新 fork 执行待本批 CI，不能复用 0648229 的旧 guest 报告作为本批证明。
+本机行为与最终 ISA 的原始报告位于 [thread_fork/](thread_fork/)。[16e2e36 CI](https://github.com/passchaos/zev/actions/runs/50987509031) 的 Linux native 线程与完整 RVV guest 两种优化等级共四个任务均成功；公开 RVV 报告显示 cached_std=stale 时旧 Host/Plan 拒绝并重新执行成功。检查状态与精确提交的公开步骤/报告见 [validation.json](thread_fork/validation.json) 和 [ci.json](thread_fork/ci.json)。
+
+本次公开注释没有保留全部逐配置行：RVV 每配置输出三份证据，一步共十二份，公开页面保留十份；原生构建步骤只公开成功而未展示逐个 fork 行。完整 JSON 已由 CI 上传，但尚未在本机下载。后续按 RVV build_id 合并为单份多行注释，并让 native CI 直接执行报告器，保留原有四模式验证。新完整公开报告待后续 CI，不能用旧报告补造缺失行。
 
 ## 门禁与剩余范围
 

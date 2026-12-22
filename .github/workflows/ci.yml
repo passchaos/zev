@@ -123,6 +123,7 @@ jobs:
         run: |
           zig build test-kernels-compile -Dtarget=x86_64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
           zig build test-kernels-compile -Dtarget=aarch64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
+          python tools/report_ci.py -- zig build test-kernels-compile -Dtarget=x86_64-freebsd -Dcpu=baseline -Doptimize=ReleaseSafe -j1 --summary all
       - name: Install Wasmtime
         if: runner.os == 'Linux'
         run: |
@@ -273,7 +274,7 @@ jobs:
         run: python tools/report_ci.py -- zig build test-thread-plan test-thread-plan-negative test-dispatch thread-plan-artifact -Doptimize=${{ matrix.optimize }} -j1 --summary all
       - name: Fork execution domain and stale Plan rejection
         if: runner.os != 'Windows'
-        run: python tools/report_ci.py -- zig build test-thread-fork -Doptimize=${{ matrix.optimize }} -j1 --summary all
+        run: python tools/report_ci.py -- python tools/check_thread_fork.py --artifact zig-out/bin/zev-thread-plan --output zig-out/thread-fork/execution.json
       - name: Install thread Plan ISA tools
         if: runner.os != 'Windows'
         run: python tools/report_ci.py -- python -m pip install -r tools/requirements-audit.txt
@@ -290,6 +291,7 @@ jobs:
           name: thread-plan-${{ matrix.os }}-${{ matrix.optimize }}
           path: |
             zig-out/bin/zev-thread-plan*
+            zig-out/thread-fork/
             .zig-cache/o/*/thread_fork.json
             .zig-cache/o/*/instruction_audit.json
           include-hidden-files: true
