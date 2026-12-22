@@ -1,0 +1,35 @@
+QEMU x86-64 user-mode 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+Zig 0.16.0 LLVM ReleaseSafe, x86_64-linux-musl x86_64_v3
+Test: expandLoad reads only its dense prefix at protected pages
+
+Pre-fix expand_x86.zig SHA-256
+4f7ddc5f1560e6ea10aa2502d891dbe9658a0b3251f7d43c5b2ce65ceab93115
+
+Before the explicit XMM operand for the final 16 bytes, the tested source
+used std.simd.join(first, last). In the 32-lane test mask 0xc33ca55a
+selects 16 bytes. Both head and tail occupy the last 16 accessible bytes.
+The native test passed on the i9-13900K. QEMU reported an access at the
+first inaccessible byte while executing the following guest instruction.
+
+0x109b6b0: c4 a3 7d 38 44 30 f0 01   vinserti128 ymm0, ymm0, xmmword ptr [rax+r14-16], 1
+
+This instruction takes an m128 operand. The QEMU TCG operations for this
+instruction contain two 128-bit loads spaced 16 bytes apart.
+
+ add_i64 loc2,r14,rax
+ add_i64 loc2,loc2,$0xfffffffffffffff0
+ qemu_ld_a64_i128 loc18,loc19,loc2,noat+un+leo,1
+ add_i64 loc3,loc2,$0x10
+ qemu_ld_a64_i128 loc20,loc21,loc3,noat+un+leo,1
+ st_i64 loc18,env,$0xb50
+ st_i64 loc19,env,$0xb58
+ st_i64 loc20,env,$0xb60
+ st_i64 loc21,env,$0xb68
+ ld_vec v128,e8,tmp23,env,$0xb50
+ mov_vec v128,e8,tmp24,tmp23
+ st_vec v128,e8,tmp24,env,$0x360
+
+With the XMM constraint the final Debug, ReleaseSafe and ReleaseFast
+protected-page tests run successfully on both native x86 and QEMU 8.2.2.
+See avx2-validation.txt for the complete commands and output. The
+existing guard case covers this input in every optimization configuration.

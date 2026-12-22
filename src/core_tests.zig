@@ -90,6 +90,27 @@ test "mask bit order Boolean operations and selection" {
     }
 }
 
+test "byte mask bitmaps and vector comparisons agree on individual lanes" {
+    inline for (.{ i8, u8 }) |T| {
+        inline for (.{ 8, 16, 32 }) |n| {
+            const D = z.Block(T, .{ .fixed = n });
+            for (0..n) |selected| {
+                const bit = @as(u64, 1) << @intCast(selected);
+                const outside = @as(u64, std.math.maxInt(u64)) << n;
+                const from_bits = D.Mask.fromBits(outside | bit);
+                var values: [n]T = @splat(0);
+                values[selected] = 1;
+                std.mem.doNotOptimizeAway(&values);
+                const from_compare = D.gt(D.load(&values), D.splat(0));
+                try equal(bit, from_compare.toBits());
+                try equal(bit, from_bits.toBits());
+                const lanes: [n]bool = from_bits.lanes;
+                for (lanes, 0..) |active, i| try equal(i == selected, active);
+            }
+        }
+    }
+}
+
 test "all widths tails exact writes and element-aligned loads" {
     inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| {
         const D = z.Block(u32, .{ .fixed = n });

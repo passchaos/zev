@@ -1,5 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const expand_x86 = @import("ops/expand_x86.zig");
 
 /// Portable operations use Zig builtins or explicit combinations. A builtin does
 /// not promise one machine instruction; that depends on the compiled target.
@@ -242,6 +243,8 @@ pub fn Of(comptime D: type) type {
 
         /// Packed low lanes are copied into selected positions, preserving bits.
         pub inline fn expand(mask: D.Mask, compacted: V, fill: T) V {
+            if (!@inComptime() and comptime expand_x86.supported(T, N))
+                return expand_x86.expand(T, N, compacted, @truncate(mask.toBits()), fill);
             const selected: [N]bool = mask.lanes;
             const values: [N]T = compacted;
             return expandSelected(selected, values, fill);
@@ -252,6 +255,8 @@ pub fn Of(comptime D: type) type {
         /// receive fill. Source and fill bit patterns are preserved.
         /// An empty mask performs no source access.
         pub inline fn expandLoad(src: []const T, mask: D.Mask, fill: T) V {
+            if (!@inComptime() and comptime expand_x86.supported(T, N))
+                return expand_x86.load(T, N, src, @truncate(mask.toBits()), fill);
             return expandSelected(mask.lanes, src, fill);
         }
 

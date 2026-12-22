@@ -102,7 +102,7 @@ pub inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u3
     })(mask);
 }
 
-inline fn shuffleBytes(comptime lanes: usize, values: @Vector(lanes, u8), indices: @Vector(lanes, u8)) @Vector(lanes, u8) {
+pub inline fn shuffleBytes(comptime lanes: usize, values: @Vector(lanes, u8), indices: @Vector(lanes, u8)) @Vector(lanes, u8) {
     if (lanes == 32) return avx2.shuffleBytes(values, indices);
     if (lanes == 16) return avx2.shuffleBytes128(values, indices);
     const low = [8]i32{ 0, 1, 2, 3, 4, 5, 6, 7 };

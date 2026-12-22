@@ -41,6 +41,45 @@ test "expandLoad matches scalar lane ranks for every element type and width" {
     }
 }
 
+fn checkByteRanks(comptime T: type, comptime n: usize, bits: u32, fill: T) !void {
+    const D = z.Block(T, .{ .fixed = n });
+    var dense: [n]T = undefined;
+    for (&dense, 0..) |*value, i| value.* = @bitCast(@as(u8, @intCast(149 + 3 * i)));
+    const mask = D.Mask.fromBits(bits);
+    var expected: [n]T = @splat(fill);
+    for (&expected, 0..) |*value, lane| {
+        const bit = @as(u32, 1) << @intCast(lane);
+        if (bits & bit != 0) value.* = dense[@popCount(bits & (bit - 1))];
+    }
+    const reg: [n]T = D.expand(mask, dense, fill);
+    const memory: [n]T = D.expandLoad(dense[0..@popCount(bits)], mask, fill);
+    try std.testing.expectEqualSlices(T, &expected, &reg);
+    try std.testing.expectEqualSlices(T, &expected, &memory);
+}
+
+test "byte expand and expandLoad preserve rank across eight-byte groups" {
+    inline for (.{ 8, 16 }) |n| {
+        for (0..(@as(usize, 1) << n)) |bits| {
+            try checkByteRanks(u8, n, @intCast(bits), 0);
+            try checkByteRanks(i8, n, @intCast(bits), -91);
+        }
+    }
+    // Cover every combination of the four group counts and vary positions within a group.
+    for (0..9 * 9 * 9 * 9) |shape| {
+        var counts = shape;
+        var bits: u32 = 0;
+        for (0..4) |group| {
+            const n = counts % 9;
+            counts /= 9;
+            const low: u8 = @truncate((@as(u16, 1) << @intCast(n)) - 1);
+            const rotated = std.math.rotl(u8, low, shape + 3 * group);
+            bits |= @as(u32, rotated) << @intCast(8 * group);
+        }
+        try checkByteRanks(u8, 32, bits, 0);
+        try checkByteRanks(i8, 32, bits, -91);
+    }
+}
+
 noinline fn verifyExpandLoad(comptime T: type, comptime n: usize) !void {
     const D = z.Block(T, .{ .fixed = n });
     const Bits = @Int(.unsigned, @bitSizeOf(T));
