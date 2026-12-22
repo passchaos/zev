@@ -167,7 +167,10 @@ def measure(args, exe, name, path, case, raw):
     iterations = 1 if args.smoke else max(1, min((16 << 20) // max(1, total_bytes), (1 << 18) // calls))
     process_count = 1 if args.smoke else args.processes
     command = [exe, path, str(rounds), str(iterations)]
-    if args.input_offset is not None:
+    input_offset = args.row_offset if args.row_offset is not None else args.input_offset
+    if args.row_offset is not None:
+        command += ["--row-offset", str(args.row_offset)]
+    elif args.input_offset is not None:
         command.append(str(args.input_offset))
     timings = {mode: [] for mode in MODES}
     processes = []
@@ -184,8 +187,15 @@ def measure(args, exe, name, path, case, raw):
         first_line_offset = metadata["first_line_offset"]
         if type(first_line_offset) is not int or not 0 <= first_line_offset < 64:
             raise ValueError(f"invalid first-line offset in {name}: {first_line_offset}")
-        if args.input_offset is not None and first_line_offset != args.input_offset:
-            raise ValueError(f"first-line offset in {name}: expected {args.input_offset}, got {first_line_offset}")
+        if input_offset is not None and first_line_offset != input_offset:
+            raise ValueError(f"first-line offset in {name}: expected {input_offset}, got {first_line_offset}")
+        if args.row_offset is not None:
+            row_offset = metadata.get("row_offset")
+            verified = metadata.get("rows_offset_verified")
+            if type(row_offset) is not int or row_offset != args.row_offset or type(verified) is not int or verified != calls:
+                raise ValueError(f"row offset verification differs in {name}: {metadata}")
+        elif "row_offset" in metadata or "rows_offset_verified" in metadata:
+            raise ValueError(f"unexpected row offset verification in {name}: {metadata}")
         first_line_offsets.append(first_line_offset)
         if len(samples) != rounds * len(MODES):
             raise ValueError(f"incomplete run in {name}")
@@ -238,11 +248,15 @@ def main():
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--case", action="append", choices=CASES)
     inputs.add_argument("--bank", type=Path, help="measure a supplied zev.lines/1 bank in its original row order")
-    parser.add_argument("--input-offset", type=int, metavar="0..63", help="address of the first row modulo 64")
+    layout = parser.add_mutually_exclusive_group()
+    layout.add_argument("--input-offset", type=int, metavar="0..63", help="address of the first row modulo 64")
+    layout.add_argument("--row-offset", type=int, metavar="0..63", help="place every row at this offset modulo 64")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.input_offset is not None and not 0 <= args.input_offset < 64:
         parser.error("--input-offset must be between 0 and 63")
+    if args.row_offset is not None and not 0 <= args.row_offset < 64:
+        parser.error("--row-offset must be between 0 and 63")
     if args.processes < 1:
         parser.error("--processes must be positive")
     if not (args.build_only or args.smoke):
@@ -292,11 +306,13 @@ def main():
         report = {
             "schema": "zev.count-bytes/1", "host": platform.platform(), "logical_cpu": args.cpu,
             "executable": str(exe), "executable_sha256": fingerprint, "build": info,
-            "input_offset": args.input_offset,
+            "input_offset": args.row_offset if args.row_offset is not None else args.input_offset,
             "rounds": 0 if args.smoke else args.rounds, "processes": 1 if args.smoke else args.processes,
             "modes": MODES, "archive": archive, "cases": cases,
             "fastest_highway_selection": "lowest median of process medians for each case",
         }
+        if args.row_offset is not None:
+            report["row_offset"] = args.row_offset
         (args.output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

@@ -1,0 +1,1 @@
+Mixed UTF-8 bank with three empty rows, 64/64 per-row offsets, 4/4 legacy worker/runner combinations, 3/3 invalid CLI cases.

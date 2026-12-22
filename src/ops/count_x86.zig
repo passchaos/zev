@@ -136,11 +136,16 @@ noinline fn countMedium(comptime D: type, src: []const D.T, comptime predicate: 
     const groups = vectors / 4;
     const aligned = src[lead..];
     var sums = accumulateMisses(D, aligned[0 .. groups * group], predicate);
-    inline for (0..3) |i| {
-        if (vectors % 4 > i) {
+    // The 0..3 remaining vectors consist of an optional leading pair and an optional final vector.
+    if (vectors & 2 != 0) {
+        inline for (0..2) |i| {
             const mask = predicate(D, D.load(aligned[groups * group + i * D.N ..]));
             sums[i] +%= @intFromBool(!mask.lanes);
         }
+    }
+    if (vectors & 1 != 0) {
+        const mask = predicate(D, D.load(aligned[(vectors - 1) * D.N ..]));
+        sums[2] +%= @intFromBool(!mask.lanes);
     }
     const misses = mediumMisses(sums);
     const last: u32 = @bitCast(predicate(D, D.load(src[src.len - D.N ..])).lanes);

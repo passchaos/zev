@@ -108,19 +108,20 @@ test "countIf covers every medium starting alignment and final length" {
     const last_length = 1024;
     const offsets = 32;
     inline for (.{ u8, i8 }) |T| {
-        var data: [last_length + offsets - 1]T align(32) = undefined;
-        var prefix: [data.len + 1]usize = undefined;
-        prefix[0] = 0;
-        for (&data, 0..) |*value, i| {
-            const byte: u8 = @intCast(1 + (i * 73 + i / 7 + i / 31) % 255);
-            value.* = @bitCast(byte);
-            prefix[i + 1] = prefix[i] + @intFromBool(value.* > 90);
-        }
-        std.mem.doNotOptimizeAway(&data);
+        var data: [last_length + 3 * offsets - 1]T align(32) = undefined;
         for (0..offsets) |start| {
-            for (129..last_length + 1) |len| {
-                const expected = prefix[start + len] - prefix[start];
-                try std.testing.expectEqual(expected, z.countIf(T, data[start..][0..len], countNonzeroGreaterThan90));
+            // Zero outside the current slice makes an extra predicate lane observable.
+            @memset(&data, 0);
+            const live = data[offsets + start ..][0..last_length];
+            var expected: usize = 0;
+            for (live, 1..) |*value, len| {
+                const i = start + len - 1;
+                const byte: u8 = @intCast(1 + (i * 73 + i / 7 + i / 31) % 255);
+                value.* = @bitCast(byte);
+                expected += @intFromBool(value.* > 90);
+                if (len < 129) continue;
+                std.mem.doNotOptimizeAway(live.ptr);
+                try std.testing.expectEqual(expected, z.countIf(T, live[0..len], countNonzeroGreaterThan90));
             }
         }
     }
