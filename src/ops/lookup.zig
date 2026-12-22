@@ -1,6 +1,11 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const isa = @import("../intrinsics/root.zig");
+const neon = @import("lookup_neon.zig");
+const has_neon = builtin.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+const use_wide_neon = has_neon and builtin.zig_backend == .stage2_llvm;
+const use_ssse3 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
 
 /// Dynamic byte lookup has one portable contract at every logical width.
 pub fn Of(comptime D: type) type {
@@ -12,15 +17,18 @@ pub fn Of(comptime D: type) type {
             if (D.T != u8) @compileError("zev table lookup requires u8 elements");
         }
 
-        /// Index the entire vector; indices >= N produce zero. Sixteen-byte
-        /// targets use TBL or a zeroing PSHUFB combination when admitted.
+        /// Index the entire vector; indices >= N produce zero.
         pub inline fn tableLookup(table: V, indices: V) V {
             requireBytes();
-            if (comptime N == 16 and builtin.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon))
-                return isa.aarch64.tableLookup(table, indices);
-            if (comptime N == 16 and builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3)) {
-                const zeroing = @select(u8, indices < D.splat(16), indices, D.splat(0x80));
-                return isa.x86.shuffleBytes(table, zeroing);
+            if (!@inComptime()) {
+                if (comptime N == 16 and has_neon)
+                    return isa.aarch64.tableLookup(table, indices);
+                if (comptime use_wide_neon and (N == 32 or N == 64))
+                    return neon.lookup(N, table, indices);
+                if (comptime N == 16 and use_ssse3) {
+                    const zeroing = @select(u8, indices < D.splat(16), indices, D.splat(0x80));
+                    return isa.x86.shuffleBytes(table, zeroing);
+                }
             }
             const values: [N]u8 = table;
             const offsets: [N]u8 = indices;
@@ -35,6 +43,9 @@ pub fn Of(comptime D: type) type {
         /// global, including when N spans several physical SIMD registers.
         pub inline fn tableLookup2(a: V, b: V, indices: V) V {
             requireBytes();
+            if (comptime use_wide_neon and (N == 16 or N == 32)) {
+                if (!@inComptime()) return neon.lookup2(N, a, b, indices);
+            }
             // A wrapping subtraction puts indices below N out of the second
             // table's range. N <= 64 keeps every out-of-range index invalid.
             return tableLookup(a, indices) | tableLookup(b, indices -% D.splat(N));

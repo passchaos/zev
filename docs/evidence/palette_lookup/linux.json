@@ -1,0 +1,109 @@
+{
+  "schema": "zev.lookup-codegen/1",
+  "status": "passed",
+  "artifact_sha256": "ea7a5e9308c2c2459742811247db0b142c6484d0637e5a38f94fff24767fb070",
+  "os": "linux",
+  "symbols": {
+    "zev_lookup32": {
+      "table_registers": 2,
+      "count": 2,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldp\tq0, q1, [x0]",
+        "ldp\tq2, q3, [x2]",
+        "tbl\tv2.16b, { v0.16b, v1.16b }, v2.16b",
+        "tbl\tv0.16b, { v0.16b, v1.16b }, v3.16b",
+        "stp\tq2, q0, [x3]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    "zev_lookup64": {
+      "table_registers": 4,
+      "count": 4,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldp\tq0, q1, [x0]",
+        "ldp\tq2, q3, [x0, #0x20]",
+        "ldp\tq4, q5, [x2]",
+        "ldp\tq6, q7, [x2, #0x20]",
+        "tbl\tv4.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v4.16b",
+        "tbl\tv5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v5.16b",
+        "tbl\tv6.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b",
+        "tbl\tv0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b",
+        "stp\tq4, q5, [x3]",
+        "stp\tq6, q0, [x3, #0x20]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    "zev_lookup2x16": {
+      "table_registers": 2,
+      "count": 1,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldr\tq0, [x0]",
+        "ldr\tq2, [x2]",
+        "ldr\tq1, [x1]",
+        "tbl\tv0.16b, { v0.16b, v1.16b }, v2.16b",
+        "str\tq0, [x3]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    "zev_lookup2x32": {
+      "table_registers": 4,
+      "count": 2,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldp\tq0, q5, [x2]",
+        "ldp\tq1, q2, [x0]",
+        "ldp\tq3, q4, [x1]",
+        "tbl\tv0.16b, { v1.16b, v2.16b, v3.16b, v4.16b }, v0.16b",
+        "tbl\tv1.16b, { v1.16b, v2.16b, v3.16b, v4.16b }, v5.16b",
+        "stp\tq0, q1, [x3]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    "zev_lookup2x64": {
+      "table_registers": 4,
+      "count": 8,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "movi\tv0.16b, #0xc0",
+        "ldp\tq5, q6, [x2]",
+        "ldp\tq7, q20, [x2, #0x20]",
+        "ldp\tq1, q2, [x0]",
+        "ldp\tq16, q17, [x1]",
+        "ldp\tq3, q4, [x0, #0x20]",
+        "add\tv21.16b, v5.16b, v0.16b",
+        "ldp\tq18, q19, [x1, #0x20]",
+        "add\tv22.16b, v6.16b, v0.16b",
+        "add\tv23.16b, v7.16b, v0.16b",
+        "add\tv0.16b, v20.16b, v0.16b",
+        "tbl\tv5.16b, { v1.16b, v2.16b, v3.16b, v4.16b }, v5.16b",
+        "tbl\tv6.16b, { v1.16b, v2.16b, v3.16b, v4.16b }, v6.16b",
+        "tbl\tv7.16b, { v1.16b, v2.16b, v3.16b, v4.16b }, v7.16b",
+        "tbl\tv21.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v21.16b",
+        "tbl\tv22.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v22.16b",
+        "tbl\tv1.16b, { v1.16b, v2.16b, v3.16b, v4.16b }, v20.16b",
+        "tbl\tv23.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v23.16b",
+        "tbl\tv0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v0.16b",
+        "orr\tv2.16b, v21.16b, v5.16b",
+        "orr\tv3.16b, v22.16b, v6.16b",
+        "orr\tv4.16b, v23.16b, v7.16b",
+        "orr\tv0.16b, v0.16b, v1.16b",
+        "stp\tq2, q3, [x3]",
+        "stp\tq4, q0, [x3, #0x20]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    }
+  }
+}

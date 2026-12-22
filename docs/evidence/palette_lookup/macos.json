@@ -1,0 +1,110 @@
+{
+  "schema": "zev.lookup-codegen/1",
+  "status": "passed",
+  "artifact_sha256": "1a91a18e928505fdbdca50b6664dec351a45ef14e30676de07d409f038f7b2f4",
+  "os": "macos",
+  "symbols": {
+    "zev_lookup32": {
+      "table_registers": 2,
+      "count": 2,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldp\tq0, q1, [x0]",
+        "ldp\tq2, q3, [x2]",
+        "tbl.16b\tv2, { v0, v1 }, v2",
+        "tbl.16b\tv0, { v0, v1 }, v3",
+        "stp\tq2, q0, [x3]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    "zev_lookup64": {
+      "table_registers": 4,
+      "count": 4,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldp\tq0, q1, [x0]",
+        "ldp\tq2, q3, [x0, #0x20]",
+        "ldp\tq4, q5, [x2]",
+        "ldp\tq6, q7, [x2, #0x20]",
+        "tbl.16b\tv4, { v0, v1, v2, v3 }, v4",
+        "tbl.16b\tv5, { v0, v1, v2, v3 }, v5",
+        "tbl.16b\tv6, { v0, v1, v2, v3 }, v6",
+        "tbl.16b\tv0, { v0, v1, v2, v3 }, v7",
+        "stp\tq4, q5, [x3]",
+        "stp\tq6, q0, [x3, #0x20]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    "zev_lookup2x16": {
+      "table_registers": 2,
+      "count": 1,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldr\tq0, [x0]",
+        "ldr\tq1, [x1]",
+        "ldr\tq2, [x2]",
+        "tbl.16b\tv0, { v0, v1 }, v2",
+        "str\tq0, [x3]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    "zev_lookup2x32": {
+      "table_registers": 4,
+      "count": 2,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldp\tq0, q1, [x0]",
+        "ldp\tq2, q3, [x1]",
+        "ldp\tq4, q5, [x2]",
+        "tbl.16b\tv4, { v0, v1, v2, v3 }, v4",
+        "tbl.16b\tv0, { v0, v1, v2, v3 }, v5",
+        "stp\tq4, q0, [x3]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    },
+    "zev_lookup2x64": {
+      "table_registers": 4,
+      "count": 8,
+      "instructions": [
+        "stp\tx29, x30, [sp, #-0x10]!",
+        "mov\tx29, sp",
+        "ldp\tq0, q1, [x0]",
+        "ldp\tq2, q3, [x0, #0x20]",
+        "ldp\tq4, q5, [x1]",
+        "ldp\tq6, q7, [x1, #0x20]",
+        "ldp\tq16, q17, [x2]",
+        "ldp\tq18, q19, [x2, #0x20]",
+        "tbl.16b\tv20, { v0, v1, v2, v3 }, v16",
+        "tbl.16b\tv21, { v0, v1, v2, v3 }, v17",
+        "tbl.16b\tv22, { v0, v1, v2, v3 }, v18",
+        "tbl.16b\tv0, { v0, v1, v2, v3 }, v19",
+        "movi.16b\tv1, #0xc0",
+        "add.16b\tv2, v19, v1",
+        "add.16b\tv3, v18, v1",
+        "add.16b\tv17, v17, v1",
+        "add.16b\tv1, v16, v1",
+        "tbl.16b\tv1, { v4, v5, v6, v7 }, v1",
+        "tbl.16b\tv16, { v4, v5, v6, v7 }, v17",
+        "tbl.16b\tv3, { v4, v5, v6, v7 }, v3",
+        "tbl.16b\tv2, { v4, v5, v6, v7 }, v2",
+        "orr.16b\tv0, v2, v0",
+        "orr.16b\tv2, v3, v22",
+        "orr.16b\tv3, v16, v21",
+        "orr.16b\tv1, v1, v20",
+        "stp\tq1, q3, [x3]",
+        "stp\tq2, q0, [x3, #0x20]",
+        "ldp\tx29, x30, [sp], #0x10",
+        "ret"
+      ]
+    }
+  },
+  "execution": "lookup symbols=5 inputs=1280 all_indices=passed"
+}

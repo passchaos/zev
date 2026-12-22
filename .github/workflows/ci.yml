@@ -43,6 +43,12 @@ jobs:
         id: neon
         if: runner.os == 'macOS'
         run: python tools/report_ci.py -- zig build interleaved-codegen-artifact interleaved-codegen-report test-interleaved-codegen-run -Doptimize=ReleaseSafe -Dinterleaved-objdump=/Library/Developer/CommandLineTools/usr/bin/llvm-objdump -j1 --summary all
+      - name: Final NEON wide byte table instructions
+        if: runner.os == 'macOS'
+        run: |
+          zig build-exe -fllvm -rdynamic -OReleaseFast -target aarch64-macos -mcpu=baseline --dep zev -Mroot=tests/lookup_codegen.zig -OReleaseFast -target aarch64-macos -mcpu=baseline -Mzev=src/root.zig -femit-bin=zig-out/zev-lookup-codegen
+          python tools/report_ci.py -- python tools/check_lookup_codegen.py --artifact zig-out/zev-lookup-codegen --objdump /Library/Developer/CommandLineTools/usr/bin/llvm-objdump --os macos
+          python tools/report_ci.py -- zig-out/zev-lookup-codegen
       - name: Kernel generation and dispatch contracts
         id: kernel_contracts
         timeout-minutes: 10
@@ -169,6 +175,12 @@ jobs:
         id: qemu
         if: runner.os == 'Linux'
         run: python tools/report_ci.py -- zig build test-qemu -Daarch64-runner=qemu-aarch64 -Driscv64-runner=qemu-riscv64 -j1 --summary all
+      - name: Final NEON wide byte table instructions on Linux
+        if: runner.os == 'Linux'
+        run: |
+          zig build-exe -fllvm -rdynamic -OReleaseFast -target aarch64-linux-musl -mcpu=baseline --dep zev -Mroot=tests/lookup_codegen.zig -OReleaseFast -target aarch64-linux-musl -mcpu=baseline -Mzev=src/root.zig -femit-bin=zig-out/zev-lookup-codegen
+          python tools/report_ci.py -- python tools/check_lookup_codegen.py --artifact zig-out/zev-lookup-codegen --objdump llvm-objdump --os linux
+          python tools/report_ci.py -- qemu-aarch64 -cpu max zig-out/zev-lookup-codegen
       - name: Linux x86 Debug strict-baseline direct consumption
         if: runner.os == 'Linux'
         run: |
