@@ -34,6 +34,8 @@
 | compressStoreNeon | 16 个 `u8` 或 `i8` lane 的稳定压缩，目标至少有 `mask.count()` 个元素，无需 padding | 小端 AArch64 LLVM + NEON；全选整块写，全空不访问目标，混合 mask 用 TBL 和精确子块写入。[实测与指令](evidence/byte_filter.md) |
 | gatherAvx2 | 4/8 个 `u32`、`i32` 或 `f32` lane；活跃 `u32` 元素下标须小于切片长度并落入非负 `i32` 范围。失活 lane 逐位保留 `fill` | x86-64 LLVM AVX2 的带掩码 `VPGATHERDD`。安全检查模式验证活跃下标。[短 RGB 展开与保护页](evidence/avx2_rgb_gather.md) |
 
+x86-64 LLVM AVX2 的三通道 `storeInterleaved` 在 32 个 8 位 lane 或 16 个 16 位 lane 时，先分别在两个 128 位半块内重排，再用三个 32 字节存储写出连续帧。
+
 mask 的 `andWith/orWith/xorWith/invert` 表达布尔代数。`select` 对值进行选择，不短路计算，不代替掩码访存。
 
 ## 直接 ISA 接口
