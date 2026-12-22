@@ -59,7 +59,7 @@
       "status": "passed"
     }
   ],
-  "native_ci": "partial_5_of_6",
+  "native_ci": "partial_5_verified_1_runner_cancelled",
   "migration_io": "not_run",
   "affinity_hotplug_monitor": "not_implemented",
   "fixed_vl_guarantee": "not_implemented",
