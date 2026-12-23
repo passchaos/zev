@@ -28,7 +28,10 @@ python3 -B tools/benchmark_saturating.py --highway /home/passchaos/Work/highway 
 Each compiler runs 2 layouts × 2 CPUs × 3 independent processes = **12
 processes**, each with 16 rounds per type/pattern/length (24 processes total).
 Every compiler's complete build finishes before its first timing process.
-Timing processes never overlap. Affinity uses `taskset`; frequency is not locked.
+This tool's timing processes never overlap. Affinity uses `taskset`; frequency
+is not locked and the host is not reserved exclusively. The tool does not monitor
+all unrelated workloads: avoid known concurrent builds and retain any observed
+host activity rather than claiming system-wide isolation from affinity alone.
 `--build-only` creates the complete build and metadata without calling a timer.
 The tool requires available unique CPUs and a positive multiple of 16 rounds.
 The `selected` label records the intended candidate, not an automatic proof of
