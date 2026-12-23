@@ -1,11 +1,14 @@
 const std = @import("std");
 const compact = @import("compact_x86.zig");
 const tables = @import("compact_bytes.zig");
+const qword = @import("expand_qword_x86.zig");
+const permuteDwords = @import("../intrinsics/x86_avx2.zig").permuteDwords;
 const Dwords = @Vector(8, i32);
 
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
-    return compact.supported(T, lanes) or
-        (lanes == 8 and (T == u32 or T == i32 or T == f32) and compact.supported(u8, 8));
+    const dwords = lanes == 8 and (T == u32 or T == i32 or T == f32);
+    const qwords = lanes == 4 and (T == u64 or T == i64 or T == f64);
+    return compact.supported(T, lanes) or ((dwords or qwords) and compact.supported(u8, 8));
 }
 
 // Invert the compact permutation: each selected destination asks for its rank.
@@ -135,13 +138,8 @@ inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vecto
     return @bitCast(permuteDwords(data, control));
 }
 
-inline fn permuteDwords(data: Dwords, control: Dwords) Dwords {
-    return @extern(*const fn (Dwords, Dwords) callconv(.c) Dwords, .{
-        .name = "llvm.x86.avx2.permd",
-    })(data, control);
-}
-
 pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits: u32, fill: T) @Vector(lanes, T) {
+    if (@sizeOf(T) == 8) return qword.load(T, src, @truncate(bits), fill);
     if (@sizeOf(T) == 4) return loadDwords(T, src, @truncate(bits), fill);
     if (bits == 0) return @splat(fill);
     if (bits == std.math.maxInt(@Int(.unsigned, lanes))) return src[0..lanes].*;
@@ -202,6 +200,7 @@ pub inline fn expandSuffixDwords(comptime T: type, value: @Vector(8, T), bits: u
 }
 
 pub inline fn expand(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: u32, fill: T) @Vector(lanes, T) {
+    if (@sizeOf(T) == 8) return qword.expand(T, value, @truncate(bits), fill);
     if (@sizeOf(T) == 4) return permuteFillDwords(T, value, @bitCast(ranks[@as(u8, @truncate(bits))]), fill);
     if (lanes != 8 and bits == 0) return @splat(fill);
     if (lanes == 16)

@@ -42,6 +42,8 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 8-lane 的 32 位寄存器展开复用现有 rank 表。混合位图在 P/E 核相对 Highway 分别为 1.190–1.255× 和 1.847–1.856×。P 核向量谓词仍为 0.913–0.975×，位图加载探针与上一版共用同一段机器码。 [寄存器展开分层计时](evidence/expand_register_dword_avx2.md)
 
+4-lane `u64/i64/f64` 展开使用成对的 dword 全宽重排。真实 64 位可空列的精确加载相对最快 Highway 为 P 核 1.212–1.307×、E 核 2.407–2.451×。P 核的长寄存器位图循环仍受四位掩码栈写入影响。 [64 位公共入口与谓词对照](evidence/expand_qword_avx2.md)
+
 `expandBitmapInto` 提供带位偏移的整段原地和独立输出展开，32 位 AVX2 路径复用完整密集前缀内的尾部窗口。131,075 行半密度原地形状达到最快 Highway 对照的 1.406–1.491×。Arrow-rs 的 80,000 行完整 PLAIN 读取为旧桥接的 1.022–1.079×。P 核的百万行随机输入、Arrow C++ 的百万行连续段仍有差距。 [整段展开与完整读取](evidence/expand_bitmap_into.md)
 
 64 位置位校验使 131,075 行半密度原地形状达到 `bfb2d8b` 的 1.176–1.302×、最快 Highway 的 1.735–1.851×。百万行连续段原地吞吐与 Arrow C++ 接近，P 核的百万行半密度随机形状仍由 Highway 领先。 [置位数与链接顺序复验](evidence/expand_bitmap_word_count.md)

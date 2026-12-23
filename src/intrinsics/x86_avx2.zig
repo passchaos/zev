@@ -1,5 +1,6 @@
 const Bytes16 = @Vector(16, u8);
 const Bytes32 = @Vector(32, u8);
+const Dwords = @Vector(8, i32);
 
 // A direct call avoids assigning an intrinsic address to a Debug local.
 pub inline fn shuffleBytes128(value: Bytes16, indices: Bytes16) Bytes16 {
@@ -12,4 +13,10 @@ pub inline fn shuffleBytes(value: Bytes32, indices: Bytes32) Bytes32 {
     return @extern(*const fn (Bytes32, Bytes32) callconv(.c) Bytes32, .{
         .name = "llvm.x86.avx2.pshuf.b",
     })(value, indices);
+}
+
+pub inline fn permuteDwords(data: Dwords, control: Dwords) Dwords {
+    return @extern(*const fn (Dwords, Dwords) callconv(.c) Dwords, .{
+        .name = "llvm.x86.avx2.permd",
+    })(data, control);
 }
