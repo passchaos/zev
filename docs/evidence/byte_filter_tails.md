@@ -22,6 +22,14 @@
 
 后续复测加入 128 字节批处理和容量边界路径。 [批处理证据](byte_filter_batches.md)
 
+## imx 消费兼容性
+
+imx 在固定基线 `66d48cd8d` 上分别链接 Zev `9ce8b64` 和 `391a3da`。两版各通过 61 项，包括 15 个公共 PNG 解码用例、32 个短行 PNG、4 个历史调色板查表和 10 个实图 AVIF。每个 AVIF 的 owned 与 caller-buffer 输出逐字节一致。离线校验器复算了两版共 122 条签名。构建回执记录两个完整 stripped ELF 的 SHA-256 均为 `81231f6a7d796d85324586268848dde147a51aa27234acf65393a06217faacd7`。另在历史 imx 基线 `83cc6291f` 上核对了三个 Zev 修订，每版各 65 条 PNG 和 22 条 AVIF-YUV 转换签名。[imx 固定回执与离线复跑入口](https://github.com/passchaos/imx/tree/bc6879696a80427cac50b01b51521e4fbd8862c6/docs/evidence/zev-byte-filter-consumer-20261223)
+
+对 imx 及七个固定依赖的生产源码重新检索后，Zev `filterInto` 和 `compressStore` 的调用数均为零。唯一同名的 WebP 私有函数在每个输入位置写入一个 alpha 预测残差。本次图像回放的计时样本数为零。容量不足时的停止位置、续跑行为和吞吐由上文的 Zev 专项测试与 Vort 语料对照覆盖。[固定源码扫描](https://github.com/passchaos/imx/blob/bc6879696a80427cac50b01b51521e4fbd8862c6/docs/evidence/zev-byte-filter-consumer-20261223/source-audit.json) · [WebP 实现](https://github.com/passchaos/imx/blob/66d48cd8d11313e9403faf542948fc804492ed5c/src/codecs/webp/alpha.zig#L467)
+
+## 复跑 Zev 筛选对照
+
 在 Zev `391a3da` 的工作树执行下列命令以复现本页对照。
 
 ```sh
