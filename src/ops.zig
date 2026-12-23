@@ -1,6 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const expand_x86 = @import("ops/expand_x86.zig");
+const insert_x86 = @import("ops/insert_x86.zig");
 
 /// Portable operations use Zig builtins or explicit combinations. A builtin does
 /// not promise one machine instruction; that depends on the compiled target.
@@ -239,6 +240,24 @@ pub fn Of(comptime D: type) type {
             var result: [N]T = @splat(0);
             _ = D.compressStore(&result, mask, value);
             return result;
+        }
+
+        /// Place inserted at position, moving the suffix one lane toward higher
+        /// indices and dropping the old last lane. All bit patterns are preserved.
+        pub inline fn insertAndShiftRight(value: V, position: std.math.IntFittingRange(0, N - 1), inserted: T) V {
+            if (N == 1) return @splat(inserted);
+            if (!@inComptime() and comptime insert_x86.supported(T, N))
+                return insert_x86.insert(T, N, value, position, inserted);
+            const indices = comptime std.simd.iota(u8, N);
+            const preceding = comptime blk: {
+                var order: [N]i32 = undefined;
+                for (&order, 0..) |*slot, i| slot.* = @intCast(i -| 1);
+                break :blk order;
+            };
+            const at: @Vector(N, u8) = @splat(position);
+            const shifted = @shuffle(T, value, undefined, preceding);
+            const suffix = @select(T, indices == at, @as(V, @splat(inserted)), shifted);
+            return @select(T, indices < at, value, suffix);
         }
 
         /// Packed low lanes are copied into selected positions, preserving bits.

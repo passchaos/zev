@@ -24,6 +24,63 @@ test "interleave and deinterleave are inverse at every supported logical width" 
     }
 }
 
+test "insertAndShiftRight matches scalar bit patterns at every position" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try verifyInsertAndShiftRight(z.Block(T, .{ .fixed = n }));
+    }
+    try verifyInsertAndShiftRight(z.Block(u8, .native));
+    try verifyInsertAndShiftRight(z.Block(i8, .{ .cap = 23 }));
+}
+
+test "insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold" {
+    const D = z.Block(u8, .{ .fixed = 32 });
+    var source: [32]u8 = undefined;
+    for (&source, 0..) |*byte, i| byte.* = @intCast(201 - 3 * i);
+    std.mem.doNotOptimizeAway(&source);
+    inline for (.{ 0, 10, 127, 128, 239, 240, 241, 255 }) |byte| {
+        for (0..32) |position| {
+            const actual: [32]u8 = D.insertAndShiftRight(source, @intCast(position), byte);
+            for (actual, 0..) |out, i| try std.testing.expectEqual(
+                @as(u8, if (i == position) byte else if (i < position) source[i] else source[i - 1]),
+                out,
+            );
+        }
+    }
+}
+
+noinline fn verifyInsertAndShiftRight(comptime D: type) !void {
+    const Position = std.math.IntFittingRange(0, D.N - 1);
+    const Bits = @Int(.unsigned, @bitSizeOf(D.T));
+    comptime {
+        if (@typeInfo(@TypeOf(D.insertAndShiftRight)).@"fn".params[1].type.? != Position)
+            @compileError("insertAndShiftRight must accept the smallest integer type fitting all lane positions");
+    }
+    var source: [D.N]Bits = undefined;
+    for (&source, 0..) |*bits, lane| bits.* = laneInputBits(D.T, lane);
+    std.mem.doNotOptimizeAway(&source);
+    const value: D.V = @bitCast(source);
+    const insertions = [_]Bits{ laneInputBits(D.T, 0), laneInputBits(D.T, 1) ^ 0x7d };
+    for (0..D.N) |position| {
+        for (insertions) |inserted| {
+            var expected: [D.N]Bits = undefined;
+            for (&expected, 0..) |*bits, lane| {
+                bits.* = if (lane < position) source[lane] else if (lane == position) inserted else source[lane - 1];
+            }
+            const index: Position = @intCast(position);
+            const actual: [D.N]Bits = @bitCast(D.insertAndShiftRight(value, index, @bitCast(inserted)));
+            errdefer std.debug.print("insertAndShiftRight type={s} lanes={d} position={d} inserted=0x{x}\n", .{ @typeName(D.T), D.N, position, inserted });
+            try std.testing.expectEqualSlices(Bits, &expected, &actual);
+        }
+    }
+}
+
+test "insertAndShiftRight evaluates at comptime for a byte block" {
+    const D = z.Block(u8, .{ .fixed = 16 });
+    const value: D.V = .{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+    const actual: [D.N]u8 = comptime D.insertAndShiftRight(value, 7, 201);
+    try std.testing.expectEqualSlices(u8, &.{ 0, 1, 2, 3, 4, 5, 6, 201, 7, 8, 9, 10, 11, 12, 13, 14 }, &actual);
+}
+
 test "compress expand preserve order signed zeros and NaN payload bits" {
     const D = z.Block(f32, .{ .fixed = 4 });
     const input: D.V = .{ -0.0, 10, @bitCast(@as(u32, 0x7fc12345)), 20 };
@@ -80,28 +137,29 @@ test "byte expand and expandLoad preserve rank across eight-byte groups" {
     }
 }
 
+fn laneInputBits(comptime T: type, lane: usize) @Int(.unsigned, @bitSizeOf(T)) {
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
+    return switch (lane) {
+        0 => @as(Bits, 1) << (@bitSizeOf(T) - 1),
+        1 => switch (T) {
+            f32 => 0x7fc1_2345,
+            f64 => 0x7ff8_0000_0001_2345,
+            else => std.math.maxInt(Bits),
+        },
+        else => @truncate(@as(u64, lane) *% 0x9e37_79b9_21a3_cdef),
+    };
+}
+
 noinline fn verifyExpandLoad(comptime T: type, comptime n: usize) !void {
     const D = z.Block(T, .{ .fixed = n });
     const Bits = @Int(.unsigned, @bitSizeOf(T));
-    const sign_bit = @as(Bits, 1) << (@bitSizeOf(T) - 1);
-    const second_bits: Bits = switch (T) {
-        f32 => 0x7fc1_2345,
-        f64 => 0x7ff8_0000_0001_2345,
-        else => std.math.maxInt(Bits),
-    };
     const fill_bits: Bits = switch (T) {
         f32 => 0xffc5_4321,
         f64 => 0xfff8_0000_0005_4321,
         else => std.math.maxInt(Bits) / 3,
     };
     var src_bits: [n]Bits = undefined;
-    for (&src_bits, 0..) |*value, i| {
-        value.* = switch (i) {
-            0 => sign_bit,
-            1 => second_bits,
-            else => @truncate(@as(u64, i) *% 0x9e37_79b9_21a3_cdef),
-        };
-    }
+    for (&src_bits, 0..) |*value, lane| value.* = laneInputBits(T, lane);
     const src: [n]T = @bitCast(src_bits);
     const all = std.math.maxInt(@Int(.unsigned, n));
     const highest = @as(u64, 1) << (n - 1);
