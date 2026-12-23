@@ -71,6 +71,8 @@ src/reduce_tests.zig      b2ca1b803518d9371884dcfea3aaa9194064630901f2fc09bcbbdf
 
 **采用理由：** 两个完整矩阵显示大幅且一致的目标短收益，native 边界各组也改善；代价是上述 tiny 和有限其他条件开销。接受这一明确取舍，继续优化 tiny 分派，而不是宣称全面胜出。所有对手仍限定 full-scan，不包含合法的数据相关提前退出算法。
 
+后续 [tiny-first 两候选初筛](saturating_tiny_dispatch.md)恢复部分 tiny 性能，但短/native 明显退化，已拒绝；不改变本轮发布的实现。
+
 ## 证据与复现
 
 [归档](saturating_frontgate/experiments.tar.gz)保留 16 个初筛、48 个完整矩阵进程、最终验证、源码/对象、主机门禁、正负分析。第一轮位于 `clang/`、`gcc/`，追加轮位于 `repeat/clang/`、`repeat/gcc/`，两轮不混合汇总。
