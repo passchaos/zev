@@ -134,6 +134,7 @@ const report = ops.explain(.countStarts, 128);
 
 ```sh
 zig build test-core --summary all
+zig build test-bitmap test-bitmap-memory -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels test-dispatch test-kernels-negative -Doptimize=ReleaseSafe -j1 --summary all
 zig build test-kernels-package -j1 --summary all
 zig build test-kernels-archive -j1 --summary all
@@ -143,6 +144,8 @@ zig build test-kernels-static-strip -Doptimize=ReleaseFast -j1 --summary all
 zig build run
 zig build test
 ```
+
+位图相关改动可先运行 `test-bitmap` 与 `test-bitmap-memory`，分别覆盖逐位参考、范围/回滚和 Linux/macOS 保护页；它们复用完整门禁的源码入口。仅交叉编译时使用 `test-bitmap-compile`，其中 Linux/macOS 同时编译保护页产物并需要目标 libc，其他目标只编译核心测试。目标执行需另行验证。测试范围与复跑记录见 [位图定向验证](docs/evidence/bitmap_validation.md)。
 
 旧原型 API、测试和 Highway 实验保存在 [bench/prototype.zig](bench/prototype.zig) 与[原型说明](bench/README.prototype.md)，供历史对照使用。`zig build install-prototype-bench` 可显式构建旧基准。历史成绩不构成新核心的性能证据。
 

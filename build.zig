@@ -43,25 +43,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     if (b.args) |args| run_cmd.addArgs(args);
     run_step.dependOn(&run_cmd.step);
 
-    const lib_tests = b.addTest(.{ .name = "zev-core-tests", .root_module = zev_mod });
-    const run_lib_tests = b.addRunArtifact(lib_tests);
-    const core_step = b.step("test-core", "Test Block, masks, safe tails and portable algorithms");
-    core_step.dependOn(&run_lib_tests.step);
-    const core_compile_step = b.step("test-core-compile", "Compile core tests without running target code");
-    core_compile_step.dependOn(&lib_tests.step);
-
-    const memory_tests = b.addTest(.{
-        .name = "zev-memory-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/guard_pages.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{.{ .name = "zev", .module = zev_mod }},
-        }),
-    });
-    const memory_step = b.step("test-memory", "Verify SIMD access against protected pages");
-    memory_step.dependOn(&b.addRunArtifact(memory_tests).step);
+    const core_tests = @import("src/build/core_tests.zig").add(b, zev_mod, target, optimize);
 
     @import("src/build/intrinsics_tests.zig").add(b, zev_mod, target, optimize);
 
@@ -120,12 +102,12 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
     const run_signed_tag_tool_tests = b.addRunArtifact(signed_tag_tool_tests);
 
     const test_step = b.step("test", "Run all tests");
-    test_step.dependOn(&run_lib_tests.step);
+    test_step.dependOn(core_tests.core);
     test_step.dependOn(&run_exe_tests.step);
     test_step.dependOn(&run_package_tests.step);
     test_step.dependOn(&run_signed_tag_tool_tests.step);
     test_step.dependOn(negative_step);
-    test_step.dependOn(memory_step);
+    test_step.dependOn(core_tests.memory);
     test_step.dependOn(&b.top_level_steps.get("test-intrinsics").?.step);
     test_step.dependOn(&b.top_level_steps.get("test-intrinsics-negative").?.step);
     test_step.dependOn(&b.top_level_steps.get("test-intrinsics-examples").?.step);
