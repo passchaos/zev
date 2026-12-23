@@ -37,6 +37,14 @@ comptime {
             // Wrapping applies to addition, not the input conversion to Acc.
             _ = z.sumTreeAs(u16, u8, &.{256}, .wrapping);
         },
+        10 => {
+            // Reaching max must not skip a later out-of-range conversion.
+            _ = z.sumTreeAs(u16, u8, &.{ 255, 0, 0, 256 }, .saturating);
+        },
+        11 => {
+            // Saturation must not hide a negative input after reaching max.
+            _ = z.sumTreeAs(i16, u8, &.{ 255, 0, 0, -1 }, .saturating);
+        },
         else => @compileError("unknown negative test"),
     }
 }

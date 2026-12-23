@@ -89,6 +89,21 @@ fn checkNarrowSums() !void {
     // A linear checked fold would overflow at its third element; this tree is
     // valid: (127 + 0) + (1 - 1). Keep checked distinct from the wrapping fold.
     try equal(@as(i8, 127), z.sumTreeAs(i16, i8, &.{ 127, 0, 1, -1 }, .checked));
+    inline for (.{ i16, u16 }) |T| {
+        // Unsigned Acc saturation is associative even for signed or wider
+        // inputs, but every input must still convert exactly before adding.
+        try equal(@as(u8, 0), z.sumTreeAs(T, u8, &.{}, .saturating));
+        try equal(@as(u8, 0), z.sumTreeAs(T, u8, &.{0}, .saturating));
+        try equal(@as(u8, 37), z.sumTreeAs(T, u8, &.{37}, .saturating));
+        try equal(@as(u8, 255), z.sumTreeAs(T, u8, &.{255}, .saturating));
+        try equal(@as(u8, 254), z.sumTreeAs(T, u8, &.{ 100, 100, 54 }, .saturating));
+        try equal(@as(u8, 255), z.sumTreeAs(T, u8, &.{ 255, 0, 1 }, .saturating));
+        try equal(@as(u8, 255), z.sumTreeAs(T, u8, &.{ 200, 100, 0, 1, 0 }, .saturating));
+        try checkInt(T, u8, &.{ 100, 100, 55, 0, 1, 0, 255, 0, 1 }, .saturating);
+    }
+    // Acc is any integer type, not just a standard SIMD element width.
+    try equal(@as(u0, 0), z.sumTreeAs(u8, u0, &.{ 0, 0, 0, 0, 0 }, .saturating));
+    try equal(@as(u1, 1), z.sumTreeAs(i8, u1, &.{ 0, 1, 0, 1, 0 }, .saturating));
     inline for (.{ z.Overflow.checked, .wrapping, .saturating }) |overflow| {
         try checkInt(i16, i8, &.{ 45, -40 }, overflow);
         try checkInt(i16, i8, &.{ 45, -40, 10 }, overflow);
