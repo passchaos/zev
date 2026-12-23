@@ -1,6 +1,6 @@
 # AVX2 32 位精确前缀展开
 
-8-lane 的 `expandLoad` 在 x86-64 LLVM AVX2 + POPCNT 目标上支持 `u32/i32/f32`。位置位图为空时直接返回填充值，满掩码读取整块。1–3 个有效值从前缀内部取三次标量读取。4–7 个有效值取各 16 字节的头尾窗口，两者均在前缀内。表中控制值已包含尾窗口的偏移。负索引用作填充掩码，由同一组符号扩展索引完成 `VPERMD` 和 `VBLENDVPS`，保留源和填充值的位模式。 [实现](../../src/ops/expand_x86.zig) · [值测试](../../src/ops_tests.zig) · [保护页](../../tests/guard_pages.zig)
+8-lane 的 `expandLoad` 在 x86-64 LLVM AVX2 + POPCNT 目标上支持 `u32/i32/f32`。位置位图为空时直接返回填充值，满掩码读取整块。1–3 个有效值从前缀内部取三次标量读取。4–7 个有效值取各 16 字节的头尾窗口，两者均在前缀内。初版 `fa5a7a8` 用同一组符号扩展索引完成 `VPERMD` 和 `VBLENDVPS`，保留源和填充值的位模式。后续版本在首窗口预置填充值，使用一次重排完成展开。 [首窗口复用](expand_load_dword_fill.md) · [值测试](../../src/ops_tests.zig) · [保护页](../../tests/guard_pages.zig)
 
 QEMU 8.2.2 在页末执行原型的 `VPMASKMOVD` 会触发访问异常。同一个受保护输入在 i9-13900K 上通过。本版使用精确宽度读，16 字节尾窗口在寄存器内拼接。公共入口的指令记录有两条 XMM 读取、一次寄存器拼接、一次有符号表扩展、一条重排和一条混合。 [最终 ELF 指令与回执](expand_load/dword-avx2.tar.gz)
 

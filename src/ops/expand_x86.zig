@@ -82,8 +82,8 @@ inline fn shuffleFill(comptime lanes: usize, data: @Vector(lanes, u8), control: 
     return compact.shuffleBytes(lanes, data ^ splat, control) ^ splat;
 }
 
-// For four or more values the first four ranks address the head window.
-// Later ranks address the four values ending at the exact prefix boundary.
+// Lane three of the head holds the fill. For four or more values, rank
+// three and later come from the window ending at the prefix boundary.
 const dword_ranks: [256]@Vector(8, i8) = blk: {
     @setEvalBranchQuota(20_000);
     var controls: [256]@Vector(8, i8) = undefined;
@@ -91,7 +91,11 @@ const dword_ranks: [256]@Vector(8, i8) = blk: {
         const count: i8 = @popCount(bits);
         control.* = @bitCast(local);
         for (0..8) |i| {
-            if (control[i] >= 4) control[i] += 8 - count;
+            if (control[i] < 0) {
+                control[i] = 3;
+            } else if (control[i] >= 3) {
+                control[i] += 8 - count;
+            }
         }
     }
     break :blk controls;
@@ -103,29 +107,26 @@ inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vecto
     const count: usize = @popCount(bits);
     const prefix = src[0..count];
     const Dwords = @Vector(8, i32);
+    const Half = @Vector(4, i32);
     const data: Dwords = if (count < 4) blk: {
         // The first count lanes are in order for lengths 1, 2 and 3.
-        const head: [8]T = .{ prefix[0], prefix[count / 2], prefix[count - 1], 0, 0, 0, 0, 0 };
+        const head: [8]T = .{ prefix[0], prefix[count / 2], prefix[count - 1], fill, 0, 0, 0, 0 };
         break :blk @bitCast(head);
     } else blk: {
-        const first: @Vector(4, i32) = @bitCast(prefix[0..4].*);
-        const last: @Vector(4, i32) = @bitCast(prefix[count - 4 ..][0..4].*);
+        var first: Half = @bitCast(prefix[0..4].*);
+        first[3] = @bitCast(fill);
+        const last: Half = @bitCast(prefix[count - 4 ..][0..4].*);
         // Keep the exact 16-byte read separate from the half insertion.
         const tail = asm (""
-            : [loaded] "=x" (-> @Vector(4, i32)),
+            : [loaded] "=x" (-> Half),
             : [value] "0" (last),
         );
         break :blk std.simd.join(first, tail);
     };
     const control: Dwords = dword_ranks[bits];
-    // Use the same sign-extended indices for the permute and the fill mask.
-    const values = asm ("vpermd %[data], %[indices], %[out]"
-        : [out] "=x" (-> Dwords),
-        : [data] "x" (data),
-          [indices] "x" (control),
-    );
-    const fill_lanes: Dwords = @splat(@bitCast(fill));
-    return @bitCast(@select(i32, control < @as(Dwords, @splat(0)), fill_lanes, values));
+    return @bitCast(@extern(*const fn (Dwords, Dwords) callconv(.c) Dwords, .{
+        .name = "llvm.x86.avx2.permd",
+    })(data, control));
 }
 
 pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits: u32, fill: T) @Vector(lanes, T) {
