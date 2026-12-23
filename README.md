@@ -62,6 +62,8 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 
 `Block.expandLoad(src, mask, fill)` 要求 `src.len >= mask.count()`，仅此前缀需要可读。它按 lane 下标递增将前缀元素填入掩码选中的位置，其余位置填入 `fill`，并保留源元素和填充值的位模式。空掩码不访问源内存。x86-64 LLVM 目标启用 AVX2 和 POPCNT 时，8、16、32 个 `u8` 或 `i8` lane 的 `expand` 和 `expandLoad` 使用字节重排。8 个 32 位 lane 和 4 个 64 位 lane 使用全宽重排。通用实现覆盖其余配置和编译期调用。 [读取契约与保护页](docs/evidence/expand_load.md) · [字节对照](docs/evidence/expand_load_avx2.md) · [32 位列恢复](docs/evidence/expand_load_dword_avx2.md) · [32 位寄存器展开](docs/evidence/expand_register_dword_avx2.md) · [64 位展开](docs/evidence/expand_qword_avx2.md)
 
+`Block.compress(mask, value)` 把选中的 lane 按原顺序移到低位，其余 lane 填正零。`Block.compressStore(dst, mask, value)` 仅写入选中元素，返回写入数。启用 AVX2 和 POPCNT 的 x86-64 LLVM 目标为 8 个 `u32/i32/f32` lane 使用全宽重排和精确掩码写入。 [32 位压缩对照与保护页](docs/evidence/compress_dword_avx2.md)
+
 `Block.insertAndShiftRight(value, position, inserted)` 在给定 lane 插入一个元素，将后缀向高下标移动一格，并丢弃原末项。例如在 `{ 10, 20, 30, 40 }` 的位置 1 插入 99，得到 `{ 10, 99, 20, 30 }`。位置可以在运行时给出，取值满足 `0 <= position < Block.N`。[位模式与完整编码对照](docs/evidence/position_insert.md)
 
 `Block.storeWithInsert(dst, value, position, inserted)` 将整块和新增元素写入 `dst` 的前 `Block.N + 1` 项，保留原末项。位置 0 表示前插，位置 `Block.N` 表示追加。例如对 `{ 10, 20, 30, 40 }` 在位置 1 插入 99，输出为 `{ 10, 99, 20, 30, 40 }`。[精确写入与完整编码](docs/evidence/insertion_store.md)

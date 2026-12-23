@@ -1,5 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const compact_wide_x86 = @import("ops/compact_wide_x86.zig");
 const expand_x86 = @import("ops/expand_x86.zig");
 const insert_x86 = @import("ops/insert_x86.zig");
 
@@ -237,6 +238,8 @@ pub fn Of(comptime D: type) type {
 
         /// Stable compaction to low lanes; remaining lanes are positive zero.
         pub inline fn compress(mask: D.Mask, value: V) V {
+            if (!@inComptime() and comptime compact_wide_x86.supportsDwordBlock(T, N))
+                return compact_wide_x86.compressDwords(T, value, @truncate(mask.toBits()));
             var result: [N]T = @splat(0);
             _ = D.compressStore(&result, mask, value);
             return result;
