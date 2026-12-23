@@ -247,12 +247,16 @@ noinline fn verifyExpandLoad(comptime T: type, comptime n: usize) !void {
     };
     var src_bits: [n]Bits = undefined;
     for (&src_bits, 0..) |*value, lane| value.* = laneInputBits(T, lane);
-    if (n == 8 and @sizeOf(T) == 4) std.mem.doNotOptimizeAway(&src_bits);
+    const dwords = n == 8 and @sizeOf(T) == 4;
+    const qwords = n == 4 and @sizeOf(T) == 8;
+    if (dwords or qwords) std.mem.doNotOptimizeAway(&src_bits);
     const src: [n]T = @bitCast(src_bits);
     const all = std.math.maxInt(@Int(.unsigned, n));
     const highest = @as(u64, 1) << (n - 1);
-    const masks: []const u64 = if (n == 8 and @sizeOf(T) == 4)
+    const masks: []const u64 = if (dwords)
         &@as([256]u64, std.simd.iota(u64, 256))
+    else if (qwords)
+        &@as([16]u64, std.simd.iota(u64, 16))
     else
         &.{ 0, 1, highest, 0xa55a_c33c_9669_f005 & all, all };
     for (masks) |bits| {

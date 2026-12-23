@@ -100,6 +100,10 @@ test "dword mask bitmaps and vector comparisons agree on individual lanes" {
     inline for (.{ i32, u32, f32 }) |T| try checkMaskBitmaps(T, 8);
 }
 
+test "qword mask bitmaps and vector comparisons agree on individual lanes" {
+    inline for (.{ i64, u64, f64 }) |T| try checkMaskBitmaps(T, 4);
+}
+
 fn checkMaskBitmaps(comptime T: type, comptime n: usize) !void {
     const D = z.Block(T, .{ .fixed = n });
     for (0..n) |selected| {

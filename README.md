@@ -60,7 +60,7 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 
 所有显式宽度以元素数计：`.native`、`.{ .cap = 8 }`、`.{ .fixed = 4 }`。完整块只要求元素对齐；尾块精确读写有效长度，不要求额外 padding。输出与输入的处理范围必须完全相同或不相交。
 
-`Block.expandLoad(src, mask, fill)` 要求 `src.len >= mask.count()`，仅此前缀需要可读。它按 lane 下标递增将前缀元素填入掩码选中的位置，其余位置填入 `fill`，并保留源元素和填充值的位模式。空掩码不访问源内存。x86-64 LLVM 目标启用 AVX2 和 POPCNT 时，8、16、32 个 `u8` 或 `i8` lane 的 `expand` 和 `expandLoad` 使用字节重排。8 个 `u32`、`i32` 或 `f32` lane 使用全宽 32 位重排，`expandLoad` 从精确头尾窗口构造输入。通用实现覆盖其余配置和编译期调用。[读取契约与保护页](docs/evidence/expand_load.md) · [字节对照](docs/evidence/expand_load_avx2.md) · [32 位列恢复](docs/evidence/expand_load_dword_avx2.md) · [32 位寄存器展开](docs/evidence/expand_register_dword_avx2.md)
+`Block.expandLoad(src, mask, fill)` 要求 `src.len >= mask.count()`，仅此前缀需要可读。它按 lane 下标递增将前缀元素填入掩码选中的位置，其余位置填入 `fill`，并保留源元素和填充值的位模式。空掩码不访问源内存。x86-64 LLVM 目标启用 AVX2 和 POPCNT 时，8、16、32 个 `u8` 或 `i8` lane 的 `expand` 和 `expandLoad` 使用字节重排。8 个 32 位 lane 和 4 个 64 位 lane 使用全宽重排。通用实现覆盖其余配置和编译期调用。 [读取契约与保护页](docs/evidence/expand_load.md) · [字节对照](docs/evidence/expand_load_avx2.md) · [32 位列恢复](docs/evidence/expand_load_dword_avx2.md) · [32 位寄存器展开](docs/evidence/expand_register_dword_avx2.md) · [64 位展开](docs/evidence/expand_qword_avx2.md)
 
 `Block.insertAndShiftRight(value, position, inserted)` 在给定 lane 插入一个元素，将后缀向高下标移动一格，并丢弃原末项。例如在 `{ 10, 20, 30, 40 }` 的位置 1 插入 99，得到 `{ 10, 99, 20, 30 }`。位置可以在运行时给出，取值满足 `0 <= position < Block.N`。[位模式与完整编码对照](docs/evidence/position_insert.md)
 
