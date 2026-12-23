@@ -25,4 +25,5 @@ test {
     _ = @import("interleaved_tests.zig");
     _ = @import("bitmap_compress_tests.zig");
     _ = @import("bitmap_expand_tests.zig");
+    _ = @import("bitmap_window_test.zig");
 }
