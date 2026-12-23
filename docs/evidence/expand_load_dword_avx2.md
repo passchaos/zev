@@ -32,6 +32,8 @@ Zig 0.16.0 ReleaseFast 与 Clang 21 在同一 x86-64-v3 ELF 比较 `690dbf7` 和
 
 另按 CPU 8、6 和 PLAIN、cuDF 的顺序复测 257 行批长，各 24 轮。相对同轮较快 A/A，cuDF 为 1.048× 和 1.056×，PLAIN 均为 1.067×。两种编码使用相同逻辑日期和有效位图。首轮 12 条 A/A 行的中位数为 0.998–1.004×，单轮出现离群值，原始结果随包保存。该比较覆盖内存内的完整读取、解码和释放。 [Arrow 输入、源码差异与采样](expand_load/dword-arrow.tar.gz) · [反序复测](expand_load/dword-arrow-rerun.tar.gz)
 
+独立留出采用 Arrow-rs 固定的 Apache Parquet 测试文件 `int32_with_null_pages.parquet`。该列 1,000 行，275 个空值，125 个八行块中有 24 个全空、45 个全满、56 个混合掩码。保持同一桥接对象、两核和三种批长，每个条件测 24 轮并核对有效位图和全部有效值。完整读取相对同轮较快 A/A 的配对中位数为 1.036–1.091×，其中 257 行在 CPU 6 和 8 为 1.074× 和 1.073×。 [Apache 固定输入](https://github.com/apache/parquet-testing/blob/ffdcbb5e22828186c7461e56dbd26a0fe3caee56/data/int32_with_null_pages.parquet) · [留出复跑与原始样本](expand_load/dword-arrow-null-pages.tar.gz)
+
 ## 验证与复跑
 
 ReleaseSafe 的 `test-core test-memory` 共 65 项通过。定向值测试对三种 32 位类型遍历全部 256 个掩码，检查包括负零和带负载 NaN 的原始位。x86-64-v3 Debug 和 ReleaseFast 的值测试在真机通过，定向保护页在真机和 QEMU 通过。基线 x86 真机与基线 AArch64 QEMU 的 ReleaseSafe 回退通过定向值测试。公开 `f32` 消费对象完成 x86-64-v3 Windows 和 macOS 交叉编译。
