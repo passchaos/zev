@@ -55,7 +55,20 @@ fn matchesPopulation(bitmap: []const u8, start: u3, end: u3, expected: usize, le
     if (expected == len)
         return first_bits == head and last_bits == tail and uniformStart(bitmap, 1, last, 0xff) == 1;
     var count: usize = @as(usize, @popCount(first_bits)) + @popCount(last_bits);
-    for (bitmap[1..last]) |bits| count += @popCount(bits);
+    const interior = bitmap[1..last];
+    if (interior.len >= 8) {
+        // The final word may overlap an earlier load. Shift out the already
+        // counted bytes so every bit contributes exactly once.
+        const prefix = std.mem.alignBackward(usize, interior.len - 1, 8);
+        var index: usize = 0;
+        while (index < prefix) : (index += 8)
+            count += @popCount(std.mem.readInt(u64, interior[index..][0..8], .little));
+        const tail_word = std.mem.readInt(u64, interior[interior.len - 8 ..][0..8], .little);
+        const shift: u6 = @intCast((8 - (interior.len - prefix)) * 8);
+        count += @popCount(tail_word >> shift);
+    } else {
+        for (interior) |bits| count += @popCount(bits);
+    }
     return count == expected;
 }
 

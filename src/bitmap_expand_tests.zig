@@ -12,12 +12,12 @@ fn checkShapes(comptime T: type) !void {
     const fill: T = @bitCast(@as(Bits, @truncate(0xfff8_0000_ffc1_2345)));
     const guard: T = @bitCast(@as(Bits, @truncate(0xa5a5_a5a5_a5a5_a5a5)));
     var random = std.Random.DefaultPrng.init(0x73ed);
-    var bitmap: [68]u8 = undefined;
-    var dense: [514]T = undefined;
-    var expected: [513]T = undefined;
-    var separate: [515]T = undefined;
-    var alias: [515]T = undefined;
-    for ([_]usize{ 0, 1, 7, 8, 9, 31, 32, 33, 63, 64, 65, 511, 512, 513 }) |size| {
+    var bitmap: [138]u8 = undefined;
+    var dense: [1082]T = undefined;
+    var expected: [1081]T = undefined;
+    var separate: [1083]T = undefined;
+    var alias: [1083]T = undefined;
+    for ([_]usize{ 0, 1, 7, 8, 9, 31, 32, 33, 63, 64, 65, 511, 512, 513, 1023, 1032, 1040, 1081 }) |size| {
         for (0..16) |offset| {
             for (0..4) |shape| {
                 @memset(&bitmap, 0xbd);
