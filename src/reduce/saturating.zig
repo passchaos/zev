@@ -1,6 +1,29 @@
 const std = @import("std");
 const blocks = @import("../block.zig");
 
+// Runtime same-type short slices only. Every partial sum is nonnegative and
+// bounded by (N-1)*maxInt(T); keep this proof tied to the actual native width.
+// Consume binary full blocks exactly once, widen each block, then clamp once.
+pub fn short(comptime T: type, src: []const T) T {
+    comptime std.debug.assert(T == u8 or T == u16);
+    const D = blocks.Block(T, .native);
+    comptime std.debug.assert(D.N * @bitSizeOf(T) <= 512);
+    comptime std.debug.assert((D.N - 1) * @as(u64, std.math.maxInt(T)) <= std.math.maxInt(u32));
+    std.debug.assert(src.len < D.N);
+    var total: u32 = 0;
+    var offset: usize = 0;
+    comptime var lanes = D.N / 2;
+    inline while (lanes > 0) : (lanes /= 2) {
+        if (src.len - offset >= lanes) {
+            const B = blocks.Block(T, .{ .fixed = lanes });
+            const Wide = @Vector(lanes, u32);
+            total += @reduce(.Add, @as(Wide, @intCast(B.load(src[offset..][0..lanes]))));
+            offset += lanes;
+        }
+    }
+    return @intCast(@min(total, std.math.maxInt(T)));
+}
+
 // Runtime same-type u8/u16 only. Unsigned saturation is associative; inputs
 // needing a conversion must retain the caller's per-element @intCast checks.
 pub fn sum(comptime T: type, src: []const T) T {
