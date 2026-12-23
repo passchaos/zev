@@ -393,14 +393,32 @@ test "expandBitmapInto guards the dense source bitmap and destination edges" {
     }
 
     try checkExpandBitmapPages(u32, 277, mapping, page);
+    try checkExpandBitmapPages(u64, 277, mapping, page);
     try checkExpandBitmapPages(u8, 1081, mapping, page);
+
+    // The upper nibble consumes the only source value. Its lower neighbor
+    // must still fill four lanes when the dense cursor has reached zero.
+    const src_page: []u64 = @ptrCast(@alignCast(mapping[page..][0..page]));
+    const dst_page: []u64 = @ptrCast(@alignCast(mapping[3 * page ..][0..page]));
+    const bitmap_page = mapping[5 * page ..][0..page];
+    const src = src_page[src_page.len - 1 ..];
+    const dst = dst_page[dst_page.len - 8 ..];
+    const bitmap = bitmap_page[page - 1 ..];
+    src[0] = 0xfff8_1234_5678_9abc;
+    bitmap[0] = 0x80;
+    const expected = [_]u64{ 9, 9, 9, 9, 9, 9, 9, src[0] };
+    try z.expandBitmapInto(u64, src, bitmap, 0, dst, 9);
+    try std.testing.expectEqualSlices(u64, &expected, dst);
+    dst[0] = src[0];
+    try z.expandBitmapInto(u64, dst[0..1], bitmap, 0, dst, 9);
+    try std.testing.expectEqualSlices(u64, &expected, dst);
 }
 
 fn checkExpandBitmapPages(comptime T: type, comptime count: usize, mapping: []align(std.heap.page_size_min) u8, page: usize) !void {
     const src_page: []T = @ptrCast(@alignCast(mapping[page..][0..page]));
     const dst_page: []T = @ptrCast(@alignCast(mapping[3 * page ..][0..page]));
     const bitmap_page = mapping[5 * page ..][0..page];
-    const fill: T = @truncate(@as(u32, 0xffc1_2345));
+    const fill: T = @truncate(@as(u64, 0xfff8_0000_ffc1_2345));
     const offset = 7;
     const bytes = (offset + count + 7) / 8;
     var expected: [count]T = undefined;
@@ -419,7 +437,7 @@ fn checkExpandBitmapPages(comptime T: type, comptime count: usize, mapping: []al
             const bit = offset + index;
             value.* = fill;
             if (bitmap[bit / 8] & (@as(u8, 1) << @as(u3, @truncate(bit))) != 0) {
-                dense[used] = @truncate(@as(u32, @intCast(index)) *% 0x1462_3579);
+                dense[used] = @truncate(@as(u64, @intCast(index)) *% 0x2624_b1e5_1462_3579);
                 value.* = dense[used];
                 used += 1;
             }

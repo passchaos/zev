@@ -59,20 +59,24 @@ fn checkShapes(comptime T: type) !void {
 }
 
 test "expandBitmapInto exercises all mask bytes with a readable dense window" {
+    inline for (.{ u32, u64 }) |T| try checkMaskBytes(T);
+}
+
+fn checkMaskBytes(comptime T: type) !void {
     var bitmap: [260]u8 = @splat(0xff);
     for (bitmap[4..], 0..) |*bits, i| bits.* = @intCast(i);
-    const fill: u32 = 0xffc1_2345;
-    var output: [bitmap.len * 8]u32 = @splat(0xa5a5a5a5);
-    var expected: [output.len]u32 = @splat(fill);
+    const fill: T = @truncate(@as(u64, 0xfff8_0000_ffc1_2345));
+    var output: [bitmap.len * 8]T = @splat(0xa5a5a5a5);
+    var expected: [output.len]T = @splat(fill);
     var count: usize = 0;
     for (&expected, 0..) |*value, i| {
         if (bitmap[i / 8] & (@as(u8, 1) << @as(u3, @truncate(i))) == 0) continue;
-        output[count] = @as(u32, @intCast(count)) *% 0x91e3_4f25;
+        output[count] = @as(T, @intCast(count)) *% @as(T, @truncate(@as(u64, 0xb387_a410_91e3_4f25)));
         value.* = output[count];
         count += 1;
     }
-    try z.expandBitmapInto(u32, output[0..count], &bitmap, 0, &output, fill);
-    try std.testing.expectEqualSlices(u32, &expected, &output);
+    try z.expandBitmapInto(T, output[0..count], &bitmap, 0, &output, fill);
+    try std.testing.expectEqualSlices(T, &expected, &output);
 }
 
 test "expandBitmapInto rejects invalid ranges population and overlap without writing" {
