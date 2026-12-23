@@ -1,12 +1,12 @@
 const std = @import("std");
-const compact_x86 = @import("ops/compact_x86.zig");
+const expand_x86 = @import("ops/expand_x86.zig");
 
 /// The descriptor is part of the type identity, even for equal lane counts.
 pub fn Of(comptime D: type) type {
     return struct {
         const Self = @This();
-        // LLVM packs these x86 byte predicates with lane zero at the low bit.
-        const native_bits = compact_x86.supported(D.T, D.N);
+        // LLVM packs these x86 predicates with lane zero at the low bit.
+        const native_bits = expand_x86.supported(D.T, D.N);
         lanes: @Vector(D.N, bool),
 
         pub inline fn splat(value: bool) Self {

@@ -274,7 +274,7 @@ pub fn Of(comptime D: type) type {
         /// receive fill. Source and fill bit patterns are preserved.
         /// An empty mask performs no source access.
         pub inline fn expandLoad(src: []const T, mask: D.Mask, fill: T) V {
-            if (!@inComptime() and comptime expand_x86.supportedLoad(T, N))
+            if (!@inComptime() and comptime expand_x86.supported(T, N))
                 return expand_x86.load(T, N, src, @truncate(mask.toBits()), fill);
             return expandSelected(mask.lanes, src, fill);
         }
