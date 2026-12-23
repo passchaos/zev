@@ -61,3 +61,5 @@ zig build test-reduce-memory -Doptimize=ReleaseSafe -Dcpu=x86_64_v3 --summary al
 ```
 
 输出目录必须不存在，CPU 编号须按实际主机调整。不把这个静态 u64 workload 的结果扩大成已超越所有行业实现。
+
+后续对短输入退化进行了[尾部候选复验](wrapping_tails.md)：80 个正式进程未支持采纳改写，发布实现保持本批版本。该记录也补充了跨进程快/慢状态的证据，避免把前述退化误认为已确定的静态对齐问题。
