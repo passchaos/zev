@@ -44,7 +44,9 @@ fn expectTree(comptime T: type, comptime Acc: type, src: []const T, comptime ove
         @typeName(T), @typeName(Acc), src.len, @intFromPtr(src.ptr), expected, actual,
     });
     try std.testing.expectEqual(expected, actual);
-    if (@typeInfo(Acc) == .int and overflow == .wrapping) {
+    if (@typeInfo(Acc) == .int and
+        (overflow == .wrapping or (overflow == .saturating and @typeInfo(Acc).int.signedness == .unsigned)))
+    {
         const ordered: Bits = @bitCast(z.sumOrderedAs(T, Acc, src, overflow));
         try std.testing.expectEqual(expected, ordered);
     }
@@ -145,7 +147,7 @@ test "sumTree f64 exact rounds need only element alignment and no page-edge padd
 }
 
 test "sumTreeAs unsigned saturation needs only element alignment and no page-edge padding" {
-    inline for (.{ .{ u8, u8 }, .{ u64, u64 }, .{ i16, u8 }, .{ u8, u64 } }) |types| {
+    inline for (.{ .{ u8, u8 }, .{ u16, u16 }, .{ u64, u64 }, .{ i16, u8 }, .{ u8, u64 } }) |types| {
         try checkProtectedTree(types[0], types[1], .saturating);
     }
 }

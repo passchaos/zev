@@ -43,9 +43,10 @@ fn checkInt(comptime T: type, comptime Acc: type, values: []const T, comptime ov
         @typeName(T), @typeName(Acc), @tagName(overflow), values.len,
     });
     try equal(expected, actual);
-    // Modular addition is associative, so both APIs must match the independent
-    // scratch oracle even when they share the same optimized implementation.
-    if (overflow == .wrapping) try equal(expected, z.sumOrderedAs(T, Acc, values, overflow));
+    // Modular addition and unsigned saturation are associative, so both APIs
+    // must match the independent scratch oracle even with shared optimizations.
+    if (overflow == .wrapping or (overflow == .saturating and @typeInfo(Acc).int.signedness == .unsigned))
+        try equal(expected, z.sumOrderedAs(T, Acc, values, overflow));
 }
 
 fn checkIntLength(comptime T: type, values: []const T, checked_values: []const T) !void {
@@ -105,6 +106,40 @@ test "wrapping sums agree for same-type integers at vector and power boundaries"
                 // including 256-byte groups, without assuming a host lane count.
                 for (0..258) |len| try checkInt(T, T, values[offset..][0..len], .wrapping);
                 for (long_lengths) |len| try checkInt(T, T, values[offset..][0..len], .wrapping);
+            }
+        }
+    }
+}
+
+test "unsigned saturating sums preserve every lane and global saturation thresholds" {
+    inline for (.{ u8, u16 }) |T| {
+        var values: [max_length + 7]T align(64) = undefined;
+        const hi = std.math.maxInt(T);
+        for (0..8) |offset| {
+            for (0..258 + long_lengths.len) |index| {
+                const len = if (index < 258) index else long_lengths[index - 258];
+                const src = values[offset..][0..len];
+                // Multiple contributions without saturation: at most 129 ones.
+                for (src, 0..) |*value, i| value.* = @intFromBool(i % 32 == 0);
+                try checkInt(T, T, src, .saturating);
+                if (len < 2) continue;
+                // Separated lanes sum to max-1, then exactly max+1. Neither
+                // input alone saturates, including at long vector boundaries.
+                @memset(src, 0);
+                src[len / 4] = hi / 2;
+                src[len - 1] = hi / 2;
+                try checkInt(T, T, src, .saturating);
+                src[len - 1] += 2;
+                try checkInt(T, T, src, .saturating);
+            }
+            // Scan both halves of every likely vector and the scalar tail;
+            // saturated dense inputs alone could hide dropped upper lanes.
+            const src = values[offset..][0..130];
+            @memset(src, 0);
+            for (0..src.len) |lane| {
+                src[lane] = hi - 1;
+                try checkInt(T, T, src, .saturating);
+                src[lane] = 0;
             }
         }
     }
