@@ -38,20 +38,26 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
     b.step("test-reduce-memory", "Verify tree sums against protected pages").dependOn(&reduce_memory_run.step);
     memory_step.dependOn(&reduce_memory_run.step);
 
-    const wrapping_widen = b.addTest(.{
-        .name = "zev-wrapping-widen-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/wrapping_widen.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = target.result.os.tag == .linux,
-            .imports = &.{.{ .name = "zev", .module = zev_mod }},
-        }),
-    });
-    const wrapping_widen_run = b.addRunArtifact(wrapping_widen);
-    b.step("test-wrapping-widen", "Verify widened modular sums, lane overflow and exact reads").dependOn(&wrapping_widen_run.step);
-    b.step("test-wrapping-widen-compile", "Compile widened modular sum tests without execution").dependOn(&wrapping_widen.step);
-    memory_step.dependOn(&wrapping_widen_run.step);
+    const wrapping_fixtures = [_]struct { name: []const u8, source: []const u8, description: []const u8 }{
+        .{ .name = "wrapping-widen", .source = "tests/wrapping_widen.zig", .description = "Verify widened modular sums, lane overflow and exact reads" },
+        .{ .name = "wrapping-bytes", .source = "tests/wrapping_bytes.zig", .description = "Verify byte SAD sums, global wrap and lane coverage" },
+    };
+    for (wrapping_fixtures) |fixture| {
+        const tests = b.addTest(.{
+            .name = b.fmt("zev-{s}-tests", .{fixture.name}),
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(fixture.source),
+                .target = target,
+                .optimize = optimize,
+                .link_libc = target.result.os.tag == .linux,
+                .imports = &.{.{ .name = "zev", .module = zev_mod }},
+            }),
+        });
+        const run = b.addRunArtifact(tests);
+        b.step(b.fmt("test-{s}", .{fixture.name}), fixture.description).dependOn(&run.step);
+        b.step(b.fmt("test-{s}-compile", .{fixture.name}), "Compile modular sum tests without execution").dependOn(&tests.step);
+        memory_step.dependOn(&run.step);
+    }
 
     // Keep focused iteration on the same roots and modules as the full gates:
     // changes to the public imports or guard-page fixture cannot be bypassed.

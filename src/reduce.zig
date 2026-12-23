@@ -91,6 +91,11 @@ pub fn sumOrderedAs(comptime T: type, comptime Acc: type, src: []const T, compti
         const D = blocks.Block(T, .native);
         if (D.N > 1 and src.len >= D.N) return @import("reduce/wrapping.zig").sum(T, src);
     }
+    if (!@inComptime() and overflow == .wrapping and T == u8 and (Acc == u32 or Acc == u64) and
+        @import("reduce/wrapping_bytes_x86.zig").supported)
+    {
+        if (src.len >= 32) return @call(.never_inline, @import("reduce/wrapping_bytes_x86.zig").sum, .{ Acc, src });
+    }
     if (!@inComptime() and overflow == .wrapping and T == u16 and (Acc == u32 or Acc == u64)) {
         const D = blocks.Block(T, .native);
         if (D.N > 1 and src.len >= D.N) return @call(.never_inline, @import("reduce/wrapping_widen.zig").sum, .{ T, Acc, src });
