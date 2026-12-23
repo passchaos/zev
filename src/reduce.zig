@@ -83,6 +83,10 @@ fn add(comptime Acc: type, a: Acc, b: Acc, comptime overflow: Overflow) Acc {
 
 pub fn sumOrderedAs(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: Overflow) Acc {
     requireIntSum(T, Acc);
+    if (!@inComptime() and overflow == .saturating and T == Acc and (T == u8 or T == u16)) {
+        const D = blocks.Block(T, .native);
+        if (D.N > 1 and src.len >= D.N) return @import("reduce/saturating.zig").sum(T, src);
+    }
     if (!@inComptime() and overflow == .wrapping and T == Acc) {
         const D = blocks.Block(T, .native);
         if (D.N > 1 and src.len >= D.N) return @import("reduce/wrapping.zig").sum(T, src);

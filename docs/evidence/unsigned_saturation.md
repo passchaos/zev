@@ -2,6 +2,8 @@
 
 本批仅优化 `sumTreeAs(T, Acc, src, .saturating)` 且 **Acc 为 unsigned** 的情况。长度大于 3 时复用线性 `sumOrderedAs`，小输入保留原边界和树。wrapping、checked、signed saturation 与浮点实现不变。
 
+后续同类型 u8/u16 的运行时 SIMD 加速、短输入取舍和真实 Highway 对照见[饱和向量归约](saturating_vectors.md)；本页保留这次线性 fold 改写的历史验证。
+
 ## 等价性与转换契约
 
 令 `M = maxInt(Acc)`，合法输入先经 `@intCast` 转换到 `[0,M]`。数学上 `a ⊕ b = min(a+b,M)` 满足结合律、且零是单位元，树与线性累加结果都为 `min(所有输入之和,M)`。实际实现继续用 Zig `+|`，不以可能溢出的普通 `+` 代替。
