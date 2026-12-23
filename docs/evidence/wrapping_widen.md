@@ -73,4 +73,6 @@ tar -xzf docs/evidence/wrapping_widen/experiments.tar.gz -C /tmp/opencode
 python3 -B /tmp/opencode/zev-wrap-widen-evidence/REPLAY.py
 ```
 
+后续 u8 逐块水平归约候选已因相对真实 SAD 对手的差距及短输入回退而[拒绝](wrapping_bytes.md)，未改变本批已发布的 u16 实现。
+
 要求Python3.12+；无需编译器或重跑计时。解包目录须不存在，复算不会改写原文件。历史命令含绝对路径，`REPLAY.py` 校验原始字节后仅在内存重定位输出目录前缀，保留冻结checker的其他检查；不可直接用旧绝对路径重跑脚本。重新构建说明见 `zev-wrap-widen-bench/FORMAL.md`，完整保留/省略清单与重定位机制见归档根目录 `README.md`。
