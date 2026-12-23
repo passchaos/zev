@@ -135,9 +135,21 @@ fn referenceFloat(comptime T: type, values: []const T) T {
 }
 
 fn checkFloat(comptime T: type, values: []const T) !void {
+    const expected_value = referenceFloat(T, values);
+    const actual_value = z.sumTree(T, values);
+    // NaN sign/payload may differ between scalar and SIMD additions. Infinities
+    // must retain their sign; finite values (including both zeros) match bits.
+    if (std.math.isNan(expected_value)) {
+        try std.testing.expect(std.math.isNan(actual_value));
+        return;
+    }
+    if (std.math.isInf(expected_value)) {
+        try equal(expected_value, actual_value);
+        return;
+    }
     const Bits = @Int(.unsigned, @bitSizeOf(T));
-    const expected: Bits = @bitCast(referenceFloat(T, values));
-    const actual: Bits = @bitCast(z.sumTree(T, values));
+    const expected: Bits = @bitCast(expected_value);
+    const actual: Bits = @bitCast(actual_value);
     if (expected != actual) std.debug.print("tree sums {s} length={d} expected=0x{x} found=0x{x}\n", .{
         @typeName(T), values.len, expected, actual,
     });
@@ -165,17 +177,41 @@ fn fillFloats(comptime T: type, values: []T, pattern_index: usize) void {
 
 test "floating tree sums match strict bits at longer power boundaries" {
     inline for (.{ f32, f64 }) |T| {
-        var values: [max_length]T = undefined;
+        // A known vector-aligned base makes offsets 1..7 exercise addresses
+        // that retain T alignment without requiring 4/8-lane vector alignment.
+        var values: [max_length + 7]T align(64) = undefined;
         for (0..3) |pattern| {
             fillFloats(T, &values, pattern);
-            for (0..130) |len| try checkFloat(T, values[0..len]);
-            for (long_lengths) |len| try checkFloat(T, values[0..len]);
+            for (0..8) |offset| {
+                for (0..130) |len| try checkFloat(T, values[offset..][0..len]);
+                for (long_lengths) |len| try checkFloat(T, values[offset..][0..len]);
+            }
         }
-        // NaN propagation is required, but its sign/payload is not portable.
-        try std.testing.expect(std.math.isNan(z.sumTree(T, &.{ std.math.inf(T), -std.math.inf(T) })));
-        try std.testing.expect(std.math.isNan(z.sumTree(T, &.{ 1, std.math.nan(T), 2 })));
+        try checkFloat(T, &.{ std.math.inf(T), -std.math.inf(T) });
+        try checkFloat(T, &.{ 1, std.math.nan(T), 2 });
         try checkFloat(T, &.{ std.math.inf(T), 1, -2 });
         try checkFloat(T, &.{ -std.math.inf(T), 1, -2 });
+        // Put each exceptional value in every leaf lane. Opposite infinities
+        // also meet at every possible round, not just in one adjacent pair.
+        for ([_]usize{ 4, 8 }) |len| {
+            for (0..8) |offset| {
+                const leaf = values[offset..][0..len];
+                for (0..len) |lane| {
+                    for ([_]T{ std.math.nan(T), std.math.inf(T), -std.math.inf(T) }) |special| {
+                        fillFloats(T, leaf, 0);
+                        leaf[lane] = special;
+                        try checkFloat(T, leaf);
+                    }
+                    for (0..len) |other| {
+                        if (other == lane) continue;
+                        fillFloats(T, leaf, 0);
+                        leaf[lane] = std.math.inf(T);
+                        leaf[other] = -std.math.inf(T);
+                        try checkFloat(T, leaf);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -186,7 +222,7 @@ fn checkComptimeSums() !void {
         var values: [1025]T = undefined;
         for (0..3) |pattern| {
             fillFloats(T, &values, pattern);
-            for ([_]usize{ 0, 1, 2, 3, 127, 128, 129, 255, 256, 257, 1023, 1024, 1025 }) |len|
+            for ([_]usize{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 127, 128, 129, 255, 256, 257, 1023, 1024, 1025 }) |len|
                 try checkFloat(T, values[0..len]);
         }
     }

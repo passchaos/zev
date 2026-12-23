@@ -22,6 +22,22 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
     const memory_step = b.step("test-memory", "Verify SIMD access against protected pages");
     memory_step.dependOn(&b.addRunArtifact(memory).step);
 
+    // Reduction guards have an independent root so leaf-size iteration does
+    // not rebuild or run the unrelated SIMD/bitmap protected-page suites.
+    const reduce_memory = b.addTest(.{
+        .name = "zev-reduce-memory-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/reduce_guard_pages.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{.{ .name = "zev", .module = zev_mod }},
+        }),
+    });
+    const reduce_memory_run = b.addRunArtifact(reduce_memory);
+    b.step("test-reduce-memory", "Verify floating tree sums against protected pages").dependOn(&reduce_memory_run.step);
+    memory_step.dependOn(&reduce_memory_run.step);
+
     // Keep focused iteration on the same roots and modules as the full gates:
     // changes to the public imports or guard-page fixture cannot be bypassed.
     const bitmap = b.addTest(.{
