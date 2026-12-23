@@ -43,6 +43,9 @@ fn checkInt(comptime T: type, comptime Acc: type, values: []const T, comptime ov
         @typeName(T), @typeName(Acc), @tagName(overflow), values.len,
     });
     try equal(expected, actual);
+    // Modular addition is associative, so both APIs must match the independent
+    // scratch oracle even when they share the same optimized implementation.
+    if (overflow == .wrapping) try equal(expected, z.sumOrderedAs(T, Acc, values, overflow));
 }
 
 fn checkIntLength(comptime T: type, values: []const T, checked_values: []const T) !void {
@@ -76,6 +79,34 @@ test "integer tree sums cover all short lengths and longer power boundaries" {
         }
         for (0..130) |len| try checkIntLength(T, values[0..len], checked_values[0..len]);
         for (long_lengths) |len| try checkIntLength(T, values[0..len], checked_values[0..len]);
+    }
+}
+
+fn fillWrapping(comptime T: type, values: []T, pattern_index: usize) void {
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
+    for (values, 0..) |*value, i| {
+        value.* = switch (pattern_index) {
+            // Mix all bits, including the high half of 64-bit lanes, rather
+            // than testing only small integers sign-extended into wide lanes.
+            0 => @bitCast(@as(Bits, @truncate((@as(u64, @intCast(i)) *% 0x9e3779b97f4a7c15) ^ 0xd1b54a32d192ed03))),
+            1 => if (i % 2 == 0) std.math.minInt(T) else std.math.maxInt(T),
+            else => std.math.maxInt(T),
+        };
+    }
+}
+
+test "wrapping sums agree for same-type integers at vector and power boundaries" {
+    inline for (.{ i8, u8, i16, u16, i32, u32, i64, u64 }) |T| {
+        var values: [max_length + 7]T align(64) = undefined;
+        for (0..3) |pattern| {
+            fillWrapping(T, &values, pattern);
+            for (0..8) |offset| {
+                // Covers every tail around native 2N/4N accumulator thresholds,
+                // including 256-byte groups, without assuming a host lane count.
+                for (0..258) |len| try checkInt(T, T, values[offset..][0..len], .wrapping);
+                for (long_lengths) |len| try checkInt(T, T, values[offset..][0..len], .wrapping);
+            }
+        }
     }
 }
 
@@ -233,6 +264,14 @@ test "floating tree sums match strict bits at longer power boundaries" {
 fn checkComptimeSums() !void {
     @setEvalBranchQuota(500_000);
     try checkNarrowSums();
+    inline for (.{ i8, u8, i16, u16, i32, u32, i64, u64 }) |T| {
+        var values: [17]T = undefined;
+        for (0..3) |pattern| {
+            fillWrapping(T, &values, pattern);
+            for ([_]usize{ 0, 1, 2, 7, 8, 9, 16, 17 }) |len|
+                try checkInt(T, T, values[0..len], .wrapping);
+        }
+    }
     inline for (.{ f32, f64 }) |T| {
         var values: [1025]T = undefined;
         for (0..3) |pattern| {

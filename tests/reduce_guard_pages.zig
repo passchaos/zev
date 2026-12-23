@@ -6,7 +6,7 @@ const max_length = 4097;
 
 // Deliberately use round-by-round scratch reduction, not the implementation's
 // recursive power-of-two split or its fixed-width leaves.
-fn referenceTree(comptime T: type, comptime Acc: type, src: []const T) Acc {
+fn referenceTree(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: z.Overflow) Acc {
     @setFloatMode(.strict);
     if (src.len == 0) return 0;
     var scratch: [max_length]Acc = undefined;
@@ -19,7 +19,11 @@ fn referenceTree(comptime T: type, comptime Acc: type, src: []const T) Acc {
     while (len > 1) {
         const pairs = len / 2;
         for (0..pairs) |i| scratch[i] = if (@typeInfo(Acc) == .int)
-            scratch[2 * i] +| scratch[2 * i + 1]
+            switch (overflow) {
+                .checked => scratch[2 * i] + scratch[2 * i + 1],
+                .wrapping => scratch[2 * i] +% scratch[2 * i + 1],
+                .saturating => scratch[2 * i] +| scratch[2 * i + 1],
+            }
         else
             scratch[2 * i] + scratch[2 * i + 1];
         if (len % 2 != 0) scratch[pairs] = scratch[len - 1];
@@ -28,22 +32,35 @@ fn referenceTree(comptime T: type, comptime Acc: type, src: []const T) Acc {
     return scratch[0];
 }
 
-fn expectTree(comptime T: type, comptime Acc: type, src: []const T) !void {
+fn expectTree(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: z.Overflow) !void {
     const Bits = @Int(.unsigned, @bitSizeOf(Acc));
-    const expected: Bits = @bitCast(referenceTree(T, Acc, src));
+    const expected: Bits = @bitCast(referenceTree(T, Acc, src, overflow));
     std.mem.doNotOptimizeAway(src.ptr);
     const actual: Bits = @bitCast(if (@typeInfo(Acc) == .int)
-        z.sumTreeAs(T, Acc, src, .saturating)
+        z.sumTreeAs(T, Acc, src, overflow)
     else
         z.sumTree(T, src));
     if (expected != actual) std.debug.print("protected sumTree {s}->{s} length={d} address=0x{x} expected=0x{x} actual=0x{x}\n", .{
         @typeName(T), @typeName(Acc), src.len, @intFromPtr(src.ptr), expected, actual,
     });
     try std.testing.expectEqual(expected, actual);
+    if (@typeInfo(Acc) == .int and overflow == .wrapping) {
+        const ordered: Bits = @bitCast(z.sumOrderedAs(T, Acc, src, overflow));
+        try std.testing.expectEqual(expected, ordered);
+    }
 }
 
-fn fill(comptime T: type, comptime Acc: type, src: []T, pattern_index: usize) void {
+fn fill(comptime T: type, comptime Acc: type, src: []T, pattern_index: usize, comptime overflow: z.Overflow) void {
     if (@typeInfo(Acc) == .int) {
+        if (overflow == .wrapping) {
+            const Bits = @Int(.unsigned, @bitSizeOf(T));
+            for (src, 0..) |*value, i| value.* = switch (pattern_index) {
+                0 => @bitCast(@as(Bits, @truncate((@as(u64, @intCast(i)) *% 0x9e3779b97f4a7c15) ^ 0xd1b54a32d192ed03))),
+                1 => if (i % 2 == 0) std.math.minInt(T) else std.math.maxInt(T),
+                else => std.math.maxInt(T),
+            };
+            return;
+        }
         const high: T = @intCast(@min(std.math.maxInt(T), std.math.maxInt(Acc)));
         for (src, 0..) |*value, i| value.* = switch (pattern_index) {
             0 => 0,
@@ -75,7 +92,7 @@ fn fill(comptime T: type, comptime Acc: type, src: []T, pattern_index: usize) vo
     }
 }
 
-fn checkLength(comptime T: type, comptime Acc: type, live: []T, len: usize) !void {
+fn checkLength(comptime T: type, comptime Acc: type, live: []T, len: usize, comptime overflow: z.Overflow) !void {
     // Offset zero abuts the leading guard. Offsets 1..7 retain only element
     // alignment and exercise every start residue for fixed 4/8-element leaves.
     // The final placement abuts the trailing guard: there is NO tail padding.
@@ -90,13 +107,13 @@ fn checkLength(comptime T: type, comptime Acc: type, live: []T, len: usize) !voi
         }
         const pattern_count = if (@typeInfo(Acc) == .int) 3 else 4;
         for (0..pattern_count) |pattern| {
-            fill(T, Acc, src, pattern);
-            try expectTree(T, Acc, src);
+            fill(T, Acc, src, pattern, overflow);
+            try expectTree(T, Acc, src, overflow);
         }
     }
 }
 
-fn checkProtectedTree(comptime T: type, comptime Acc: type) !void {
+fn checkProtectedTree(comptime T: type, comptime Acc: type, comptime overflow: z.Overflow) !void {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const page = std.heap.pageSize();
     const live_bytes = std.mem.alignForward(usize, (max_length + 7) * @sizeOf(T), page);
@@ -110,24 +127,31 @@ fn checkProtectedTree(comptime T: type, comptime Acc: type) !void {
 
     // Empty input must not access even its first address, which is inaccessible.
     const unreadable: []const T = @ptrCast(@alignCast(mapping[0..0]));
-    try expectTree(T, Acc, unreadable);
-    for (0..130) |len| try checkLength(T, Acc, live, len);
+    try expectTree(T, Acc, unreadable, overflow);
+    const short_end: usize = if (overflow == .wrapping) 258 else 130;
+    for (0..short_end) |len| try checkLength(T, Acc, live, len, overflow);
     var power: usize = 256;
     while (power < max_length) : (power *= 2) {
-        for ([_]usize{ power - 1, power, power + 1 }) |len| try checkLength(T, Acc, live, len);
+        for ([_]usize{ power - 1, power, power + 1 }) |len| try checkLength(T, Acc, live, len, overflow);
     }
 }
 
 test "sumTree f32 exact rounds need only element alignment and no page-edge padding" {
-    try checkProtectedTree(f32, f32);
+    try checkProtectedTree(f32, f32, .saturating);
 }
 
 test "sumTree f64 exact rounds need only element alignment and no page-edge padding" {
-    try checkProtectedTree(f64, f64);
+    try checkProtectedTree(f64, f64, .saturating);
 }
 
 test "sumTreeAs unsigned saturation needs only element alignment and no page-edge padding" {
     inline for (.{ .{ u8, u8 }, .{ u64, u64 }, .{ i16, u8 }, .{ u8, u64 } }) |types| {
-        try checkProtectedTree(types[0], types[1]);
+        try checkProtectedTree(types[0], types[1], .saturating);
+    }
+}
+
+test "wrapping sums need only element alignment and no page-edge padding" {
+    inline for (.{ i8, u8, i16, u16, i32, u32, i64, u64 }) |T| {
+        try checkProtectedTree(T, T, .wrapping);
     }
 }
