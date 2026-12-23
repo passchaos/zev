@@ -106,7 +106,7 @@ def compare(args):
                "cpu": cpu, "process": process}
               for process in range(args.processes) for cpu in args.cpus for layout in LAYOUTS]
     metadata = {
-        "schema": "zev.saturating-sum/1", "selected": "widetail",
+        "schema": "zev.saturating-sum/1", "selected": args.candidate_label,
         "baseline_commit": revision, "baseline_archive_sha256": sha(archive),
         "baseline_sha256": baseline_hashes, "highway_commit": HIGHWAY,
         "highway_path": str(highway), "highway_clean": True,
@@ -150,6 +150,8 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="new output directory; never overwritten")
     parser.add_argument("--cpus", required=True, help="comma-separated Linux affinity CPU IDs")
     parser.add_argument("--baseline-ref", default=BASELINE)
+    parser.add_argument("--candidate-label", default="widetail",
+                        help="descriptive candidate identity; frozen source hashes remain authoritative")
     parser.add_argument("--cxx", default="clang++-21")
     parser.add_argument("--zig", default="zig")
     parser.add_argument("--rounds", type=int, default=16)
@@ -164,6 +166,8 @@ def main():
             not set(args.cpus).issubset(os.sched_getaffinity(0)) or args.rounds < 16 or
             args.rounds % 16 or args.processes < 1):
         parser.error("use available unique CPUs, positive processes, and a positive multiple of 16 rounds")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", args.candidate_label):
+        parser.error("candidate-label must be 1..64 lowercase letters, digits, underscores or hyphens, starting with a letter")
     compare(args)
 
 
