@@ -99,7 +99,9 @@ inline fn writeUniform(comptime T: type, src: []const T, dst: []T, input: *usize
 }
 
 fn expandBackward(comptime T: type, src: []const T, bitmap: []const u8, start: usize, dst: []T, fill: T, in_place: bool) void {
-    const D = blocks.Block(T, .{ .fixed = 8 });
+    const qwords = comptime @sizeOf(T) == 8 and x86.supported(T, 4);
+    const D = blocks.Block(T, .{ .fixed = if (qwords) 4 else 8 });
+    const Bits = @Int(.unsigned, D.N);
     var input = src.len;
     var output = dst.len;
     while (output != 0 and (start + output) % 8 != 0) {
@@ -107,7 +109,7 @@ fn expandBackward(comptime T: type, src: []const T, bitmap: []const u8, start: u
         dst[output] = takeLane(T, src, &input, bitmap, start + output, fill);
     }
 
-    if (!@inComptime() and comptime @sizeOf(T) == 4 and x86.supported(T, 8)) {
+    if (!@inComptime() and comptime (qwords or (@sizeOf(T) == 4 and x86.supported(T, 8)))) {
         while (output >= 32 and input >= 32 and input != output) {
             const end = (start + output) / 8;
             const bits = std.mem.readInt(u32, bitmap[end - 4 ..][0..4], .little);
@@ -126,23 +128,35 @@ fn expandBackward(comptime T: type, src: []const T, bitmap: []const u8, start: u
             } else {
                 // A group begins with at least 32 packed values. Each
                 // window ends at the old cursor and stays inside the source.
-                inline for (0..4) |i| {
-                    output -= 8;
-                    const byte: u8 = @truncate(bits >> ((3 - i) * 8));
-                    const values = D.load(src[input - 8 ..][0..8]);
-                    input -= @popCount(byte);
-                    D.store(dst[output..], x86.expandSuffixDwords(T, values, byte, fill));
+                inline for (0..32 / D.N) |i| {
+                    output -= D.N;
+                    const mask: Bits = @truncate(bits >> (32 - (i + 1) * D.N));
+                    const values = D.load(src[input - D.N ..][0..D.N]);
+                    input -= @popCount(mask);
+                    D.store(dst[output..], x86.expandSuffix(T, D.N, values, mask, fill));
                 }
             }
         }
     }
 
     while (output >= 8 and input != 0 and input != output) {
-        output -= 8;
-        const bits = bitmap[(start + output) / 8];
-        const count: usize = @popCount(bits);
-        input -= count;
-        D.store(dst[output..], D.expandLoad(src[input..][0..count], D.Mask.fromBits(bits), fill));
+        if (!@inComptime() and comptime qwords) {
+            const byte = bitmap[(start + output - 8) / 8];
+            inline for (0..2) |i| {
+                output -= 4;
+                const bits: u4 = @truncate(byte >> ((1 - i) * 4));
+                const count: usize = @popCount(bits);
+                input -= count;
+                D.store(dst[output..], x86.load(T, 4, src[input..][0..count], bits, fill));
+            }
+        } else {
+            output -= 8;
+            const B = blocks.Block(T, .{ .fixed = 8 });
+            const bits = bitmap[(start + output) / 8];
+            const count: usize = @popCount(bits);
+            input -= count;
+            B.store(dst[output..], B.expandLoad(src[input..][0..count], B.Mask.fromBits(bits), fill));
+        }
     }
     while (output != 0 and input != 0 and input != output) {
         output -= 1;

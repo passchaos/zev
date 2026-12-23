@@ -195,7 +195,8 @@ inline fn permuteFillDwords(comptime T: type, value: @Vector(8, T), rank_bytes: 
 }
 
 /// The packed values occupy the last @popCount(bits) lanes of value.
-pub inline fn expandSuffixDwords(comptime T: type, value: @Vector(8, T), bits: u8, fill: T) @Vector(8, T) {
+pub inline fn expandSuffix(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: @Int(.unsigned, lanes), fill: T) @Vector(lanes, T) {
+    if (@sizeOf(T) == 8) return qword.expandSuffix(T, value, bits, fill);
     return permuteFillDwords(T, value, suffix_ranks[bits], fill);
 }
 

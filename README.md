@@ -68,7 +68,7 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 
 `map`、`zip` 在写入前检查长度；`filterInto` 返回 `{ consumed, written }`，输出容量不足时停在第一个无法写出的命中元素之前。回调必须逐元素独立，不能依赖调用次数或向量宽度。
 
-`expandBitmapInto(T, src, bitmap, bit_offset, dst, fill)` 按低位优先的位图恢复整段数据。源元素数等于位图窗口中的置位数。源可以是目标的精确前缀，也可以与目标不相交。范围、置位数与重叠错误在写入前返回。 [整段展开与 Parquet 对照](docs/evidence/expand_bitmap_into.md)
+`expandBitmapInto(T, src, bitmap, bit_offset, dst, fill)` 按低位优先的位图恢复整段数据。源元素数等于位图窗口中的置位数。源可以是目标的精确前缀，也可以与目标不相交。范围、置位数与重叠错误在写入前返回。32 位和 64 位元素的 AVX2 + POPCNT 路径从已检查的密集输入取后缀窗口。 [整段展开](docs/evidence/expand_bitmap_into.md) · [64 位原生 Parquet 对照](docs/evidence/expand_bitmap_qword.md)
 
 ```zig
 var values = [_]i32{ 7, 11, 0, 0 };
