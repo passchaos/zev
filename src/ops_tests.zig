@@ -89,6 +89,30 @@ test "storeWithInsert matches scalar bit patterns at every position including ap
     try verifyStoreWithInsert(z.Block(i16, .{ .cap = 5 }));
 }
 
+test "storeWithInsert runtime endpoint choices preserve the full block" {
+    inline for (.{ u8, i8 }) |T| inline for (.{ 8, 16 }) |n| {
+        const D = z.Block(T, .{ .fixed = n });
+        var input: [n]u8 = undefined;
+        for (&input, 0..) |*b, i| b.* = @intCast(0x80 + 3 * i);
+        std.mem.doNotOptimizeAway(&input);
+        var choices = [_]bool{ false, true, true, false };
+        std.mem.doNotOptimizeAway(&choices);
+        for (choices, 0..) |append, i| {
+            const k: usize = if (append) n else 0;
+            const byte: u8 = @intCast(i + 19);
+            var result = [_]u8{0xa5} ** (n + 3);
+            const value: D.V = @bitCast(input);
+            D.storeWithInsert(std.mem.bytesAsSlice(T, result[1..]), value, k, @bitCast(byte));
+            try std.testing.expectEqual(@as(u8, 0xa5), result[0]);
+            try std.testing.expectEqual(@as(u8, 0xa5), result[n + 2]);
+            for (result[1..][0 .. n + 1], 0..) |actual, lane| {
+                const expected = if (lane == k) byte else input[lane - @intFromBool(lane > k)];
+                try std.testing.expectEqual(expected, actual);
+            }
+        }
+    };
+}
+
 test "storeWithInsert literal and runtime bytes include both endpoints" {
     const D = z.Block(u8, .{ .fixed = 32 });
     var src: [32]u8 = undefined;
