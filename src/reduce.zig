@@ -101,6 +101,15 @@ pub fn sumTreeAs(comptime T: type, comptime Acc: type, src: []const T, comptime 
     // Modular addition is associative; the tree and linear fold have identical
     // bits. Checked and signed saturation must retain the specified tree.
     if (overflow == .wrapping) return sumOrderedAs(T, Acc, src, .wrapping);
+    // Dispatch native same-type saturation before tiny checks so long slices
+    // reach the ordered boundary through a single length comparison.
+    if (!@inComptime() and overflow == .saturating and T == Acc and (T == u8 or T == u16)) {
+        const D = blocks.Block(T, .native);
+        if (D.N > 4) {
+            if (src.len >= D.N) return @call(.never_inline, sumOrderedAs, .{ T, Acc, src, .saturating });
+            if (src.len > 3) return @call(.always_inline, @import("reduce/saturating.zig").short, .{ T, src });
+        }
+    }
     if (src.len == 0) return 0;
     if (src.len == 1) return @intCast(src[0]);
     // Unsigned saturation is min(sum, maxInt(Acc)), also associative. Still
