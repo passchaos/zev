@@ -463,6 +463,52 @@ fn checkExpandBitmapPages(comptime T: type, comptime count: usize, mapping: []al
     }
 }
 
+test "compressBitmapInto guards the source bitmap and exact output edges" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 7, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    for ([_]usize{ 1, 3, 5 }) |index| {
+        try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(mapping[index * page ..].ptr)), page, .{ .READ = true, .WRITE = true }));
+    }
+    for ([_]usize{ 1, 7, 8, 31, 32, 33, 63, 64, 65, 277 }) |len| {
+        inline for (.{ u8, u32, u64 }) |T| try checkCompressBitmapPages(T, len, mapping, page);
+    }
+}
+
+fn checkCompressBitmapPages(comptime T: type, len: usize, mapping: []align(std.heap.page_size_min) u8, page: usize) !void {
+    const src_page: []T = @ptrCast(@alignCast(mapping[page..][0..page]));
+    const dst_page: []T = @ptrCast(@alignCast(mapping[3 * page ..][0..page]));
+    const bitmap_page = mapping[5 * page ..][0..page];
+    var expected: [277]T = undefined;
+    var original: [277]T = undefined;
+    for (original[0..len], 0..) |*v, i| v.* = @truncate(@as(u64, @intCast(i)) *% 0x5f68_2210_9372_9ca1);
+    for (0..8) |offset| {
+        const bytes = (offset + len + 7) / 8;
+        for ([_]bool{ false, true }) |at_end| {
+            const bitmap = if (at_end) bitmap_page[page - bytes ..] else bitmap_page[0..bytes];
+            const src = if (at_end) src_page[src_page.len - len ..] else src_page[0..len];
+            @memset(bitmap, 0xa7);
+            var count: usize = 0;
+            for (original[0..len], 0..) |value, i| {
+                const bit = offset + i;
+                if (bitmap[bit / 8] >> @as(u3, @truncate(bit)) & 1 == 0) continue;
+                expected[count] = value;
+                count += 1;
+            }
+            const dst = if (at_end) dst_page[dst_page.len - count ..] else dst_page[0..count];
+            @memcpy(src, original[0..len]);
+            std.mem.doNotOptimizeAway(src.ptr);
+            std.mem.doNotOptimizeAway(bitmap.ptr);
+            try std.testing.expectEqual(count, try z.compressBitmapInto(T, src, bitmap, offset, dst));
+            try std.testing.expectEqualSlices(T, expected[0..count], dst);
+            try std.testing.expectEqual(count, try z.compressBitmapInto(T, src, bitmap, offset, src));
+            try std.testing.expectEqualSlices(T, expected[0..count], src[0..count]);
+            try std.testing.expectEqualSlices(T, original[count..len], src[count..]);
+        }
+    }
+}
+
 fn removeSpace(comptime D: type, value: D.V) D.Mask {
     return D.ne(value, D.splat(' '));
 }

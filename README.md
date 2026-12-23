@@ -76,6 +76,14 @@ try zev.expandBitmapInto(i32, values[0..2], &.{0b0101}, 0, &values, 99);
 // values is { 7, 99, 11, 99 }.
 ```
 
+`compressBitmapInto(T, src, bitmap, bit_offset, dst)` 按低位优先的位图稳定压缩 `src.len` 个元素并返回写入数。实际写入前缀可以从源首项开始，也可以与源不相交。调用方须初始化所有源元素。位图范围、容量和重叠均在写入前检查。 [整段压缩与 Parquet 写入](docs/evidence/compress_bitmap_into.md)
+
+```zig
+var rows = [_]i32{ 7, 99, 11, 99 };
+const written = try zev.compressBitmapInto(i32, &rows, &.{0b0101}, 0, &rows);
+// written is 2, and rows is { 7, 11, 11, 99 }.
+```
+
 浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。
 
 `minMaxInt(T, src)` 在一次遍历中返回整数切片的 `{ minimum, maximum }`，空切片返回 `null`。接受有符号和无符号的 8、16、32、64 位元素以及仅按元素对齐的输入，无需尾部填充。参见 [Highway 对照与 AVIF 消费证据](docs/evidence/integer_extrema.md)。
