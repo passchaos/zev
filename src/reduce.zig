@@ -91,10 +91,17 @@ pub fn sumOrderedAs(comptime T: type, comptime Acc: type, src: []const T, compti
 pub fn sumTreeAs(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: Overflow) Acc {
     requireIntSum(T, Acc);
     // Modular addition is associative; the tree and linear fold have identical
-    // bits. Checked and saturating arithmetic must retain the specified tree.
+    // bits. Checked and signed saturation must retain the specified tree.
     if (overflow == .wrapping) return sumOrderedAs(T, Acc, src, .wrapping);
     if (src.len == 0) return 0;
     if (src.len == 1) return @intCast(src[0]);
+    // Unsigned saturation is min(sum, maxInt(Acc)), also associative. Still
+    // convert EVERY input: reaching max does not make later invalid casts legal.
+    // Keep 2/3-item trees and the loop's frame separate from the tiny boundary.
+    if (overflow == .saturating and @typeInfo(Acc).int.signedness == .unsigned and src.len > 3) {
+        if (@inComptime()) return sumOrderedAs(T, Acc, src, .saturating);
+        return @call(.never_inline, sumOrderedAs, .{ T, Acc, src, .saturating });
+    }
     return intTree(T, Acc, src, overflow);
 }
 

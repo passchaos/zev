@@ -35,7 +35,7 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
         }),
     });
     const reduce_memory_run = b.addRunArtifact(reduce_memory);
-    b.step("test-reduce-memory", "Verify floating tree sums against protected pages").dependOn(&reduce_memory_run.step);
+    b.step("test-reduce-memory", "Verify tree sums against protected pages").dependOn(&reduce_memory_run.step);
     memory_step.dependOn(&reduce_memory_run.step);
 
     // Keep focused iteration on the same roots and modules as the full gates:
