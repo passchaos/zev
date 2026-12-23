@@ -1,4 +1,4 @@
-# Tiny-first 分派初筛：拒绝 grouped-tree / switch-tiny
+# Tiny 分派初筛：两轮四个候选均拒绝
 
 基线是已发布的 **`7a8c89f46f72f5696d2d71e7616771e49c9c15ff` frontgate**，不是更早的 `3596075`。本轮不修改运行时实现。基线 95 个 `src` 文件与该提交逐字节核验一致。
 
@@ -39,7 +39,39 @@ LLVM 消除了 grouped-tree 的递归；switch-tiny 生成 4 项间接跳转表�
 
 **决定：拒绝这两个候选，不升级正式测试或 24 进程矩阵。** 保留全部结果，不覆盖原始负面数据。已发布运行时仍是 frontgate。后续方向是保留 native-first 入口，仅研究其后的 tiny 分派，而不是重复已失败的 tiny-first 形状。
 
-## 证据与复算
+## 第二轮：保留 native-first 后的 tiny 调整
+
+第一轮之后，基于相同 `7a8c89f` 源码另测两种结构：
+
+- `native-first-switch`：先保留原 native 首判断，再对 tiny 使用 0/1/2/3 switch。
+- `native-first-tree`：先保留原 native 和 short 判断，余下用空判断加 `intTree`。
+
+两者 Safe/v3 sums 仍各 **12/12**。native 17 B 入口除相对 call displacement 外与基线一致，只有一次条件分支；整个 long 内核与独立 ordered `.text` 不变。第二候选并非重复机器码，但 tiny 分支数没有减少。跳转表版仍使用非 PIE 链接。
+
+第二轮另有 **16 进程、79,872 行数据**，全部绑核 CPU4/24，每个进程保存前后线程快照和采样 ELF 前后哈希。16 个 CSV 与 8 个采样 ELF 的身份、完整条件/轮次/迭代/slot 顺序通过核验；这些不是正式冻结 metadata 或统计置信区间。没有全机编译等待，不保证核预留或无共享资源干扰。
+
+| 候选 | tiny 组 | short 组 | native–33 项组 |
+|---|---:|---:|---:|
+| native-first-tree | 0.962–1.088× | 0.952–1.053× | 0.987–1.034× |
+| native-first-switch | 0.929–1.335× | 0.845–1.010× | 0.979–1.017× |
+
+负结果仍保留：
+
+- tree：Clang/primary/E24/u8/32/sparse1 **0.541×**；Clang/reversed/E24/u16/29/sparse1 **0.544×**、增加 **6.354 ns**。tiny 并非稳定改善，单项条件最差约 **0.716×**。
+- switch：Clang/reversed/E24/u16/7 的 zero/sparse1 均约 **0.342×**，最大增加 **6.423 ns**；多个 P 核 short 整组只有 **0.845–0.922×**。
+- A/A 分别 **0.906–1.100** 和 **0.908–1.097**。原样保留异常好/坏条件，不解释为确定的分支、频率或编译干扰效应。
+
+**第二轮两个候选也拒绝，不升级正式矩阵。** 至此暂停 tiny 分派布局微调，改为研究中等长度的运算结构；运行时仍为已发布 frontgate。
+
+第二轮[独立归档](saturating_tiny_dispatch/native-first.tar.gz)包含源码、测试/静态审计、复用编译器对象、12 个已链接 ELF（8 个采样、4 个 A/A 只链接未计时）与完整数据，不替换第一轮。解包后：
+
+```sh
+sha256sum --quiet -c SHA256SUMS
+python3 -B analyze_screen.py screening protocol/summarize.py | diff - screening/analysis.txt
+sha256sum --quiet -c SHA256SUMS
+```
+
+## 第一轮证据与复算
 
 [精简归档](saturating_tiny_dispatch/experiments.tar.gz)包含候选/基线源码、对象、8 个 ELF、复用的 driver/Highway 对象及协议源码、测试日志、完整 CSV、静态审计与主机观察。省略 Zig cache 和历史归档，见 `OMITTED.md`。
 
