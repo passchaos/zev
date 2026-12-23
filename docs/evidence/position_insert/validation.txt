@@ -1,0 +1,105 @@
+Zig 0.16.0. Run each script from the repo root on Linux with a fresh output directory.
+
+#!/usr/bin/env bash
+set -euo pipefail
+out="${1:?output directory}"
+mkdir -p "$out"
+scope=(systemd-run --user --scope -p MemoryMax=25G -p MemorySwapMax=0 --collect --)
+for mode in Debug ReleaseSafe ReleaseFast; do
+  "${scope[@]}" zig test src/root.zig -fllvm -O"$mode" -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --test-filter insertAndShiftRight --test-filter 'expandLoad matches' "-femit-bin=$out/insert-$mode"
+  "$out/insert-$mode"
+  qemu-x86_64-static -cpu max,enforce "$out/insert-$mode"
+done
+for target in x86_64-linux-musl aarch64-linux-musl; do
+  "${scope[@]}" zig test src/root.zig -fllvm -OReleaseSafe -target "$target" -mcpu=baseline --test-no-exec --test-filter insertAndShiftRight "-femit-bin=$out/$target"
+  if [[ $target == aarch64-linux-musl ]]; then qemu-aarch64-static "$out/$target"; else "$out/$target"; fi
+done
+"${scope[@]}" zig test src/root.zig -fllvm -OReleaseSafe -target x86_64-linux-musl -mcpu=core2 --test-filter insertAndShiftRight --test-no-exec "-femit-bin=$out/ssse3"
+qemu-x86_64-static -cpu core2duo "$out/ssse3"
+"${scope[@]}" zig test src/root.zig -fno-llvm -ODebug -target x86_64-linux -mcpu=x86_64_v3 --test-filter insertAndShiftRight
+
+Output
+1/5 root.test_0...OK
+2/5 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/5 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/5 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+5/5 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 5 tests passed.
+1/5 root.test_0...OK
+2/5 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/5 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/5 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+5/5 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 5 tests passed.
+1/5 root.test_0...OK
+2/5 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/5 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/5 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+5/5 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 5 tests passed.
+1/5 root.test_0...OK
+2/5 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/5 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/5 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+5/5 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 5 tests passed.
+1/5 root.test_0...OK
+2/5 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/5 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/5 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+5/5 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 5 tests passed.
+1/5 root.test_0...OK
+2/5 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/5 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/5 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+5/5 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+All 5 tests passed.
+1/4 root.test_0...OK
+2/4 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/4 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/4 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+All 4 tests passed.
+1/4 root.test_0...OK
+2/4 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/4 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/4 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+All 4 tests passed.
+1/4 root.test_0...OK
+2/4 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/4 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/4 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+All 4 tests passed.
+1/4 root.test_0...OK
+2/4 ops_tests.test.insertAndShiftRight matches scalar bit patterns at every position...OK
+3/4 ops_tests.test.insertAndShiftRight preserves literal bytes on both sides of the shuffle threshold...OK
+4/4 ops_tests.test.insertAndShiftRight evaluates at comptime for a byte block...OK
+All 4 tests passed.
+
+#!/usr/bin/env bash
+set -euo pipefail
+out="${1:?output directory}"
+mkdir -p "$out"
+cat > "$out/consumer.zig" <<'ZIG'
+const zev = @import("zev");
+export fn insert32(src: [*]const u8, dst: [*]u8, pos: u8, byte: u8) void {
+    const D = zev.Block(u8, .{ .fixed = 32 });
+    D.store(dst[0..32], D.insertAndShiftRight(D.load(src[0..32]), @intCast(pos), byte));
+}
+export fn insertFloat(src: [*]const f32, dst: [*]f32, pos: u8, sample: f32) void {
+    const D = zev.Block(f32, .{ .fixed = 4 });
+    D.store(dst[0..4], D.insertAndShiftRight(D.load(src[0..4]), @intCast(pos), sample));
+}
+ZIG
+for target in x86_64-windows-gnu x86_64-macos wasm32-freestanding; do
+  cpu=x86_64_v3
+  if [[ $target == wasm32-freestanding ]]; then cpu=baseline; fi
+  flags=(-OReleaseFast -target "$target" -mcpu="$cpu")
+  systemd-run --user --scope -p MemoryMax=25G -p MemorySwapMax=0 --collect -- zig build-obj -fllvm "${flags[@]}" --dep zev "-Mroot=$out/consumer.zig" "${flags[@]}" -Mzev=src/root.zig "-femit-bin=$out/$target.o"
+  file "$out/$target.o"
+done
+
+Output
+/tmp/zev-position-trials/cross/x86_64-windows-gnu.o: Intel amd64 COFF object file, not stripped, 8 sections, symbol offset=0x1737, 24 symbols, 1st section name ".text"
+/tmp/zev-position-trials/cross/x86_64-macos.o: Mach-O 64-bit x86_64 object, flags:<|SUBSECTIONS_VIA_SYMBOLS>
+/tmp/zev-position-trials/cross/wasm32-freestanding.o: WebAssembly (wasm) binary module version 0x1 (MVP)
