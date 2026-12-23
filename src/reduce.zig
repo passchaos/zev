@@ -28,14 +28,35 @@ pub fn sumTree(comptime T: type, src: []const T) T {
     @setFloatMode(.strict);
     if (src.len == 0) return 0;
     if (src.len == 1) return src[0];
+    return floatTree(T, src);
+}
+
+// The public boundary keeps tiny calls out of recursive stack frames. Within
+// the tree, combine pairs directly instead of calling two single-item leaves.
+fn floatTree(comptime T: type, src: []const T) T {
+    @setFloatMode(.strict);
+    if (src.len == 1) return src[0];
+    if (src.len == 2) return src[0] + src[1];
+    if (src.len == 3) return (src[0] + src[1]) + src[2];
     const split = treeSplit(src.len);
-    return sumTree(T, src[0..split]) + sumTree(T, src[split..]);
+    return floatTree(T, src[0..split]) + floatTree(T, src[split..]);
 }
 
 fn treeSplit(len: usize) usize {
-    var split: usize = 1;
-    while (split <= (len - 1) / 2) split *= 2;
-    return split;
+    // Called only for len >= 3; both resulting subtrees are nonempty.
+    return std.math.floorPowerOfTwo(usize, len - 1);
+}
+
+test "tree sums split preserves every usize power boundary" {
+    for (2..@bitSizeOf(usize)) |bit| {
+        const power = @as(usize, 1) << @intCast(bit);
+        try std.testing.expectEqual(power / 2, treeSplit(power - 1));
+        try std.testing.expectEqual(power / 2, treeSplit(power));
+        try std.testing.expectEqual(power, treeSplit(power + 1));
+    }
+    const highest = @as(usize, 1) << (@bitSizeOf(usize) - 1);
+    try std.testing.expectEqual(highest, treeSplit(std.math.maxInt(usize)));
+    try std.testing.expectEqual(highest, comptime treeSplit(std.math.maxInt(usize)));
 }
 
 fn requireIntSum(comptime T: type, comptime Acc: type) void {
@@ -61,10 +82,20 @@ pub fn sumOrderedAs(comptime T: type, comptime Acc: type, src: []const T, compti
 
 pub fn sumTreeAs(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: Overflow) Acc {
     requireIntSum(T, Acc);
+    // Modular addition is associative; the tree and linear fold have identical
+    // bits. Checked and saturating arithmetic must retain the specified tree.
+    if (overflow == .wrapping) return sumOrderedAs(T, Acc, src, .wrapping);
     if (src.len == 0) return 0;
     if (src.len == 1) return @intCast(src[0]);
+    return intTree(T, Acc, src, overflow);
+}
+
+fn intTree(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: Overflow) Acc {
+    if (src.len == 1) return @intCast(src[0]);
+    if (src.len == 2) return add(Acc, @intCast(src[0]), @intCast(src[1]), overflow);
+    if (src.len == 3) return add(Acc, add(Acc, @intCast(src[0]), @intCast(src[1]), overflow), @intCast(src[2]), overflow);
     const split = treeSplit(src.len);
-    return add(Acc, sumTreeAs(T, Acc, src[0..split], overflow), sumTreeAs(T, Acc, src[split..], overflow), overflow);
+    return add(Acc, intTree(T, Acc, src[0..split], overflow), intTree(T, Acc, src[split..], overflow), overflow);
 }
 
 /// Finds both integer extrema in one traversal. An empty slice returns null.

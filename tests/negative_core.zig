@@ -33,6 +33,10 @@ comptime {
         8 => {
             _ = z.Block(i16, .{ .fixed = 1 }).mulAddPairs(@splat(1), @splat(2));
         },
+        9 => {
+            // Wrapping applies to addition, not the input conversion to Acc.
+            _ = z.sumTreeAs(u16, u8, &.{256}, .wrapping);
+        },
         else => @compileError("unknown negative test"),
     }
 }
