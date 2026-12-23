@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -euo pipefail
+artifacts="$(mktemp -d)"
+mkdir -p "$artifacts"
+scope=(systemd-run --user --scope -p MemoryMax=25G -p MemorySwapMax=0 --collect --)
+for opt in Debug ReleaseSafe ReleaseFast; do
+ flags=(-O"$opt" -target x86_64-linux-musl -mcpu=x86_64_v3)
+ "${scope[@]}" zig test -fllvm "${flags[@]}" src/root.zig --test-filter expand --test-filter 'mask bit' --test-no-exec "-femit-bin=$artifacts/values-$opt"
+ "$artifacts/values-$opt"
+ qemu-x86_64-static -cpu max,enforce "$artifacts/values-$opt"
+done
+flags=(-OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3)
+"${scope[@]}" zig test -fllvm -lc "${flags[@]}" --test-no-exec --test-filter expandLoad --dep zev -Mroot=tests/guard_pages.zig "${flags[@]}" -Mzev=src/root.zig "-femit-bin=$artifacts/guard"
+"$artifacts/guard"
+qemu-x86_64-static -cpu max,enforce "$artifacts/guard"
+
+# Final native and QEMU output
+1/6 root.test_0...OK
+2/6 core_tests.test.mask bit order Boolean operations and selection...OK
+3/6 core_tests.test.byte mask bitmaps and vector comparisons agree on individual lanes...OK
+4/6 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+5/6 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+6/6 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 6 tests passed.
+1/6 root.test_0...OK
+2/6 core_tests.test.mask bit order Boolean operations and selection...OK
+3/6 core_tests.test.byte mask bitmaps and vector comparisons agree on individual lanes...OK
+4/6 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+5/6 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+6/6 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 6 tests passed.
+1/6 root.test_0...OK
+2/6 core_tests.test.mask bit order Boolean operations and selection...OK
+3/6 core_tests.test.byte mask bitmaps and vector comparisons agree on individual lanes...OK
+4/6 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+5/6 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+6/6 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 6 tests passed.
+1/6 root.test_0...OK
+2/6 core_tests.test.mask bit order Boolean operations and selection...OK
+3/6 core_tests.test.byte mask bitmaps and vector comparisons agree on individual lanes...OK
+4/6 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+5/6 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+6/6 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 6 tests passed.
+1/6 root.test_0...OK
+2/6 core_tests.test.mask bit order Boolean operations and selection...OK
+3/6 core_tests.test.byte mask bitmaps and vector comparisons agree on individual lanes...OK
+4/6 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+5/6 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+6/6 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 6 tests passed.
+1/6 root.test_0...OK
+2/6 core_tests.test.mask bit order Boolean operations and selection...OK
+3/6 core_tests.test.byte mask bitmaps and vector comparisons agree on individual lanes...OK
+4/6 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+5/6 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+6/6 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 6 tests passed.
+1/1 guard_pages.test.expandLoad reads only its dense prefix at protected pages...OK
+All 1 tests passed.
+1/1 guard_pages.test.expandLoad reads only its dense prefix at protected pages...OK
+All 1 tests passed.
+
+# Fallbacks from the same frozen source
+#!/usr/bin/env bash
+set -euo pipefail
+out="$(mktemp -d)"
+mkdir -p "$out"
+scope=(systemd-run --user --scope -p MemoryMax=25G -p MemorySwapMax=0 --collect --)
+for tgt in x86_64-linux-musl aarch64-linux-musl; do
+ "${scope[@]}" zig test src/root.zig -fllvm -OReleaseSafe -target "$tgt" -mcpu=baseline --test-filter expand --test-no-exec "-femit-bin=$out/$tgt"
+ if [[ $tgt == aarch64-linux-musl ]]; then qemu-aarch64-static "$out/$tgt"; else "$out/$tgt"; fi
+done
+"${scope[@]}" zig test src/root.zig -fno-llvm -ODebug -target x86_64-linux -mcpu=x86_64_v3 --test-filter expand
+
+# Fallback output
+1/4 root.test_0...OK
+2/4 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+3/4 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+4/4 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 4 tests passed.
+1/4 root.test_0...OK
+2/4 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+3/4 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+4/4 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 4 tests passed.
+1/4 root.test_0...OK
+2/4 ops_tests.test.compress expand preserve order signed zeros and NaN payload bits...OK
+3/4 ops_tests.test.expandLoad matches scalar lane ranks for every element type and width...OK
+4/4 ops_tests.test.byte expand and expandLoad preserve rank across eight-byte groups...OK
+All 4 tests passed.

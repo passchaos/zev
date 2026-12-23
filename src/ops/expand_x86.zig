@@ -21,6 +21,25 @@ const ranks: [256]u64 = blk: {
     break :blk table;
 };
 
+// Each entry has eight local ranks followed by the offset for the next
+// eight lanes. Indexing by inactive bits also matches the inverted mask
+// produced by LLVM's unsigned byte comparison on AVX2.
+const register_groups: [256][2]u64 align(16) = blk: {
+    var groups: [256][2]u64 = undefined;
+    for (ranks, 0..) |local, active| {
+        const count: u64 = @popCount(@as(u8, @intCast(active)));
+        groups[255 - active] = .{ local, count * 0x0101010101010101 };
+    }
+    break :blk groups;
+};
+
+inline fn registerIndices16(bits: u16) @Vector(16, u8) {
+    const inactive = ~bits;
+    const low: @Vector(16, u8) = @bitCast(register_groups[@as(u8, @truncate(inactive))]);
+    const high: @Vector(16, u8) = @bitCast([2]u64{ 0, register_groups[inactive >> 8][0] });
+    return low +% high;
+}
+
 inline fn indices(comptime lanes: usize, bits: u32, offsets: [lanes / 8]u8) @Vector(lanes, u8) {
     var words: [lanes / 8]u64 = undefined;
     inline for (&words, offsets, 0..) |*word, offset, group| {
@@ -101,14 +120,15 @@ pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits
 
 pub inline fn expand(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: u32, fill: T) @Vector(lanes, T) {
     if (lanes != 8 and bits == 0) return @splat(fill);
-    if (lanes != 8 and bits == std.math.maxInt(@Int(.unsigned, lanes))) return value;
-    var offsets: [lanes / 8]u8 = undefined;
-    inline for (&offsets, 0..) |*offset, group| {
-        const preceding: u32 = (@as(u32, 1) << (group * 8)) - 1;
-        offset.* = @popCount(bits & preceding);
-    }
-    const control = indices(lanes, bits, offsets);
-    if (lanes <= 16) return @bitCast(shuffleFill(lanes, @bitCast(value), control, @bitCast(fill)));
+    if (lanes == 16)
+        return @bitCast(shuffleFill(16, @bitCast(value), registerIndices16(@truncate(bits)), @bitCast(fill)));
+    if (lanes == 8)
+        return @bitCast(shuffleFill(8, @bitCast(value), indices(8, bits, .{0}), @bitCast(fill)));
+    if (bits == std.math.maxInt(u32)) return value;
+    const low_bits: u16 = @truncate(bits);
+    const high_bits: u16 = @truncate(bits >> 16);
+    const high_offset: @Vector(16, u8) = @splat(@popCount(low_bits));
+    const control = std.simd.join(registerIndices16(low_bits), registerIndices16(high_bits) +% high_offset);
     const splat: @Vector(32, u8) = @splat(@as(u8, @bitCast(fill)));
     const data = @as(@Vector(32, u8), @bitCast(value)) ^ splat;
     const low = std.simd.extract(data, 0, 16);
