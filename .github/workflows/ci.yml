@@ -234,7 +234,7 @@ jobs:
       - name: AVX2 byte expansion, compaction and filtering
         if: runner.os == 'Linux'
         run: |
-          zig test -fllvm -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --test-filter 'byte expand' --test-filter 'byte mask bitmaps' --test-filter insertAndShiftRight -Mroot=src/root.zig -femit-bin=zig-out/zev-avx2-expand-test
+          zig test -fllvm -OReleaseSafe -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --test-filter 'byte expand' --test-filter 'byte mask bitmaps' --test-filter insertAndShiftRight --test-filter storeWithInsert -Mroot=src/root.zig -femit-bin=zig-out/zev-avx2-expand-test
           python tools/report_ci.py -- qemu-x86_64 -cpu max,enforce zig-out/zev-avx2-expand-test
           for optimize in ReleaseSafe Debug; do
             zig test -fllvm -lc -O"$optimize" -target x86_64-linux-musl -mcpu=x86_64_v3 --test-no-exec --dep zev -Mroot=tests/guard_pages.zig -O"$optimize" -target x86_64-linux-musl -mcpu=x86_64_v3 -Mzev=src/root.zig -femit-bin=zig-out/zev-avx2-memory-test

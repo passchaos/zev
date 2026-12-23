@@ -202,6 +202,48 @@ test "SIMD tails never read or write a neighboring protected page" {
     try std.testing.expectEqual(@as(usize, 0), D.compressStore(output_mapping[0..0], D.Mask.splat(false), D.splat(1)));
 }
 
+test "storeWithInsert writes its exact prefix from overlapping byte blocks at protected pages" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 3, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const live = mapping[page..][0..page];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }));
+
+    inline for (.{ u8, i8 }) |T| inline for (.{ 8, 16, 32 }) |n| try checkStoreWithInsertEdges(T, n, live);
+}
+
+fn checkStoreWithInsertEdges(comptime T: type, comptime n: usize, live: []u8) !void {
+    const D = z.Block(T, .{ .fixed = n });
+    const len = n + 1;
+    const inserted: u8 = 0xe3;
+    const sentinel: u8 = 0xa5;
+    var source: [n]u8 = undefined;
+    for (&source, 0..) |*byte, lane| byte.* = @truncate(0x97 + 13 * lane);
+    for ([_]usize{ 0, live.len - len }) |start| {
+        const dst = live[start..][0..len];
+        const neighbor = &live[if (start == 0) len else start - 1];
+        for (0..len) |position| {
+            var expected: [len]u8 = undefined;
+            for (&expected, 0..) |*byte, lane| {
+                byte.* = if (lane < position) source[lane] else if (lane == position) inserted else source[lane - 1];
+            }
+            // Test coincident starts and a source shifted one byte into the destination.
+            for (0..2) |offset| {
+                neighbor.* = sentinel;
+                @memset(dst, 0x5b);
+                const src = dst[offset..][0..n];
+                @memcpy(src, &source);
+                std.mem.doNotOptimizeAway(src.ptr);
+                const value = D.load(std.mem.bytesAsSlice(T, src));
+                D.storeWithInsert(std.mem.bytesAsSlice(T, dst), value, position, @bitCast(inserted));
+                try std.testing.expectEqualSlices(u8, &expected, dst);
+                try std.testing.expectEqual(sentinel, neighbor.*);
+            }
+        }
+    }
+}
+
 test "compressStore preserves all 8 and 16-lane masks at an exact destination boundary" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const use_neon = comptime builtin.cpu.arch == .aarch64 and builtin.zig_backend == .stage2_llvm and
