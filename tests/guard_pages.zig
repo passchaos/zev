@@ -392,15 +392,19 @@ test "expandBitmapInto guards the dense source bitmap and destination edges" {
         try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(mapping[index * page ..].ptr)), page, .{ .READ = true, .WRITE = true }));
     }
 
-    const src_page: []u32 = @ptrCast(@alignCast(mapping[page..][0..page]));
-    const dst_page: []u32 = @ptrCast(@alignCast(mapping[3 * page ..][0..page]));
+    try checkExpandBitmapPages(u32, 277, mapping, page);
+    try checkExpandBitmapPages(u8, 1081, mapping, page);
+}
+
+fn checkExpandBitmapPages(comptime T: type, comptime count: usize, mapping: []align(std.heap.page_size_min) u8, page: usize) !void {
+    const src_page: []T = @ptrCast(@alignCast(mapping[page..][0..page]));
+    const dst_page: []T = @ptrCast(@alignCast(mapping[3 * page ..][0..page]));
     const bitmap_page = mapping[5 * page ..][0..page];
-    const fill: u32 = 0xffc1_2345;
-    const count = 277;
+    const fill: T = @truncate(@as(u32, 0xffc1_2345));
     const offset = 7;
     const bytes = (offset + count + 7) / 8;
-    var expected: [count]u32 = undefined;
-    var dense: [count]u32 = undefined;
+    var expected: [count]T = undefined;
+    var dense: [count]T = undefined;
 
     for (0..4) |scenario| {
         const at_end = scenario % 2 != 0;
@@ -415,7 +419,7 @@ test "expandBitmapInto guards the dense source bitmap and destination edges" {
             const bit = offset + index;
             value.* = fill;
             if (bitmap[bit / 8] & (@as(u8, 1) << @as(u3, @truncate(bit))) != 0) {
-                dense[used] = @as(u32, @intCast(index)) *% 0x1462_3579;
+                dense[used] = @truncate(@as(u32, @intCast(index)) *% 0x1462_3579);
                 value.* = dense[used];
                 used += 1;
             }
@@ -425,16 +429,18 @@ test "expandBitmapInto guards the dense source bitmap and destination edges" {
         @memcpy(src, dense[0..used]);
         std.mem.doNotOptimizeAway(src.ptr);
         std.mem.doNotOptimizeAway(bitmap.ptr);
-        try z.expandBitmapInto(u32, src, bitmap, offset, dst, fill);
-        try std.testing.expectEqualSlices(u32, &expected, dst);
+        try z.expandBitmapInto(T, src, bitmap, offset, dst, fill);
+        try std.testing.expectEqualSlices(T, &expected, dst);
+        try std.testing.expectError(error.LengthMismatch, z.expandBitmapInto(T, src[0 .. used - 1], bitmap, offset, dst, fill));
+        try std.testing.expectEqualSlices(T, &expected, dst);
 
         @memcpy(dst[0..used], dense[0..used]);
-        try z.expandBitmapInto(u32, dst[0..used], bitmap, offset, dst, fill);
-        try std.testing.expectEqualSlices(u32, &expected, dst);
+        try z.expandBitmapInto(T, dst[0..used], bitmap, offset, dst, fill);
+        try std.testing.expectEqualSlices(T, &expected, dst);
 
         @memset(bitmap, 0);
-        const unreadable: []const u32 = @ptrCast(@alignCast(mapping[2 * page ..][0..0]));
-        try z.expandBitmapInto(u32, unreadable, bitmap, offset, dst, fill);
+        const unreadable: []const T = @ptrCast(@alignCast(mapping[2 * page ..][0..0]));
+        try z.expandBitmapInto(T, unreadable, bitmap, offset, dst, fill);
         for (dst) |value| try std.testing.expectEqual(fill, value);
     }
 }
