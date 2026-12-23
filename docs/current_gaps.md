@@ -42,6 +42,8 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 8-lane 的 32 位寄存器展开复用现有 rank 表。混合位图在 P/E 核相对 Highway 分别为 1.190–1.255× 和 1.847–1.856×。P 核向量谓词仍为 0.913–0.975×，位图加载探针与上一版共用同一段机器码。 [寄存器展开分层计时](evidence/expand_register_dword_avx2.md)
 
+`expandBitmapInto` 提供带位偏移的整段原地和独立输出展开，32 位 AVX2 路径复用完整密集前缀内的尾部窗口。131,075 行半密度原地形状达到最快 Highway 对照的 1.406–1.491×。Arrow-rs 的 80,000 行完整 PLAIN 读取为旧桥接的 1.022–1.079×。P 核的百万行随机输入、Arrow C++ 的百万行连续段仍有差距。 [整段展开与完整读取](evidence/expand_bitmap_into.md)
+
 对于已知插入位置的单字节换行，i9-13900K 上的 64 列完整编码在两核均快于 simdutf v9.6.0 Haswell。该寄存器路径的 76 列在 CPU 6 上由原生实现领先约 1%。直接写出 N+1 字节后，完整 PNG 的 75/76 列在两核达到原生的 1.061–1.071×。196 字节短输入和部分随机原语仍有差距。[寄存器插入](evidence/position_insert.md) · [直接写入](evidence/insertion_store.md)
 
 当 8/16-lane 短块的位置可以证明只取两个端点时，写入原语达到上一版的 1.037–1.135×。完整 Westmere 编码相对 simdutf 原生达到 1.025–1.036×，与使用上一版 Zev 的同一编码器接近。 [短块端点与完整编码](evidence/insertion_store_endpoints.md)

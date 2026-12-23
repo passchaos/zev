@@ -383,6 +383,62 @@ fn checkExpandLoadEdges(comptime T: type, comptime lanes: usize, cells: []T, pag
     }
 }
 
+test "expandBitmapInto guards the dense source bitmap and destination edges" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 7, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    for ([_]usize{ 1, 3, 5 }) |index| {
+        try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(mapping[index * page ..].ptr)), page, .{ .READ = true, .WRITE = true }));
+    }
+
+    const src_page: []u32 = @ptrCast(@alignCast(mapping[page..][0..page]));
+    const dst_page: []u32 = @ptrCast(@alignCast(mapping[3 * page ..][0..page]));
+    const bitmap_page = mapping[5 * page ..][0..page];
+    const fill: u32 = 0xffc1_2345;
+    const count = 277;
+    const offset = 7;
+    const bytes = (offset + count + 7) / 8;
+    var expected: [count]u32 = undefined;
+    var dense: [count]u32 = undefined;
+
+    for (0..4) |scenario| {
+        const at_end = scenario % 2 != 0;
+        const bitmap = if (at_end) bitmap_page[page - bytes ..] else bitmap_page[0..bytes];
+        @memset(bitmap, 0xa5);
+        if (scenario >= 2) {
+            @memset(bitmap[4..18], 0xff);
+            @memset(bitmap[18..32], 0);
+        }
+        var used: usize = 0;
+        for (&expected, 0..) |*value, index| {
+            const bit = offset + index;
+            value.* = fill;
+            if (bitmap[bit / 8] & (@as(u8, 1) << @as(u3, @truncate(bit))) != 0) {
+                dense[used] = @as(u32, @intCast(index)) *% 0x1462_3579;
+                value.* = dense[used];
+                used += 1;
+            }
+        }
+        const src = if (at_end) src_page[src_page.len - used ..] else src_page[0..used];
+        const dst = if (at_end) dst_page[dst_page.len - count ..] else dst_page[0..count];
+        @memcpy(src, dense[0..used]);
+        std.mem.doNotOptimizeAway(src.ptr);
+        std.mem.doNotOptimizeAway(bitmap.ptr);
+        try z.expandBitmapInto(u32, src, bitmap, offset, dst, fill);
+        try std.testing.expectEqualSlices(u32, &expected, dst);
+
+        @memcpy(dst[0..used], dense[0..used]);
+        try z.expandBitmapInto(u32, dst[0..used], bitmap, offset, dst, fill);
+        try std.testing.expectEqualSlices(u32, &expected, dst);
+
+        @memset(bitmap, 0);
+        const unreadable: []const u32 = @ptrCast(@alignCast(mapping[2 * page ..][0..0]));
+        try z.expandBitmapInto(u32, unreadable, bitmap, offset, dst, fill);
+        for (dst) |value| try std.testing.expectEqual(fill, value);
+    }
+}
+
 fn removeSpace(comptime D: type, value: D.V) D.Mask {
     return D.ne(value, D.splat(' '));
 }

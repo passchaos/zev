@@ -125,6 +125,7 @@ Zev 不做张量框架、任务调度器、GPU 运行时或自动改写任意 Zi
 - `map` / `zip` 对等长输入输出逐元素变换，长度错误在写入前返回 `error.LengthMismatch`。允许输出完全覆盖某一输入，不允许部分重叠。
 - `countIf` 返回命中数，`findFirst` 返回最小命中下标或 `null`。谓词对 `D.V` 返回 `D.Mask`。
 - `filterInto` 以原顺序把命中元素写入不重叠的输出，返回 `{ consumed, written }`。空间不足时停在第一个无法写出的命中元素**之前**，从 `src[consumed..]` 重试不丢数据、不重复写入；全部处理完时 `consumed == src.len`。
+- `expandBitmapInto(T, src, bitmap, bit_offset, dst, fill)` 按字节低位优先读取 `dst.len` 个位。每个置位消费一个紧凑输入，未置位写入 `fill`，保留位模式。源可以与输出不相交，也可以是输出的精确前缀。实际使用的位图字节必须与输出不相交。函数在写入前检查位图范围、输入元素数和重叠。源和输出都为空时直接成功。
 
 ### 3.2 把尾部安全变成 API 的性质
 

@@ -8,6 +8,7 @@ pub const countIf = @import("algorithms.zig").countIf;
 pub const findFirst = @import("algorithms.zig").findFirst;
 pub const filterInto = @import("algorithms.zig").filterInto;
 pub const FilterResult = @import("algorithms.zig").FilterResult;
+pub const expandBitmapInto = @import("bitmap_expand.zig").expandBitmapInto;
 pub const sumOrdered = @import("reduce.zig").sumOrdered;
 pub const sumTree = @import("reduce.zig").sumTree;
 pub const sumOrderedAs = @import("reduce.zig").sumOrderedAs;
@@ -21,4 +22,5 @@ test {
     _ = @import("ops_tests.zig");
     _ = @import("ops/extended_tests.zig");
     _ = @import("interleaved_tests.zig");
+    _ = @import("bitmap_expand_tests.zig");
 }
