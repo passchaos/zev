@@ -64,6 +64,8 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 
 `Block.insertAndShiftRight(value, position, inserted)` 在给定 lane 插入一个元素，将后缀向高下标移动一格，并丢弃原末项。例如在 `{ 10, 20, 30, 40 }` 的位置 1 插入 99，得到 `{ 10, 99, 20, 30 }`。位置可以在运行时给出，取值满足 `0 <= position < Block.N`。[位模式与完整编码对照](docs/evidence/position_insert.md)
 
+`Block.storeWithInsert(dst, value, position, inserted)` 将整块和新增元素写入 `dst` 的前 `Block.N + 1` 项，保留原末项。位置 0 表示前插，位置 `Block.N` 表示追加。例如对 `{ 10, 20, 30, 40 }` 在位置 1 插入 99，输出为 `{ 10, 99, 20, 30, 40 }`。[精确写入与完整编码](docs/evidence/insertion_store.md)
+
 `map`、`zip` 在写入前检查长度；`filterInto` 返回 `{ consumed, written }`，输出容量不足时停在第一个无法写出的命中元素之前。回调必须逐元素独立，不能依赖调用次数或向量宽度。
 
 浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。

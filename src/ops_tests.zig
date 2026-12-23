@@ -81,6 +81,69 @@ test "insertAndShiftRight evaluates at comptime for a byte block" {
     try std.testing.expectEqualSlices(u8, &.{ 0, 1, 2, 3, 4, 5, 6, 201, 7, 8, 9, 10, 11, 12, 13, 14 }, &actual);
 }
 
+test "storeWithInsert matches scalar bit patterns at every position including append" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try verifyStoreWithInsert(z.Block(T, .{ .fixed = n }));
+    }
+    try verifyStoreWithInsert(z.Block(u8, .native));
+    try verifyStoreWithInsert(z.Block(i16, .{ .cap = 5 }));
+}
+
+test "storeWithInsert literal and runtime bytes include both endpoints" {
+    const D = z.Block(u8, .{ .fixed = 32 });
+    var src: [32]u8 = undefined;
+    for (&src, 0..) |*v, i| v.* = @intCast(i + 131);
+    std.mem.doNotOptimizeAway(&src);
+    inline for (.{ 0, 10, 255 }) |literal| {
+        var runtime: u8 = literal;
+        std.mem.doNotOptimizeAway(&runtime);
+        for (0..33) |k| {
+            var a: [33]u8 = undefined;
+            var b: [33]u8 = undefined;
+            D.storeWithInsert(&a, src, k, literal);
+            D.storeWithInsert(&b, src, k, runtime);
+            for (a, b, 0..) |from_literal, from_runtime, j| {
+                const expected: u8 = if (j == k) literal else src[j - @intFromBool(j > k)];
+                try std.testing.expectEqual(expected, from_literal);
+                try std.testing.expectEqual(expected, from_runtime);
+            }
+        }
+    }
+    const example = comptime blk: {
+        var out: [5]u16 = undefined;
+        z.Block(u16, .{ .fixed = 4 }).storeWithInsert(&out, .{ 4, 8, 12, 16 }, 2, 99);
+        break :blk out;
+    };
+    try std.testing.expectEqualSlices(u16, &.{ 4, 8, 99, 12, 16 }, &example);
+}
+
+noinline fn verifyStoreWithInsert(comptime D: type) !void {
+    const T = D.T;
+    const n = D.N;
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
+    var source: [n]Bits = undefined;
+    for (&source, 0..) |*bits, lane| bits.* = laneInputBits(T, lane);
+    std.mem.doNotOptimizeAway(&source);
+    const value: D.V = @bitCast(source);
+    const insertions = [_]Bits{ laneInputBits(T, 0), laneInputBits(T, 1) ^ 0x7d };
+    const sentinel: Bits = std.math.maxInt(Bits) / 3;
+    for (0..n + 1) |position| {
+        for (insertions) |inserted| {
+            var dst: [n + 4]T = @splat(@bitCast(sentinel));
+            var expected: [dst.len]Bits = @splat(sentinel);
+            const prefix = expected[1..][0 .. n + 1];
+            @memcpy(prefix[0..position], source[0..position]);
+            prefix[position] = inserted;
+            @memcpy(prefix[position + 1 ..], source[position..]);
+
+            D.storeWithInsert(dst[1..], value, position, @bitCast(inserted));
+            const actual: [dst.len]Bits = @bitCast(dst);
+            errdefer std.debug.print("storeWithInsert type={s} lanes={d} position={d} inserted=0x{x}\n", .{ @typeName(T), n, position, inserted });
+            try std.testing.expectEqualSlices(Bits, &expected, &actual);
+        }
+    }
+}
+
 test "compress expand preserve order signed zeros and NaN payload bits" {
     const D = z.Block(f32, .{ .fixed = 4 });
     const input: D.V = .{ -0.0, 10, @bitCast(@as(u32, 0x7fc12345)), 20 };

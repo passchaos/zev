@@ -146,6 +146,25 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             dst[0..N].* = value;
         }
 
+        /// Write N + 1 elements, inserting at position and retaining every
+        /// source lane. Position may range from zero (prepend) to N (append).
+        pub inline fn storeWithInsert(dst: []T, value: V, position: usize, inserted: T) void {
+            std.debug.assert(position <= N);
+            const out = dst[0 .. N + 1];
+            const insert_x86 = @import("ops/insert_x86.zig");
+            if (!@inComptime() and comptime insert_x86.supported(T, N)) {
+                insert_x86.store(N, @ptrCast(out), @bitCast(value), position, @bitCast(inserted));
+                return;
+            }
+            if (position == N) {
+                store(out, value);
+                out[N] = inserted;
+                return;
+            }
+            store(out[1..], value);
+            if (position == 0) out[0] = inserted else store(out, insertAndShiftRight(value, @intCast(position), inserted));
+        }
+
         pub const Full = struct {
             offset: usize,
             pub inline fn load(self: Full, src: []const T) V {
