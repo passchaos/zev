@@ -96,6 +96,15 @@ const store_controls: [32]Bytes = blk: {
 
 pub inline fn store(comptime n: usize, out: *[n + 1]u8, input: @Vector(n, u8), position: usize, byte: u8) void {
     if (n <= 16) {
+        // If the caller selects either end, the whole block stays contiguous.
+        // Query the proof at compile time so arbitrary positions pay no branch.
+        const endpoint = (position & (n - 1)) == 0;
+        if (@extern(*const fn (bool) callconv(.c) bool, .{ .name = "llvm.is.constant.i1" })(endpoint) and endpoint) {
+            const start: usize = @intFromBool(position == 0);
+            out[start..][0..n].* = input;
+            out[position] = byte;
+            return;
+        }
         out[1..][0..n].* = input;
         out[0..n].* = compact.shuffleBytes(n, input, ControlTable(n).rows[position]);
         out[position] = byte;

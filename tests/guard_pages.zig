@@ -210,20 +210,26 @@ test "storeWithInsert writes its exact prefix from overlapping byte blocks at pr
     const live = mapping[page..][0..page];
     try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }));
 
-    inline for (.{ u8, i8 }) |T| inline for (.{ 8, 16, 32 }) |n| try checkStoreWithInsertEdges(T, n, live);
+    inline for (.{ u8, i8 }) |T| inline for (.{ 8, 16, 32 }) |n| {
+        try checkStoreWithInsertEdges(T, n, live, false);
+        if (n <= 16) try checkStoreWithInsertEdges(T, n, live, true);
+    };
 }
 
-fn checkStoreWithInsertEdges(comptime T: type, comptime n: usize, live: []u8) !void {
+fn checkStoreWithInsertEdges(comptime T: type, comptime n: usize, live: []u8, comptime endpoints_only: bool) !void {
     const D = z.Block(T, .{ .fixed = n });
     const len = n + 1;
     const inserted: u8 = 0xe3;
     const sentinel: u8 = 0xa5;
     var source: [n]u8 = undefined;
     for (&source, 0..) |*byte, lane| byte.* = @truncate(0x97 + 13 * lane);
+    var ends = [_]bool{ false, true };
+    if (endpoints_only) std.mem.doNotOptimizeAway(&ends);
     for ([_]usize{ 0, live.len - len }) |start| {
         const dst = live[start..][0..len];
         const neighbor = &live[if (start == 0) len else start - 1];
-        for (0..len) |position| {
+        for (0..if (endpoints_only) ends.len else len) |i| {
+            const position: usize = if (endpoints_only) (if (ends[i]) n else 0) else i;
             var expected: [len]u8 = undefined;
             for (&expected, 0..) |*byte, lane| {
                 byte.* = if (lane < position) source[lane] else if (lane == position) inserted else source[lane - 1];
