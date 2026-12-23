@@ -289,6 +289,50 @@ test "compressStore preserves all 8 and 16-lane masks at an exact destination bo
     };
 }
 
+test "compressStore preserves all 8-lane dword masks at an exact destination boundary" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(mapping.ptr, page, .{ .READ = true, .WRITE = true }));
+    const words: []u32 = @ptrCast(@alignCast(mapping));
+    const boundary = page / @sizeOf(u32);
+    const sentinel: u32 = 0x5a5a_5a5a;
+    const input: [8]u32 = .{ 0x8000_0000, 0x7fc1_2345, 0xffc0_1234, 0, 0xffff_ffff, 0x7f80_0000, 0x1234_5678, 0xff80_0000 };
+    inline for (.{ u32, i32, f32 }) |T| {
+        const D = z.Block(T, .{ .fixed = 8 });
+        const value: D.V = @bitCast(input);
+        for (0..256) |bits| {
+            const mask = D.Mask.fromBits(bits);
+            var expected: [8]u32 = @splat(0);
+            var count: usize = 0;
+            for (input, 0..) |word, lane| {
+                if ((bits >> @intCast(lane)) & 1 == 0) continue;
+                expected[count] = word;
+                count += 1;
+            }
+
+            const exact = words[boundary - count .. boundary];
+            words[boundary - count - 1] = sentinel;
+            @memset(exact, sentinel);
+            try std.testing.expectEqual(count, D.compressStore(@ptrCast(exact), mask, value));
+            try std.testing.expectEqualSlices(u32, expected[0..count], exact);
+            try std.testing.expectEqual(sentinel, words[boundary - count - 1]);
+            try std.testing.expectEqual(expected, @as([8]u32, @bitCast(D.compress(mask, value))));
+
+            const roomy = words[0..8];
+            @memset(roomy, sentinel);
+            try std.testing.expectEqual(count, D.compressStore(@ptrCast(roomy), mask, value));
+            try std.testing.expectEqualSlices(u32, expected[0..count], roomy[0..count]);
+            for (roomy[count..]) |word| try std.testing.expectEqual(sentinel, word);
+        }
+        const inaccessible = words[boundary..][0..8];
+        var empty: u8 = 0;
+        std.mem.doNotOptimizeAway(&empty);
+        try std.testing.expectEqual(0, D.compressStore(@ptrCast(inaccessible), D.Mask.fromBits(empty), value));
+    }
+}
+
 test "AVX2 compressStore writes only its stable 32-lane prefix" {
     if (comptime (builtin.os.tag != .linux and builtin.os.tag != .macos) or builtin.cpu.arch != .x86_64 or
         builtin.zig_backend != .stage2_llvm or !std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .avx2, .popcnt }))
