@@ -1,12 +1,11 @@
 const std = @import("std");
 const compact = @import("compact_x86.zig");
 const tables = @import("compact_bytes.zig");
+const Dwords = @Vector(8, i32);
 
-pub const supported = compact.supported;
-
-pub fn supportedLoad(comptime T: type, comptime lanes: usize) bool {
-    // The dword load uses the same target and backend features as the byte paths.
-    return supported(T, lanes) or (lanes == 8 and @sizeOf(T) == 4 and supported(u8, 8));
+pub fn supported(comptime T: type, comptime lanes: usize) bool {
+    return compact.supported(T, lanes) or
+        (lanes == 8 and (T == u32 or T == i32 or T == f32) and compact.supported(u8, 8));
 }
 
 // Invert the compact permutation: each selected destination asks for its rank.
@@ -106,7 +105,6 @@ inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vecto
     if (bits == 255) return src[0..8].*;
     const count: usize = @popCount(bits);
     const prefix = src[0..count];
-    const Dwords = @Vector(8, i32);
     const Half = @Vector(4, i32);
     const data: Dwords = if (count < 4) blk: {
         // The first count lanes are in order for lengths 1, 2 and 3.
@@ -124,9 +122,13 @@ inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vecto
         break :blk std.simd.join(first, tail);
     };
     const control: Dwords = dword_ranks[bits];
-    return @bitCast(@extern(*const fn (Dwords, Dwords) callconv(.c) Dwords, .{
+    return @bitCast(permuteDwords(data, control));
+}
+
+inline fn permuteDwords(data: Dwords, control: Dwords) Dwords {
+    return @extern(*const fn (Dwords, Dwords) callconv(.c) Dwords, .{
         .name = "llvm.x86.avx2.permd",
-    })(data, control));
+    })(data, control);
 }
 
 pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits: u32, fill: T) @Vector(lanes, T) {
@@ -171,7 +173,22 @@ pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits
     return @bitCast(shuffleFill(32, data, control, @bitCast(fill)));
 }
 
+inline fn expandDwords(comptime T: type, value: @Vector(8, T), bits: u8, fill: T) @Vector(8, T) {
+    const rank_bytes: @Vector(8, i8) = @bitCast(ranks[bits]);
+    const signed_control: Dwords = rank_bytes;
+    // Use one signed byte-to-dword extension for both consumers.
+    const control = asm (""
+        : [control] "=x" (-> Dwords),
+        : [value] "0" (signed_control),
+    );
+    const data: Dwords = @bitCast(value);
+    const values = permuteDwords(data, control);
+    const fill_lanes: Dwords = @splat(@bitCast(fill));
+    return @bitCast(@select(i32, control < @as(Dwords, @splat(0)), fill_lanes, values));
+}
+
 pub inline fn expand(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: u32, fill: T) @Vector(lanes, T) {
+    if (@sizeOf(T) == 4) return expandDwords(T, value, @truncate(bits), fill);
     if (lanes != 8 and bits == 0) return @splat(fill);
     if (lanes == 16)
         return @bitCast(shuffleFill(16, @bitCast(value), registerIndices16(@truncate(bits)), @bitCast(fill)));

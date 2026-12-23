@@ -179,7 +179,7 @@ test "compress expand preserve order signed zeros and NaN payload bits" {
     try std.testing.expectEqualSlices(u32, &.{ 0x80000000, 0, 0x7fc12345, 0 }, &restored_bits);
 }
 
-test "expandLoad matches scalar lane ranks for every element type and width" {
+test "expand and expandLoad match scalar lane ranks for every element type and width" {
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
         inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try verifyExpandLoad(T, n);
     }
@@ -263,8 +263,12 @@ noinline fn verifyExpandLoad(comptime T: type, comptime n: usize) !void {
             const rank: usize = @popCount(bits & (bit - 1));
             value.* = if (bits & bit != 0) src_bits[rank] else fill_bits;
         }
-        const actual: [n]Bits = @bitCast(D.expandLoad(src[0..count], D.Mask.fromBits(bits), @bitCast(fill_bits)));
-        try std.testing.expectEqualSlices(Bits, &expected, &actual);
+        const mask = D.Mask.fromBits(bits);
+        const fill: T = @bitCast(fill_bits);
+        const reg: [n]Bits = @bitCast(D.expand(mask, src, fill));
+        const memory: [n]Bits = @bitCast(D.expandLoad(src[0..count], mask, fill));
+        try std.testing.expectEqualSlices(Bits, &expected, &reg);
+        try std.testing.expectEqualSlices(Bits, &expected, &memory);
     }
 }
 
