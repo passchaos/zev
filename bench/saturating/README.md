@@ -33,6 +33,10 @@ Timing processes never overlap. Affinity uses `taskset`; frequency is not locked
 The tool requires available unique CPUs and a positive multiple of 16 rounds.
 The `selected` label records the intended candidate, not an automatic proof of
 its implementation; the frozen source hashes identify the actual candidate.
+For follow-up experiments, set both `--baseline-ref <published-commit>` and
+`--candidate-label <name>` explicitly; the historical defaults are `bd0447e`
+and `widetail`. Labels are 1–64 lowercase letters, digits, underscores or
+hyphens, starting with a letter; they do not change the measurement protocol.
 
 Before compilation the tool freezes all files under `src` and `bench/saturating`
 (except Python bytecode caches), plus `tools/benchmark_saturating.py`, in

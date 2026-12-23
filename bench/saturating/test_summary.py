@@ -161,12 +161,20 @@ class SummaryTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     summarize.summarize(self.root)
 
+    def test_named_followup_candidate(self):
+        self.metadata['selected'] = 'short-chunks'
+        self.save_metadata()
+        files, cells = summarize.summarize(self.root)
+        self.assertEqual(files, 2)
+        self.assertTrue(cells)
+
     def test_invalid_metadata(self):
         original = dict(self.metadata)
         for field, value in (('cpus', []), ('cpus', [2, 2]), ('cpus', [True]),
                              ('rounds', 15), ('rounds', True), ('processes', 0),
                              ('cxx_label', '../bad'), ('round_indices', list(range(15))),
-                             ('sample_matrix', []), ('selected', 'wideall'),
+                             ('sample_matrix', []), ('selected', ''), ('selected', '../bad'),
+                             ('selected', None), ('selected', 1), ('selected', 'x' * 65),
                              ('highway_clean', False), ('highway_commit', 'a' * 40),
                              ('layouts', ['primary']), ('types', ['u8']),
                              ('patterns', ['zero']), ('lengths', [0]), ('build_only', True)):

@@ -80,13 +80,16 @@ def sample_matrix(root):
     if not isinstance(metadata, dict):
         raise ValueError('metadata must be an object')
     for field, expected in (
-            ('schema', 'zev.saturating-sum/1'), ('selected', 'widetail'),
+            ('schema', 'zev.saturating-sum/1'),
             ('highway_commit', HIGHWAY), ('highway_clean', True), ('build_only', False),
             ('layouts', list(LAYOUTS)), ('types', list(TYPES)), ('patterns', list(PATTERNS)),
             ('lengths', sorted(LENGTHS)), ('slots', list(KINDS)),
             ('timer', 'shared-per-type-indirect-loop-with-iteration-checksum/1')):
         if metadata.get(field) != expected or type(metadata.get(field)) is not type(expected):
             raise ValueError(f'invalid metadata {field}')
+    if (not isinstance(metadata.get('selected'), str) or
+            not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}', metadata['selected'])):
+        raise ValueError('invalid metadata selected candidate label')
     if any(type(length) is not int for length in metadata['lengths']):
         raise ValueError('invalid metadata lengths')
     for field in ('baseline_commit', 'candidate_head'):
