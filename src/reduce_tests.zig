@@ -145,6 +145,52 @@ test "unsigned saturating sums preserve every lane and global saturation thresho
     }
 }
 
+test "unsigned saturating sums retain every short lane" {
+    inline for (.{ u8, u16 }) |T| {
+        const N = z.Block(T, .native).N;
+        const hi = std.math.maxInt(T);
+        var values: [2 * N]T align(64) = undefined;
+        // Cover every element alignment of the largest short block. Single
+        // nonzero lanes prevent saturation from hiding a dropped contribution.
+        for (0..@max(1, N / 2)) |offset| {
+            for (0..N) |len| {
+                const src = values[offset..][0..len];
+                @memset(src, 0);
+                for (0..len) |lane| {
+                    src[lane] = hi - 1;
+                    try checkInt(T, T, src, .saturating);
+                    src[lane] = 0;
+                }
+                @memset(src, 1);
+                try checkInt(T, T, src, .saturating);
+                if (len < 2) continue;
+                @memset(src, 0);
+                src[0] = hi / 2;
+                src[len - 1] = hi / 2;
+                for (0..3) |_| {
+                    try checkInt(T, T, src, .saturating);
+                    src[len - 1] += 1;
+                }
+            }
+        }
+    }
+}
+
+test "unsigned saturating sums remain comptime across native thresholds" {
+    comptime {
+        @setEvalBranchQuota(500_000);
+        for (.{ u8, u16 }) |T| {
+            const N = z.Block(T, .native).N;
+            for (.{ 0, 1, 2, 3, 4, N - 1, N, N + 1, 2 * N + 1 }) |len| {
+                const low = [_]T{1} ** len;
+                const high = [_]T{std.math.maxInt(T)} ** len;
+                try checkInt(T, T, &low, .saturating);
+                try checkInt(T, T, &high, .saturating);
+            }
+        }
+    }
+}
+
 fn checkNarrowSums() !void {
     // Every input fits i8; only accumulation may overflow. Wrapping must not
     // silently turn the preceding per-element conversion into truncation.
