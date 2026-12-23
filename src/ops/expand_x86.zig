@@ -25,6 +25,16 @@ const ranks: [256]u64 = blk: {
     break :blk table;
 };
 
+const suffix_ranks: [256]@Vector(8, i8) = blk: {
+    @setEvalBranchQuota(20_000);
+    var table: [256]@Vector(8, i8) = undefined;
+    for (ranks, &table, 0..) |local, *entry, bits| {
+        const bias: i8 = 8 - @as(i8, @intCast(@popCount(bits)));
+        entry.* = @as(@Vector(8, i8), @bitCast(local)) + @as(@Vector(8, i8), @splat(bias));
+    }
+    break :blk table;
+};
+
 // Each entry has eight local ranks followed by the offset for the next
 // eight lanes. Indexing by inactive bits also matches the inverted mask
 // produced by LLVM's unsigned byte comparison on AVX2.
@@ -173,8 +183,7 @@ pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits
     return @bitCast(shuffleFill(32, data, control, @bitCast(fill)));
 }
 
-inline fn expandDwords(comptime T: type, value: @Vector(8, T), bits: u8, fill: T) @Vector(8, T) {
-    const rank_bytes: @Vector(8, i8) = @bitCast(ranks[bits]);
+inline fn permuteFillDwords(comptime T: type, value: @Vector(8, T), rank_bytes: @Vector(8, i8), fill: T) @Vector(8, T) {
     const signed_control: Dwords = rank_bytes;
     // Use one signed byte-to-dword extension for both consumers.
     const control = asm (""
@@ -187,8 +196,13 @@ inline fn expandDwords(comptime T: type, value: @Vector(8, T), bits: u8, fill: T
     return @bitCast(@select(i32, control < @as(Dwords, @splat(0)), fill_lanes, values));
 }
 
+/// The packed values occupy the last @popCount(bits) lanes of value.
+pub inline fn expandSuffixDwords(comptime T: type, value: @Vector(8, T), bits: u8, fill: T) @Vector(8, T) {
+    return permuteFillDwords(T, value, suffix_ranks[bits], fill);
+}
+
 pub inline fn expand(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: u32, fill: T) @Vector(lanes, T) {
-    if (@sizeOf(T) == 4) return expandDwords(T, value, @truncate(bits), fill);
+    if (@sizeOf(T) == 4) return permuteFillDwords(T, value, @bitCast(ranks[@as(u8, @truncate(bits))]), fill);
     if (lanes != 8 and bits == 0) return @splat(fill);
     if (lanes == 16)
         return @bitCast(shuffleFill(16, @bitCast(value), registerIndices16(@truncate(bits)), @bitCast(fill)));

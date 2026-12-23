@@ -68,6 +68,14 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 
 `map`、`zip` 在写入前检查长度；`filterInto` 返回 `{ consumed, written }`，输出容量不足时停在第一个无法写出的命中元素之前。回调必须逐元素独立，不能依赖调用次数或向量宽度。
 
+`expandBitmapInto(T, src, bitmap, bit_offset, dst, fill)` 按低位优先的位图恢复整段数据。源元素数等于位图窗口中的置位数。源可以是目标的精确前缀，也可以与目标不相交。范围、置位数与重叠错误在写入前返回。 [整段展开与 Parquet 对照](docs/evidence/expand_bitmap_into.md)
+
+```zig
+var values = [_]i32{ 7, 11, 0, 0 };
+try zev.expandBitmapInto(i32, values[0..2], &.{0b0101}, 0, &values, 99);
+// values is { 7, 99, 11, 99 }.
+```
+
 浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。
 
 `minMaxInt(T, src)` 在一次遍历中返回整数切片的 `{ minimum, maximum }`，空切片返回 `null`。接受有符号和无符号的 8、16、32、64 位元素以及仅按元素对齐的输入，无需尾部填充。参见 [Highway 对照与 AVIF 消费证据](docs/evidence/integer_extrema.md)。
