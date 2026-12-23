@@ -38,6 +38,14 @@ fn floatTree(comptime T: type, src: []const T) T {
     if (src.len == 1) return src[0];
     if (src.len == 2) return src[0] + src[1];
     if (src.len == 3) return (src[0] + src[1]) + src[2];
+    // Spell out the same pairwise tree: no reassociation or zero padding.
+    // Scalar expressions also let each backend choose its own vector lowering.
+    if (src.len == 4) return (src[0] + src[1]) + (src[2] + src[3]);
+    if (src.len == 8) {
+        const left = (src[0] + src[1]) + (src[2] + src[3]);
+        const right = (src[4] + src[5]) + (src[6] + src[7]);
+        return left + right;
+    }
     const split = treeSplit(src.len);
     return floatTree(T, src[0..split]) + floatTree(T, src[split..]);
 }
