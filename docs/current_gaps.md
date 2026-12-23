@@ -36,6 +36,8 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 8、16、32 个字节 lane 的 AVX2 展开在 i9-13900K 上已与 Highway 比较完整寄存器、精确读取和 nullable 列恢复。全空掩码仍有 Highway 领先的输入，其他微架构及整次列解码待测。后续 16/32-lane 寄存器路径已对标预存位图和实际向量比较。[精确字节展开](evidence/expand_load_avx2.md) · [寄存器展开](evidence/expand_register_x86.md)
 
+8 个 32 位 lane 的 AVX2 精确前缀展开在两列 cuDF Parquet 日期值上达到旧 Zev 的 2.031–2.301×。相对更快的 Highway 掩码加载为 0.993–1.015×。精确窗口路径在 QEMU 8.2.2 的页末通过。完整 Arrow-rs 读取相对同轮较快的原标量对照达到 1.036–1.073×，同数据的 PLAIN 控制达到 1.049–1.101×。 [32 位列恢复、边界与完整读取](evidence/expand_load_dword_avx2.md)
+
 对于已知插入位置的单字节换行，i9-13900K 上的 64 列完整编码在两核均快于 simdutf v9.6.0 Haswell。该寄存器路径的 76 列在 CPU 6 上由原生实现领先约 1%。直接写出 N+1 字节后，完整 PNG 的 75/76 列在两核达到原生的 1.061–1.071×。196 字节短输入和部分随机原语仍有差距。[寄存器插入](evidence/position_insert.md) · [直接写入](evidence/insertion_store.md)
 
 当 8/16-lane 短块的位置可以证明只取两个端点时，写入原语达到上一版的 1.037–1.135×。完整 Westmere 编码相对 simdutf 原生达到 1.025–1.036×，与使用上一版 Zev 的同一编码器接近。 [短块端点与完整编码](evidence/insertion_store_endpoints.md)

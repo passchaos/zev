@@ -4,6 +4,11 @@ const tables = @import("compact_bytes.zig");
 
 pub const supported = compact.supported;
 
+pub fn supportedLoad(comptime T: type, comptime lanes: usize) bool {
+    // The dword load uses the same target and backend features as the byte paths.
+    return supported(T, lanes) or (lanes == 8 and @sizeOf(T) == 4 and supported(u8, 8));
+}
+
 // Invert the compact permutation: each selected destination asks for its rank.
 // The inactive index keeps its high bit even after a group bias or a subtraction of 16.
 const ranks: [256]u64 = blk: {
@@ -77,7 +82,54 @@ inline fn shuffleFill(comptime lanes: usize, data: @Vector(lanes, u8), control: 
     return compact.shuffleBytes(lanes, data ^ splat, control) ^ splat;
 }
 
+// For four or more values the first four ranks address the head window.
+// Later ranks address the four values ending at the exact prefix boundary.
+const dword_ranks: [256]@Vector(8, i8) = blk: {
+    @setEvalBranchQuota(20_000);
+    var controls: [256]@Vector(8, i8) = undefined;
+    for (ranks, &controls, 0..) |local, *control, bits| {
+        const count: i8 = @popCount(bits);
+        control.* = @bitCast(local);
+        for (0..8) |i| {
+            if (control[i] >= 4) control[i] += 8 - count;
+        }
+    }
+    break :blk controls;
+};
+
+inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vector(8, T) {
+    if (bits == 0) return @splat(fill);
+    if (bits == 255) return src[0..8].*;
+    const count: usize = @popCount(bits);
+    const prefix = src[0..count];
+    const Dwords = @Vector(8, i32);
+    const data: Dwords = if (count < 4) blk: {
+        // The first count lanes are in order for lengths 1, 2 and 3.
+        const head: [8]T = .{ prefix[0], prefix[count / 2], prefix[count - 1], 0, 0, 0, 0, 0 };
+        break :blk @bitCast(head);
+    } else blk: {
+        const first: @Vector(4, i32) = @bitCast(prefix[0..4].*);
+        const last: @Vector(4, i32) = @bitCast(prefix[count - 4 ..][0..4].*);
+        // Keep the exact 16-byte read separate from the half insertion.
+        const tail = asm (""
+            : [loaded] "=x" (-> @Vector(4, i32)),
+            : [value] "0" (last),
+        );
+        break :blk std.simd.join(first, tail);
+    };
+    const control: Dwords = dword_ranks[bits];
+    // Use the same sign-extended indices for the permute and the fill mask.
+    const values = asm ("vpermd %[data], %[indices], %[out]"
+        : [out] "=x" (-> Dwords),
+        : [data] "x" (data),
+          [indices] "x" (control),
+    );
+    const fill_lanes: Dwords = @splat(@bitCast(fill));
+    return @bitCast(@select(i32, control < @as(Dwords, @splat(0)), fill_lanes, values));
+}
+
 pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits: u32, fill: T) @Vector(lanes, T) {
+    if (@sizeOf(T) == 4) return loadDwords(T, src, @truncate(bits), fill);
     if (bits == 0) return @splat(fill);
     if (bits == std.math.maxInt(@Int(.unsigned, lanes))) return src[0..lanes].*;
     const count = @popCount(bits);
