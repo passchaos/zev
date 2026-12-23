@@ -58,6 +58,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
         "integer sums require sumOrderedAs/sumTreeAs with explicit overflow semantics",
         "zev shuffle index is outside the vector",
         "zev mulAddPairs requires at least two i16 lanes",
+        "type 'u8' cannot represent integer value '256'",
     };
     for (expected_errors, 0..) |message, i| {
         const config = b.addOptions();

@@ -86,7 +86,7 @@ const written = try zev.compressBitmapInto(i32, &rows, &.{0b0101}, 0, &rows);
 // written is 2, and rows is { 7, 11, 11, 99 }.
 ```
 
-浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。
+浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。[确定性树归约优化与对照](docs/evidence/tree_sums.md)
 
 `minMaxInt(T, src)` 在一次遍历中返回整数切片的 `{ minimum, maximum }`，空切片返回 `null`。接受有符号和无符号的 8、16、32、64 位元素以及仅按元素对齐的输入，无需尾部填充。参见 [Highway 对照与 AVIF 消费证据](docs/evidence/integer_extrema.md)。
 
