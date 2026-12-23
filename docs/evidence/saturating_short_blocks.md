@@ -50,6 +50,8 @@ N 为 native block 的二次幂宽度。二进制分块每步剩余量小于两�
 
 因此本轮不采纳，也不宣称已解决已发布实现的短输入回退。初筛 direct/chunks/four/chunks-tail 共 16 个 P6/E18 进程，保留全部结果但不混入正式矩阵。entry 没有性能数据。后续应研究短路径与长内核的隔离，避免短优化改变中长路径的代码生成；这只是方向，不是保证修复。
 
+后续[tree 短路径隔离实验](saturating_tree_short.md)获得更稳定的目标短输入收益，但在非目标长度复现严重慢状态，仍未采纳；其中发现的短 lane/comptime 测试缺口已独立修复并发布。
+
 ## 归档及复算
 
 [全部候选、初筛、24 个正式进程及定向验证](saturating_short_blocks/experiments.tar.gz)。解包后：
