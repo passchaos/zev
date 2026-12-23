@@ -38,6 +38,21 @@ pub fn add(b: *std.Build, zev_mod: *std.Build.Module, target: std.Build.Resolved
     b.step("test-reduce-memory", "Verify tree sums against protected pages").dependOn(&reduce_memory_run.step);
     memory_step.dependOn(&reduce_memory_run.step);
 
+    const wrapping_widen = b.addTest(.{
+        .name = "zev-wrapping-widen-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/wrapping_widen.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = target.result.os.tag == .linux,
+            .imports = &.{.{ .name = "zev", .module = zev_mod }},
+        }),
+    });
+    const wrapping_widen_run = b.addRunArtifact(wrapping_widen);
+    b.step("test-wrapping-widen", "Verify widened modular sums, lane overflow and exact reads").dependOn(&wrapping_widen_run.step);
+    b.step("test-wrapping-widen-compile", "Compile widened modular sum tests without execution").dependOn(&wrapping_widen.step);
+    memory_step.dependOn(&wrapping_widen_run.step);
+
     // Keep focused iteration on the same roots and modules as the full gates:
     // changes to the public imports or guard-page fixture cannot be bypassed.
     const bitmap = b.addTest(.{

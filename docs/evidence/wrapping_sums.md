@@ -1,5 +1,7 @@
 # 同类型 wrapping 归约与真实 Highway 对照
 
+后续已增加 [u16→u32/u64 wrapping 宽累加](wrapping_widen.md)，独立记录其正确性、真实 Highway 对照及短输入回退；下文保留本批同类型实现的历史范围。
+
 本批将 `sumOrderedAs(T, T, src, .wrapping)` 的运行时路径改为四路 native SIMD 累加；`sumTreeAs` 的 wrapping 分支复用它。输入不足一个 native vector、无 native 多 lane 或 comptime 时仍使用标量。仅优化输入类型与累加类型**完全相同**的情况，跨类型 `@intCast`、checked、饱和和严格浮点路径没有改变。
 
 ## 实现与契约
