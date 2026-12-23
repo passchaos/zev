@@ -9,6 +9,8 @@ const values = D.expandLoad(&.{ 7, 11 }, D.Mask.fromBits(0b0101), 255);
 
 初版 `49a09c1` 与寄存器 `expand` 共用通用循环。以下测试与机器码对照记录该版本。后续 x86-64 LLVM 后端为 8/16/32 个字节 lane 提供 AVX2 + POPCNT 实现。Highway `cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66` 的 AVX2 32 字节 `LoadExpand` 先执行整块 `LoadU`，精确前缀对照使用 `LoadN` 和 `Expand`。[AVX2 实现、吞吐与原始样本](expand_load_avx2.md) · [Zev 实现](../../src/ops.zig) · [Highway 对应实现](https://github.com/google/highway/blob/cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66/hwy/ops/x86_256-inl.h#L9695)
 
+同一目标的 8-lane `u32/i32/f32` 有专用前缀加载。源端四个连续元素的头尾窗口可重叠，控制表在选取后半窗口时一次补入偏移。 [32 位实测和验证](expand_load_dword_avx2.md)
+
 ## 位模式与访问边界
 
 10 种整数和浮点元素类型与 1、2、4、8、16、32、64 七种固定宽度全部组合，由独立标量 rank 计算预期，对返回值比较原始位。浮点覆盖源负零、带 payload 的 NaN 和不同的 NaN 填充值。另以编译期消费对象核验 fixed、native 和 capped 宽度。
