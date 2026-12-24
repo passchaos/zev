@@ -74,7 +74,7 @@ imx 的短行 PNG gather 复验记录了十个目标的 1.854417× 行展开与 
 
 x86 LLVM AVX2+POPCNT 的 `compressStore` 和字节 `filterInto` 已在 8/16/32 lane 实际验证。固定 Vort 输入的 ASCII 空白筛选相对最快 Highway 对照达到 1.46–2.27×，最短前缀与全满、全空输入仍有差距。[字节筛选对照](evidence/byte_filter_x86.md)
 
-8 个 32 位 lane 的 `Block.compress` 与 `Block.compressStore` 复用稳定重排表。两份真实 Parquet 位图上，精确写入为 Highway 的 1.056–2.053×，寄存器压缩为 1.389–2.843×。P 核的寄存器向量谓词个别条件接近持平。 [32 位块压缩](evidence/compress_dword_avx2.md)
+8 个 32 位 lane 的 `Block.compress` 与 `Block.compressStore` 复用稳定重排表。两份真实 Parquet 位图的历史观察中，精确写入为 Highway 的 1.056–2.053×，寄存器压缩为 1.389–2.843×。后续静态复审发现历史 Highway 位图包装器未满足 `LoadMaskBits` 至少 8 字节可读的公开前置条件；虽固定 AVX2 实际只读一字节，这些位图成绩仍待合约完整的新包装器复测，不能作严格同契约领先证明。向量谓词分支不涉及此缺口，其 P 核寄存器个别条件接近持平。 [32 位块压缩及复审限制](evidence/compress_dword_avx2.md)
 
 AVX2 余段已去除实测尾循环的布尔栈写。同口径复测中 15 和 31 字节前缀达到最快 Highway 的 1.0860× 和 1.1684×，7 字节与部分单字节余段仍需验证新的候选。[余段复验](evidence/byte_filter_tails.md)
 
