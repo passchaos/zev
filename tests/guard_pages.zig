@@ -5,6 +5,7 @@ const z = @import("zev");
 // Keep multi-page bitmap fixtures separate from the short SIMD guard matrix.
 test {
     _ = @import("bitmap/large_guard.zig");
+    _ = @import("bitmap/readonly_suffix.zig");
 }
 
 fn starts(comptime D: type, x: D.V) D.Mask {
