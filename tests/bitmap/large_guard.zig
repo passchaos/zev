@@ -237,3 +237,137 @@ fn reference(comptime T: type, original: []const T, bitmap: []const u8, offset: 
     }
     return count;
 }
+
+test "compressBitmapInto and expandBitmapInto preserve narrow (u8/i8/u16/i16) bulk contracts at protected boundaries" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const narrow_interiors = [_]usize{ 63, 511, 513, 2049 };
+    const narrow_offsets = [_]usize{ 0, 1, 3, 7 };
+    const narrow_tails = [_]usize{ 0, 1, 7 };
+    inline for (.{ u8, i8, u16, i16 }) |T| {
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const fill: T = @bitCast(@as(Bits, @truncate(0x9d7b)));
+        const src_sentinel: T = @bitCast(@as(Bits, @truncate(0x3d3d)));
+        const dst_sentinel: T = @bitCast(@as(Bits, @truncate(0xa6a6)));
+
+        for (narrow_interiors) |interior| {
+            const bytes = interior + 2;
+            const max_rows = bytes * 8;
+            const allocator = std.testing.allocator;
+            const original = try allocator.alloc(T, max_rows);
+            defer allocator.free(original);
+            const expected_comp = try allocator.alloc(T, max_rows);
+            defer allocator.free(expected_comp);
+            const expected_exp = try allocator.alloc(T, max_rows);
+            defer allocator.free(expected_exp);
+            const bmp_backup = try allocator.alloc(u8, bytes);
+            defer allocator.free(bmp_backup);
+
+            const bmp_buf = try guard.Buffer(u8).init(bytes + 1);
+            defer bmp_buf.deinit();
+            const src_buf = try guard.Buffer(T).init(max_rows + 1);
+            defer src_buf.deinit();
+            const dst_buf = try guard.Buffer(T).init(max_rows + 1);
+            defer dst_buf.deinit();
+
+            for (original, 0..) |*value, i| {
+                const mixed = (@as(u64, @intCast(i)) *% 0x9e37_79b9_7f4a_7c15) ^ 0x2d83_ae7b_5c19_4603;
+                value.* = @bitCast(@as(Bits, @truncate(mixed)) | (@as(Bits, 1) << (@bitSizeOf(T) - 1)));
+            }
+
+            for (narrow_offsets) |offset| {
+                for (narrow_tails) |tail| {
+                    for (std.meta.tags(Pattern)) |pattern| {
+                        for ([_]guard.Edge{ .first, .last }) |edge| {
+                            const end_bit = (bytes - 1) * 8 + (if (tail == 0) @as(usize, 8) else tail);
+                            const rows = end_bit - offset;
+                            const bitmap = bmp_buf.slice(edge, bytes);
+                            @memset(bmp_buf.live, bitmap_sentinel);
+                            fillBitmap(bitmap, offset, end_bit, pattern);
+                            @memcpy(bmp_backup, bitmap);
+
+                            const count = reference(T, original[0..rows], bmp_backup, offset, expected_comp);
+                            var exp_in: usize = 0;
+                            for (0..rows) |i| {
+                                const bit = offset + i;
+                                if (bmp_backup[bit / 8] & (@as(u8, 1) << @as(u3, @intCast(bit % 8))) != 0) {
+                                    expected_exp[i] = expected_comp[exp_in];
+                                    exp_in += 1;
+                                } else {
+                                    expected_exp[i] = fill;
+                                }
+                            }
+
+                            // 1) compressBitmapInto disjoint + in-place + InsufficientCapacity
+                            const c_src = src_buf.slice(edge, rows);
+                            @memset(src_buf.live, src_sentinel);
+                            @memcpy(c_src, original[0..rows]);
+                            @memset(dst_buf.live, dst_sentinel);
+                            const c_dst = if (count == 0) dst_buf.emptyProtected(edge) else dst_buf.slice(edge, count);
+                            if (count != 0) {
+                                const short = dst_buf.slice(edge, count - 1);
+                                try std.testing.expectError(error.InsufficientCapacity, z.compressBitmapInto(T, c_src, bitmap, offset, short));
+                                try std.testing.expect(std.mem.allEqual(T, dst_buf.live, dst_sentinel));
+                            }
+                            try std.testing.expectEqual(count, try z.compressBitmapInto(T, c_src, bitmap, offset, c_dst));
+                            try std.testing.expectEqualSlices(T, expected_comp[0..count], c_dst);
+                            try std.testing.expect(std.mem.allEqual(T, dst_buf.uncovered(edge, count), dst_sentinel));
+
+                            try std.testing.expectEqual(count, try z.compressBitmapInto(T, c_src, bitmap, offset, c_src[0..count]));
+                            try std.testing.expectEqualSlices(T, expected_comp[0..count], c_src[0..count]);
+                            try std.testing.expectEqualSlices(T, original[count..rows], c_src[count..]);
+                            try std.testing.expect(std.mem.allEqual(T, src_buf.uncovered(edge, rows), src_sentinel));
+
+                            // 2) expandBitmapInto disjoint + in-place + LengthMismatch
+                            @memset(src_buf.live, src_sentinel);
+                            const e_src = if (count == 0) src_buf.emptyProtected(edge) else src_buf.slice(edge, count);
+                            if (count != 0) @memcpy(e_src, expected_comp[0..count]);
+                            @memset(dst_buf.live, dst_sentinel);
+                            const e_dst = dst_buf.slice(edge, rows);
+                            if (count != 0) {
+                                try std.testing.expectError(error.LengthMismatch, z.expandBitmapInto(T, e_src[0 .. count - 1], bitmap, offset, e_dst, fill));
+                                try std.testing.expect(std.mem.allEqual(T, dst_buf.live, dst_sentinel));
+                            }
+                            try z.expandBitmapInto(T, e_src, bitmap, offset, e_dst, fill);
+                            try std.testing.expectEqualSlices(T, expected_exp[0..rows], e_dst);
+                            try std.testing.expect(std.mem.allEqual(T, dst_buf.uncovered(edge, rows), dst_sentinel));
+
+                            @memset(dst_buf.live, dst_sentinel);
+                            if (count != 0) @memcpy(e_dst[0..count], expected_comp[0..count]);
+                            try z.expandBitmapInto(T, e_dst[0..count], bitmap, offset, e_dst, fill);
+                            try std.testing.expectEqualSlices(T, expected_exp[0..rows], e_dst);
+                            try std.testing.expect(std.mem.allEqual(T, dst_buf.uncovered(edge, rows), dst_sentinel));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Also exercise u16 prefetch threshold (>= 262144 words = 32768 interior bytes) at both PROT_NONE edges.
+    const pf_bytes: usize = 32770;
+    const pf_rows: usize = pf_bytes * 8 - 3;
+    const allocator = std.testing.allocator;
+    const original = try allocator.alloc(u16, pf_rows);
+    defer allocator.free(original);
+    const expected = try allocator.alloc(u16, pf_rows);
+    defer allocator.free(expected);
+    for (original, 0..) |*v, i| v.* = @truncate(i *% 38453 +% 7);
+    const bmp_buf = try guard.Buffer(u8).init(pf_bytes + 1);
+    defer bmp_buf.deinit();
+    const src_buf = try guard.Buffer(u16).init(pf_rows + 1);
+    defer src_buf.deinit();
+    const dst_buf = try guard.Buffer(u16).init(pf_rows + 1);
+    defer dst_buf.deinit();
+    for ([_]guard.Edge{ .first, .last }) |edge| {
+        const bitmap = bmp_buf.slice(edge, pf_bytes);
+        fillBitmap(bitmap, 3, pf_rows + 3, .random);
+        const count = reference(u16, original, bitmap, 3, expected);
+        const src = src_buf.slice(edge, pf_rows);
+        @memcpy(src, original);
+        const dst = dst_buf.slice(edge, count);
+        try std.testing.expectEqual(count, try z.compressBitmapInto(u16, src, bitmap, 3, dst));
+        try std.testing.expectEqualSlices(u16, expected[0..count], dst);
+        try std.testing.expectEqual(count, try z.compressBitmapInto(u16, src, bitmap, 3, src[0..count]));
+        try std.testing.expectEqualSlices(u16, expected[0..count], src[0..count]);
+    }
+}

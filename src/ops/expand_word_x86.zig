@@ -32,7 +32,7 @@ const expand8_controls: [256]Bytes16 align(64) = blk: {
 
 // Suffix-aligned 16-byte VPSHUFB controls where the popcount(bits) source
 // words occupy the top words [8 - count .. 8) of the 16-byte window.
-const expand8_suffix_controls: [256]Bytes16 align(64) = blk: {
+pub const expand8_suffix_controls: [256]Bytes16 align(64) = blk: {
     @setEvalBranchQuota(20_000);
     var table: [256]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {
@@ -94,6 +94,10 @@ const bias16: [8]Bytes16 align(64) = blk: {
 inline fn shuffleFill8(comptime T: type, value: @Vector(8, T), control: Bytes16, fill: T) @Vector(8, T) {
     const splat: Bytes16 = @bitCast(@as(@Vector(8, T), @splat(fill)));
     return @bitCast(avx2.shuffleBytes128(@as(Bytes16, @bitCast(value)) ^ splat, control) ^ splat);
+}
+
+pub inline fn expandSuffix8(comptime T: type, value: @Vector(8, T), bits: u8, fill: T) @Vector(8, T) {
+    return shuffleFill8(T, value, expand8_suffix_controls[bits], fill);
 }
 
 pub inline fn expand(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: u16, fill: T) @Vector(lanes, T) {

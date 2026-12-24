@@ -41,6 +41,36 @@ const suffix_ranks: [256]@Vector(8, i8) = blk: {
     break :blk table;
 };
 
+// 16-byte suffix expand helper for u8/i8: low 8 bytes broadcast (8 - popcnt(hi))
+// to shift suffix_ranks[lo] into [16 - c_hi - c_lo .. 16 - c_hi), while high 8
+// bytes hold suffix_ranks[hi] + 8 directly in [16 - c_hi .. 16).
+// Inactive bytes stay in [0xc0..0xd0], keeping MSB set for VPSHUFB zeroing.
+const suffix_hi_groups: [256][2]u64 align(64) = blk: {
+    @setEvalBranchQuota(20_000);
+    var table: [256][2]u64 = undefined;
+    for (suffix_ranks, &table, 0..) |sr, *entry, bits| {
+        const bias_lo: u64 = 8 - @as(u64, @popCount(@as(u8, @intCast(bits))));
+        const hi_vec = @as(@Vector(8, u8), @bitCast(sr)) +% @as(@Vector(8, u8), @splat(8));
+        entry.* = .{ bias_lo * 0x0101_0101_0101_0101, @bitCast(hi_vec) };
+    }
+    break :blk table;
+};
+
+pub inline fn suffixControlBytes16(lo_bits: u8, hi_bits: u8) @Vector(16, u8) {
+    const hi: @Vector(16, u8) = @bitCast(suffix_hi_groups[hi_bits]);
+    const lo: @Vector(16, u8) = @bitCast(@Vector(2, u64){ @bitCast(suffix_ranks[lo_bits]), 0 });
+    return hi +% lo;
+}
+
+pub inline fn expandSuffixBytes8(comptime T: type, value: @Vector(8, T), bits: u8, fill: T) @Vector(8, T) {
+    const control: @Vector(8, u8) = @bitCast(suffix_ranks[bits]);
+    return @bitCast(shuffleFill(8, @bitCast(value), control, @bitCast(fill)));
+}
+
+pub inline fn expandSuffixBytes16(comptime T: type, value: @Vector(16, T), lo_bits: u8, hi_bits: u8, fill: T) @Vector(16, T) {
+    return @bitCast(shuffleFill(16, @bitCast(value), suffixControlBytes16(lo_bits, hi_bits), @bitCast(fill)));
+}
+
 // Each entry has eight local ranks followed by the offset for the next
 // eight lanes. Indexing by inactive bits also matches the inverted mask
 // produced by LLVM's unsigned byte comparison on AVX2.
