@@ -201,6 +201,114 @@ fn checkByteRanks(comptime T: type, comptime n: usize, bits: u32, fill: T) !void
     try std.testing.expectEqualSlices(T, &expected, &memory);
 }
 
+fn verifyWordBlock(comptime T: type, comptime n: usize, bits: u16, fill: T, use_predicate: bool) !void {
+    const D = z.Block(T, .{ .fixed = n });
+    const U = u16;
+    var input_bits: [n]U = undefined;
+    for (&input_bits, 0..) |*v, lane| {
+        v.* = switch (lane) {
+            0 => 0x8000,
+            1 => 0xffff,
+            2 => 0x0000,
+            3 => 0x7fff,
+            else => @truncate(0x1357 +% @as(u16, @intCast(lane)) *% 0x246b),
+        };
+    }
+    var pred_vals: [n]T = undefined;
+    for (&pred_vals, 0..) |*v, lane| {
+        const active = (bits & (@as(u16, 1) << @intCast(lane))) != 0;
+        v.* = if (active) @bitCast(@as(U, 1)) else 0;
+    }
+    const input: D.V = @bitCast(input_bits);
+    const mask = if (use_predicate)
+        D.ne(D.load(&pred_vals), D.splat(0))
+    else
+        D.Mask.fromBits(@as(u64, bits) | ~((@as(u64, 1) << n) - 1));
+
+    var exp_compact: [n]U = @splat(0);
+    var exp_expand: [n]U = @splat(@bitCast(fill));
+    var count: usize = 0;
+    for (0..n) |lane| {
+        if ((bits & (@as(u16, 1) << @intCast(lane))) == 0) continue;
+        exp_compact[count] = input_bits[lane];
+        exp_expand[lane] = input_bits[count];
+        count += 1;
+    }
+
+    try std.testing.expectEqual(@as(u64, bits), mask.toBits());
+    try std.testing.expectEqual(count, mask.count());
+
+    const compacted: [n]U = @bitCast(D.compress(mask, input));
+    try std.testing.expectEqualSlices(U, &exp_compact, &compacted);
+
+    const sentinel: U = 0xa55a;
+    var roomy: [n + 3]U = @splat(sentinel);
+    const written = D.compressStore(@ptrCast(&roomy), mask, input);
+    try std.testing.expectEqual(count, written);
+    try std.testing.expectEqualSlices(U, exp_compact[0..count], roomy[0..count]);
+    for (roomy[count..]) |word| try std.testing.expectEqual(sentinel, word);
+
+    const reg_exp: [n]U = @bitCast(D.expand(mask, input, fill));
+    const mem_exp: [n]U = @bitCast(D.expandLoad(@as([]const T, @ptrCast(&input_bits))[0..count], mask, fill));
+    try std.testing.expectEqualSlices(U, &exp_expand, &reg_exp);
+    try std.testing.expectEqualSlices(U, &exp_expand, &mem_exp);
+}
+
+test "word compress, compressStore, expand, and expandLoad match scalar across masks" {
+    inline for (.{ u16, i16 }) |T| {
+        const fills = [_]T{ 0, @bitCast(@as(u16, 0x5a3c)), @bitCast(@as(u16, 0x8000)), @bitCast(@as(u16, 0xffff)) };
+        // Exhaustive all 256 masks for 8-lane blocks (both fromBits and predicate paths).
+        for (0..256) |b| {
+            const bits: u16 = @intCast(b);
+            try verifyWordBlock(T, 8, bits, fills[b % fills.len], false);
+            try verifyWordBlock(T, 8, bits, fills[(b + 1) % fills.len], true);
+        }
+        // Exhaustive all 65,536 masks for 16-lane blocks via fromBits, plus all
+        // rotated contiguous lengths and edge patterns via predicate masks.
+        for (0..65_536) |b| {
+            const bits: u16 = @intCast(b);
+            try verifyWordBlock(T, 16, bits, fills[b % fills.len], false);
+        }
+        for ([_]u16{ 0, 1, 0x8000, 0x8001, 0x00ff, 0xff00, 0xa55a, 0x5aa5, 0xfffe, 0xffff }) |bits| {
+            for (fills) |fill| try verifyWordBlock(T, 16, bits, fill, true);
+        }
+        for (1..16) |count| {
+            const low: u16 = (@as(u16, 1) << @intCast(count)) - 1;
+            for (0..16) |start| {
+                try verifyWordBlock(T, 16, std.math.rotl(u16, low, start), fills[(count + start) % fills.len], true);
+            }
+        }
+    }
+}
+
+test "word compress, compressStore, expand, and expandLoad evaluate at comptime" {
+    inline for (.{ u16, i16 }) |T| inline for (.{ 8, 16 }) |n| {
+        const check = comptime blk: {
+            const D = z.Block(T, .{ .fixed = n });
+            const bits: u16 = if (n == 8) 0b1011_0101 else 0b1010_0111_0101_1011;
+            const fill: T = @bitCast(@as(u16, 0x55aa));
+            var raw: [n]u16 = undefined;
+            for (&raw, 0..) |*v, i| v.* = 0x1000 + @as(u16, @intCast(i));
+            const input: D.V = @bitCast(raw);
+            const mask = D.Mask.fromBits(bits);
+            const compacted: [n]u16 = @bitCast(D.compress(mask, input));
+            var stored: [n]u16 = @splat(0xbeef);
+            const count = D.compressStore(@ptrCast(&stored), mask, input);
+            const expanded: [n]u16 = @bitCast(D.expand(mask, @bitCast(compacted), fill));
+            const loaded: [n]u16 = @bitCast(D.expandLoad(@as([]const T, @ptrCast(&stored))[0..count], mask, fill));
+            var ok = count == @popCount(bits);
+            for (0..count) |i| ok = ok and compacted[i] == stored[i];
+            for (count..n) |i| ok = ok and compacted[i] == 0 and stored[i] == 0xbeef;
+            for (0..n) |i| {
+                const want: u16 = if ((bits & (@as(u16, 1) << @intCast(i))) != 0) raw[i] else 0x55aa;
+                ok = ok and expanded[i] == want and loaded[i] == want;
+            }
+            break :blk ok;
+        };
+        try std.testing.expect(check);
+    };
+}
+
 test "byte expand and expandLoad preserve rank across eight-byte groups" {
     inline for (.{ 8, 16 }) |n| {
         for (0..(@as(usize, 1) << n)) |bits| {

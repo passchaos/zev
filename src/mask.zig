@@ -68,6 +68,8 @@ pub fn Of(comptime D: type) type {
         }
 
         pub inline fn count(self: Self) usize {
+            if (!@inComptime() and comptime native_bits)
+                return @popCount(@as(@Int(.unsigned, D.N), @bitCast(self.lanes)));
             return std.simd.countTrues(self.lanes);
         }
 
