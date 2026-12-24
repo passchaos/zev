@@ -128,13 +128,31 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         pub inline fn ne(a: V, b: V) Mask {
             return .{ .lanes = a != b };
         }
+        inline fn useUnsignedBiasX86() bool {
+            const builtin = @import("builtin");
+            if (builtin.cpu.arch != .x86_64 or builtin.zig_backend != .stage2_llvm) return false;
+            if (N * @bitSizeOf(T) < 128) return false;
+            if (T == u8 or T == u16) return !std.Target.x86.featureSetHas(builtin.cpu.features, .avx512bw);
+            if (T == u32) return !std.Target.x86.featureSetHas(builtin.cpu.features, .avx512f);
+            return false;
+        }
         pub inline fn lt(a: V, b: V) Mask {
+            if (!@inComptime() and comptime useUnsignedBiasX86()) {
+                const Signed = @Int(.signed, @bitSizeOf(T));
+                const msb: V = @splat(@as(T, 1) << (@bitSizeOf(T) - 1));
+                return .{ .lanes = @as(@Vector(N, Signed), @bitCast(a +% msb)) < @as(@Vector(N, Signed), @bitCast(b +% msb)) };
+            }
             return .{ .lanes = a < b };
         }
         pub inline fn le(a: V, b: V) Mask {
             return .{ .lanes = a <= b };
         }
         pub inline fn gt(a: V, b: V) Mask {
+            if (!@inComptime() and comptime useUnsignedBiasX86()) {
+                const Signed = @Int(.signed, @bitSizeOf(T));
+                const msb: V = @splat(@as(T, 1) << (@bitSizeOf(T) - 1));
+                return .{ .lanes = @as(@Vector(N, Signed), @bitCast(a +% msb)) > @as(@Vector(N, Signed), @bitCast(b +% msb)) };
+            }
             return .{ .lanes = a > b };
         }
         pub inline fn ge(a: V, b: V) Mask {

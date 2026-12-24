@@ -84,7 +84,7 @@ AVX2 字节筛选已加入 128 字节批处理和全选块的容量边界直接�
 
 AVX2 的 2–7 字节筛选通过重叠加载一次计算谓词。4–7 字节容量为一且命中较晚时达到最快 Highway 的 1.347–1.457×，足容量混合为 1.126–1.183×。33/65 字节仍由 Highway 领先。 [两核与容量对照](evidence/byte_filter_short_masks.md) · [历史短尾数据](evidence/byte_filter_short.md)
 
-批处理后直接收尾使 129 字节全保留达到 GCC 构建 Highway 的 1.100× 和 Clang 构建 Highway 的 0.905×。整批丢弃后接单命中且目标有容量的短输入仍由 Highway 领先。 [批边界两核对照](evidence/byte_filter_batch_tail.md)
+后续通过 `Block.lt`/`gt` 无符号偏移比较、批边界平衡树、32/64B 无循环快路径及外置混合循环（拆出 `src/ops/filter_bytes_x86.zig`），`all_128`（1.140–1.399×）、`all_129`（1.282–1.294×）、`drop_batch_tail_hit`（1.222–1.263×）、`prefix_33`（1.455–1.502×）与 `prefix_65`（1.434–1.808×）已全面超越 Clang/GCC Highway；全 92 用例几何平均达 Clang Highway 的 1.188–1.189×、GCC Highway 的 1.545–1.547×（92/92 胜出）。残余缺口集中在 Clang ELF 64B DSB 偏移下的 `short_limited_4..7`（0.766–0.817×）及 `none_kept`（0.941–0.945×）、`limited_v1`（0.824–0.833×）。 [批边界两核对照](evidence/byte_filter_batch_tail.md) · [批边界与短输入复验](evidence/byte_filter_batch_boundaries.md)
 
 SVE2、Windows runtime/PE 最终 ISA、其他 OS 的 RVV 和依赖固定 VL 的专用计划属于继续扩展的能力。设计 §5.2 明确首版保留固定宽度、其他目标先用 direct；这些能力不能被列为首版缺失功能，也不能提前标为已支持。自动热插拔/亲和性监控不属于当前 API 的保证。
 

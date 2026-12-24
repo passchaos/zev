@@ -42,6 +42,41 @@ pub inline fn tryStore(
     return tryStoreBits(T, lanes, dst, maskBits(lanes, selected), values);
 }
 
+// Store a mixed (non-empty, non-full) 16- or 32-byte block whose count <= dst.len.
+pub inline fn storeMixedBitsInline(comptime T: type, comptime lanes: usize, dst: []T, bits: u32, count: usize, values: @Vector(lanes, T)) void {
+    var indices: [lanes / 8]u64 = undefined;
+    inline for (&indices, 0..) |*permutation, group| {
+        const gb: u8 = @truncate(bits >> (group * 8));
+        permutation.* = compact_bytes.permutations[gb];
+    }
+    // PSHUFB indexes within each 16-byte lane.
+    const half_offset: @Vector(lanes / 8, u64) = if (lanes == 32)
+        .{ 0, 0x0808080808080808, 0, 0x0808080808080808 }
+    else
+        .{ 0, 0x0808080808080808 };
+    const control: @Vector(lanes / 8, u64) = @as(@Vector(lanes / 8, u64), indices) | half_offset;
+    const compacted: [lanes / 8]u64 = @bitCast(shuffleBytes(lanes, @bitCast(values), @bitCast(control)));
+    const bytes = std.mem.sliceAsBytes(dst);
+    var written: usize = 0;
+    inline for (compacted, 0..) |word, group| {
+        const remaining = count - written;
+        const gb: u8 = @truncate(bits >> (group * 8));
+        const group_count: usize = if (group == lanes / 8 - 1) remaining else @popCount(gb);
+        const tail = bytes[written..];
+        if (remaining >= 8) {
+            // Later groups replace unused bytes within the final prefix.
+            std.mem.writeInt(u64, tail[0..8], word, .little);
+        } else {
+            compact_bytes.storeHalf(tail[0..group_count], word);
+        }
+        written += group_count;
+    }
+}
+
+pub noinline fn storeMixedBitsOutOfLine(comptime T: type, comptime lanes: usize, dst_ptr: [*]T, bits: u32, count: usize, values: @Vector(lanes, T)) void {
+    storeMixedBitsInline(T, lanes, dst_ptr[0..count], bits, count, values);
+}
+
 pub inline fn tryStoreBits(comptime T: type, comptime lanes: usize, dst: []T, bits: u32, values: @Vector(lanes, T)) ?usize {
     if (comptime !supported(T, lanes))
         @compileError("x86 byte compaction requires 8, 16, or 32 byte lanes and an x86_64 LLVM target with AVX2 and POPCNT");
@@ -58,29 +93,7 @@ pub inline fn tryStoreBits(comptime T: type, comptime lanes: usize, dst: []T, bi
         storeSelected8(T, dst[0..count], compact_bytes.permutations[bits], values);
         return count;
     }
-
-    var groups: [lanes / 8]u8 = undefined;
-    var indices: [lanes / 8]u64 = undefined;
-    inline for (&groups, &indices, 0..) |*group_bits, *permutation, group| {
-        group_bits.* = @truncate(bits >> (group * 8));
-        // PSHUFB indexes within each 16-byte lane.
-        permutation.* = compact_bytes.permutations[group_bits.*] | (if (group % 2 == 0) 0 else 0x0808080808080808);
-    }
-    const compacted: [lanes / 8]u64 = @bitCast(shuffleBytes(lanes, @bitCast(values), @bitCast(indices)));
-    const bytes = std.mem.sliceAsBytes(dst);
-    var written: usize = 0;
-    inline for (groups, compacted, 0..) |group_bits, word, group| {
-        const remaining = count - written;
-        const group_count: usize = if (group == groups.len - 1) remaining else @popCount(group_bits);
-        const tail = bytes[written..];
-        if (remaining >= 8) {
-            // Later groups replace unused bytes within the final prefix.
-            std.mem.writeInt(u64, tail[0..8], word, .little);
-        } else {
-            compact_bytes.storeHalf(tail[0..group_count], word);
-        }
-        written += group_count;
-    }
+    storeMixedBitsInline(T, lanes, dst, bits, count, values);
     return count;
 }
 
@@ -88,6 +101,26 @@ pub inline fn tryStoreBits(comptime T: type, comptime lanes: usize, dst: []T, bi
 pub inline fn storeSelected8(comptime T: type, dst: []T, control: u64, values: @Vector(8, T)) void {
     const packed_bytes = shuffleBytes(8, @bitCast(values), @bitCast(control));
     compact_bytes.storeHalf(std.mem.sliceAsBytes(dst), @bitCast(packed_bytes));
+}
+
+// Write 1..7 selected bytes from an eight-byte vector without checking 0 or 8.
+pub inline fn storeSelectedNonEmptyShort(comptime T: type, dst: []T, control: u64, values: @Vector(8, T)) void {
+    std.debug.assert(dst.len >= 1 and dst.len < 8);
+    const packed_bytes = shuffleBytes(8, @bitCast(values), @bitCast(control));
+    const word: u64 = @bitCast(packed_bytes);
+    const bytes = std.mem.sliceAsBytes(dst);
+    const n = bytes.len;
+    if (n >= 4) {
+        const offset: u6 = @intCast((n - 4) * 8);
+        std.mem.writeInt(u32, bytes[0..4], @truncate(word), .little);
+        std.mem.writeInt(u32, bytes[n - 4 ..][0..4], @truncate(word >> offset), .little);
+    } else if (n >= 2) {
+        const offset: u6 = @intCast((n - 2) * 8);
+        std.mem.writeInt(u16, bytes[0..2], @truncate(word), .little);
+        std.mem.writeInt(u16, bytes[n - 2 ..][0..2], @truncate(word >> offset), .little);
+    } else {
+        bytes[0] = @truncate(word);
+    }
 }
 
 pub inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u32 {

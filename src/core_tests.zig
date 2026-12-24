@@ -373,6 +373,82 @@ test "floating comparisons preserve unordered and signed-zero semantics" {
     }
 }
 
+test "unsigned vector lt and gt match scalar ordering across wraparound boundaries" {
+    inline for (.{ u8, u16, u32 }) |T| {
+        const msb: T = @as(T, 1) << (@bitSizeOf(T) - 1);
+        const max: T = std.math.maxInt(T);
+        const edge = [_]T{ 0, 1, msb - 1, msb, msb + 1, max - 1, max };
+        inline for (.{ z.Width.native, z.Width{ .fixed = 16 / @sizeOf(T) }, z.Width{ .fixed = 32 / @sizeOf(T) } }) |W| {
+            const D = z.Block(T, W);
+            var a: [D.N]T = undefined;
+            var b: [D.N]T = undefined;
+            for (edge) |lhs| {
+                for (edge, 0..) |rhs, idx| {
+                    for (0..D.N) |lane| {
+                        a[lane] = if ((lane & 1) == 0) lhs else edge[(lane + idx) % edge.len];
+                        b[lane] = if ((lane & 1) == 0) rhs else edge[(lane * 3 + idx) % edge.len];
+                    }
+                    const lt_m: [D.N]bool = D.lt(a, b).lanes;
+                    const gt_m: [D.N]bool = D.gt(a, b).lanes;
+                    for (0..D.N) |lane| {
+                        try equal(a[lane] < b[lane], lt_m[lane]);
+                        try equal(a[lane] > b[lane], gt_m[lane]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "byte filterInto covers 32, 64, and 128 byte block boundaries and partial mixed capacities" {
+    const pred = struct {
+        fn keep(comptime D: type, values: D.V) D.Mask {
+            return D.ne(values, D.splat(' ')).andWith(D.gt(values -% D.splat(9), D.splat(4)));
+        }
+    }.keep;
+    const lengths = [_]usize{ 0, 1, 2, 3, 4, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 65, 95, 127, 128, 129, 130, 135, 143, 255, 256, 257 };
+    var src_buf: [260]u8 = undefined;
+    var dst_buf: [260]u8 = undefined;
+    var ref_buf: [260]u8 = undefined;
+    for (lengths) |len| {
+        const src = src_buf[0..len];
+        for (0..4) |pat| {
+            switch (pat) {
+                0 => @memset(src, 'A'),
+                1 => @memset(src, ' '),
+                2 => {
+                    @memset(src, ' ');
+                    if (len > 0) src[len - 1] = 'Z';
+                },
+                else => {
+                    for (src, 0..) |*b, i| b.* = if ((i * 7 + 3) % 5 < 2) ' ' else @as(u8, 'a') + @as(u8, @intCast(i % 26));
+                },
+            }
+            const caps = [_]usize{ 0, 1, 2, @min(len, 7), @min(len, 31), @min(len, 64), @min(len, 128), len };
+            for (caps) |cap| {
+                var ref_written: usize = 0;
+                var ref_consumed: usize = len;
+                for (src, 0..) |v, i| {
+                    if (v != ' ' and (v -% 9) >= 5) {
+                        if (ref_written == cap) {
+                            ref_consumed = i;
+                            break;
+                        }
+                        ref_buf[ref_written] = v;
+                        ref_written += 1;
+                    }
+                }
+                @memset(dst_buf[0..cap], 0xCC);
+                const got = z.filterInto(u8, src, dst_buf[0..cap], pred);
+                try equal(ref_consumed, got.consumed);
+                try equal(ref_written, got.written);
+                try std.testing.expectEqualSlices(u8, ref_buf[0..ref_written], dst_buf[0..got.written]);
+                for (dst_buf[got.written..cap]) |b| try equal(@as(u8, 0xCC), b);
+            }
+        }
+    }
+}
+
 test "native vectors operate for every supported element type" {
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
         const D = z.Block(T, .native);
