@@ -2,6 +2,11 @@ const std = @import("std");
 const builtin = @import("builtin");
 const z = @import("zev");
 
+// Keep multi-page bitmap fixtures separate from the short SIMD guard matrix.
+test {
+    _ = @import("bitmap/large_guard.zig");
+}
+
 fn starts(comptime D: type, x: D.V) D.Mask {
     return D.ne(x & D.splat(0xc0), D.splat(0x80));
 }
