@@ -52,4 +52,5 @@ bash run.sh primary repeated
 
 - [位图零前缀](bitmap_zero_prefix.md) 与 [CSA 两轮实验](bitmap_csa.md)：保留正确性、实际对象和全部正负初筛结果，未替换生产计数算法。
 - [充足容量单遍压缩](bitmap_population/single-pass-screening.md)：省去全窗预扫描的候选正确性通过，但公开压缩 503/720 个初筛单元小于持平，P 核 full 最差耗时增加约 151.6%；完整原始数据和局限归档，候选不准入。
+- [精确输出循环简化](bitmap_population/exact-loop-screening.md)：可证明冗余的源量检查删除后实际减少 32 B、8 条指令，但唯一初筛无法建立稳定净收益；全部 51,840 原始行和正负结果归档，候选不准入。
 - 这些探索产生的 [长位图与只读后缀测试](bitmap_validation.md) 已独立加入公共门禁；测试改进不表示算法更快。
