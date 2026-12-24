@@ -123,10 +123,10 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         }
 
         pub inline fn eq(a: V, b: V) Mask {
-            return .{ .lanes = a == b };
+            return Mask.wrap(a == b);
         }
         pub inline fn ne(a: V, b: V) Mask {
-            return .{ .lanes = a != b };
+            return Mask.wrap(a != b);
         }
         inline fn useUnsignedBiasX86() bool {
             const builtin = @import("builtin");
@@ -140,23 +140,23 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             if (!@inComptime() and comptime useUnsignedBiasX86()) {
                 const Signed = @Int(.signed, @bitSizeOf(T));
                 const msb: V = @splat(@as(T, 1) << (@bitSizeOf(T) - 1));
-                return .{ .lanes = @as(@Vector(N, Signed), @bitCast(a +% msb)) < @as(@Vector(N, Signed), @bitCast(b +% msb)) };
+                return Mask.wrap(@as(@Vector(N, Signed), @bitCast(a +% msb)) < @as(@Vector(N, Signed), @bitCast(b +% msb)));
             }
-            return .{ .lanes = a < b };
+            return Mask.wrap(a < b);
         }
         pub inline fn le(a: V, b: V) Mask {
-            return .{ .lanes = a <= b };
+            return Mask.wrap(a <= b);
         }
         pub inline fn gt(a: V, b: V) Mask {
             if (!@inComptime() and comptime useUnsignedBiasX86()) {
                 const Signed = @Int(.signed, @bitSizeOf(T));
                 const msb: V = @splat(@as(T, 1) << (@bitSizeOf(T) - 1));
-                return .{ .lanes = @as(@Vector(N, Signed), @bitCast(a +% msb)) > @as(@Vector(N, Signed), @bitCast(b +% msb)) };
+                return Mask.wrap(@as(@Vector(N, Signed), @bitCast(a +% msb)) > @as(@Vector(N, Signed), @bitCast(b +% msb)));
             }
-            return .{ .lanes = a > b };
+            return Mask.wrap(a > b);
         }
         pub inline fn ge(a: V, b: V) Mask {
-            return .{ .lanes = a >= b };
+            return Mask.wrap(a >= b);
         }
         pub inline fn select(mask: Mask, yes: V, no: V) V {
             return mask.select(yes, no);

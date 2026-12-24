@@ -218,6 +218,31 @@ inline fn permuteFillDwords(comptime T: type, value: @Vector(8, T), rank_bytes: 
     return @bitCast(@select(i32, control < @as(Dwords, @splat(0)), fill_lanes, values));
 }
 
+// Direct 32-bit control rows avoid a port-5 VPMOVSXBD before VPERMD on register
+// expand. Active lanes hold source ranks 0..7 and inactive lanes hold -1 so the
+// sign bit also drives the VBLENDVPS fill mask without an inline-asm barrier.
+const dword_register_controls: [256]Dwords align(64) = blk: {
+    @setEvalBranchQuota(20_000);
+    var table: [256]Dwords = undefined;
+    for (&table, 0..) |*row, bits| {
+        var rank: i32 = 0;
+        for (0..8) |lane| {
+            const selected = (bits & (@as(usize, 1) << @intCast(lane))) != 0;
+            row[lane] = if (selected) rank else -1;
+            rank += @intFromBool(selected);
+        }
+    }
+    break :blk table;
+};
+
+inline fn expandDwords(comptime T: type, value: @Vector(8, T), bits: u8, fill: T) @Vector(8, T) {
+    const control = dword_register_controls[bits];
+    const permuted = permuteDwords(@bitCast(value), control);
+    const fill_lanes: Dwords = @splat(@bitCast(fill));
+    const fill_mask = control >> @as(@Vector(8, u5), @splat(31));
+    return @bitCast((permuted & ~fill_mask) | (fill_lanes & fill_mask));
+}
+
 /// The packed values occupy the last @popCount(bits) lanes of value.
 pub inline fn expandSuffix(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: @Int(.unsigned, lanes), fill: T) @Vector(lanes, T) {
     if (@sizeOf(T) == 8) return qword.expandSuffix(T, value, bits, fill);
@@ -226,7 +251,7 @@ pub inline fn expandSuffix(comptime T: type, comptime lanes: usize, value: @Vect
 
 pub inline fn expand(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: u32, fill: T) @Vector(lanes, T) {
     if (@sizeOf(T) == 8) return qword.expand(T, value, @truncate(bits), fill);
-    if (@sizeOf(T) == 4) return permuteFillDwords(T, value, @bitCast(ranks[@as(u8, @truncate(bits))]), fill);
+    if (@sizeOf(T) == 4) return expandDwords(T, value, @truncate(bits), fill);
     if (lanes != 8 and bits == 0) return @splat(fill);
     if (lanes == 16)
         return @bitCast(shuffleFill(16, @bitCast(value), registerIndices16(@truncate(bits)), @bitCast(fill)));

@@ -40,9 +40,7 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 首窗口复用后，进一步采用单表 2 KiB `VPMOVSXBD` + 页边守卫 `VPMASKMOVD` + `VPBLENDD $0x80` + `VPERMD` 消除了 `count < 4` 分支误预测：4,096 块 50% 随机位图在 P 核已由 0.591× 翻正并领先 Highway `MaskedLoad+Expand`（1.003–1.188×，无节流进程 1.158–1.188×），E 核升至 2.123–2.126×，真实 cuDF 在 P/E 核分别达到最快 Highway 的 1.113–1.299× 与 1.741–1.883×（P 核纯全空 `density-0` 仍有 0.834× 负例）；真机及 QEMU 8.2.2 21/21 保护页全通过。 [首窗口复验](evidence/expand_load_dword_fill.md) · [单表 VPMASKMOVD 复验](evidence/expand_load_dword_maskload.md)
 
-8-lane 的 32 位寄存器展开复用现有 rank 表。混合位图在 P/E 核相对 Highway 分别为 1.190–1.255× 和 1.847–1.856×。P 核向量谓词仍为 0.913–0.975×，位图加载探针与上一版共用同一段机器码。 [寄存器展开分层计时](evidence/expand_register_dword_avx2.md)
-
-4-lane `u64/i64/f64` 展开使用成对的 dword 全宽重排。真实 64 位可空列的精确加载相对最快 Highway 为 P 核 1.212–1.307×、E 核 2.407–2.451×。P 核的长寄存器位图循环仍受四位掩码栈写入影响。 [64 位公共入口与谓词对照](evidence/expand_qword_avx2.md)
+后续通过 4-lane `Mask.Of(D)` 整字节 SROA 写（`Mask.wrap`/`fromBits`，100% 保持公开 `.lanes` ABI 与可变性）与 64B 对齐全宽直接控制表消除了 64 位 `movb -0x1(%rsp)` 栈写及 32/64 位 Port 5 `VPMOVSXBD`：64 位 `register chicago`/`4096-4` 在 P 核已从 `0.791–0.799×` 翻正至 **1.545–1.682×** Highway（E 核 **3.61–3.63×**），`f64/i64/u64` 谓词全面领先（P 核 **1.19–1.79×**，E 核 **1.80–3.30×**）；32 位无分支直接表将 `bitmap` 升至 **1.33–1.35×**（P 核）/ **2.21×**（E 核），`f32_lt` 翻正至 **1.004×**，`u32_lt`/`i32_lt` 在 P 核缩窄至 **0.993–0.999×** / **0.984–0.985×**（E 核 **1.204–1.210×**）。 [32 位分层计时](evidence/expand_register_dword_avx2.md) · [64 位公共入口](evidence/expand_qword_avx2.md) · [SROA 与直接表复验](evidence/expand_register_sroa_direct.md)
 
 `expandBitmapInto` 提供带位偏移的整段原地和独立输出展开，32 位 AVX2 路径复用完整密集前缀内的尾部窗口。131,075 行半密度原地形状达到最快 Highway 对照的 1.406–1.491×。Arrow-rs 的 80,000 行完整 PLAIN 读取为旧桥接的 1.022–1.079×。P 核的百万行随机输入、Arrow C++ 的百万行连续段仍有差距。 [整段展开与完整读取](evidence/expand_bitmap_into.md)
 
@@ -58,7 +56,7 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据，RGB/立体声吞吐和完整工程集成待测。Linux 的新增交错步骤已通过；起初 Wasm Debug 超出校验器的局部变量限制，修正后两种模块各 33 项本机实际执行通过，远端需按同版本复核。
 
-AVX2 的 RGB8/RGB16 解交错读取在 640–3840 像素行分别达到 Highway 的 1.063–1.146× 和 1.117–1.309×。更大工作集的部分非对齐用例仍由 Highway 领先。 [两核读取对照](evidence/rgb_load_x86.md)
+AVX2 的 RGB8/RGB16 解交错读取在 640–3840 像素行分别达到 Highway 的 1.063–1.146× 和 1.117–1.309×。更大工作集非对齐用例经 Raptor Cove PMU 与 15+ 组对照确证为少 24% uops 引发的 Store Buffer / 目标平面 RFO 写分配权衡（单块无 `dst` 契约下无法不损 L1 行消除，明确保留负证据不改代码）。 [两核读取对照](evidence/rgb_load_x86.md) · [大工作集非对齐 PMU 负证据](evidence/rgb_load_x86_large_negative.md)
 
 AVX2 的 16 像素 RGB8 路径在 16–17 像素用例达到 Highway 的 1.082–1.175×。隔离 imx JPEG 实验的完整编码几何平均为 0.993866× 和 0.997979×，若干亮度行出现退化。 [XMM 与 JPEG 两核对照](evidence/rgb_load_xmm.md)
 

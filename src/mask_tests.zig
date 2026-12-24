@@ -189,3 +189,57 @@ test "experimental qword mask exact stores preserve inaccessible suffix" {
     try guard(i64);
     try guard(f64);
 }
+
+test "legacy four-lane qword mask preserves public lanes mutation and bitwise operations" {
+    inline for (.{ u64, i64, f64 }) |T| {
+        const D = Block(T, .{ .fixed = 4 });
+        const dense_bits = [4]u64{
+            0x8000000000000000,
+            0x7ff8000000012345,
+            0x0000000000000001,
+            0xfff8000000054321,
+        };
+        const dense: D.V = @bitCast(dense_bits);
+        const fill_bits: u64 = 0x7ff800000000beef;
+        const fill: T = @bitCast(fill_bits);
+        for (0..16) |bits| {
+            const base = D.Mask.fromBits(0xffffffffffffff00 | bits);
+            try std.testing.expectEqual(@as(u64, bits), base.toBits());
+            // Direct mutation of Mask.lanes must remain visible to toBits/select/expand.
+            inline for (0..4) |flip_lane| {
+                var mask = base;
+                mask.lanes[flip_lane] = !mask.lanes[flip_lane];
+                const flipped: u64 = bits ^ (@as(u64, 1) << flip_lane);
+                try std.testing.expectEqual(flipped, mask.toBits());
+                try std.testing.expectEqual(@as(usize, @popCount(flipped)), mask.count());
+                try std.testing.expectEqual(D.Mask.fromBits(flipped).invert().toBits(), mask.invert().toBits());
+                try std.testing.expectEqual(flipped & 0b1010, mask.andWith(D.Mask.fromBits(0b1010)).toBits());
+                try std.testing.expectEqual(flipped | 0b0101, mask.orWith(D.Mask.fromBits(0b0101)).toBits());
+                try std.testing.expectEqual(flipped ^ 0b1100, mask.xorWith(D.Mask.fromBits(0b1100)).toBits());
+                var expected_sel: [4]u64 = undefined;
+                var expected_exp: [4]u64 = undefined;
+                var rank: usize = 0;
+                for (0..4) |lane| {
+                    const active = (flipped & (@as(u64, 1) << @intCast(lane))) != 0;
+                    expected_sel[lane] = if (active) dense_bits[lane] else fill_bits;
+                    expected_exp[lane] = if (active) blk: {
+                        const v = dense_bits[rank];
+                        rank += 1;
+                        break :blk v;
+                    } else fill_bits;
+                }
+                const actual_sel: [4]u64 = @bitCast(D.select(mask, dense, @splat(fill)));
+                const actual_exp: [4]u64 = @bitCast(D.expand(mask, dense, fill));
+                try std.testing.expectEqual(expected_sel, actual_sel);
+                try std.testing.expectEqual(expected_exp, actual_exp);
+            }
+        }
+        // Predicate constructors -> select / expand / toBits round-trip.
+        const a: D.V = @bitCast([4]u64{ 0, 1, 2, 3 });
+        const b: D.V = @bitCast([4]u64{ 1, 1, 3, 2 });
+        const lt_mask = D.lt(a, b);
+        try std.testing.expectEqual(@as(u64, 0b0101), lt_mask.toBits());
+        try std.testing.expectEqual([4]u64{ dense_bits[0], fill_bits, dense_bits[2], fill_bits }, @as([4]u64, @bitCast(D.select(lt_mask, dense, @splat(fill)))));
+        try std.testing.expectEqual([4]u64{ dense_bits[0], fill_bits, dense_bits[1], fill_bits }, @as([4]u64, @bitCast(D.expand(lt_mask, dense, fill))));
+    }
+}
