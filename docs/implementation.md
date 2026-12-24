@@ -4,6 +4,8 @@
 
 当前差距与推进顺序集中列于 [current_gaps.md](current_gaps.md)，区分验收缺口、原语成本和首版之后的平台扩展。
 
+在 `6560e39` 之后，普通 BF16 lexical 的多列内核拆分为内聚的 `bench/workloads/lexical_tiles.zig`：采用 8 组物理 4 列 f64 累加器、纯 128-bit 零交错 BF16 解包（消除移位与 256-bit 跨 lane 拆分）、f64 级 `vcmpunordpd` NaN 判定、≤64 token 行地址准备以及 >64 token 两 token 展开。228 份进程/59,280 条样本独立复算显示：真实冻结 training 相对基线 `6560e39` 达 **1.2433–1.2486×**（相对 `fixed8` **1.1764–1.1849×**，最快实测 Highway **1.3371–1.3440×**，最快实测 Fearless **1.2084–1.2120×**）；validation 达 **1.2466–1.2503×**（`fixed8` **1.1900–1.1966×**，Highway **1.3449–1.3494×**，Fearless **1.2316–1.2393×**），大表 `8192×512` 相对最快外库达 **1.3182–1.6367×**；`0×1/7×3/8×3/9×3` 仍保留负条件且不将已知冻结语料当作盲留出或默认 runtime 提升依据，见 [128-bit 零交错分块与完整负例](evidence/lexical_xmm_unpack.md)。
+
 在 `8c3c191` 之后，普通 BF16 lexical 补充单列专用路径（`bench/workloads/lexical_scalar.zig`），消除 `width == 1` 的除法/行跨度检查并展开 2–3 token 累加；84 份进程/21,840 条样本显示 `1×1/1×2/1×3/1×32` 均显著超越基线及最快实测 Highway/Fearless，但 `1×7` 仍落后最快外库（0.8102–0.9626×），见 [单列专用路径与负例](evidence/lexical_single_column.md)。
 
 在 `357c60c` 之后，普通 BF16 lexical 内核增加有序 32 列分块、精确单 token 展开和明确首 NaN 重放；九条真实外库路径另含向量化 Highway/Fearless 对照，最终 228 个进程/59,280 样本已独立复算。部分直接对象形状超越最快实测对照，但冻结序列仍有 Fearless 领先，见 [lexical 分块与所有限制](evidence/lexical_ordered_tiles.md)。四 lane qword 新增仅显式 opt-in 的精确 AVX2 压缩，81,600 行完整初筛相对旧 Zev 全部单元有收益，但 293/816 单元仍由 Highway 领先；两个后续寄存器方案被拒绝，见 [qword 新候选](evidence/qword_compact_optin.md)。本批核心/相关 workload/保护页共 92/92，最终 workload/ISA 36/36 构建步骤、ARM QEMU 数值/页边 4/4 通过；不把直接调用微基准当作 runtime 默认策略或跨平台全面领先。
