@@ -33,6 +33,8 @@ pub fn countIf(comptime T: type, src: []const T, comptime predicate: anytype) us
     const D = blocks.Block(T, .native);
     const x86 = @import("ops/count_x86.zig");
     if (!@inComptime() and comptime x86.supported(T, D.N)) return x86.count(T, src, predicate);
+    const wide = @import("ops/count_wide_x86.zig");
+    if (!@inComptime() and comptime wide.supported(T, D.N)) return wide.count(T, src, predicate);
     const S = blocks.Block(T, .{ .fixed = 1 });
     var result: usize = 0;
     var chunks = D.chunks(src.len);

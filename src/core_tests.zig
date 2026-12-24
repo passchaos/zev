@@ -450,6 +450,7 @@ test "byte filterInto covers 32, 64, and 128 byte block boundaries and partial m
 }
 
 test {
+    _ = @import("count_wide_tests.zig");
     _ = @import("filter_wide_tests.zig");
 }
 
