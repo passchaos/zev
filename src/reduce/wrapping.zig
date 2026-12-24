@@ -12,8 +12,7 @@ pub fn sum(comptime T: type, src: []const T) T {
     while (src.len - offset >= ways * D.N) : (offset += ways * D.N) {
         inline for (0..ways) |i| accumulators[i] +%= D.load(src[offset + i * D.N ..]);
     }
-    var combined = accumulators[0];
-    inline for (1..ways) |i| combined +%= accumulators[i];
+    var combined = (accumulators[0] +% accumulators[1]) +% (accumulators[2] +% accumulators[3]);
     while (src.len - offset >= D.N) : (offset += D.N) combined +%= D.load(src[offset..]);
     // Integer @reduce(.Add) wraps even in safe modes. Vector accumulation must
     // explicitly use +% too, rather than ordinary checked vector addition.

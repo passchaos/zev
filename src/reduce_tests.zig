@@ -416,3 +416,202 @@ fn checkComptimeSums() !void {
 test "tree sums support comptime integer modes and strict floating rounds" {
     try comptime checkComptimeSums();
 }
+
+fn referenceFloatRecursive(comptime T: type, values: []const T) T {
+    @setFloatMode(.strict);
+    if (values.len == 0) return 0;
+    if (values.len == 1) return values[0];
+    if (values.len == 2) return values[0] + values[1];
+    const split = std.math.floorPowerOfTwo(usize, values.len - 1);
+    return referenceFloatRecursive(T, values[0..split]) + referenceFloatRecursive(T, values[split..]);
+}
+
+fn expectFloatBitsEqual(comptime T: type, expected_value: T, actual_value: T, len: usize) !void {
+    if (std.math.isNan(expected_value)) {
+        try std.testing.expect(std.math.isNan(actual_value));
+        return;
+    }
+    if (std.math.isInf(expected_value)) {
+        try equal(expected_value, actual_value);
+        return;
+    }
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
+    const expected: Bits = @bitCast(expected_value);
+    const actual: Bits = @bitCast(actual_value);
+    if (expected != actual) std.debug.print("sumTree bit mismatch {s} len={d} expected=0x{x} actual=0x{x}\n", .{
+        @typeName(T), len, expected, actual,
+    });
+    try equal(expected, actual);
+}
+
+test "floating tree sums match exact bits on adversarial cancellation, mixed magnitudes, and long boundaries" {
+    const allocator = std.testing.allocator;
+    const huge_len: usize = 65537;
+    inline for (.{ f32, f64 }) |T| {
+        const buf = try allocator.alloc(T, huge_len + 7);
+        defer allocator.free(buf);
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const subnormal: T = @bitCast(@as(Bits, 1));
+        const big: T = if (T == f32) 1e20 else 1e100;
+        const small: T = if (T == f32) 1e-20 else 1e-100;
+
+        // Pattern 0: adversarial cancellation & mixed magnitudes (1e20, 1.0, -1e20, 1e-20, -0.0, subnormals).
+        const adv = [_]T{ big, 1.0, -big, small, -0.0, subnormal, -1.0, 0.5, -small, big, -big, -subnormal, 0.0 };
+        for (buf, 0..) |*slot, i| slot.* = adv[i % adv.len];
+        for (0..8) |offset| {
+            for (0..516) |len| {
+                const slice = buf[offset..][0..len];
+                try expectFloatBitsEqual(T, referenceFloatRecursive(T, slice), z.sumTree(T, slice), len);
+            }
+            for ([_]usize{ 1023, 1024, 1025, 1026, 4095, 4096, 4097, 4098, 65535, 65536, 65537 }) |len| {
+                const slice = buf[offset..][0..len];
+                try expectFloatBitsEqual(T, referenceFloatRecursive(T, slice), z.sumTree(T, slice), len);
+            }
+        }
+
+        // Pattern 1: randomized IEEE-754 floats spanning wide exponent ranges and alternating signs.
+        var prng = std.Random.DefaultPrng.init(0x5a73_19f2_8b4c_6d01);
+        const rand = prng.random();
+        for (buf, 0..) |*slot, i| {
+            const sign: T = if (rand.boolean()) -1.0 else 1.0;
+            const scale: T = switch (i % 5) {
+                0 => if (T == f32) 0x1p24 else 0x1p53,
+                1 => 1.0,
+                2 => if (T == f32) 0x1p-24 else 0x1p-53,
+                3 => subnormal,
+                else => 123.456,
+            };
+            slot.* = sign * (rand.float(T) + 0.25) * scale;
+        }
+        for (0..516) |len| {
+            const slice = buf[0..len];
+            try expectFloatBitsEqual(T, referenceFloatRecursive(T, slice), z.sumTree(T, slice), len);
+        }
+        for ([_]usize{ 1023, 1024, 1025, 1026, 4095, 4096, 4097, 4098, 65535, 65536, 65537 }) |len| {
+            const slice = buf[0..len];
+            try expectFloatBitsEqual(T, referenceFloatRecursive(T, slice), z.sumTree(T, slice), len);
+        }
+
+        // Pattern 2: all -0.0 must preserve negative zero across every length 1..515.
+        @memset(buf[0..520], -0.0);
+        for (1..516) |len| {
+            const got = z.sumTree(T, buf[0..len]);
+            try equal(@as(Bits, @bitCast(@as(T, -0.0))), @as(Bits, @bitCast(got)));
+        }
+        // Single +0.0 turns the entire tree sum to +0.0 at every lane of a 256-item block.
+        for (0..256) |lane| {
+            @memset(buf[0..256], -0.0);
+            buf[lane] = 0.0;
+            try expectFloatBitsEqual(T, referenceFloatRecursive(T, buf[0..256]), z.sumTree(T, buf[0..256]), 256);
+        }
+        // Single NaN or +/-inf in every lane of a 64-item block and opposite infinities across halves.
+        for (0..64) |lane| {
+            for ([_]T{ std.math.nan(T), std.math.inf(T), -std.math.inf(T) }) |special| {
+                @memset(buf[0..64], 1.5);
+                buf[lane] = special;
+                try expectFloatBitsEqual(T, referenceFloatRecursive(T, buf[0..64]), z.sumTree(T, buf[0..64]), 64);
+            }
+            @memset(buf[0..256], 1.5);
+            buf[lane] = std.math.inf(T);
+            buf[255 - lane] = -std.math.inf(T);
+            try expectFloatBitsEqual(T, referenceFloatRecursive(T, buf[0..256]), z.sumTree(T, buf[0..256]), 256);
+        }
+    }
+}
+
+fn scalarWrapping(comptime T: type, comptime Acc: type, src: []const T) Acc {
+    var acc: Acc = 0;
+    for (src) |v| acc +%= @intCast(v);
+    return acc;
+}
+
+fn checkWideningPair(comptime T: type, comptime Acc: type, values: []const T) !void {
+    const expected = scalarWrapping(T, Acc, values);
+    const ordered = z.sumOrderedAs(T, Acc, values, .wrapping);
+    const tree = z.sumTreeAs(T, Acc, values, .wrapping);
+    if (expected != ordered or expected != tree) {
+        std.debug.print("widening mismatch {s}->{s} len={d} expected={d} ordered={d} tree={d}\n", .{
+            @typeName(T), @typeName(Acc), values.len, expected, ordered, tree,
+        });
+    }
+    try equal(expected, ordered);
+    try equal(expected, tree);
+}
+
+test "widening integer wrapping sums match exact modular oracle across thresholds and multi-block flushes" {
+    const allocator = std.testing.allocator;
+    const Pairs = .{
+        .{ u8, u16 },  .{ u8, i16 },  .{ u8, u32 },  .{ u8, i32 },  .{ u8, u64 },  .{ u8, i64 },
+        .{ i8, i16 },  .{ i8, i32 },  .{ i8, i64 },  .{ u16, u32 }, .{ u16, i32 }, .{ u16, u64 },
+        .{ u16, i64 }, .{ i16, i32 }, .{ i16, i64 }, .{ u32, u64 }, .{ u32, i64 }, .{ i32, i64 },
+    };
+
+    // Short & medium lengths (0..520) across all 8 element alignments and 3 patterns.
+    inline for (.{ u8, i8, u16, i16, u32, i32 }) |T| {
+        var short_buf: [528]T align(64) = undefined;
+        for (0..3) |pattern| {
+            fillWrapping(T, &short_buf, pattern);
+            inline for (Pairs) |pair| {
+                if (pair[0] == T) {
+                    const Acc = pair[1];
+                    for (0..8) |offset| {
+                        for (0..520) |len| try checkWideningPair(T, Acc, short_buf[offset..][0..len]);
+                    }
+                }
+            }
+        }
+    }
+
+    // Large multi-block flush boundaries (exceeding 16KB u8/i8 blocks, 64KB u16/i16 blocks, and u32 2^17 wrap).
+    const large_len: usize = 131075;
+    const large_lengths = [_]usize{
+        1023,   1024,  1025,  16255, 16256, 16257, 16383,  16384,  16385,
+        32767,  32768, 32769, 65535, 65536, 65537, 131071, 131072, 131073,
+        131075,
+    };
+    inline for (.{ u8, i8, u16, i16, u32, i32 }) |T| {
+        const buf = try allocator.alloc(T, large_len + 7);
+        defer allocator.free(buf);
+        const hi = std.math.maxInt(T);
+        const lo = std.math.minInt(T);
+        for (0..4) |mode| {
+            switch (mode) {
+                0 => fillWrapping(T, buf, 0),
+                1 => @memset(buf, hi),
+                2 => @memset(buf, lo),
+                else => {
+                    for (buf, 0..) |*v, i| v.* = if (i % 2 == 0) lo else hi;
+                },
+            }
+            inline for (Pairs) |pair| {
+                if (pair[0] == T) {
+                    const Acc = pair[1];
+                    for (large_lengths) |len| {
+                        try checkWideningPair(T, Acc, buf[0..len]);
+                        try checkWideningPair(T, Acc, buf[3..][0..len]);
+                    }
+                }
+            }
+        }
+    }
+
+    // Signed-to-unsigned and same-width-signedness-change must remain on the exact scalar path.
+    try equal(@as(u32, 30), z.sumTreeAs(i8, u32, &.{ 10, 20 }, .wrapping));
+    try equal(@as(u64, 30), z.sumTreeAs(i16, u64, &.{ 10, 20 }, .wrapping));
+    try equal(@as(u64, 30), z.sumTreeAs(i32, u64, &.{ 10, 20 }, .wrapping));
+    try equal(@as(i16, 30), z.sumTreeAs(u16, i16, &.{ 10, 20 }, .wrapping));
+
+    // Comptime evaluation for all widening pairs.
+    comptime {
+        @setEvalBranchQuota(500_000);
+        for (Pairs) |pair| {
+            const T = pair[0];
+            const Acc = pair[1];
+            var arr: [35]T = undefined;
+            fillWrapping(T, &arr, 0);
+            for ([_]usize{ 0, 1, 15, 16, 17, 32, 35 }) |len| {
+                try checkWideningPair(T, Acc, arr[0..len]);
+            }
+        }
+    }
+}
