@@ -2,6 +2,7 @@ const std = @import("std");
 const blocks = @import("block.zig");
 const memory = @import("memory.zig");
 const x86 = @import("ops/expand_x86.zig");
+const narrow = @import("bitmap_expand_narrow.zig");
 
 /// Expands src into dst using the dst.len bits starting at bit_offset.
 /// Bits are LSB-first. Each set bit consumes one value in order, and each
@@ -28,19 +29,39 @@ pub fn expandBitmapInto(
 
     const window = bitmap[bit_offset / 8 .. limit];
     const start: u3 = @truncate(bit_offset);
-    if (!matchesPopulation(window, start, @truncate(end), src.len, dst.len)) return error.LengthMismatch;
+    const end_rem: u3 = @truncate(end);
+    const pop_ok = if (window.len <= 9)
+        matchesPopulationShort(window, start, end_rem, src.len)
+    else
+        matchesPopulation(window, start, end_rem, src.len, dst.len);
+    if (!pop_ok) return error.LengthMismatch;
     const in_place = src.ptr == dst.ptr;
     if ((!in_place and !memory.disjoint(T, src, dst)) or
         !memory.disjoint(u8, window, std.mem.sliceAsBytes(dst))) return error.Overlap;
     if (src.len == 0) {
-        @memset(dst, fill);
+        if (!@inComptime() and comptime narrow.supported(T)) {
+            narrow.fillSlice(T, dst, fill);
+        } else {
+            @memset(dst, fill);
+        }
         return;
     }
     if (src.len == dst.len) {
         if (!in_place) @memcpy(dst, src);
         return;
     }
-    expandBackward(T, src, window, start, dst, fill, in_place);
+    if (!@inComptime() and comptime narrow.supported(T)) {
+        narrow.expandBackward(T, src, window, start, dst, fill, in_place);
+    } else {
+        expandBackward(T, src, window, start, dst, fill, in_place);
+    }
+}
+
+inline fn matchesPopulationShort(bitmap: []const u8, start: u3, end: u3, expected: usize) bool {
+    const head = @as(u8, 0xff) << start;
+    const tail = if (end == 0) 0xff else (@as(u8, 1) << end) - 1;
+    if (bitmap.len == 1) return @popCount(bitmap[0] & head & tail) == expected;
+    return @import("bitmap_window.zig").Window.countShort(bitmap, head, tail) == expected;
 }
 
 fn matchesPopulation(bitmap: []const u8, start: u3, end: u3, expected: usize, len: usize) bool {
@@ -54,21 +75,20 @@ fn matchesPopulation(bitmap: []const u8, start: u3, end: u3, expected: usize, le
         return (first_bits | last_bits) == 0 and uniformStart(bitmap, 1, last, 0) == 1;
     if (expected == len)
         return first_bits == head and last_bits == tail and uniformStart(bitmap, 1, last, 0xff) == 1;
+    if (bitmap.len <= 9) {
+        return @import("bitmap_window.zig").Window.countShort(bitmap, head, tail) == expected;
+    }
     var count: usize = @as(usize, @popCount(first_bits)) + @popCount(last_bits);
     const interior = bitmap[1..last];
-    if (interior.len >= 8) {
-        // The final word may overlap an earlier load. Shift out the already
-        // counted bytes so every bit contributes exactly once.
-        const prefix = std.mem.alignBackward(usize, interior.len - 1, 8);
-        var index: usize = 0;
-        while (index < prefix) : (index += 8)
-            count += @popCount(std.mem.readInt(u64, interior[index..][0..8], .little));
-        const tail_word = std.mem.readInt(u64, interior[interior.len - 8 ..][0..8], .little);
-        const shift: u6 = @intCast((8 - (interior.len - prefix)) * 8);
-        count += @popCount(tail_word >> shift);
-    } else {
-        for (interior) |bits| count += @popCount(bits);
-    }
+    // The final word may overlap an earlier load. Shift out the already
+    // counted bytes so every bit contributes exactly once.
+    const prefix = std.mem.alignBackward(usize, interior.len - 1, 8);
+    var index: usize = 0;
+    while (index < prefix) : (index += 8)
+        count += @popCount(std.mem.readInt(u64, interior[index..][0..8], .little));
+    const tail_word = std.mem.readInt(u64, interior[interior.len - 8 ..][0..8], .little);
+    const shift: u6 = @intCast((8 - (interior.len - prefix)) * 8);
+    count += @popCount(tail_word >> shift);
     return count == expected;
 }
 

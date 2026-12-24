@@ -131,6 +131,80 @@ fn Fixture(comptime T: type) type {
     };
 }
 
+test "compressBitmapInto never writes a roomy read-only suffix for narrow (u8/i8/u16/i16) types" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    inline for (.{ u8, i8, u16, i16 }) |T| {
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const page_elements = std.heap.pageSize() / @sizeOf(T);
+        const counts = [_]usize{ 0, 1, 3, 7, 8, 9, 31, 32, 33, 63, 64, 65, page_elements - 1, page_elements, page_elements + 1 };
+        const max_rows = (page_elements + 1) * 2 + 65;
+        const source = try guard.Buffer(T).init(max_rows + 1);
+        defer source.deinit();
+        const destination = try guard.Buffer(T).init(2 * page_elements + max_rows + extra + 1);
+        defer destination.deinit();
+        const bitmap_buf = try guard.Buffer(u8).init((max_rows + 14) / 8 + 1);
+        defer bitmap_buf.deinit();
+        const original = try std.testing.allocator.alloc(T, max_rows);
+        defer std.testing.allocator.free(original);
+        const expected = try std.testing.allocator.alloc(T, destination.live.len);
+        defer std.testing.allocator.free(expected);
+        const sentinel: T = @bitCast(@as(Bits, @truncate(0xa6a6)));
+        for (original, 0..) |*v, i| {
+            const bits = @as(u64, @intCast(i)) *% 0x91e3_4f25_b387_a419 +% 0x9234_abcd_8765_4321;
+            v.* = @bitCast(@as(Bits, @truncate(bits)));
+        }
+        const boundary = 2 * page_elements;
+        for (counts) |count| {
+            for ([_]usize{ 0, 1, 3, 7 }) |offset| {
+                for (std.meta.tags(Pattern)) |pattern| {
+                    for ([_]guard.Edge{ .first, .last }) |edge| {
+                        for ([_]usize{ 0, extra }) |spare| {
+                            for ([_]bool{ false, true }) |in_place| {
+                                const rows = @max(65, count * 2 + 33);
+                                const bytes = (offset + rows + 7) / 8;
+                                const bitmap = bitmap_buf.slice(edge, bytes);
+                                @memset(bitmap_buf.live, 0x5a);
+                                @memset(bitmap, 0xff);
+                                for (0..rows) |i| {
+                                    const selected = switch (pattern) {
+                                        .first => i < count,
+                                        .last => rows - i <= count,
+                                        .spread => (i + 1) * count / rows != i * count / rows,
+                                    };
+                                    const bit = offset + i;
+                                    if (!selected) bitmap[bit / 8] &= ~(@as(u8, 1) << @as(u3, @truncate(bit)));
+                                }
+                                @memset(source.live, sentinel);
+                                const sep_src = source.slice(edge, rows);
+                                @memcpy(sep_src, original[0..rows]);
+                                @memset(destination.live, sentinel);
+                                const start = boundary - count;
+                                const dst = destination.live[start..][0 .. rows + spare];
+                                if (in_place) @memcpy(dst[0..rows], original[0..rows]);
+                                @memcpy(expected, destination.live);
+                                var out: usize = 0;
+                                for (original[0..rows], 0..) |v, i| {
+                                    const bit = offset + i;
+                                    if (bitmap[bit / 8] & (@as(u8, 1) << @as(u3, @truncate(bit))) == 0) continue;
+                                    expected[start + out] = v;
+                                    out += 1;
+                                }
+                                try std.testing.expectEqual(count, out);
+                                const src: []const T = if (in_place) dst[0..rows] else sep_src;
+                                const suffix = std.mem.sliceAsBytes(destination.live[boundary..]);
+                                try protect(suffix, false);
+                                defer protect(suffix, true) catch @panic("cannot restore test mapping");
+                                try std.testing.expectEqual(count, try z.compressBitmapInto(T, src, bitmap, offset, dst));
+                                try std.testing.expectEqualSlices(T, expected, destination.live);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn protect(bytes: []u8, writable: bool) !void {
     try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(bytes.ptr)), bytes.len, .{ .READ = true, .WRITE = writable }));
 }

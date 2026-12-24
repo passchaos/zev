@@ -449,6 +449,9 @@ test "expandBitmapInto guards the dense source bitmap and destination edges" {
     try checkExpandBitmapPages(u32, 277, mapping, page);
     try checkExpandBitmapPages(u64, 277, mapping, page);
     try checkExpandBitmapPages(u8, 1081, mapping, page);
+    try checkExpandBitmapPages(i8, 1081, mapping, page);
+    try checkExpandBitmapPages(u16, 1081, mapping, page);
+    try checkExpandBitmapPages(i16, 1081, mapping, page);
 
     // The upper nibble consumes the only source value. Its lower neighbor
     // must still fill four lanes when the dense cursor has reached zero.
@@ -469,10 +472,11 @@ test "expandBitmapInto guards the dense source bitmap and destination edges" {
 }
 
 fn checkExpandBitmapPages(comptime T: type, comptime count: usize, mapping: []align(std.heap.page_size_min) u8, page: usize) !void {
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
     const src_page: []T = @ptrCast(@alignCast(mapping[page..][0..page]));
     const dst_page: []T = @ptrCast(@alignCast(mapping[3 * page ..][0..page]));
     const bitmap_page = mapping[5 * page ..][0..page];
-    const fill: T = @truncate(@as(u64, 0xfff8_0000_ffc1_2345));
+    const fill: T = @bitCast(@as(Bits, @truncate(@as(u64, 0xfff8_0000_ffc1_2345))));
     const offset = 7;
     const bytes = (offset + count + 7) / 8;
     var expected: [count]T = undefined;
@@ -491,7 +495,7 @@ fn checkExpandBitmapPages(comptime T: type, comptime count: usize, mapping: []al
             const bit = offset + index;
             value.* = fill;
             if (bitmap[bit / 8] & (@as(u8, 1) << @as(u3, @truncate(bit))) != 0) {
-                dense[used] = @truncate(@as(u64, @intCast(index)) *% 0x2624_b1e5_1462_3579);
+                dense[used] = @bitCast(@as(Bits, @truncate(@as(u64, @intCast(index)) *% 0x2624_b1e5_1462_3579)));
                 value.* = dense[used];
                 used += 1;
             }

@@ -59,19 +59,21 @@ fn checkShapes(comptime T: type) !void {
 }
 
 test "expandBitmapInto exercises all mask bytes with a readable dense window" {
-    inline for (.{ u32, u64 }) |T| try checkMaskBytes(T);
+    inline for (.{ u8, i8, u16, i16, u32, u64 }) |T| try checkMaskBytes(T);
 }
 
 fn checkMaskBytes(comptime T: type) !void {
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
     var bitmap: [260]u8 = @splat(0xff);
     for (bitmap[4..], 0..) |*bits, i| bits.* = @intCast(i);
-    const fill: T = @truncate(@as(u64, 0xfff8_0000_ffc1_2345));
-    var output: [bitmap.len * 8]T = @splat(0xa5a5a5a5);
+    const fill: T = @bitCast(@as(Bits, @truncate(@as(u64, 0xfff8_0000_ffc1_2345))));
+    const init_val: T = @bitCast(@as(Bits, @truncate(@as(u64, 0xa5a5_a5a5_a5a5_a5a5))));
+    var output: [bitmap.len * 8]T = @splat(init_val);
     var expected: [output.len]T = @splat(fill);
     var count: usize = 0;
     for (&expected, 0..) |*value, i| {
         if (bitmap[i / 8] & (@as(u8, 1) << @as(u3, @truncate(i))) == 0) continue;
-        output[count] = @as(T, @intCast(count)) *% @as(T, @truncate(@as(u64, 0xb387_a410_91e3_4f25)));
+        output[count] = @bitCast(@as(Bits, @truncate(count)) *% @as(Bits, @truncate(@as(u64, 0xb387_a410_91e3_4f25))));
         value.* = output[count];
         count += 1;
     }
@@ -185,6 +187,79 @@ test "32-bit bulk bitmap expand matches scalar reference across all 8 dword alig
                 @memcpy(dst[0..count], dense[0..count]);
                 try z.expandBitmapInto(u32, dst[0..count], bitmap, bit_offset, dst, fill);
                 try std.testing.expectEqualSlices(u32, expected, dst);
+            }
+        }
+    }
+}
+
+test "narrow (u8/i8/u16/i16) bulk bitmap expand matches scalar across alignments, runs, sparse tails, and comptime" {
+    const alloc = std.testing.allocator;
+    inline for (.{ u8, i8, u16, i16 }) |T| {
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const fill: T = @bitCast(@as(Bits, @truncate(0xbeef)));
+        const sentinel: T = @bitCast(@as(Bits, @truncate(0x5a5a)));
+
+        // Comptime expand check for each narrow type (disjoint + in-place).
+        const ct = comptime blk: {
+            var buf: [6]T = .{ 11, 22, 33, 0, 0, 0 };
+            var out: [6]T = @splat(0);
+            z.expandBitmapInto(T, buf[0..3], &.{0b1010_1100}, 1, &out, 7) catch unreachable;
+            z.expandBitmapInto(T, buf[0..3], &.{0b1010_1100}, 1, &buf, 7) catch unreachable;
+            for (0..6) |k| if (out[k] != buf[k]) unreachable;
+            break :blk out;
+        };
+        try std.testing.expectEqualSlices(T, &.{ 7, 11, 22, 7, 33, 7 }, &ct);
+
+        const large_len: usize = 16384 / @sizeOf(T) + 73;
+        const lengths = [_]usize{ 33, 63, 64, 65, 159, 160, 161, 513, 4115, large_len };
+        for (lengths) |len| {
+            const dense = try alloc.alloc(T, len);
+            defer alloc.free(dense);
+            const expected = try alloc.alloc(T, len);
+            defer alloc.free(expected);
+            const out_buf = try alloc.alloc(T, len + 40);
+            defer alloc.free(out_buf);
+            const bitmap = try alloc.alloc(u8, (len + 23) / 8);
+            defer alloc.free(bitmap);
+            for ([_]usize{ 0, 1, 3, 7, 13 }) |bit_offset| {
+                const shifts = if (len == large_len) &[_]usize{ 0, 1, 15, 31 } else &[_]usize{ 0, 1, 3, 7, 15 };
+                for (shifts) |dst_shift| {
+                    for (0..4) |shape| {
+                        for (bitmap, 0..) |*b, i| {
+                            b.* = switch (shape) {
+                                0 => @truncate((i *% 53 +% bit_offset *% 11 +% dst_shift *% 3) ^ 0x5a),
+                                1 => if ((i / 32) % 2 == 0) 0xff else 0x00,
+                                2 => if (i % 19 == 0) 0x24 else 0x00,
+                                else => if (i < 4 or i + 4 >= bitmap.len) 0x55 else 0xff,
+                            };
+                        }
+                        var count: usize = 0;
+                        for (0..len) |i| {
+                            const bit = bit_offset + i;
+                            if ((bitmap[bit / 8] & (@as(u8, 1) << @intCast(bit % 8))) != 0) {
+                                const v: T = @bitCast(@as(Bits, @truncate(i *% 1140071481 +% 9)));
+                                dense[count] = v;
+                                expected[i] = v;
+                                count += 1;
+                            } else {
+                                expected[i] = fill;
+                            }
+                        }
+                        @memset(out_buf, sentinel);
+                        const dst = out_buf[dst_shift + 1 ..][0..len];
+                        try z.expandBitmapInto(T, dense[0..count], bitmap, bit_offset, dst, fill);
+                        try std.testing.expectEqualSlices(T, expected, dst);
+                        try std.testing.expectEqual(sentinel, out_buf[dst_shift]);
+                        try std.testing.expectEqual(sentinel, out_buf[dst_shift + 1 + len]);
+
+                        @memset(dst, 0);
+                        @memcpy(dst[0..count], dense[0..count]);
+                        try z.expandBitmapInto(T, dst[0..count], bitmap, bit_offset, dst, fill);
+                        try std.testing.expectEqualSlices(T, expected, dst);
+                        try std.testing.expectEqual(sentinel, out_buf[dst_shift]);
+                        try std.testing.expectEqual(sentinel, out_buf[dst_shift + 1 + len]);
+                    }
+                }
             }
         }
     }

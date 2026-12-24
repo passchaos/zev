@@ -137,7 +137,7 @@ pub inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u3
 
 // High-half (lanes 8..15) permutation table for register compaction.
 // Bit 3 selects the upper eight bytes of a 128-bit lane while keeping 0xff negative.
-const permutations_hi: [256]u64 align(64) = blk: {
+pub const permutations_hi: [256]u64 align(64) = blk: {
     var table = compact_bytes.permutations;
     for (&table) |*entry| entry.* |= 0x0808_0808_0808_0808;
     break :blk table;
