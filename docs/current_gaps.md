@@ -46,11 +46,11 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 `expandBitmapInto` 提供带位偏移的整段原地和独立输出展开，32 位 AVX2 路径复用完整密集前缀内的尾部窗口。131,075 行半密度原地形状达到最快 Highway 对照的 1.406–1.491×。Arrow-rs 的 80,000 行完整 PLAIN 读取为旧桥接的 1.022–1.079×。P 核的百万行随机输入、Arrow C++ 的百万行连续段仍有差距。 [整段展开与完整读取](evidence/expand_bitmap_into.md)
 
-64 位置位校验使 131,075 行半密度原地形状达到 `bfb2d8b` 的 1.176–1.302×、最快 Highway 的 1.735–1.851×。百万行连续段原地吞吐与 Arrow C++ 接近，P 核的百万行半密度随机形状仍由 Highway 领先。 [置位数与链接顺序复验](evidence/expand_bitmap_word_count.md)
+64 位置位校验使 131,075 行半密度原地形状达到 `bfb2d8b` 的 1.176–1.302×、最快 Highway 的 1.735–1.851×。百万行连续段原地吞吐与 Arrow C++ 接近。 [置位数与链接顺序复验](evidence/expand_bitmap_word_count.md)
 
 64 位整段路径每次直接消费四位掩码。百万行半密度原地输入相对较快 Highway 为 2.422–2.569×，连续段与 Arrow C++ 接近。原生 Chicago DOUBLE 完整读取相对旧版为 1.156–1.394×，80,000 行 DOUBLE 和 INT64 双列 PLAIN 为 1.692–2.283×。 [64 位整段与原生读取](evidence/expand_bitmap_qword.md)
 
-`compressBitmapInto` 支持独立目标和同起点原地写入，检查完成后仅更新选中值前缀。Chicago DOUBLE 完整 Parquet 写入为 Arrow C++ 压缩对照的 1.152–1.195×，80,000 行 INT32 写入为 1.203–1.268×。32 位百万行随机压缩在 P 核仍由 Highway 领先。 [整段压缩与完整写入](evidence/compress_bitmap_into.md)
+`compressBitmapInto` 支持独立目标和同起点原地写入，检查完成后仅更新选中值前缀。Chicago DOUBLE 完整 Parquet 写入为 Arrow C++ 压缩对照的 1.152–1.195×，80,000 行 INT32 写入为 1.203–1.268×。后续通过 32B 对齐消除逆向跨缓存行写悬崖（`bitmap_expand_dwords.zig`）与严格界内两行预取，32 位百万行半密度随机在 P 核已全面超越最快实测 Highway（压缩 1.103–1.279×，展开 1.231–1.434×）；E 核 `expand m1048579-runs disjoint` 仍有 0.963–0.967× 负例。 [整段压缩与完整写入](evidence/compress_bitmap_into.md) · [32 位位图对齐与预取](evidence/bitmap32_aligned_prefetch.md)
 
 对于已知插入位置的单字节换行，i9-13900K 上的 64 列完整编码在两核均快于 simdutf v9.6.0 Haswell。该寄存器路径的 76 列在 CPU 6 上由原生实现领先约 1%。直接写出 N+1 字节后，完整 PNG 的 75/76 列在两核达到原生的 1.061–1.071×。196 字节短输入和部分随机原语仍有差距。[寄存器插入](evidence/position_insert.md) · [直接写入](evidence/insertion_store.md)
 

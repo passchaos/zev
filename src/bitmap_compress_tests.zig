@@ -94,3 +94,44 @@ test "compressBitmapInto validates before writing and supports compile-time alia
     try std.testing.expectEqual(1, try z.compressBitmapInto(u8, dst[2..6], &.{0x08}, 0, &dst));
     try std.testing.expectEqualSlices(u8, &.{ 14, 0x5f, 11, 12, 13, 14 }, dst[0..6]);
 }
+
+test "32-bit bulk bitmap compress matches scalar reference across prefetch boundaries and alignments" {
+    const alloc = std.testing.allocator;
+    const lengths = [_]usize{ 159, 160, 161, 192, 255, 257, 523 };
+    for (lengths) |len| {
+        const src = try alloc.alloc(u32, len + 8);
+        defer alloc.free(src);
+        const expected = try alloc.alloc(u32, len);
+        defer alloc.free(expected);
+        const out_buf = try alloc.alloc(u32, len + 10);
+        defer alloc.free(out_buf);
+        const bitmap = try alloc.alloc(u8, (len + 23) / 8);
+        defer alloc.free(bitmap);
+        for (src, 0..) |*v, i| v.* = @truncate(i *% 2654435761 +% 17);
+        for ([_]usize{ 0, 1, 7, 13 }) |bit_offset| {
+            for ([_]usize{ 0, 1, 3, 7 }) |dst_shift| {
+                for (bitmap, 0..) |*b, i| b.* = @truncate((i *% 73 +% bit_offset *% 19 +% dst_shift *% 7) ^ 0xa5);
+                var count: usize = 0;
+                for (0..len) |i| {
+                    const bit = bit_offset + i;
+                    if ((bitmap[bit / 8] & (@as(u8, 1) << @intCast(bit % 8))) != 0) {
+                        expected[count] = src[i];
+                        count += 1;
+                    }
+                }
+                const sentinel: u32 = 0x55aa33cc;
+                @memset(out_buf, sentinel);
+                const dst = out_buf[dst_shift + 1 ..][0..len];
+                try std.testing.expectEqual(count, try z.compressBitmapInto(u32, src[0..len], bitmap, bit_offset, dst));
+                try std.testing.expectEqualSlices(u32, expected[0..count], dst[0..count]);
+                for (dst[count..]) |v| try std.testing.expectEqual(sentinel, v);
+                try std.testing.expectEqual(sentinel, out_buf[dst_shift]);
+                try std.testing.expectEqual(sentinel, out_buf[dst_shift + 1 + len]);
+                @memcpy(dst, src[0..len]);
+                try std.testing.expectEqual(count, try z.compressBitmapInto(u32, dst, bitmap, bit_offset, dst));
+                try std.testing.expectEqualSlices(u32, expected[0..count], dst[0..count]);
+                try std.testing.expectEqualSlices(u32, src[count..len], dst[count..len]);
+            }
+        }
+    }
+}
