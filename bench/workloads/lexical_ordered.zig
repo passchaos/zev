@@ -1,39 +1,62 @@
 //! Ordered BF16 lexical mean entry for widths >= 2: validates geometry before
 //! any output write, handles exact single-token integer expansion, and routes
-//! multi-token requests to the 128-bit zero-interleave tiled kernel.
+//! multi-token requests to short overlapping SIMD or 32-column physical tiles.
+const std = @import("std");
+const builtin = @import("builtin");
 const z = @import("zev");
 const tiles = @import("lexical_tiles.zig");
 
+const fast_ctz = builtin.cpu.arch != .x86_64 or std.Target.x86.featureSetHas(builtin.cpu.features, .bmi);
+
 pub fn compute(weights: []const u16, tokens: []const u32, width: usize, output: []f32) usize {
     @setFloatMode(.strict);
-    if (width == 0 or tokens.len == 0 or weights.len % width != 0 or output.len < width) return 0;
-    for (tokens) |token| if (token >= weights.len / width) return 0;
+    if (width == 1) return @import("lexical_scalar.zig").compute(weights, tokens, output);
+    if (width == 0 or tokens.len == 0 or output.len < width) return 0;
+    const rows = if (comptime fast_ctz) (if ((width & (width - 1)) == 0) blk: {
+        if ((weights.len & (width - 1)) != 0) return 0;
+        break :blk weights.len >> @intCast(@ctz(width));
+    } else blk: {
+        if (weights.len % width != 0) return 0;
+        break :blk weights.len / width;
+    }) else blk: {
+        if (weights.len % width != 0) return 0;
+        break :blk weights.len / width;
+    };
     if (tokens.len == 1) {
-        singleToken(weights[@as(usize, tokens[0]) * width ..][0..width], output);
+        const id = tokens[0];
+        if (id >= rows) return 0;
+        singleToken(weights[@as(usize, id) * width ..][0..width], output);
         return width;
     }
-    return tiles.computeValidated(weights, tokens, width, output);
+    return tiles.computeWithRows(weights, tokens, width, rows, output);
 }
 
 // BF16 -> f32 -> f64, add to +0, divide by one, and round back to BF16
 // preserve every input bit except negative zero and the signaling-NaN quiet bit.
 fn singleToken(row: []const u16, output: []f32) void {
-    const Words = z.Block(u16, .{ .fixed = 16 });
-    var chunks = Words.chunks(row.len);
-    while (chunks.full()) |chunk| storeSingle(Words, row[chunk.offset..], output[chunk.offset..]);
-    if (chunks.tail()) |tail| {
-        var offset = tail.offset;
-        if (tail.len >= 8) {
-            storeSingle(z.Block(u16, .{ .fixed = 8 }), row[offset..], output[offset..]);
-            offset += 8;
-        }
-        for (offset..row.len) |column| {
-            const word = row[column];
-            const magnitude = word & 0x7fff;
-            const normalized = if (magnitude == 0) @as(u16, 0) else if (magnitude > 0x7f80) word | 0x40 else word;
-            output[column] = @bitCast(@as(u32, normalized) << 16);
-        }
+    const len = row.len;
+    if (len >= 16) {
+        const Words16 = z.Block(u16, .{ .fixed = 16 });
+        var chunks = Words16.chunks(len);
+        while (chunks.full()) |chunk| storeSingle(Words16, row[chunk.offset..], output[chunk.offset..]);
+        if (chunks.tail() != null) storeSingle(Words16, row[len - 16 ..], output[len - 16 ..]);
+        return;
     }
+    if (len >= 8) {
+        const Words8 = z.Block(u16, .{ .fixed = 8 });
+        storeSingle(Words8, row[0..8], output[0..8]);
+        if (len > 8) storeSingle(Words8, row[len - 8 ..], output[len - 8 ..]);
+        return;
+    }
+    if (len >= 4) {
+        const Words4 = z.Block(u16, .{ .fixed = 4 });
+        storeSingle(Words4, row[0..4], output[0..4]);
+        if (len > 4) storeSingle(Words4, row[len - 4 ..], output[len - 4 ..]);
+        return;
+    }
+    const Words2 = z.Block(u16, .{ .fixed = 2 });
+    storeSingle(Words2, row[0..2], output[0..2]);
+    if (len > 2) storeSingle(Words2, row[len - 2 ..], output[len - 2 ..]);
 }
 
 inline fn storeSingle(comptime Words: type, row: []const u16, output: []f32) void {

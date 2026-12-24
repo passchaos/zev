@@ -21,34 +21,47 @@ pub inline fn compute(weights: []const u16, tokens: []const u32, output: []f32) 
         total += decode(weights[a]);
         total += decode(weights[b]);
         if (tokens.len == 3) total += decode(weights[c]);
-        return finish(weights, tokens, total, if (tokens.len == 3) 3 else 2, output);
+        return finish(weights.ptr, tokens.ptr, tokens.len, total, if (tokens.len == 3) 3 else 2, output.ptr);
     }
-    for (tokens) |id| if (id >= weights.len) return 0;
-    const count: f64 = @floatFromInt(tokens.len);
+    const count: f64 = @floatFromInt(@as(isize, @bitCast(tokens.len)));
+    // Output is only written after every token passes bounds checking.
     var total: f64 = 0;
-    for (tokens) |id| total += decode(weights[id]);
-    return finish(weights, tokens, total, count, output);
+    var i: usize = 0;
+    while (i + 1 < tokens.len) : (i += 2) {
+        const a = tokens[i];
+        const b = tokens[i + 1];
+        if (@max(a, b) >= weights.len) return 0;
+        total += decode(weights[a]);
+        total += decode(weights[b]);
+    }
+    if (i < tokens.len) {
+        const id = tokens[i];
+        if (id >= weights.len) return 0;
+        total += decode(weights[id]);
+    }
+    return finish(weights.ptr, tokens.ptr, tokens.len, total, count, output.ptr);
 }
 
 inline fn decode(word: u16) f32 {
     return @bitCast(@as(u32, word) << 16);
 }
 
-inline fn finish(weights: []const u16, tokens: []const u32, initial: f64, count: f64, output: []f32) usize {
+inline fn finish(weights_ptr: [*]const u16, tokens_ptr: [*]const u32, token_len: usize, initial: f64, count: f64, output_ptr: [*]f32) usize {
     @setFloatMode(.strict);
-    // Preserve the accumulator's first NaN, not a backend's operand preference.
-    const total = if (initial != initial) firstNaN(weights, tokens) else initial;
-    const mean: f32 = @floatCast(total / count);
+    const mean: f32 = @floatCast(initial / count);
     const bits: u32 = @bitCast(mean);
-    output[0] = @bitCast((bits +% 0x7fff +% ((bits >> 16) & 1)) & 0xffff0000);
+    output_ptr[0] = @bitCast((bits +% 0x7fff +% ((bits >> 16) & 1)) & 0xffff0000);
+    if (initial != initial) repairScalar(weights_ptr, tokens_ptr, token_len, output_ptr);
     return 1;
 }
 
-noinline fn firstNaN(weights: []const u16, tokens: []const u32) f64 {
+noinline fn repairScalar(weights_ptr: [*]const u16, tokens_ptr: [*]const u32, token_len: usize, output_ptr: [*]f32) void {
     @setFloatMode(.strict);
     var total: f64 = 0;
-    for (tokens) |id| {
-        if (total == total) total += decode(weights[id]);
+    for (tokens_ptr[0..token_len]) |id| {
+        if (total == total) total += decode(weights_ptr[id]);
     }
-    return total;
+    const mean: f32 = @floatCast(total / @as(f64, @floatFromInt(@as(isize, @bitCast(token_len)))));
+    const bits: u32 = @bitCast(mean);
+    output_ptr[0] = @bitCast((bits +% 0x7fff +% ((bits >> 16) & 1)) & 0xffff0000);
 }

@@ -20,7 +20,7 @@ RISC-V 的 `intrinsics.rvv.countStarts/vectorBytes` 已有实际 lane 原语和�
 
 Linux x86 探测还检查执行线程的 CPUID 许可；禁用或无法确认时不执行 CPUID/XGETBV，保守回退到编译基线。真实禁用回归、Plan 执行与最终 ISA 复核见 [CPUID 许可守卫](docs/evidence/cpuid_permission.md)。位图错误回滚的多优化等级验证及被拒绝重构见 [位图校验复审](docs/evidence/bitmap_validation_review.md)。
 
-普通 BF16 lexical 示例已采用有序列分块和精确单 token 展开，保持有限值的 f64 累加与 BF16 舍入。在 i9-13900K 上，进一步引入 128-bit 零交错解包、八组四列物理累加与有界行地址准备后，中等/宽形状及两条已知冻结序列均已超过独立 fixed8 与当前实测最快 Highway/Fearless 对照；极短多列（如 7×3/8×3/9×3）仍存在外库领先条件，且已知冻结序列不作为盲留出或 runtime 默认准入证明。源码、228 份进程记录、全部负条件及独立 workload 最终 ISA 见 [有序 lexical 与强化对照](docs/evidence/lexical_ordered_tiles.md)。
+普通 BF16 lexical 示例已采用有序列分块、短宽度单遍重叠 SIMD（`lexical_short.zig`）与精确单 token 展开，保持有限值的 f64 累加、首 NaN 优先级与 BF16 舍入。在 i9-13900K 上，覆盖 1×1 至 8192×512 的全部 20 个有效合成形状及两条已知冻结序列均已超过独立 fixed8 与当前实测最快 Highway/Fearless 对照（仅无效早退 `0×1` 与非目标微架构不作领先宣称，已知冻结序列不作为盲留出或 runtime 默认准入证明）。完整 264 进程记录、全部负条件及独立 workload 最终 ISA 见 [短宽度单遍重叠 SIMD 证据](docs/evidence/lexical_short_overlap.md) 与 [128-bit 零交错分块证据](docs/evidence/lexical_xmm_unpack.md)。
 
 ## 获取依赖
 
