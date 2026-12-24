@@ -21,6 +21,10 @@ Zig 0.16.0、Clang 21 的 x86-64-v3 同 ELF 对照固定在 i9-13900K 的 CPU 6�
 
 ReleaseSafe 核心与内存门禁通过 77 项。三种类型的全部 256 个掩码覆盖精确容量、额外容量、空掩码与保护页，逐位确认负零和 NaN 载荷。x86-64-v3 的 Debug 和 ReleaseFast 定向测试在真机及 QEMU 8.2.2 通过。x86-64 baseline 的标量回退也在 QEMU 通过。整段压缩探针与 `348c35c` 的 `.text` 和 `.rodata` 逐字节相同。 [保护页测试](../../tests/guard_pages.zig) · [机器码回执](compress_dword_avx2/blocks.tar.gz)
 
+## 后续公共写入契约验证
+
+新增 [dword/qword 只读剩余容量测试](compress_validation.md)，四配置各 9,792 次公开调用通过。目标后缀可读但不可写，补足单纯比较哨兵值无法发现同值写入的缺口；四项已成功编译的零/非零输出变异均被执行期保护故障拒绝。这是独立测试改进，不产生新的性能或 Highway 对照结论。
+
 ## 后续静态复审：历史 Highway 位图包装器的契约缺口
 
 2026-12-24 重新取得真实固定源码 `cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66`，发现 [Highway 同版本文档](https://github.com/google/highway/blob/cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66/g3doc/quick_reference.md#L1434-L1438) 要求 `LoadMaskBits` 的参数至少有 **8 个可读字节**，即便只初始化一个字节。历史 `blocks.tar.gz/highway.cc:18,40` 分别传 `mask+i` 和单字节局部 `&bits`；驱动的末块及单块验证没有提供此保证。
