@@ -56,3 +56,30 @@
      下一步待检验假设是在比较构造器中将非活动比较直接 `vmovmskpd` 后标量 `XOR 15`，消除 CPU 4 长谓词中剩余的向量反转与 `AND 15` 依赖链。
 
 [作者源码/原始 81,600 行 CSV/汇编、独立复核报告与父侧复算脚本归档](qword_mask_carrier_screen.tar.gz)。
+
+## 后续推进：标量 `XOR 15` 谓词反转与消除冗余 `AND 15`（真实 A/A 816 单元）
+
+在 `47a113e` 基础上，本轮对 `src/mask.zig::QwordAvx2` 做了两处精确微优化（同样保持默认 `Mask` 与旧 opt-in 逐字节不变）：
+
+1. `bitsOf` 直接返回硬件 `vmovmskpd` 结果（x86 架构保证 bits 4..31 零扩展），删除冗余标量 `AND 15`。
+2. 整数谓词 `ne`（以及有符号 `i64` `le`/`ge`）改为先执行原生 `vpcmpeqq`/`vpcmpgtq` + `vmovmskpd`，再在标量寄存器上执行 `xor $0xf`（`eq(a,b).invert()` 等），消除循环内向量 `vpcmpeqd`+`vpxor` 全一掩码常量与向量反转依赖链；`f64` 保持原生 `vcmppd` 以严格维持 IEEE NaN 语义。
+
+指令审计确认 `cand.o` 四个入口从 148 条降至 **144 条指令**，依然仅需 `AVX/AVX2/POPCNT/NOPL + base`（剔除 AVX2 后被严格拒绝），且本轮采用**真实 A/A 对照**（`oldA` 与 `oldB` 均为 `47a113e` 独立编译对象，`cand` 为新实现，`hwyClang`/`hwyGcc` 为同 ELF 真实 Highway `cf2ce3b1`）。
+
+81,600 行 / 816 单元结果（全部原始数据、A/A 偏移与负例完整保留；先尝试过的内存 `vandps` 与非查表 store 变体因在 CPU 4/24 上分别退化至 `0.875×` / `0.909×` 而被拒绝）：
+
+| 汇总范围 | A/A (`oldA/oldB`) | `min(oldA,oldB) / cand` | 最快实测 Highway / `cand` |
+|---|---:|---:|---:|
+| 全部 816 单元（几何平均） | 1.008757×（25 单元超 ±3%） | **1.026618×**（485 <1，10 慢 >3%） | **1.428883×**（171 <1，61 慢 >3%） |
+| CPU 4 `predicate_register/128` | 1.0005× | **1.0728×** | **1.1976×** |
+| CPU 4 `predicate_register/4096` | 1.0007× | **1.0477×** | **0.9952×**（原 0.9406×，拉近至 0.5% 内） |
+| CPU 4 `predicate_store/128` | 1.0030× | **1.0501×** | **0.8209×**（原 0.7800×，仍落后） |
+| CPU 4 `predicate_store/4096` | 0.9999× | **1.0421×** | **1.0152×**（原 0.9622×，翻正） |
+| CPU 24 `predicate_register/128` | 0.9999× | **1.1203×** | **1.5123×**（原相对旧 Zev 0.9046× 退化已消除） |
+| CPU 24 `predicate_register/4096` | 1.0005× | **1.1183×** | **1.5052×** |
+| CPU 24 `predicate_store/128` | 1.0000× | **1.0811×** | **1.6829×** |
+| CPU 24 `predicate_store/4096` | 0.9992× | **1.1621×** | **1.3204×** |
+
+剩余未闭合差距与负例：CPU 4 `predicate_store/128` 仍为 **0.8209×**（最差混合模式 `pattern=16` 为 **0.5769×**），`bits_store/128` 在 CPU 4 为 **0.9590×**；`cpu24-forward` `bits_store/128/pattern=16` 相对 `min(oldA,oldB)` 出现 **0.9171×**（该条件 A/A 已达 `1.0290×` 漂移）。`zig build test -Doptimize=ReleaseSafe`、三档 `experimental qword mask`（6/6、6/6、baseline 5/1 skip）以及 AArch64 / `-fno-llvm` 编译检查全部通过。
+
+[标量 XOR 15 真实 A/A 81,600 行 CSV、ELF/对象 SHA256、汇编与 ISA 审计归档](qword_mask_xor15_screen.tar.gz)。

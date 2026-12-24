@@ -94,10 +94,11 @@ pub fn QwordAvx2(comptime D: type) type {
 
         inline fn bitsOf(native: Native) u32 {
             if (!@inComptime() and comptime @import("ops/compact_qword_x86.zig").supported(D.T, D.N)) {
+                // Hardware vmovmskpd writes bits 0..3 and zero-extends bits 4..31.
                 return asm ("vmovmskpd %[native], %[bits]"
                     : [bits] "=r" (-> u32),
                     : [native] "x" (native),
-                ) & 15;
+                );
             }
             var bits: u32 = 0;
             inline for (0..4) |i| bits |= @as(u32, @intFromBool(native[i] < 0)) << i;
@@ -130,18 +131,23 @@ pub fn QwordAvx2(comptime D: type) type {
             return fromPredicate(a == b);
         }
         pub inline fn ne(a: D.V, b: D.V) Self {
+            // Integer lanes invert after vmovmskpd (scalar xor 15) instead of
+            // emitting a vector pcmpeq+vpxor; float lanes preserve IEEE NaN.
+            if (comptime D.T != f64) return eq(a, b).invert();
             return fromPredicate(a != b);
         }
         pub inline fn lt(a: D.V, b: D.V) Self {
             return fromPredicate(a < b);
         }
         pub inline fn le(a: D.V, b: D.V) Self {
+            if (comptime D.T == i64) return gt(a, b).invert();
             return fromPredicate(a <= b);
         }
         pub inline fn gt(a: D.V, b: D.V) Self {
             return fromPredicate(a > b);
         }
         pub inline fn ge(a: D.V, b: D.V) Self {
+            if (comptime D.T == i64) return lt(a, b).invert();
             return fromPredicate(a >= b);
         }
         pub inline fn andWith(self: Self, other: Self) Self {
