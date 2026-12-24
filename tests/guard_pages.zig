@@ -148,20 +148,98 @@ test "integer extrema read only the declared slice at protected pages" {
     const middle = mapping[page..][0..page];
     try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(middle.ptr)), page, .{ .READ = true, .WRITE = true }));
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
+        // Zero-length slice pointing directly into PROT_NONE must return null without faulting.
+        const guard_empty: []const T = @as([*]const T, @ptrCast(@alignCast(mapping.ptr)))[0..0];
+        try std.testing.expect(z.minMaxInt(T, guard_empty) == null);
+
         const live: []T = @ptrCast(@alignCast(middle));
-        for (0..131) |len| {
-            for ([_][]T{ live[0..len], live[live.len - len ..] }) |src| {
-                if (len == 0) {
-                    try std.testing.expect(z.minMaxInt(T, src) == null);
-                    continue;
+        for (0..136) |len| {
+            // Test both leading-edge and trailing-edge slices, plus unaligned offset=1 near edges.
+            const max_off = @min(@as(usize, 4), live.len - len);
+            for (0..max_off) |off| {
+                if (off != 0 and off != 1 and len > 65) continue;
+                for ([_][]T{ live[off..][0..len], live[live.len - len - off ..][0..len] }) |src| {
+                    if (len == 0) {
+                        try std.testing.expect(z.minMaxInt(T, src) == null);
+                        continue;
+                    }
+                    const U = @Int(.unsigned, @bitSizeOf(T));
+                    const mid_val: T = if (@typeInfo(T).int.signedness == .signed)
+                        0
+                    else
+                        @bitCast(@as(U, 1) << (@bitSizeOf(T) - 1));
+                    @memset(src, mid_val);
+                    src[0] = std.math.minInt(T);
+                    src[src.len - 1] = std.math.maxInt(T);
+                    std.mem.doNotOptimizeAway(src.ptr);
+                    const value = z.minMaxInt(T, src).?;
+                    try std.testing.expectEqual(src[0], value.minimum);
+                    try std.testing.expectEqual(src[src.len - 1], value.maximum);
+
+                    // Swap extrema positions so maxInt is at index 0 and minInt at len - 1.
+                    src[0] = std.math.maxInt(T);
+                    src[src.len - 1] = std.math.minInt(T);
+                    const swapped = z.minMaxInt(T, src).?;
+                    try std.testing.expectEqual(src[src.len - 1], swapped.minimum);
+                    try std.testing.expectEqual(src[0], swapped.maximum);
                 }
-                @memset(src, 1);
+            }
+        }
+    }
+}
+
+test "integer extrema respect leading and trailing protected pages across bulk and L2 prefetch boundaries" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const live_bytes = std.mem.alignForward(usize, 48 * 1024, page);
+    const mapping = try std.posix.mmap(null, live_bytes + page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const middle = mapping[page..][0..live_bytes];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(middle.ptr)), live_bytes, .{ .READ = true, .WRITE = true }));
+
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
+        const N: usize = 32 / @sizeOf(T);
+        const l2_elems: usize = 32768 / @sizeOf(T);
+        const live: []T = @ptrCast(@alignCast(middle));
+        const boundaries = [_]usize{
+            4 * N - 1,
+            4 * N,
+            4 * N + 1,
+            5 * N - 1,
+            5 * N,
+            5 * N + 1,
+            8 * N - 1,
+            8 * N,
+            8 * N + 1,
+            16 * N - 1,
+            16 * N,
+            16 * N + 1,
+            24 * N - 1,
+            24 * N,
+            24 * N + 1,
+            l2_elems - 1,
+            l2_elems,
+            l2_elems + 1,
+            l2_elems + 8 * N,
+            l2_elems + 24 * N - 1,
+            l2_elems + 24 * N,
+            l2_elems + 24 * N + 1,
+            live.len - 1,
+            live.len,
+        };
+
+        for (boundaries) |len| {
+            if (len == 0 or len > live.len) continue;
+            for ([_][]T{ live[0..len], live[live.len - len ..] }) |src| {
+                const neutral: T = if (@typeInfo(T).int.signedness == .signed) -1 else 1;
+                @memset(src, neutral);
                 src[0] = std.math.minInt(T);
-                src[src.len - 1] = std.math.maxInt(T);
+                src[len / 2] = 0;
+                src[len - 1] = std.math.maxInt(T);
                 std.mem.doNotOptimizeAway(src.ptr);
-                const value = z.minMaxInt(T, src).?;
-                try std.testing.expectEqual(src[0], value.minimum);
-                try std.testing.expectEqual(src[src.len - 1], value.maximum);
+                const got = z.minMaxInt(T, src).?;
+                try std.testing.expectEqual(std.math.minInt(T), got.minimum);
+                try std.testing.expectEqual(std.math.maxInt(T), got.maximum);
             }
         }
     }
