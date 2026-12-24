@@ -83,3 +83,41 @@
 剩余未闭合差距与负例：CPU 4 `predicate_store/128` 仍为 **0.8209×**（最差混合模式 `pattern=16` 为 **0.5769×**），`bits_store/128` 在 CPU 4 为 **0.9590×**；`cpu24-forward` `bits_store/128/pattern=16` 相对 `min(oldA,oldB)` 出现 **0.9171×**（该条件 A/A 已达 `1.0290×` 漂移）。`zig build test -Doptimize=ReleaseSafe`、三档 `experimental qword mask`（6/6、6/6、baseline 5/1 skip）以及 AArch64 / `-fno-llvm` 编译检查全部通过。
 
 [标量 XOR 15 真实 A/A 81,600 行 CSV、ELF/对象 SHA256、汇编与 ISA 审计归档](qword_mask_xor15_screen.tar.gz)。
+
+## 后续推进：消除 16 路间接跳转表的 `store_controls` + 按计数分派（真实 A/A 816 单元）
+
+在 `20fa84c` 基础上，针对 `predicate_store/128` 混合模式（`pattern=16`）低至 `0.5769×` 与 `bits_store/128` `0.9590×` 的瓶颈，本轮探索了 10 轮共 36 个候选，并明确记录被淘汰路径：
+
+- **契约核验**：`compressStore` / `compressStoreMask` 严格要求只写 `dst[0..count]`（保护哨兵与无可读/可写后缀保护页，含 `count == 0` 贴 `PROT_NONE`），因此“当 `dst.len >= 4` 直接整向量覆写 32B”违反契约，直接排除。
+- **被拒绝候选**：
+  - 纯无分支 256-bit `vpmaskmovq`：虽将 CPU 4 `bits_store/128` 推高至 `1.611×`、`predicate_store/128` 推高至 `0.971×`，但导致 CPU 4 单块 `/1` 暴跌 `-51%`–`-52%`、E 核 CPU 24 整体退化 `-17.0%`（`predicate_store/128` `-39%`），被拒绝。
+  - 128-bit `vpmaskmovq` 对、无分支标量/栈暂存、`count >= 2` 统一 16B+16B 重叠（退化 `/4096` `-20%`）及 `tzcnt`+栈索引（引发 32B 栈 spill 停顿）均因跨核/跨长度退化被拒绝。
+- **保留方案（`src/ops/compact_qword_x86.zig`）**：引入 512B 专用 `store_controls` 表（对 `count == 3` 将高半区编码为 `[b, c]`），在 `bits == 0` 冷早退后统一执行内存折叠 `vpermd (%rdi,%rsi)`，再按 `count == 1`（`vmovq`）、`count == 4`（冷 32B `vmovdqu`）与 `count == 2/3` 共享 16B `vmovdqu` + `count == 3` 单条 `vextracti128 +8` 完成精确写入，彻底消除 16 路间接跳转表。
+
+当前工作区源码编译对象与实测冻结对象 `.text`（619 B）与 `.rodata`（1,024 B）**逐字节一致**；仓库 `isa_audit` 确认 4 入口从 144 条降至 **132 条指令**，仅需 `AVX/AVX2/POPCNT/NOPL + base`（剔除 AVX2 严格拒绝）。
+
+真实 A/A 81,600 行 / 816 单元复算（`oldA/oldB` 均为 `20fa84c` 独立编译，`AA GM = 1.001023×`，仅 7 单元超 ±3%；独立逐行重算与 `summary.json` 一致）：
+
+| 汇总范围 | 基线 `20fa84c` `HW/Old`（p16） | 新 `HW/cand`（p16） | `min(oldA,oldB) / cand` |
+|---|---:|---:|---:|
+| **全部 816 单元（几何平均）** | 1.4317×（`<0.97`: 64） | **1.4675×**（`<0.97`: **39**） | **1.0253×** |
+| CPU 4 全部 408 单元 | 1.2625×（`<0.97`: 62） | **1.3046×**（`<0.97`: **39**） | **1.0334×** |
+| CPU 24 全部 408 单元 | 1.6235×（`<0.97`: 2） | **1.6507×**（`<0.97`: **0**） | **1.0172×** |
+| CPU 4 `bits_store/1` | 2.0469× | **2.0457×** | 0.9995× |
+| CPU 4 `bits_store/128` | 0.9602×（p16 `0.6431×`） | **1.1490×**（p16 **`1.0288×`**） | **1.1967×** |
+| CPU 4 `bits_store/4096` | 1.0295×（p16 `0.6581×`） | **1.2169×**（p16 **`1.0489×`**） | **1.1821×** |
+| CPU 4 `predicate_store/1` | 2.0426× | **2.0423×** | 1.0000× |
+| CPU 4 `predicate_store/128` | 0.8202×（p16 `0.5840×`） | **0.8343×**（p16 **`0.8941×`**） | **1.0168×** |
+| CPU 4 `predicate_store/4096` | 1.0142×（p16 `0.7166×`） | **1.0647×**（p16 **`1.0418×`**） | **1.0500×** |
+| CPU 24 `bits_store/128` | 2.3401×（p16 `1.8358×`） | **2.5463×**（p16 **`2.2312×`**） | **1.0882×** |
+| CPU 24 `bits_store/4096` | 1.9568×（p16 `1.3092×`） | **2.1758×**（p16 **`1.6227×`**） | **1.1129×** |
+| CPU 24 `predicate_store/128` | 1.6859×（p16 `1.2316×`） | **1.6824×**（p16 **`1.5848×`**） | 0.9988× |
+| CPU 24 `predicate_store/4096` | 1.3198×（p16 `0.8002×`） | **1.3658×**（p16 **`1.0334×`**） | **1.0345×** |
+
+保留的负条件与权衡：
+- 寄存器路径 408 单元基本持平（`minOld/cand` `0.9943–0.9999×`）。
+- 49/816 单元相对 `20fa84c` 慢超 3%，主要集中在**单值均匀掩码**（因统一先 `vpermd`）：如 `pat=2`（`CPU 24 predicate_store/128` `old/c = 0.7679×`，但仍快于 Highway **2.054×**）和全满 `pat=15`（`CPU 4 predicate_store/128` `old/c = 0.7928×`、`HW/c = 0.7650×`；`CPU 24` 仍快于 Highway **1.309–1.882×**）。
+- CPU 4 `predicate_store/128` 的均匀 `count == 2/3` 模式（最差 `pat=11` `HW/c = 0.7205×`）仍受无 `vpmaskmovq` 约束下的计数分支与两次存储开销限制，故继续保持显式实验 opt-in 边界。
+- 全部单测与保护页测试（`experimental qword mask` 6/6、`qword candidate` 4/4、baseline 5/1 skip、AArch64 & `-fno-llvm` 编译检查、`zig build test -Doptimize=ReleaseSafe`）全部通过。
+
+[count-based store 真实 A/A 81,600 行 CSV、ELF/对象 SHA256、汇编与 ISA 审计归档](qword_store_count_dispatch_screen.tar.gz)。
