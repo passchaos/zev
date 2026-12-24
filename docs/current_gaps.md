@@ -74,9 +74,7 @@ imx 的短行 PNG gather 复验记录了十个目标的 1.854417× 行展开与 
 
 x86 LLVM AVX2+POPCNT 的 `compressStore` 和字节 `filterInto` 已在 8/16/32 lane 实际验证。固定 Vort 输入的 ASCII 空白筛选相对最快 Highway 对照达到 1.46–2.27×，最短前缀与全满、全空输入仍有差距。[字节筛选对照](evidence/byte_filter_x86.md)
 
-8 个 32 位 lane 的 `Block.compress` 与 `Block.compressStore` 复用稳定重排表。两份真实 Parquet 位图的历史观察中，精确写入为 Highway 的 1.056–2.053×，寄存器压缩为 1.389–2.843×。后续静态复审发现历史 Highway 位图包装器未满足 `LoadMaskBits` 至少 8 字节可读的公开前置条件；虽固定 AVX2 实际只读一字节，这些位图成绩仍待合约完整的新包装器复测，不能作严格同契约领先证明。向量谓词分支不涉及此缺口，其 P 核寄存器个别条件接近持平。 [32 位块压缩及复审限制](evidence/compress_dword_avx2.md)
-
-四通道 64 位压缩的新验证已预先固定 [三列历史真实输入与独立标量参考](evidence/compress_qword_avx2/real-columns.md)，完整保留两个 Parquet 原件及来源边界。该输入包性能状态为 NOTRUN，不表示新后端已经准入，也不是新的 Parquet 解码或行业领先证据。
+8 个 32 位 lane 的 `Block.compress`/`compressStore` 与 4-lane 64 位 `compressMaskAvx2`/`compressStoreMaskAvx2` 已按严格 8 字节可读 `uint64_t` `LoadMaskBits` 同契约在四核正反双链接同 ELF 复测并完成两路优化（32 位寄存器压缩全宽 64B 对齐表去 `VPMOVSXBD`/屏障；64 位 `storeImpl` 精简为 `count >= 3` 两路重叠 `vmovups+vextractf128`/`vmovlps+vmovhps`）：64 位冻结三列真实 Parquet（`chicago`/`cudf_fraction`/`cudf_time`）48/48 单元全部超越最快 Clang/GCC Highway（GM **1.5887×**，0/48 落后）；32 位严格契约 544 单元 GM 达 **1.5277×**（仅 CPU 6 `i32 reg pred n=4096` 残余 6/544 单元 `0.890–0.906×`）。 [历史复审限制](evidence/compress_dword_avx2.md) · [真实列冻结输入](evidence/compress_qword_avx2/real-columns.md) · [严格同契约实测与优化](evidence/compress_wide_qword_contract.md)
 
 AVX2 余段已去除实测尾循环的布尔栈写。同口径复测中 15 和 31 字节前缀达到最快 Highway 的 1.0860× 和 1.1684×，7 字节与部分单字节余段仍需验证新的候选。[余段复验](evidence/byte_filter_tails.md)
 

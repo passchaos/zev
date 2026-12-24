@@ -9,7 +9,7 @@ pub fn supported(comptime T: type, comptime lanes: usize) bool {
 
 // Full-width loads avoid byte-to-dword expansion. The sign bits encode the
 // exact prefix, independently of the low three bits consumed by VPERMD.
-const controls: [16]Dwords align(32) = blk: {
+const controls: [16]Dwords align(64) = blk: {
     var table: [16]Dwords = @splat(@splat(0));
     for (&table, 0..) |*row, bits| {
         var rank: usize = 0;
@@ -33,17 +33,14 @@ pub inline fn compressBits(comptime T: type, value: @Vector(4, T), bits: u32) @V
 }
 inline fn compressImpl(comptime T: type, value: @Vector(4, T), bits: anytype) @Vector(4, T) {
     if (comptime !supported(T, 4)) @compileError("qword compaction requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
-    const control = asm (""
-        : [result] "=x" (-> Dwords),
-        : [value] "0" (controls[bits]),
-    );
+    const control = controls[bits];
     return @bitCast(permuteDwords(@bitCast(value), control) & (control >> @as(Dwords, @splat(31))));
 }
 
 // Store-only permutation controls: for count == 3, lanes 2..3 hold the final
 // two selected elements [b, c] so the overlapping 16-byte tail write at dst+1
 // completes the exact 3-element prefix with a single vextracti128 store.
-const store_controls: [16]Dwords align(32) = blk: {
+const store_controls: [16]Dwords align(64) = blk: {
     var table: [16]Dwords = @splat(@splat(0));
     for (&table, 0..) |*row, bits| {
         var lanes_sel: [4]u32 = .{ 0, 0, 0, 0 };
@@ -90,19 +87,19 @@ inline fn storeImpl(comptime T: type, dst: []T, value: @Vector(4, T), bits: anyt
     }
     const count: usize = @popCount(bits);
     std.debug.assert(dst.len >= count);
-    const packed_values: @Vector(4, T) = @bitCast(permuteDwords(@bitCast(value), store_controls[bits]));
-    if (count == 1) {
-        dst.ptr[0] = packed_values[0];
-    } else if (count == 4) {
-        @branchHint(.unlikely);
-        @as(*align(@alignOf(T)) @Vector(4, T), @ptrCast(dst.ptr)).* = packed_values;
+    // Two-way count split ({3,4} via 16B+16B overlap at count-2; {1,2} via
+    // 8B+8B at count-1 using f64 bit-views so LLVM emits zero-Port-5
+    // vmovlps/vmovhps instead of vpextrq). All writes are pure bitwise copies
+    // strictly within dst[0..count].
+    const packed_values: @Vector(4, f64) = @bitCast(permuteDwords(@bitCast(value), store_controls[bits]));
+    if (count >= 3) {
+        const low = @shuffle(f64, packed_values, undefined, @Vector(2, i32){ 0, 1 });
+        const high = @shuffle(f64, packed_values, undefined, @Vector(2, i32){ 2, 3 });
+        @as(*align(@alignOf(T)) @Vector(2, f64), @ptrCast(dst.ptr)).* = low;
+        @as(*align(@alignOf(T)) @Vector(2, f64), @ptrCast(dst.ptr + (count - 2))).* = high;
     } else {
-        const low = @shuffle(T, packed_values, undefined, @Vector(2, i32){ 0, 1 });
-        @as(*align(@alignOf(T)) @Vector(2, T), @ptrCast(dst.ptr)).* = low;
-        if (count == 3) {
-            const high = @shuffle(T, packed_values, undefined, @Vector(2, i32){ 2, 3 });
-            @as(*align(@alignOf(T)) @Vector(2, T), @ptrCast(dst.ptr + 1)).* = high;
-        }
+        @as(*align(@alignOf(T)) f64, @ptrCast(dst.ptr)).* = packed_values[0];
+        @as(*align(@alignOf(T)) f64, @ptrCast(dst.ptr + (count - 1))).* = packed_values[1];
     }
     return count;
 }
