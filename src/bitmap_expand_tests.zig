@@ -110,3 +110,38 @@ test "expandBitmapInto works at comptime" {
     };
     try std.testing.expectEqual(error.Overlap, overlap);
 }
+
+test "expandBitmapInto population mismatches preserve output across word boundaries" {
+    var bitmap: [132]u8 = undefined;
+    var src: [1042]u8 = @splat(0x39);
+    var dst: [1042]u8 = @splat(0xa5);
+    const original = dst;
+    for ([_]usize{ 1, 7, 8, 9, 63, 64, 65, 71, 72, 73, 127, 128, 129, 1023, 1033 }) |len| {
+        for (0..8) |offset| {
+            for (0..3) |shape| {
+                // Bits outside the logical window are deliberately set.
+                @memset(&bitmap, 0xff);
+                var count: usize = 0;
+                for (0..len) |i| {
+                    const selected = switch (shape) {
+                        0 => i == len / 2,
+                        1 => i != len / 2,
+                        else => (i * 73 + 19) % 7 < 3,
+                    };
+                    const bit = offset + i;
+                    const mask = @as(u8, 1) << @as(u3, @truncate(bit));
+                    if (!selected) bitmap[bit / 8] &= ~mask;
+                    count += @intFromBool(selected);
+                }
+                const bytes = bitmap[0 .. (offset + len + 7) / 8];
+                // Include the uniform fast-path claims (zero and len), as well
+                // as counts just above and below the independent bit count.
+                for ([_]usize{ 0, len, count -| 1, count + 1 }) |claimed| {
+                    if (claimed == count) continue;
+                    try std.testing.expectError(error.LengthMismatch, z.expandBitmapInto(u8, src[0..claimed], bytes, offset, dst[1..][0..len], 0));
+                    try std.testing.expectEqualSlices(u8, &original, &dst);
+                }
+            }
+        }
+    }
+}
