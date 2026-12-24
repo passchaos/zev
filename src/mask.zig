@@ -9,13 +9,32 @@ pub fn Of(comptime D: type) type {
         const native_bits = expand_x86.supported(D.T, D.N);
         lanes: @Vector(D.N, bool),
 
+        /// Store four-lane x86_64 LLVM masks as a full byte so SROA promotes
+        /// the struct slot instead of leaving an i4 stack write per block.
+        pub inline fn wrap(lanes: @Vector(D.N, bool)) Self {
+            if (!@inComptime() and comptime native_bits and D.N == 4) {
+                comptime std.debug.assert(@sizeOf(Self) == 1 and @alignOf(Self) == 1);
+                var self: Self = undefined;
+                @as(*u8, @ptrCast(&self)).* = @as(u4, @bitCast(lanes));
+                return self;
+            }
+            return .{ .lanes = lanes };
+        }
+
         pub inline fn splat(value: bool) Self {
-            return .{ .lanes = @splat(value) };
+            return wrap(@splat(value));
         }
 
         pub inline fn fromBits(bits: u64) Self {
-            if (!@inComptime() and comptime native_bits)
+            if (!@inComptime() and comptime native_bits) {
+                if (comptime D.N == 4) {
+                    comptime std.debug.assert(@sizeOf(Self) == 1 and @alignOf(Self) == 1);
+                    var self: Self = undefined;
+                    @as(*u8, @ptrCast(&self)).* = @as(u8, @truncate(bits)) & 15;
+                    return self;
+                }
                 return .{ .lanes = @bitCast(@as(@Int(.unsigned, D.N), @truncate(bits))) };
+            }
             @setEvalBranchQuota(10_000);
             var lanes: @Vector(D.N, bool) = undefined;
             inline for (0..D.N) |i| lanes[i] = bits & (@as(u64, 1) << i) != 0;
@@ -33,19 +52,19 @@ pub fn Of(comptime D: type) type {
         }
 
         pub inline fn andWith(self: Self, other: Self) Self {
-            return .{ .lanes = self.lanes & other.lanes };
+            return wrap(self.lanes & other.lanes);
         }
 
         pub inline fn orWith(self: Self, other: Self) Self {
-            return .{ .lanes = self.lanes | other.lanes };
+            return wrap(self.lanes | other.lanes);
         }
 
         pub inline fn xorWith(self: Self, other: Self) Self {
-            return .{ .lanes = self.lanes ^ other.lanes };
+            return wrap(self.lanes ^ other.lanes);
         }
 
         pub inline fn invert(self: Self) Self {
-            return .{ .lanes = !self.lanes };
+            return wrap(!self.lanes);
         }
 
         pub inline fn count(self: Self) usize {
