@@ -75,6 +75,23 @@ test "ordered lexical all 65536 BF16 patterns in scalar tail and full tile" {
     }
 }
 
+test "single column unrolled validation and first NaN precedence" {
+    const patterns = [_]u16{ 0, 0x8000, 1, 0x8001, 0x3f80, 0xbf80, 0x5d80, 0xdd80, 0x7f80, 0xff80, 0x7f81, 0xff81, 0x7fc1, 0xffc2 };
+    for (patterns) |a| for (patterns) |b| {
+        try check(&.{ a, b }, &.{ 0, 1 }, 1, 1);
+        for (patterns) |c| try check(&.{ a, b, c }, &.{ 0, 1, 2 }, 1, 1);
+    };
+    for (0..3) |bad| {
+        var ids = [_]u32{ 0, 1, 2 };
+        ids[bad] = 3;
+        try check(&.{ 0x3f80, 0x4000, 0x4040 }, &ids, 1, 1);
+        if (bad < 2) try check(&.{ 0x3f80, 0x4000, 0x4040 }, ids[0..2], 1, 1);
+    }
+    try check(&.{}, &.{0}, 1, 1);
+    try check(&.{0x3f80}, &.{0}, 1, 0);
+    try check(&.{0x3f80}, &.{}, 1, 1);
+}
+
 test "ordered lexical inputs tokens and outputs abut both protected pages" {
     if (comptime @import("builtin").os.tag != .linux and @import("builtin").os.tag != .macos) return error.SkipZigTest;
     const weights = try guard.Buffer(u16).init(3 * 259);
@@ -89,7 +106,7 @@ test "ordered lexical inputs tokens and outputs abut both protected pages" {
         for (0..260) |width| {
             const rows = weights.slice(edge, 3 * width);
             for (rows, 0..) |*word, i| word.* = ([_]u16{ 0x5d80, 0x3f80, 0xdd80 })[if (width == 0) 0 else i / width];
-            for ([_]usize{ 1, 3 }) |token_count| {
+            for ([_]usize{ 1, 2, 3 }) |token_count| {
                 var expected: [259]f32 = undefined;
                 const count = reference(rows, tokens[0..token_count], width, &expected);
                 const actual = output.slice(edge, width);
