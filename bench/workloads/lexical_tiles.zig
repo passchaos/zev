@@ -1,116 +1,135 @@
-//! Validated multi-column BF16 mean tiles: 32-column tiles use eight physical
-//! four-column f64 accumulators with 128-bit zero-interleave BF16 unpack (no
-//! shifts or 256-bit lane splits), bounded row-pointer preparation up to 64
-//! tokens, and two-token unrolled fallback for longer sequences.
-//! Caller guarantees width >= 2, at least two tokens, complete weight rows,
-//! valid token IDs, sufficient output capacity, and non-overlapping buffers.
-const z = @import("zev");
+//! Validated multi-column BF16 mean tiles: widths 2..31 route to single-pass
+//! overlapping SIMD in lexical_short; widths >= 32 use eight physical
+//! four-column f64 accumulators with 128-bit zero-interleave BF16 unpack,
+//! bounded row-pointer preparation up to 64 tokens, and two-token unrolled
+//! fallback for longer sequences.
+//! Caller of computeValidated guarantees width >= 2, at least two tokens,
+//! complete weight rows, valid token IDs, sufficient output capacity, and
+//! non-overlapping buffers.
+const short = @import("lexical_short.zig");
 
-const D4 = z.Block(f64, .{ .fixed = 4 });
-const Words4 = D4.rebind(u16);
-const Words8 = z.Block(u16, .{ .fixed = 8 });
-const Float4 = z.Block(f32, .{ .fixed = 4 });
-const Float8 = z.Block(f32, .{ .fixed = 8 });
-const Bits4 = D4.rebind(u32);
-const Bits8 = z.Block(u32, .{ .fixed = 8 });
-const zeros8: Words8.V = @splat(0);
-// Pure 128-bit zero-interleave places each BF16 word in the high 16 bits of
-// an f32 lane without shifts or 256-bit cross-lane extracts.
-const lo_words: @Vector(8, i32) = .{ -1, 0, -2, 1, -3, 2, -4, 3 };
-const hi_words: @Vector(8, i32) = .{ -5, 4, -6, 5, -7, 6, -8, 7 };
+const D4 = short.D4;
+const Float4 = short.Float4;
+const Float8 = short.Float8;
+const Bits8 = short.Bits8;
 
 pub fn computeValidated(weights: []const u16, tokens: []const u32, width: usize, output: []f32) usize {
-    if (width >= 32 and tokens.len <= 64) {
-        // Bounded stack storage, not a token-count restriction: longer requests
-        // fall through to the exact two-token unprepared loop below.
-        var rows: [64][*]const u16 = undefined;
-        for (tokens, 0..) |token, i| rows[i] = weights.ptr + @as(usize, token) * width;
-        return prepared32(weights, tokens, width, output, rows[0..tokens.len]);
-    }
-    return general(weights, tokens, width, output);
+    if (width < 32) return short.compute(false, weights.ptr, tokens.ptr, tokens.len, width, 0, output.ptr);
+    if (tokens.len <= 64) return prepared32(false, weights.ptr, tokens.ptr, tokens.len, width, 0, output.ptr);
+    return wideUnprepared(false, weights.ptr, tokens.ptr, tokens.len, width, 0, output.ptr);
 }
 
-fn prepared32(weights: []const u16, tokens: []const u32, width: usize, output: []f32, rows: []const [*]const u16) usize {
+// Entry from lexical_ordered where geometry/capacity are validated and token
+// IDs are checked against rows before any output element is written.
+pub inline fn computeWithRows(weights: []const u16, tokens: []const u32, width: usize, rows: usize, output: []f32) usize {
+    if (width < 32) return short.compute(true, weights.ptr, tokens.ptr, tokens.len, width, rows, output.ptr);
+    if (tokens.len <= 64) return prepared32(true, weights.ptr, tokens.ptr, tokens.len, width, rows, output.ptr);
+    return wideUnprepared(true, weights.ptr, tokens.ptr, tokens.len, width, rows, output.ptr);
+}
+
+noinline fn prepared32(comptime check_rows: bool, weights_ptr: [*]const u16, tokens_ptr: [*]const u32, token_len: usize, width: usize, rows_limit: usize, output_ptr: [*]f32) usize {
     @setFloatMode(.strict);
-    const count: D4.V = @splat(@floatFromInt(tokens.len));
+    var rows_buf: [64][*]const u16 = undefined;
+    var i: usize = 0;
+    while (i + 4 <= token_len) : (i += 4) {
+        const t0 = tokens_ptr[i];
+        const t1 = tokens_ptr[i + 1];
+        const t2 = tokens_ptr[i + 2];
+        const t3 = tokens_ptr[i + 3];
+        if (check_rows and @max(@max(t0, t1), @max(t2, t3)) >= rows_limit) return 0;
+        rows_buf[i] = weights_ptr + @as(usize, t0) * width;
+        rows_buf[i + 1] = weights_ptr + @as(usize, t1) * width;
+        rows_buf[i + 2] = weights_ptr + @as(usize, t2) * width;
+        rows_buf[i + 3] = weights_ptr + @as(usize, t3) * width;
+    }
+    while (i < token_len) : (i += 1) {
+        const t = tokens_ptr[i];
+        if (check_rows and t >= rows_limit) return 0;
+        rows_buf[i] = weights_ptr + @as(usize, t) * width;
+    }
+    const rows = rows_buf[0..token_len];
+    const count: D4.V = @splat(short.countToF64(token_len));
     var offset: usize = 0;
     while (width - offset >= 32) : (offset += 32) {
         var totals: [8]D4.V = @splat(D4.splat(0));
         for (rows) |base| {
             const row = (base + offset)[0..32];
-            inline for (0..4) |g| accumulate8(&totals[g * 2], &totals[g * 2 + 1], row[g * 8 ..][0..8]);
+            inline for (0..4) |g| short.accumulate8(&totals[g * 2], &totals[g * 2 + 1], row[g * 8 ..][0..8]);
         }
-        storeTile32(weights, tokens, width, offset, totals, count, output);
+        storeTile32(weights_ptr, tokens_ptr, token_len, width, offset, totals, count, output_ptr);
     }
-    var chunks = D4.chunks(width - offset);
-    while (chunks.full()) |chunk| {
-        var total = D4.splat(0);
-        for (rows) |base| {
-            const words = Words4.load((base + offset + chunk.offset)[0..4]);
-            const bits: Bits4.V = @as(Bits4.V, @intCast(words)) << @as(@Vector(4, u5), @splat(16));
-            total += @as(D4.V, @floatCast(@as(Float4.V, @bitCast(bits))));
+    while (width - offset >= 8) : (offset += 8) {
+        var t0 = D4.splat(0);
+        var t1 = D4.splat(0);
+        for (rows) |base| short.accumulate8(&t0, &t1, (base + offset)[0..8]);
+        store8(weights_ptr, tokens_ptr, token_len, width, offset, t0, t1, count, output_ptr);
+    }
+    if (offset < width) {
+        if (width - offset >= 4) {
+            var total = D4.splat(0);
+            for (rows) |base| total += short.load4F64((base + offset)[0..4]);
+            store4(weights_ptr, tokens_ptr, token_len, width, offset, total, count, output_ptr);
+            offset += 4;
         }
-        store4(weights, tokens, width, offset + chunk.offset, total, count, output);
+        if (offset < width) {
+            // width >= 32 guarantees width - 4 >= 28 is strictly in bounds.
+            const tail = width - 4;
+            var total = D4.splat(0);
+            for (rows) |base| total += short.load4F64((base + tail)[0..4]);
+            store4(weights_ptr, tokens_ptr, token_len, width, tail, total, count, output_ptr);
+        }
     }
-    if (chunks.tail()) |tail| scalarTail(weights, tokens, width, offset + tail.offset, output);
     return width;
 }
 
-fn general(weights: []const u16, tokens: []const u32, width: usize, output: []f32) usize {
+noinline fn wideUnprepared(comptime check_rows: bool, weights_ptr: [*]const u16, tokens_ptr: [*]const u32, token_len: usize, width: usize, rows_limit: usize, output_ptr: [*]f32) usize {
     @setFloatMode(.strict);
-    const count: D4.V = @splat(@floatFromInt(tokens.len));
+    if (check_rows) {
+        for (tokens_ptr[0..token_len]) |token| if (token >= rows_limit) return 0;
+    }
+    const count: D4.V = @splat(short.countToF64(token_len));
     var offset: usize = 0;
     while (width - offset >= 32) : (offset += 32) {
         var totals: [8]D4.V = @splat(D4.splat(0));
         var i: usize = 0;
-        while (i + 1 < tokens.len) : (i += 2) {
-            const r0 = weights[@as(usize, tokens[i]) * width + offset ..][0..32];
-            const r1 = weights[@as(usize, tokens[i + 1]) * width + offset ..][0..32];
+        while (i + 1 < token_len) : (i += 2) {
+            const r0 = (weights_ptr + @as(usize, tokens_ptr[i]) * width + offset)[0..32];
+            const r1 = (weights_ptr + @as(usize, tokens_ptr[i + 1]) * width + offset)[0..32];
             inline for (0..4) |g| {
-                accumulate8(&totals[g * 2], &totals[g * 2 + 1], r0[g * 8 ..][0..8]);
-                accumulate8(&totals[g * 2], &totals[g * 2 + 1], r1[g * 8 ..][0..8]);
+                short.accumulate8(&totals[g * 2], &totals[g * 2 + 1], r0[g * 8 ..][0..8]);
+                short.accumulate8(&totals[g * 2], &totals[g * 2 + 1], r1[g * 8 ..][0..8]);
             }
         }
-        if (i < tokens.len) {
-            const r = weights[@as(usize, tokens[i]) * width + offset ..][0..32];
-            inline for (0..4) |g| accumulate8(&totals[g * 2], &totals[g * 2 + 1], r[g * 8 ..][0..8]);
+        if (i < token_len) {
+            const r = (weights_ptr + @as(usize, tokens_ptr[i]) * width + offset)[0..32];
+            inline for (0..4) |g| short.accumulate8(&totals[g * 2], &totals[g * 2 + 1], r[g * 8 ..][0..8]);
         }
-        storeTile32(weights, tokens, width, offset, totals, count, output);
+        storeTile32(weights_ptr, tokens_ptr, token_len, width, offset, totals, count, output_ptr);
     }
-    var chunks = Words8.chunks(width - offset);
-    while (chunks.full()) |chunk| {
+    while (width - offset >= 8) : (offset += 8) {
         var t0 = D4.splat(0);
         var t1 = D4.splat(0);
-        for (tokens) |token| accumulate8(&t0, &t1, weights[@as(usize, token) * width + offset + chunk.offset ..][0..8]);
-        store8(weights, tokens, width, offset + chunk.offset, t0, t1, count, output);
+        for (tokens_ptr[0..token_len]) |token| short.accumulate8(&t0, &t1, (weights_ptr + @as(usize, token) * width + offset)[0..8]);
+        store8(weights_ptr, tokens_ptr, token_len, width, offset, t0, t1, count, output_ptr);
     }
-    if (chunks.tail()) |tail| {
-        var col = offset + tail.offset;
-        if (width - col >= 4) {
+    if (offset < width) {
+        if (width - offset >= 4) {
             var total = D4.splat(0);
-            for (tokens) |token| {
-                const words = Words4.load(weights[@as(usize, token) * width + col ..][0..4]);
-                const bits: Bits4.V = @as(Bits4.V, @intCast(words)) << @as(@Vector(4, u5), @splat(16));
-                total += @as(D4.V, @floatCast(@as(Float4.V, @bitCast(bits))));
-            }
-            store4(weights, tokens, width, col, total, count, output);
-            col += 4;
+            for (tokens_ptr[0..token_len]) |token| total += short.load4F64((weights_ptr + @as(usize, token) * width + offset)[0..4]);
+            store4(weights_ptr, tokens_ptr, token_len, width, offset, total, count, output_ptr);
+            offset += 4;
         }
-        scalarTail(weights, tokens, width, col, output);
+        if (offset < width) {
+            const tail = width - 4;
+            var total = D4.splat(0);
+            for (tokens_ptr[0..token_len]) |token| total += short.load4F64((weights_ptr + @as(usize, token) * width + tail)[0..4]);
+            store4(weights_ptr, tokens_ptr, token_len, width, tail, total, count, output_ptr);
+        }
     }
     return width;
 }
 
-inline fn accumulate8(lo_acc: *D4.V, hi_acc: *D4.V, words_slice: []const u16) void {
-    @setFloatMode(.strict);
-    const words = Words8.load(words_slice);
-    const lo: Float4.V = @bitCast(@shuffle(u16, words, zeros8, lo_words));
-    const hi: Float4.V = @bitCast(@shuffle(u16, words, zeros8, hi_words));
-    lo_acc.* += @as(D4.V, @floatCast(lo));
-    hi_acc.* += @as(D4.V, @floatCast(hi));
-}
-
-inline fn storeTile32(weights: []const u16, tokens: []const u32, width: usize, offset: usize, totals: [8]D4.V, count: D4.V, output: []f32) void {
+inline fn storeTile32(weights_ptr: [*]const u16, tokens_ptr: [*]const u32, token_len: usize, width: usize, offset: usize, totals: [8]D4.V, count: D4.V, output_ptr: [*]f32) void {
     @setFloatMode(.strict);
     var any_nan = @as(@Vector(4, bool), @splat(false));
     inline for (0..4) |g| {
@@ -122,57 +141,20 @@ inline fn storeTile32(weights: []const u16, tokens: []const u32, width: usize, o
         const mean: Float8.V = @shuffle(f32, lo, hi, @Vector(8, i32){ 0, 1, 2, 3, -1, -2, -3, -4 });
         const bits: Bits8.V = @bitCast(mean);
         const rounded = (bits +% Bits8.splat(0x7fff) +% ((bits >> @as(@Vector(8, u5), @splat(16))) & Bits8.splat(1))) & Bits8.splat(0xffff0000);
-        Float8.store(output[offset + g * 8 ..], @bitCast(rounded));
+        Float8.store((output_ptr + offset + g * 8)[0..8], @bitCast(rounded));
     }
-    if (@reduce(.Or, any_nan)) repairColumns(weights, tokens, width, offset, 32, output);
+    if (@reduce(.Or, any_nan)) short.repairColumns(weights_ptr, tokens_ptr, token_len, width, offset, 32, output_ptr);
 }
 
-inline fn store8(weights: []const u16, tokens: []const u32, width: usize, offset: usize, a: D4.V, b: D4.V, count: D4.V, output: []f32) void {
+inline fn store8(weights_ptr: [*]const u16, tokens_ptr: [*]const u32, token_len: usize, width: usize, offset: usize, a: D4.V, b: D4.V, count: D4.V, output_ptr: [*]f32) void {
     @setFloatMode(.strict);
-    const lo: Float4.V = @floatCast(a / count);
-    const hi: Float4.V = @floatCast(b / count);
-    const mean: Float8.V = @shuffle(f32, lo, hi, @Vector(8, i32){ 0, 1, 2, 3, -1, -2, -3, -4 });
-    const bits: Bits8.V = @bitCast(mean);
-    const rounded = (bits +% Bits8.splat(0x7fff) +% ((bits >> @as(@Vector(8, u5), @splat(16))) & Bits8.splat(1))) & Bits8.splat(0xffff0000);
-    Float8.store(output[offset..], @bitCast(rounded));
-    if (@reduce(.Or, (a != a) | (b != b))) repairColumns(weights, tokens, width, offset, 8, output);
+    short.roundStore4(a, count, (output_ptr + offset)[0..4]);
+    short.roundStore4(b, count, (output_ptr + offset + 4)[0..4]);
+    if (@reduce(.Or, (a != a) | (b != b))) short.repairColumns(weights_ptr, tokens_ptr, token_len, width, offset, 8, output_ptr);
 }
 
-inline fn store4(weights: []const u16, tokens: []const u32, width: usize, offset: usize, total: D4.V, count: D4.V, output: []f32) void {
+inline fn store4(weights_ptr: [*]const u16, tokens_ptr: [*]const u32, token_len: usize, width: usize, offset: usize, total: D4.V, count: D4.V, output_ptr: [*]f32) void {
     @setFloatMode(.strict);
-    const mean: Float4.V = @floatCast(total / count);
-    const bits: Bits4.V = @bitCast(mean);
-    const rounded = (bits +% Bits4.splat(0x7fff) +% ((bits >> @as(@Vector(4, u5), @splat(16))) & Bits4.splat(1))) & Bits4.splat(0xffff0000);
-    Float4.store(output[offset..], @bitCast(rounded));
-    if (@reduce(.Or, total != total)) repairColumns(weights, tokens, width, offset, 4, output);
-}
-
-inline fn scalarTail(weights: []const u16, tokens: []const u32, width: usize, start: usize, output: []f32) void {
-    @setFloatMode(.strict);
-    for (start..width) |column| {
-        var total: f64 = 0;
-        for (tokens) |token| {
-            const bits: u32 = @as(u32, weights[@as(usize, token) * width + column]) << 16;
-            total += @as(f32, @bitCast(bits));
-        }
-        const mean: f32 = @floatCast(total / @as(f64, @floatFromInt(tokens.len)));
-        const bits: u32 = @bitCast(mean);
-        output[column] = @bitCast((bits +% 0x7fff +% ((bits >> 16) & 1)) & 0xffff0000);
-        if (total != total) repairColumns(weights, tokens, width, column, 1, output);
-    }
-}
-
-// Cold replay gives the scalar reference's first-NaN payload precedence.
-noinline fn repairColumns(weights: []const u16, tokens: []const u32, width: usize, offset: usize, len: usize, output: []f32) void {
-    @setFloatMode(.strict);
-    for (offset..offset + len) |column| {
-        var total: f64 = 0;
-        for (tokens) |token| {
-            const bits: u32 = @as(u32, weights[@as(usize, token) * width + column]) << 16;
-            if (total == total) total += @as(f32, @bitCast(bits));
-        }
-        const mean: f32 = @floatCast(total / @as(f64, @floatFromInt(tokens.len)));
-        const bits: u32 = @bitCast(mean);
-        output[column] = @bitCast((bits +% 0x7fff +% ((bits >> 16) & 1)) & 0xffff0000);
-    }
+    short.roundStore4(total, count, (output_ptr + offset)[0..4]);
+    if (@reduce(.Or, total != total)) short.repairColumns(weights_ptr, tokens_ptr, token_len, width, offset, 4, output_ptr);
 }

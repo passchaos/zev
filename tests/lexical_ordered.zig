@@ -61,6 +61,16 @@ test "ordered lexical rejects every invalid geometry before any write" {
     try check(&.{ 0x3f80, 0x4000 }, &.{}, 2, 2);
     try check(&.{}, &.{0}, 2, 2);
     try check(&.{}, &.{0}, 0, 0);
+    // Out-of-range token at every position in fused single-pass widths 1..32 must leave output untouched.
+    var weights: [4 * 32]u16 = @splat(0x3f80);
+    for (1..33) |width| {
+        const rows = weights[0 .. 4 * width];
+        for (0..5) |bad_pos| {
+            var ids = [_]u32{ 0, 1, 2, 3, 1 };
+            ids[bad_pos] = 4;
+            try check(rows, &ids, width, width);
+        }
+    }
 }
 
 test "ordered lexical all 65536 BF16 patterns in scalar tail and full tile" {
@@ -72,6 +82,20 @@ test "ordered lexical all 65536 BF16 patterns in scalar tail and full tile" {
         try check(&words, &.{0}, 33, 33);
         try check(&.{word}, &.{0}, 1, 1);
         try check(&.{word}, &.{ 0, 0, 0 }, 1, 1);
+    }
+    // Distinct NaN payloads in overlapping short widths must keep first-NaN precedence.
+    var nan_rows: [3 * 31]u16 = @splat(0x3f80);
+    for (0..31) |c| {
+        nan_rows[c] = 0x7fc1;
+        nan_rows[31 + c] = 0x7fc2;
+        nan_rows[62 + c] = 0x7fc3;
+    }
+    for (1..32) |width| {
+        var r: [3 * 31]u16 = undefined;
+        for (0..3) |row| @memcpy(r[row * width ..][0..width], nan_rows[row * 31 ..][0..width]);
+        try check(r[0 .. 3 * width], &.{ 0, 1, 2 }, width, width);
+        try check(r[0 .. 3 * width], &.{ 1, 2, 0 }, width, width);
+        try check(r[0 .. 3 * width], &.{ 2, 0, 1 }, width, width);
     }
 }
 
