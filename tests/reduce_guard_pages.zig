@@ -64,6 +64,19 @@ fn fill(comptime T: type, comptime Acc: type, src: []T, pattern_index: usize, co
             return;
         }
         const high: T = @intCast(@min(std.math.maxInt(T), std.math.maxInt(Acc)));
+        if (@typeInfo(Acc).int.signedness == .signed) {
+            const low: T = @intCast(@max(std.math.minInt(T), std.math.minInt(Acc)));
+            for (src, 0..) |*value, i| value.* = switch (pattern_index) {
+                0 => 0,
+                1 => if (i % 2 == 0) high else -high,
+                // Saturate both signs within a leaf; checked inputs instead
+                // cancel in each pair, so every tree intermediate fits.
+                else => if (overflow == .saturating)
+                    (if (i % 4 < 2) high else low)
+                else if (i % 2 == 0) high else -high,
+            };
+            return;
+        }
         for (src, 0..) |*value, i| value.* = switch (pattern_index) {
             0 => 0,
             // At most 111 ones through max_length: even u8 stays unsaturated.
@@ -149,6 +162,13 @@ test "sumTree f64 exact rounds need only element alignment and no page-edge padd
 test "sumTreeAs unsigned saturation needs only element alignment and no page-edge padding" {
     inline for (.{ .{ u8, u8 }, .{ u16, u16 }, .{ u64, u64 }, .{ i16, u8 }, .{ u8, u64 } }) |types| {
         try checkProtectedTree(types[0], types[1], .saturating);
+    }
+}
+
+test "sumTreeAs signed fixed leaves need only element alignment and no page-edge padding" {
+    inline for (.{ .{ i8, i8 }, .{ i16, i16 }, .{ i32, i32 }, .{ i64, i64 }, .{ i16, i8 } }) |types| {
+        try checkProtectedTree(types[0], types[1], .saturating);
+        try checkProtectedTree(types[0], types[1], .checked);
     }
 }
 

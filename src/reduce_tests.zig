@@ -83,6 +83,48 @@ test "integer tree sums cover all short lengths and longer power boundaries" {
     }
 }
 
+test "signed integer fixed leaves preserve each adjacent saturation and checked pair" {
+    inline for (.{ i8, i16, i32, i64 }) |T| {
+        const hi = std.math.maxInt(T);
+        const lo = std.math.minInt(T);
+        var values: [8]T = undefined;
+        // Exhaust every four-item combination of both extrema, zero and +/-1.
+        const choices = [_]T{ lo, hi, -1, 0, 1 };
+        for (0..625) |encoding| {
+            var code = encoding;
+            for (values[0..4]) |*value| {
+                value.* = choices[code % choices.len];
+                code /= choices.len;
+            }
+            try checkInt(T, T, values[0..4], .saturating);
+        }
+        // Every eight-item extrema/zero combination stresses both levels of
+        // the fixed leaf, including saturation inside either four-item half.
+        const extremes = [_]T{ lo, hi, 0 };
+        for (0..6561) |encoding| {
+            var code = encoding;
+            for (&values) |*value| {
+                value.* = extremes[code % extremes.len];
+                code /= extremes.len;
+            }
+            try checkInt(T, T, &values, .saturating);
+        }
+        // Both trees are checked-valid, but a linear fold overflows at index 2.
+        const checked = [_]T{ hi, 0, 1, -1, -hi, 0, -1, 1 };
+        try equal(hi, z.sumTreeAs(T, T, checked[0..4], .checked));
+        try equal(@as(T, 0), z.sumTreeAs(T, T, &checked, .checked));
+        comptime {
+            try checkInt(T, T, &.{ hi, hi, lo, lo }, .saturating);
+            try checkInt(T, T, &.{ hi, hi, lo, lo, hi, lo, 1, -1 }, .saturating);
+            try equal(@as(T, 0), z.sumTreeAs(T, T, &checked, .checked));
+        }
+    }
+    // The fixed leaves still cast each wider input before doing arithmetic.
+    try checkInt(i16, i8, &.{ 127, 127, -128, -128 }, .saturating);
+    try checkInt(i16, i8, &.{ 127, 127, -128, -128, 127, -128, 1, -1 }, .saturating);
+    try equal(@as(i8, 0), z.sumTreeAs(i16, i8, &.{ 127, 0, 1, -1, -127, 0, -1, 1 }, .checked));
+}
+
 fn fillWrapping(comptime T: type, values: []T, pattern_index: usize) void {
     const Bits = @Int(.unsigned, @bitSizeOf(T));
     for (values, 0..) |*value, i| {
