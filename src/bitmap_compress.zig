@@ -30,6 +30,8 @@ pub fn compressBitmapInto(
 
     if (count == src.len) {
         if (!in_place) @memcpy(written, src);
+    } else if (!@inComptime() and comptime (@sizeOf(T) == 4 and x86.supported(T))) {
+        @call(.never_inline, compressForward, .{ T, src, window, written, in_place });
     } else {
         compressForward(T, src, window, written, in_place);
     }
@@ -46,6 +48,57 @@ inline fn copySelected(comptime T: type, src: []const T, dst: []T, output: *usiz
     }
 }
 
+inline fn packGroup(comptime T: type, src: []const T, dst: []T, input: usize, output: *usize, bits: u32) void {
+    const D = blocks.Block(T, .{ .fixed = 32 / @sizeOf(T) });
+    const Bits = @Int(.unsigned, D.N);
+    // The entire group fits inside the final written prefix.
+    // output <= input at each block, so loading before storing
+    // also keeps all unread input intact for in-place calls.
+    inline for (0..32 / D.N) |i| {
+        const mask: Bits = @truncate(bits >> (i * D.N));
+        const values = D.load(src[input + i * D.N ..][0..D.N]);
+        D.store(dst[output.*..][0..D.N], x86.pack(T, values, mask));
+        output.* += @popCount(mask);
+    }
+}
+
+inline fn compressDwordsBulk(
+    comptime T: type,
+    src: []const T,
+    bitmap: []const u8,
+    start: usize,
+    end: usize,
+    dst: []T,
+    input: *usize,
+    output: *usize,
+    in_place: bool,
+) void {
+    // Two cache lines (128 bytes = 32 dwords) ahead in both streams stay
+    // strictly inside src and dst while covering L2/L3 RFO and demand latency.
+    const pf_ahead = 128;
+    const pf_guard = pf_ahead + 32;
+    while (src.len - input.* >= pf_guard and dst.len - output.* >= pf_guard) {
+        const index = (start + input.*) / 8;
+        const bits64 = std.mem.readInt(u64, bitmap[index..][0..8], .little);
+        if (bits64 == 0 or bits64 == std.math.maxInt(u64)) {
+            const len = (uniformEnd(bitmap, index + 8, end, @truncate(bits64)) - index) * 8;
+            if (bits64 != 0) {
+                if (!in_place or output.* != input.*)
+                    @memmove(dst[output.*..][0..len], src[input.*..][0..len]);
+                output.* += len;
+            }
+            input.* += len;
+        } else {
+            @prefetch(dst.ptr + output.* + pf_ahead, .{ .rw = .write, .locality = 3, .cache = .data });
+            @prefetch(dst.ptr + output.* + pf_ahead + 16, .{ .rw = .write, .locality = 3, .cache = .data });
+            @prefetch(src.ptr + input.* + pf_ahead, .{ .rw = .read, .locality = 3, .cache = .data });
+            @prefetch(src.ptr + input.* + pf_ahead + 16, .{ .rw = .read, .locality = 3, .cache = .data });
+            packGroup(T, src, dst, input.*, output, @truncate(bits64));
+            input.* += 32;
+        }
+    }
+}
+
 fn compressForward(comptime T: type, src: []const T, window: bitmaps.Window, dst: []T, in_place: bool) void {
     const bitmap = window.bytes;
     const start: usize = window.start;
@@ -58,9 +111,10 @@ fn compressForward(comptime T: type, src: []const T, window: bitmaps.Window, dst
     }
 
     if (!@inComptime() and comptime x86.supported(T)) {
-        const D = blocks.Block(T, .{ .fixed = 32 / @sizeOf(T) });
-        const Bits = @Int(.unsigned, D.N);
         const end = (start + src.len) / 8;
+        if (comptime @sizeOf(T) == 4) {
+            compressDwordsBulk(T, src, bitmap, start, end, dst, &input, &output, in_place);
+        }
         while (src.len - input >= 32 and dst.len - output >= 32) {
             const index = (start + input) / 8;
             const bits = std.mem.readInt(u32, bitmap[index..][0..4], .little);
@@ -73,15 +127,7 @@ fn compressForward(comptime T: type, src: []const T, window: bitmaps.Window, dst
                 }
                 input += len;
             } else {
-                // The entire group fits inside the final written prefix.
-                // output <= input at each block, so loading before storing
-                // also keeps all unread input intact for in-place calls.
-                inline for (0..32 / D.N) |i| {
-                    const mask: Bits = @truncate(bits >> (i * D.N));
-                    const values = D.load(src[input + i * D.N ..][0..D.N]);
-                    D.store(dst[output..][0..D.N], x86.pack(T, values, mask));
-                    output += @popCount(mask);
-                }
+                packGroup(T, src, dst, input, &output, bits);
                 input += 32;
             }
         }

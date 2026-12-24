@@ -73,7 +73,7 @@ fn matchesPopulation(bitmap: []const u8, start: u3, end: u3, expected: usize, le
 }
 
 /// Find the start of a uniform byte run ending at end, within [lower, end).
-fn uniformStart(bitmap: []const u8, lower: usize, end: usize, byte: u8) usize {
+pub fn uniformStart(bitmap: []const u8, lower: usize, end: usize, byte: u8) usize {
     const word = @as(u64, byte) * 0x0101_0101_0101_0101;
     var first = end;
     while (first - lower >= 8 and std.mem.readInt(u64, bitmap[first - 8 ..][0..8], .little) == word)
@@ -82,13 +82,13 @@ fn uniformStart(bitmap: []const u8, lower: usize, end: usize, byte: u8) usize {
     return first;
 }
 
-inline fn takeLane(comptime T: type, src: []const T, input: *usize, bitmap: []const u8, bit: usize, fill: T) T {
+pub inline fn takeLane(comptime T: type, src: []const T, input: *usize, bitmap: []const u8, bit: usize, fill: T) T {
     if (bitmap[bit / 8] & (@as(u8, 1) << @as(u3, @truncate(bit))) == 0) return fill;
     input.* -= 1;
     return src[input.*];
 }
 
-inline fn writeUniform(comptime T: type, src: []const T, dst: []T, input: *usize, output: *usize, len: usize, is_null: bool, fill: T) void {
+pub inline fn writeUniform(comptime T: type, src: []const T, dst: []T, input: *usize, output: *usize, len: usize, is_null: bool, fill: T) void {
     output.* -= len;
     if (is_null) {
         @memset(dst[output.*..][0..len], fill);
@@ -100,40 +100,45 @@ inline fn writeUniform(comptime T: type, src: []const T, dst: []T, input: *usize
 
 fn expandBackward(comptime T: type, src: []const T, bitmap: []const u8, start: usize, dst: []T, fill: T, in_place: bool) void {
     const qwords = comptime @sizeOf(T) == 8 and x86.supported(T, 4);
+    const dwords = comptime @sizeOf(T) == 4 and x86.supported(T, 8);
     const D = blocks.Block(T, .{ .fixed = if (qwords) 4 else 8 });
     const Bits = @Int(.unsigned, D.N);
     var input = src.len;
     var output = dst.len;
-    while (output != 0 and (start + output) % 8 != 0) {
-        output -= 1;
-        dst[output] = takeLane(T, src, &input, bitmap, start + output, fill);
-    }
 
-    if (!@inComptime() and comptime (qwords or (@sizeOf(T) == 4 and x86.supported(T, 8)))) {
-        while (output >= 32 and input >= 32 and input != output) {
-            const end = (start + output) / 8;
-            const bits = std.mem.readInt(u32, bitmap[end - 4 ..][0..4], .little);
-            if (bits == 0 or bits == 0xffffffff) {
-                const lower = end - output / 8;
-                const is_null = bits == 0;
-                const pattern: u64 = if (is_null) 0 else std.math.maxInt(u64);
-                // Handle a short uniform group with a fixed-size operation.
-                // A longer run amortizes the scan and variable-size copy.
-                if (end - lower >= 12 and std.mem.readInt(u64, bitmap[end - 12 ..][0..8], .little) == pattern) {
-                    const first = uniformStart(bitmap, lower, end - 12, @truncate(bits));
-                    writeUniform(T, src, dst, &input, &output, (end - first) * 8, is_null, fill);
+    if (!@inComptime() and comptime dwords) {
+        @import("bitmap_expand_dwords.zig").expandBulk(T, src, bitmap, start, dst, &input, &output, fill);
+    } else {
+        while (output != 0 and (start + output) % 8 != 0) {
+            output -= 1;
+            dst[output] = takeLane(T, src, &input, bitmap, start + output, fill);
+        }
+        if (!@inComptime() and comptime qwords) {
+            while (output >= 32 and input >= 32 and input != output) {
+                const end = (start + output) / 8;
+                const bits = std.mem.readInt(u32, bitmap[end - 4 ..][0..4], .little);
+                if (bits == 0 or bits == 0xffffffff) {
+                    const lower = end - output / 8;
+                    const is_null = bits == 0;
+                    const pattern: u64 = if (is_null) 0 else std.math.maxInt(u64);
+                    // Handle a short uniform group with a fixed-size operation.
+                    // A longer run amortizes the scan and variable-size copy.
+                    if (end - lower >= 12 and std.mem.readInt(u64, bitmap[end - 12 ..][0..8], .little) == pattern) {
+                        const first = uniformStart(bitmap, lower, end - 12, @truncate(bits));
+                        writeUniform(T, src, dst, &input, &output, (end - first) * 8, is_null, fill);
+                    } else {
+                        writeUniform(T, src, dst, &input, &output, 32, is_null, fill);
+                    }
                 } else {
-                    writeUniform(T, src, dst, &input, &output, 32, is_null, fill);
-                }
-            } else {
-                // A group begins with at least 32 packed values. Each
-                // window ends at the old cursor and stays inside the source.
-                inline for (0..32 / D.N) |i| {
-                    output -= D.N;
-                    const mask: Bits = @truncate(bits >> (32 - (i + 1) * D.N));
-                    const values = D.load(src[input - D.N ..][0..D.N]);
-                    input -= @popCount(mask);
-                    D.store(dst[output..], x86.expandSuffix(T, D.N, values, mask, fill));
+                    // A group begins with at least 32 packed values. Each
+                    // window ends at the old cursor and stays inside the source.
+                    inline for (0..32 / D.N) |i| {
+                        output -= D.N;
+                        const mask: Bits = @truncate(bits >> (32 - (i + 1) * D.N));
+                        const values = D.load(src[input - D.N ..][0..D.N]);
+                        input -= @popCount(mask);
+                        D.store(dst[output..], x86.expandSuffix(T, D.N, values, mask, fill));
+                    }
                 }
             }
         }

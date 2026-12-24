@@ -145,3 +145,47 @@ test "expandBitmapInto population mismatches preserve output across word boundar
         }
     }
 }
+
+test "32-bit bulk bitmap expand matches scalar reference across all 8 dword alignments and prefetch boundaries" {
+    const alloc = std.testing.allocator;
+    const lengths = [_]usize{ 33, 159, 160, 161, 193, 257, 523 };
+    for (lengths) |len| {
+        const dense = try alloc.alloc(u32, len);
+        defer alloc.free(dense);
+        const expected = try alloc.alloc(u32, len);
+        defer alloc.free(expected);
+        const out_buf = try alloc.alloc(u32, len + 16);
+        defer alloc.free(out_buf);
+        const bitmap = try alloc.alloc(u8, (len + 23) / 8);
+        defer alloc.free(bitmap);
+        const fill: u32 = 0xdeadbeef;
+        const sentinel: u32 = 0x13579bdf;
+        for ([_]usize{ 0, 1, 5, 7, 13 }) |bit_offset| {
+            for (0..8) |dst_shift| {
+                for (bitmap, 0..) |*b, i| b.* = @truncate((i *% 53 +% bit_offset *% 11 +% dst_shift *% 3) ^ 0x5a);
+                var count: usize = 0;
+                for (0..len) |i| {
+                    const bit = bit_offset + i;
+                    if ((bitmap[bit / 8] & (@as(u8, 1) << @intCast(bit % 8))) != 0) {
+                        const v: u32 = @truncate(i *% 1140071481 +% 9);
+                        dense[count] = v;
+                        expected[i] = v;
+                        count += 1;
+                    } else {
+                        expected[i] = fill;
+                    }
+                }
+                @memset(out_buf, sentinel);
+                const dst = out_buf[dst_shift + 1 ..][0..len];
+                try z.expandBitmapInto(u32, dense[0..count], bitmap, bit_offset, dst, fill);
+                try std.testing.expectEqualSlices(u32, expected, dst);
+                try std.testing.expectEqual(sentinel, out_buf[dst_shift]);
+                try std.testing.expectEqual(sentinel, out_buf[dst_shift + 1 + len]);
+                @memset(dst, 0);
+                @memcpy(dst[0..count], dense[0..count]);
+                try z.expandBitmapInto(u32, dst[0..count], bitmap, bit_offset, dst, fill);
+                try std.testing.expectEqualSlices(u32, expected, dst);
+            }
+        }
+    }
+}
