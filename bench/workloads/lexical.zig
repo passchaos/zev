@@ -3,7 +3,7 @@
 const z = @import("zev");
 
 pub fn lexicalMeans(weights: []const u16, tokens: []const u32, width: usize, output: []f32) usize {
-    return compute(.native, weights, tokens, width, output);
+    return @import("lexical_ordered.zig").compute(weights, tokens, width, output);
 }
 
 pub fn fixed8(weights: []const u16, tokens: []const u32, width: usize, output: []f32) usize {

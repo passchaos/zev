@@ -20,6 +20,8 @@ RISC-V 的 `intrinsics.rvv.countStarts/vectorBytes` 已有实际 lane 原语和�
 
 Linux x86 探测还检查执行线程的 CPUID 许可；禁用或无法确认时不执行 CPUID/XGETBV，保守回退到编译基线。真实禁用回归、Plan 执行与最终 ISA 复核见 [CPUID 许可守卫](docs/evidence/cpuid_permission.md)。位图错误回滚的多优化等级验证及被拒绝重构见 [位图校验复审](docs/evidence/bitmap_validation_review.md)。
 
+普通 BF16 lexical 示例已采用有序列分块和精确单 token 展开，保持有限值的 f64 累加与 BF16 舍入。在 i9-13900K 的指定形状上已超过向量化后的真实 Highway/Fearless 对照；真实冻结序列仍有 Fearless 领先的条件，不能概括为整体领先。源码、228 份进程记录、全部负条件及独立 workload 最终 ISA 见 [有序 lexical 与强化对照](docs/evidence/lexical_ordered_tiles.md)。
+
 ## 获取依赖
 
 在新的消费项目中初始化构建根，再获取已验证的 Git 快照。Zig 会将 URL 与实际包哈希写入 `build.zig.zon`；版本更新时替换所选提交即可。
@@ -65,6 +67,8 @@ pub fn satAdd(a: []const u8, b: []const u8, out: []u8) usize {
 `Block.expandLoad(src, mask, fill)` 要求 `src.len >= mask.count()`，仅此前缀需要可读。它按 lane 下标递增将前缀元素填入掩码选中的位置，其余位置填入 `fill`，并保留源元素和填充值的位模式。空掩码不访问源内存。x86-64 LLVM 目标启用 AVX2 和 POPCNT 时，8、16、32 个 `u8` 或 `i8` lane 的 `expand` 和 `expandLoad` 使用字节重排。8 个 32 位 lane 和 4 个 64 位 lane 使用全宽重排。通用实现覆盖其余配置和编译期调用。 [读取契约与保护页](docs/evidence/expand_load.md) · [字节对照](docs/evidence/expand_load_avx2.md) · [32 位列恢复](docs/evidence/expand_load_dword_avx2.md) · [32 位寄存器展开](docs/evidence/expand_register_dword_avx2.md) · [64 位展开](docs/evidence/expand_qword_avx2.md)
 
 `Block.compress(mask, value)` 把选中的 lane 按原顺序移到低位，其余 lane 填正零。`Block.compressStore(dst, mask, value)` 仅写入选中元素，返回写入数。启用 AVX2 和 POPCNT 的 x86-64 LLVM 目标为 8 个 `u32/i32/f32` lane 使用全宽重排和精确掩码写入。 [32 位压缩对照与保护页](docs/evidence/compress_dword_avx2.md)
+
+四个 `u64/i64/f64` lane 还可显式使用 `compressAvx2` / `compressStoreAvx2` 的实验后端：精确普通写入，不需要 padding，空/单命中/全命中 store 绕过重排。它在完整筛选中快于旧 Zev，但仍有 Highway 更快的条件，因此不替换默认后端。要求 LLVM AVX2 + POPCNT；参见 [qword 新候选及全部负证据](docs/evidence/qword_compact_optin.md)。
 
 `Block.insertAndShiftRight(value, position, inserted)` 在给定 lane 插入一个元素，将后缀向高下标移动一格，并丢弃原末项。例如在 `{ 10, 20, 30, 40 }` 的位置 1 插入 99，得到 `{ 10, 99, 20, 30 }`。位置可以在运行时给出，取值满足 `0 <= position < Block.N`。[位模式与完整编码对照](docs/evidence/position_insert.md)
 
