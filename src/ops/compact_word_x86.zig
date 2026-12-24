@@ -24,7 +24,7 @@ pub inline fn scalarBits(comptime U: type, bits: U) U {
 // Direct 16-byte VPSHUFB controls for 8-lane 16-bit compaction.
 // Active lanes pack to low words in order; unused bytes carry 0x80 so VPSHUFB
 // zeros the suffix in a single instruction.
-const compress8_controls: [256]Bytes16 align(64) = blk: {
+pub const compress8_controls: [256]Bytes16 align(64) = blk: {
     @setEvalBranchQuota(20_000);
     var table: [256]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {

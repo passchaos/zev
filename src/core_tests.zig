@@ -449,6 +449,10 @@ test "byte filterInto covers 32, 64, and 128 byte block boundaries and partial m
     }
 }
 
+test {
+    _ = @import("filter_wide_tests.zig");
+}
+
 test "native vectors operate for every supported element type" {
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
         const D = z.Block(T, .native);
