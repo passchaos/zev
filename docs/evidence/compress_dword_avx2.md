@@ -20,3 +20,11 @@ Zig 0.16.0、Clang 21 的 x86-64-v3 同 ELF 对照固定在 i9-13900K 的 CPU 6�
 ## 边界和回归
 
 ReleaseSafe 核心与内存门禁通过 77 项。三种类型的全部 256 个掩码覆盖精确容量、额外容量、空掩码与保护页，逐位确认负零和 NaN 载荷。x86-64-v3 的 Debug 和 ReleaseFast 定向测试在真机及 QEMU 8.2.2 通过。x86-64 baseline 的标量回退也在 QEMU 通过。整段压缩探针与 `348c35c` 的 `.text` 和 `.rodata` 逐字节相同。 [保护页测试](../../tests/guard_pages.zig) · [机器码回执](compress_dword_avx2/blocks.tar.gz)
+
+## 后续静态复审：历史 Highway 位图包装器的契约缺口
+
+2026-12-24 重新取得真实固定源码 `cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66`，发现 [Highway 同版本文档](https://github.com/google/highway/blob/cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66/g3doc/quick_reference.md#L1434-L1438) 要求 `LoadMaskBits` 的参数至少有 **8 个可读字节**，即便只初始化一个字节。历史 `blocks.tar.gz/highway.cc:18,40` 分别传 `mask+i` 和单字节局部 `&bits`；驱动的末块及单块验证没有提供此保证。
+
+固定 AVX2 的 4×u64 / 8×u32 实现实际只 `CopyBytes<1>`，能解释历史运行为何通过，但**不能把实现恰好少读当作满足其公开前置条件**。本页历史位图成绩、真实位图成绩及 Highway exact 保护页调用因此保留为该冻结实现的观察，不能作为严格遵循双方公开契约的完整领先/准入证明；使用 `Lt` 直接构造掩码的向量谓词分支不涉及这项缺口。Zev 自身的保护页测试也不因此失效。
+
+原源码、ELF、CSV 和归档均不改写。后续对照须在新的 Highway 包装器中把每个掩码存入可读的 `uint64_t` 再传地址，并重新验证、测量；不能将旧结果冒充修正后的成绩。新取源码归档来自 [精确 codeload URL](https://codeload.github.com/google/highway/tar.gz/cf2ce3b10d4e70e0f640b8c1191631f33e2d8d66)，HTTP 200、3,833,578 bytes、SHA-256 `e12203b72e0e561bc28cc0a91a57323a94dad3a3b245d4898b9837a5a3437950`，312 个源码文件与解包逐项一致；本次只下载及静态复审，**没有新编译或性能结果**。它是无 `.git` 的上游快照，不伪造旧构建脚本要求的 Git checkout。
