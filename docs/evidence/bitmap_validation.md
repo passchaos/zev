@@ -77,3 +77,36 @@ ReleaseFast: Build Summary: 6/6 steps succeeded; 16/16 tests passed
 `mutation_check.py --candidate /path/to/bitmap_window.zig --avx2` 可在临时副本替换候选源码；不会改动仓库。除原有四项外，还破坏第四向量合并、首个非零批的保留和标量尾部计数，要求三个错误均触发实际测试断言。当前零前缀候选共 **7/7** 变异被拒绝。此命令要求 AVX2 宿主，候选必须显式来自对应归档；没有 `--candidate` 时仍使用工作树文件。
 
 正确性通过不代表值得采用。本候选的性能初筛和完整正负结果见 [位图零前缀拒绝记录](bitmap_zero_prefix.md)：生产库保持原实现，候选源码随证据归档独立保存。
+
+## 长位图的公共 API 多页保护
+
+新增 [独立 fixture](../../tests/bitmap/large_guard.zig) 和 [页映射 helper](../../tests/bitmap/guard_buffer.zig)，由原 `tests/guard_pages.zig` 导入，继续使用 `test-bitmap-memory` 门禁，不扩大已有单文件。此改进不依赖 CSA 候选准入，也不修改生产算法。
+
+矩阵为 `u32/u64` × interior `{511,512,513,16383,16384,16385}` bytes × 全部 8 个 bit offset × tail `{0,1,7}` × 全零/全一/固定随机/稀疏跨批次 × 页首/页尾，共 **2,304 个场景、8,064 次公开 API 调用/配置**，测试对总数有断言。固定 exact bitmap extent 后推导逻辑长度，不把 bitmap 字节数当源元素数；最大源长为 **131,096 项**。tail 只取三种，页边缘也没有遍历三缓冲区的全部交叉组合，不宣称穷尽所有排列。
+
+源、位图和目标各有独立映射，两侧页不可访问，中间根据实际元素数开放多页。所有源元素均初始化，独立逐位 oracle 校验稳定输出及高位位模式。每个场景校验：
+
+- 独立精确容量和原地精确容量的成功输出；原地写入前缀之外与原源逐项相同。
+- count 非零时，两种布局的 `count-1` 容量均原子失败，整个实际存储区不变。
+- 位图及独立源不变，所有未覆盖的可写区域保留 sentinel；ignored 首尾位强制为一。
+- 全零的独立目标是指向不可访问页的零长 slice，不能被读写。
+
+在 `/tmp/opencode/zev-bitmap-large-validation-20261224-01/snapshot` 从 **`54b598d001bc4fc1101e8824fa7d0df79c838bd7`** 冻结生产源码，只添加上述两个文件和导入，未带入工作树的位图/归约候选。初始裁剪快照遗漏 `bench/workloads`，构建在 identity 收集阶段报 `FileNotFound`；补入同一 HEAD 的未修改构建依赖后验证，未修改测试或生产算法来通过门禁。
+
+```text
+ReleaseSafe / strict-v3: Build Summary: 3/3 steps succeeded; 4/4 tests passed
+ReleaseFast / strict-v3: Build Summary: 3/3 steps succeeded; 4/4 tests passed
+ReleaseSafe / baseline: Build Summary: 3/3 steps succeeded; 4/4 tests passed
+```
+
+四项包含原两项保护页测试、新 fixture 和其导入声明。新 fixture 每配置实际执行以上 2,304 场景；本批没有声称在 AArch64/macOS 执行这些新测试。
+
+[变异工具](bitmap_validation/large_mutation_check.py) 在临时副本中分别让 ≥16KiB 位图多计一位、让容量错误返回前修改目标。原 fixture 通过，**2/2 变异被实际 runtime assertion 拒绝**；编译失败不计作有效拒绝。正式工具在同一冻结基线快照再次执行得到相同结果，原仓库未变。
+
+```sh
+zig build test-bitmap-memory -Doptimize=ReleaseSafe -Dcpu=x86_64_v3-fma-bmi-bmi2 -j1 --summary all
+zig build test-bitmap-memory -Doptimize=ReleaseFast -Dcpu=x86_64_v3-fma-bmi-bmi2 -j1 --summary all
+zig build test-bitmap-memory -Doptimize=ReleaseSafe -Dcpu=baseline -j1 --summary all
+# Linux x86-64 AVX2 宿主；只改临时副本。
+python3 -B docs/evidence/bitmap_validation/large_mutation_check.py --repo . --temp-dir /tmp/opencode
+```
