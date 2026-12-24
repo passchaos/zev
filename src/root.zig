@@ -23,6 +23,8 @@ test {
     _ = @import("reduce_tests.zig");
     _ = @import("ops_tests.zig");
     _ = @import("ops/extended_tests.zig");
+    _ = @import("ops/compact_byte_tests.zig");
+    _ = @import("ops/find_tests.zig");
     _ = @import("interleaved_tests.zig");
     _ = @import("bitmap_compress_tests.zig");
     _ = @import("bitmap_expand_tests.zig");

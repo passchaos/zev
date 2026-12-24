@@ -8,6 +8,7 @@ test {
     _ = @import("bitmap/readonly_suffix.zig");
     _ = @import("compact/readonly_suffix.zig");
     _ = @import("compact/word_guard.zig");
+    _ = @import("find_guard_pages.zig");
 }
 
 fn starts(comptime D: type, x: D.V) D.Mask {

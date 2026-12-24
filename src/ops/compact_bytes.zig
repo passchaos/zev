@@ -2,7 +2,7 @@ const std = @import("std");
 
 // Each entry packs the selected lanes of an eight-byte group in order.
 // A 255 index zeros an unused byte in both TBL and PSHUFB.
-pub const permutations: [256]u64 = blk: {
+pub const permutations: [256]u64 align(64) = blk: {
     @setEvalBranchQuota(8_000);
     var table: [256]u64 = undefined;
     for (&table, 0..) |*entry, bits| {
