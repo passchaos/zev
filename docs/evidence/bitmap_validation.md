@@ -71,3 +71,9 @@ ReleaseFast: Build Summary: 6/6 steps succeeded; 16/16 tests passed
 ```
 
 两次均运行 `test-bitmap test-bitmap-memory -j1 --summary all`，核心 14 项、保护页 2 项。测试定义数没有增加；新增的是既有保护页和编译期测试内的边界场景。本批不改变生产算法，也不宣称性能提升。
+
+## 独立候选的变异验证
+
+`mutation_check.py --candidate /path/to/bitmap_window.zig --avx2` 可在临时副本替换候选源码；不会改动仓库。除原有四项外，还破坏第四向量合并、首个非零批的保留和标量尾部计数，要求三个错误均触发实际测试断言。当前零前缀候选共 **7/7** 变异被拒绝。此命令要求 AVX2 宿主，候选必须显式来自对应归档；没有 `--candidate` 时仍使用工作树文件。
+
+正确性通过不代表值得采用。本候选的性能初筛和完整正负结果见 [位图零前缀拒绝记录](bitmap_zero_prefix.md)：生产库保持原实现，候选源码随证据归档独立保存。
