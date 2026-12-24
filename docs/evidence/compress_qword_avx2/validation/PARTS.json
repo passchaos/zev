@@ -1,0 +1,49 @@
+{
+  "archive": {
+    "archive": "zev-qword-validation-20261224-01.tar.gz",
+    "archive_sha256": "77b798a07e9de69e56b65a1061249c22253fd666ed2319052abd217d38afe456",
+    "archive_bytes": 164148488,
+    "archive_members_including_directories": 2698,
+    "archive_regular_files": 2245,
+    "archive_symlinks": 2,
+    "uncompressed_regular_file_bytes": 840159459,
+    "manifest": "zev-qword-validation/MANIFEST.json",
+    "manifest_sha256": "12e2016c91d86db7796c3a1d40d09f1ab73b8427d2753ad41695777b7f80bbfa",
+    "manifest_summary_excludes_manifest_itself": {
+      "files": 2244,
+      "symlinks": 2,
+      "bytes": 839644596
+    },
+    "closure": "Archive SHA covers MANIFEST.json itself; manifest covers every other regular file and symlink target. Original PACKAGE/EVIDENCE and 090 raw receipt are included.",
+    "format": "tar + gzip, normalized archive metadata uid/gid/mtime, gzip mtime=0; source/log/object file bytes unchanged",
+    "no_timing_or_experiment_execution": true
+  },
+  "parts_in_order": [
+    {
+      "file": "validation.tar.gz.part-00",
+      "bytes": 50331648,
+      "sha256": "7c71ef48cebf6c80adef4396e0edf3fb26d44f271dfe77cfc7818f19ecc248de"
+    },
+    {
+      "file": "validation.tar.gz.part-01",
+      "bytes": 50331648,
+      "sha256": "5e052ae09ac62ed1daba1eaf0e768e7b757a345195ec24d5776f8ddba1146712"
+    },
+    {
+      "file": "validation.tar.gz.part-02",
+      "bytes": 50331648,
+      "sha256": "33175c1c5dac9a0582690e09c70e955139e536730d4828974cb1dcced4f1a242"
+    },
+    {
+      "file": "validation.tar.gz.part-03",
+      "bytes": 13153544,
+      "sha256": "d845a54d4bb85a6534bb793ea455002fb53480db962ac8832c9ca64938655a76"
+    }
+  ],
+  "receipts": {
+    "file": "delivery-receipts.tar.gz",
+    "bytes": 42257,
+    "sha256": "935be7246f1cbf55ee593adb1121e875c31d1533cb87bf88ec253070cd668771"
+  },
+  "note": "Exact byte split, no discarded archive members; receipts include all outer finalization logs and both packaging failures."
+}
