@@ -1,6 +1,10 @@
 const std = @import("std");
 const masks = @import("mask.zig");
 
+test {
+    _ = @import("ops/compact_qword_tests.zig");
+}
+
 /// Every explicit width is an element count.
 pub const Width = union(enum) { native, cap: usize, fixed: usize };
 
@@ -264,6 +268,26 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
                 }
             }
             return written;
+        }
+
+        /// Opt in to the experimental exact AVX2 qword backend. No padding is
+        /// required. This is not an unconditional performance improvement.
+        pub inline fn compressStoreAvx2(dst: []T, mask: Mask, value: V) usize {
+            const qword = @import("ops/compact_qword_x86.zig");
+            if (comptime !qword.supported(T, N))
+                @compileError("compressStoreAvx2 requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
+            if (@inComptime()) return compressStore(dst, mask, value);
+            return qword.store(T, dst, value, @truncate(mask.toBits()));
+        }
+
+        /// Opt in to register-only AVX2 qword compaction with a positive-zero
+        /// suffix. The portable/default compress implementation is unchanged.
+        pub inline fn compressAvx2(mask: Mask, value: V) V {
+            const qword = @import("ops/compact_qword_x86.zig");
+            if (comptime !qword.supported(T, N))
+                @compileError("compressAvx2 requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
+            if (@inComptime()) return compress(mask, value);
+            return qword.compress(T, value, @truncate(mask.toBits()));
         }
 
         /// Opt in to exact NEON byte compaction. The destination must have
