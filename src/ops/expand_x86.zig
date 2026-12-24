@@ -2,7 +2,9 @@ const std = @import("std");
 const compact = @import("compact_x86.zig");
 const tables = @import("compact_bytes.zig");
 const qword = @import("expand_qword_x86.zig");
-const permuteDwords = @import("../intrinsics/x86_avx2.zig").permuteDwords;
+const avx2 = @import("../intrinsics/x86_avx2.zig");
+const permuteDwords = avx2.permuteDwords;
+const maskloadDwords = avx2.maskloadDwords;
 const Dwords = @Vector(8, i32);
 
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
@@ -94,48 +96,70 @@ inline fn shuffleFill(comptime lanes: usize, data: @Vector(lanes, u8), control: 
     return compact.shuffleBytes(lanes, data ^ splat, control) ^ splat;
 }
 
-// Lane three of the head holds the fill. For four or more values, rank
-// three and later come from the window ending at the prefix boundary.
-const dword_ranks: [256]@Vector(8, i8) = blk: {
+// Single 2 KiB control table for 8-lane 32-bit exact prefix expandLoad.
+// After VPMOVSXBD, bit 31 is the VPMASKMOVD load mask (set for lanes 0..count-1)
+// and bits 2:0 are the VPERMD indices (source rank for active lanes, lane 7 for fill).
+const dword_maskload_controls: [256]@Vector(8, i8) = blk: {
     @setEvalBranchQuota(20_000);
     var controls: [256]@Vector(8, i8) = undefined;
-    for (ranks, &controls, 0..) |local, *control, bits| {
-        const count: i8 = @popCount(bits);
-        control.* = @bitCast(local);
-        for (0..8) |i| {
-            if (control[i] < 0) {
-                control[i] = 3;
-            } else if (control[i] >= 3) {
-                control[i] += 8 - count;
-            }
+    for (&controls, 0..) |*row, bits| {
+        const count: usize = @popCount(bits);
+        var rank: u8 = 0;
+        for (0..8) |lane| {
+            const selected = (bits & (@as(usize, 1) << @intCast(lane))) != 0;
+            const idx: u8 = if (selected) rank else 7;
+            const load_bit: u8 = if (lane < count) 0x80 else 0x00;
+            row[lane] = @bitCast(idx | load_bit);
+            rank += @intFromBool(selected);
         }
     }
     break :blk controls;
 };
 
-inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vector(8, T) {
-    if (bits == 0) return @splat(fill);
-    if (bits == 255) return src[0..8].*;
+const fill_lane7_mask: @Vector(8, bool) = .{ false, false, false, false, false, false, false, true };
+
+fn loadDwordsPageEdge(src: [*]const i32, bits: u8, fill: i32) Dwords {
+    @branchHint(.cold);
+    var dense: [8]i32 = @splat(fill);
     const count: usize = @popCount(bits);
-    const prefix = src[0..count];
-    const Half = @Vector(4, i32);
-    const data: Dwords = if (count < 4) blk: {
-        // The first count lanes are in order for lengths 1, 2 and 3.
-        const head: [8]T = .{ prefix[0], prefix[count / 2], prefix[count - 1], fill, 0, 0, 0, 0 };
-        break :blk @bitCast(head);
-    } else blk: {
-        var first: Half = @bitCast(prefix[0..4].*);
-        first[3] = @bitCast(fill);
-        const last: Half = @bitCast(prefix[count - 4 ..][0..4].*);
-        // Keep the exact 16-byte read separate from the half insertion.
-        const tail = asm (""
-            : [loaded] "=x" (-> Half),
-            : [value] "0" (last),
-        );
-        break :blk std.simd.join(first, tail);
+    inline for (0..7) |i| {
+        if (i < count) dense[i] = src[i];
+    }
+    const control: Dwords = dword_maskload_controls[bits];
+    return permuteDwords(@bitCast(dense), control);
+}
+
+inline fn loadDwordsMixed(comptime T: type, src: []const T, bits: u8, fill: T) @Vector(8, T) {
+    if (std.debug.runtime_safety) _ = src[0..@popCount(bits)];
+    // Keep the 32-byte VPMASKMOVD window within the current 4 KiB page.
+    // This avoids QEMU 8.2.2 page-edge faults and hardware fault-suppression assists.
+    if ((@intFromPtr(src.ptr) & 4095) > 4096 - 32) {
+        @branchHint(.cold);
+        return @bitCast(@call(.never_inline, loadDwordsPageEdge, .{ @as([*]const i32, @ptrCast(src.ptr)), bits, @as(i32, @bitCast(fill)) }));
+    }
+    const signed_control: Dwords = dword_maskload_controls[bits];
+    // Use one signed byte-to-dword extension for both VPMASKMOVD and VPERMD.
+    const control = asm (""
+        : [control] "=x" (-> Dwords),
+        : [value] "0" (signed_control),
+    );
+    const loaded = maskloadDwords(@ptrCast(src.ptr), control);
+    const with_fill = @select(i32, fill_lane7_mask, @as(Dwords, @splat(@bitCast(fill))), loaded);
+    return @bitCast(permuteDwords(with_fill, control));
+}
+
+inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vector(8, T) {
+    return switch (bits) {
+        0 => blk: {
+            @branchHint(.unlikely);
+            break :blk @splat(fill);
+        },
+        255 => blk: {
+            @branchHint(.unlikely);
+            break :blk src[0..8].*;
+        },
+        else => loadDwordsMixed(T, src, bits, fill),
     };
-    const control: Dwords = dword_ranks[bits];
-    return @bitCast(permuteDwords(data, control));
 }
 
 pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits: u32, fill: T) @Vector(lanes, T) {
