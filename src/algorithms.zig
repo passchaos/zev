@@ -45,6 +45,8 @@ pub fn countIf(comptime T: type, src: []const T, comptime predicate: anytype) us
 
 pub fn findFirst(comptime T: type, src: []const T, comptime predicate: anytype) ?usize {
     const D = blocks.Block(T, .native);
+    const x86 = @import("ops/find_x86.zig");
+    if (!@inComptime() and comptime x86.supported(T, D.N)) return x86.findFirst(T, src, predicate);
     const S = blocks.Block(T, .{ .fixed = 1 });
     var chunks = D.chunks(src.len);
     while (chunks.full()) |chunk| {

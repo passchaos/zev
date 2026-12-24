@@ -135,6 +135,74 @@ pub inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u3
     })(mask);
 }
 
+// High-half (lanes 8..15) permutation table for register compaction.
+// Bit 3 selects the upper eight bytes of a 128-bit lane while keeping 0xff negative.
+const permutations_hi: [256]u64 align(64) = blk: {
+    var table = compact_bytes.permutations;
+    for (&table) |*entry| entry.* |= 0x0808_0808_0808_0808;
+    break :blk table;
+};
+
+// Merge two already-compacted, zero-padded 8-byte halves inside a 128-bit lane.
+// Indexed by the low-half population count (0..8); trailing lanes get 0xff -> hardware zero.
+const merge_16: [9]@Vector(16, u8) align(64) = blk: {
+    var table: [9]@Vector(16, u8) = undefined;
+    for (&table, 0..) |*row, low_count| {
+        var lanes: [16]u8 = @splat(255);
+        for (0..low_count) |i| lanes[i] = @intCast(i);
+        for (0..8) |j| {
+            if (low_count + j < 16) lanes[low_count + j] = @intCast(8 + j);
+        }
+        row.* = lanes;
+    }
+    break :blk table;
+};
+
+// Sliding 32-byte window for cross-lane shift of a compacted upper 16-byte half.
+// Reading shift_h1_window[16 - n_lo ..][0..32] shifts H1 left by n_lo in the low
+// 128-bit lane and right by 16 - n_lo in the high 128-bit lane, zeroing unused bytes.
+const shift_h1_window: [48]u8 align(64) = blk: {
+    var window: [48]u8 = @splat(255);
+    for (0..16) |i| window[16 + i] = @intCast(i);
+    break :blk window;
+};
+
+inline fn compressHalf16(value: @Vector(16, u8), low_bits: u8, high_bits: u8) @Vector(16, u8) {
+    const control: @Vector(16, u8) = @bitCast(@Vector(2, u64){
+        compact_bytes.permutations[low_bits],
+        permutations_hi[high_bits],
+    });
+    const grouped = avx2.shuffleBytes128(value, control);
+    return avx2.shuffleBytes128(grouped, merge_16[@popCount(low_bits)]);
+}
+
+/// Branchless, stack-free register byte compaction with zero-filled high lanes.
+pub inline fn compress(comptime T: type, comptime lanes: usize, values: @Vector(lanes, T), bits: u32) @Vector(lanes, T) {
+    if (comptime !supported(T, lanes))
+        @compileError("x86 register byte compaction requires 8, 16, or 32 byte lanes and an x86_64 LLVM target with AVX2 and POPCNT");
+    if (lanes == 8) {
+        const control: @Vector(8, u8) = @bitCast(compact_bytes.permutations[@as(u8, @truncate(bits))]);
+        return @bitCast(shuffleBytes(8, @bitCast(values), control));
+    }
+    if (lanes == 16) {
+        const low_bits: u8 = @truncate(bits);
+        const high_bits: u8 = @truncate(bits >> 8);
+        return @bitCast(compressHalf16(@bitCast(values), low_bits, high_bits));
+    }
+    const bytes: @Vector(32, u8) = @bitCast(values);
+    const b0: u8 = @truncate(bits);
+    const b1: u8 = @truncate(bits >> 8);
+    const b2: u8 = @truncate(bits >> 16);
+    const b3: u8 = @truncate(bits >> 24);
+    const h0 = compressHalf16(std.simd.extract(bytes, 0, 16), b0, b1);
+    const h1 = compressHalf16(std.simd.extract(bytes, 16, 16), b2, b3);
+    const low_count: usize = @popCount(@as(u16, @truncate(bits)));
+    const shift: @Vector(32, u8) = shift_h1_window[16 - low_count ..][0..32].*;
+    const low_padded = std.simd.join(h0, @as(@Vector(16, u8), @splat(0)));
+    const high_shifted = avx2.shuffleBytes(std.simd.join(h1, h1), shift);
+    return @bitCast(low_padded | high_shifted);
+}
+
 pub inline fn shuffleBytes(comptime lanes: usize, values: @Vector(lanes, u8), indices: @Vector(lanes, u8)) @Vector(lanes, u8) {
     if (lanes == 32) return avx2.shuffleBytes(values, indices);
     if (lanes == 16) return avx2.shuffleBytes128(values, indices);
