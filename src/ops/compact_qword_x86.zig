@@ -40,10 +40,41 @@ inline fn compressImpl(comptime T: type, value: @Vector(4, T), bits: anytype) @V
     return @bitCast(permuteDwords(@bitCast(value), control) & (control >> @as(Dwords, @splat(31))));
 }
 
-// A candidate, deliberately not the default public backend. Empty, singleton,
-// and full masks avoid the LUT, permutation and masked-store completion path.
-// All writes have element alignment; neither padding nor a readable suffix is
-// required. In particular, an empty mask never dereferences dst.ptr.
+// Store-only permutation controls: for count == 3, lanes 2..3 hold the final
+// two selected elements [b, c] so the overlapping 16-byte tail write at dst+1
+// completes the exact 3-element prefix with a single vextracti128 store.
+const store_controls: [16]Dwords align(32) = blk: {
+    var table: [16]Dwords = @splat(@splat(0));
+    for (&table, 0..) |*row, bits| {
+        var lanes_sel: [4]u32 = .{ 0, 0, 0, 0 };
+        var count: usize = 0;
+        for (0..4) |lane| {
+            if (bits & (@as(usize, 1) << @intCast(lane)) != 0) {
+                lanes_sel[count] = @intCast(lane);
+                count += 1;
+            }
+        }
+        const slots: [4]u32 = switch (count) {
+            0 => .{ 0, 0, 0, 0 },
+            1 => .{ lanes_sel[0], lanes_sel[0], lanes_sel[0], lanes_sel[0] },
+            2 => .{ lanes_sel[0], lanes_sel[1], lanes_sel[0], lanes_sel[1] },
+            3 => .{ lanes_sel[0], lanes_sel[1], lanes_sel[1], lanes_sel[2] },
+            4 => .{ lanes_sel[0], lanes_sel[1], lanes_sel[2], lanes_sel[3] },
+            else => unreachable,
+        };
+        for (slots, 0..) |src, dst_lane| {
+            row[2 * dst_lane] = @intCast(2 * src);
+            row[2 * dst_lane + 1] = @intCast(2 * src + 1);
+        }
+    }
+    break :blk table;
+};
+
+// A candidate, deliberately not the default public backend. All writes have
+// element alignment and touch strictly dst[0..count]; neither padding nor a
+// readable suffix is required, and an empty mask never dereferences dst.ptr.
+// Permute-first + count-based dispatch eliminates the 16-way jump table on
+// mixed masks while avoiding vpmaskmovq's E-core and single-block penalties.
 pub inline fn store(comptime T: type, dst: []T, value: @Vector(4, T), bits: u4) usize {
     return storeImpl(T, dst, value, bits);
 }
@@ -53,21 +84,25 @@ pub inline fn storeBits(comptime T: type, dst: []T, value: @Vector(4, T), bits: 
 }
 inline fn storeImpl(comptime T: type, dst: []T, value: @Vector(4, T), bits: anytype) usize {
     if (comptime !supported(T, 4)) @compileError("qword compaction requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
+    if (bits == 0) {
+        @branchHint(.unlikely);
+        return 0;
+    }
     const count: usize = @popCount(bits);
     std.debug.assert(dst.len >= count);
-    switch (bits) {
-        0 => return 0,
-        1 => dst.ptr[0] = value[0],
-        2 => dst.ptr[0] = value[1],
-        4 => dst.ptr[0] = value[2],
-        8 => dst.ptr[0] = value[3],
-        15 => @as(*align(@alignOf(T)) @Vector(4, T), @ptrCast(dst.ptr)).* = value,
-        else => {
-            const packed_values: @Vector(4, T) = @bitCast(permuteDwords(@bitCast(value), controls[bits]));
-            const low = @shuffle(T, packed_values, undefined, @Vector(2, i32){ 0, 1 });
-            @as(*align(@alignOf(T)) @Vector(2, T), @ptrCast(dst.ptr)).* = low;
-            if (count == 3) dst.ptr[2] = packed_values[2];
-        },
+    const packed_values: @Vector(4, T) = @bitCast(permuteDwords(@bitCast(value), store_controls[bits]));
+    if (count == 1) {
+        dst.ptr[0] = packed_values[0];
+    } else if (count == 4) {
+        @branchHint(.unlikely);
+        @as(*align(@alignOf(T)) @Vector(4, T), @ptrCast(dst.ptr)).* = packed_values;
+    } else {
+        const low = @shuffle(T, packed_values, undefined, @Vector(2, i32){ 0, 1 });
+        @as(*align(@alignOf(T)) @Vector(2, T), @ptrCast(dst.ptr)).* = low;
+        if (count == 3) {
+            const high = @shuffle(T, packed_values, undefined, @Vector(2, i32){ 2, 3 });
+            @as(*align(@alignOf(T)) @Vector(2, T), @ptrCast(dst.ptr + 1)).* = high;
+        }
     }
     return count;
 }
