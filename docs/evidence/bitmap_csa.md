@@ -75,3 +75,48 @@ python3 -B bench/bitmap_population/build.py --repo . \
 ```
 
 后续将“长输入 helper”与“短路径内联结构”分离，预先固定一个更保守候选及门槛邻域矩阵；后续结果必须独立记录，不能替换本批回退。
+
+## 保守长窗口与门槛邻域：仍不准入
+
+第二份 CSA 候选预先只改两处：`population` 显式 inline、public dispatch 改为 **interior ≥16384 bytes**；helper 和 512-byte 批次逐字节不变。候选 SHA-256 为 `21b691e44e72377203e99979f9726d88767be292d52655a41b35b6277e65b901`。没有在结果出来后继续扫描门槛、改候选或重跑择优。
+
+[第二轮完整归档](bitmap_population/csa-long-screening.tar.gz)，SHA-256：`f91623c260b856136c69effbaf89cf16fbf01a60f7b4c6ee9d99f36f040a7579`。全新解包 **1246/1246 SHA 检查通过**；普通/`-O` 的 summary/report 逐字节复算一致。父侧另核对了两处源码差异、源码/对象/ELF/命令/fixture 哈希及全部负单元对应关系，未重新计时。
+
+### 固定矩阵与正确性
+
+保留原 13 个长度，预先增加 `65536,131072,131073,131074,131075,131080,131081,131082,262144,524288,2097155` bits，共 **24 长度**。只有私有工具 `bench.h/build.py/summarize.py` 的三处长度声明变化；ABI、pattern、offset、oracle、轮数及工作量不变。冻结 diff 和 `matrix.json` 随包保存，**仓库公开工具仍为原 13 长度**。
+
+实际 `interior = ceil((offset+n)/8)-2`：
+
+| offset | 前一个标量长度 | 首个 CSA 长度 | 首个 CSA 的 interior |
+|---:|---:|---:|---:|
+| 0 | 131080 bits | **131081 bits** | 16384 bytes |
+| 7 | 131073 bits | **131074 bits** | 16384 bytes |
+
+不能直接把 131072 bits 标为已进入 CSA。结果按真实 dispatch 分组，混合 offset 条件没有全部归到长路径。
+
+- **116 次 Zig test 执行通过、无 skip**；包含 benchmark 精确目标的 Safe/Fast、门槛±1、所有首尾掩码、32-byte 余数和 512 种批次尾长、跨 32/33/64 批进位及 ≥16KiB comptime 回退。公开 API 的旧保护页仍不能代替长路径综合验证；本轮直接位图保护页为多页映射。
+- 新 fixture 曾因 `u1` 推断出现 **2 次编译错误**，只修复 fixture 的 `usize` 标注，候选没有改变；失败日志与后续成功产物都保留。
+- 私有 validator 普通 Python 与 `-O` 各 **47 项通过**：保留 36 项旧校验，8 项硬编码旧矩阵计数的测试由 11 项扩展矩阵测试替代；完整输入接受，缺 case/缺 row 拒绝，没有放松校验。
+- 两 ELF check-only 各 **1440 行通过**，CLI **66 项通过**。AArch64/nonLLVM 补充产物只是 compile-only，不计为运行证据。
+
+### 实际对象与唯一一次初筛
+
+额外的 `Window.population` 调用已经消失，CSA 调用受 16KiB 分支保护；whole API 栈帧大小没有增加。但内部 population 包装额外保存 R15 并分配 24B 栈，所审计的 tiny/null whole 路径显式栈访问 **10→11**。因此不能称短路径“零额外成本”。CSA 主循环与首轮机器码相同、循环无 spill/call，对象 `.text` 增量为 **1160 B**。
+
+CPU4/P、CPU24/E × 两布局，各一次进程、12 轮，work=8388608，**零重试、无失败测量**；保留 **69,120 原始行、1,920 汇总单元**。下表仅列真正进入 CSA 的条件；仍是每条件 `median(min(old,A/A)/new)` 后等权几何均值，不是应用收益或置信区间。
+
+| 核 / API | CSA 条件几何均值 | 单元范围 | 小于 1 的单元 |
+|---|---:|---:|---:|
+| P / population | 1.9653× | 1.9334–1.9957× | 0/150 |
+| P / compress_u32 | 1.1672× | 0.9943–1.9568× | 7/150 |
+| E / population | 1.0197× | 0.9849–1.0556× | 5/150 |
+| E / compress_u32 | 1.0099× | 0.9539–1.0700× | 39/150 |
+
+P 核公开压缩的全零为 **1.9149×**，full/random 则只有 **1.0118/1.0227×**；E 核 full/zero_prefix 为 **0.9974/0.9949×**。不能把零输入收益推广到完整工作负载。
+
+短 whole API（n≤4096）仍为 P **0.9762×、129/220 单元落后**，E **1.0057×、102/220 单元落后**；最差保留单元 P **0.830687×（耗时+20.38%）**、E **0.878089×（+13.88%）**。全矩阵 **1017/1920 个负单元**均保存，没有 epsilon 过滤；近 1 变化不能全部解释为统计显著回退。归档独立复核直接从 raw 重算 paired/A/A，差值为零，全部负单元与主报告一致。
+
+**仍不准入这份候选。** P 核长 population 是可继续研究的线索，不是跨 P/E 或通用公开压缩的领先证明。没有 Highway 对照、独立进程重复性或真实负载加权验证。下一方向转向有充分容量/别名保证时省去全窗预扫描，而不是继续改变 CSA 门槛选取成绩。
+
+第二轮解包后的只读入口是 `check-only/harness/summarize.py --rounds 12 check-only/screening/raw/*.csv` 与 `check-only/harness/report.py check-only/screening/summary.csv`。早期 freeze/no-timing 字段记录的是准备阶段，不覆盖后来的明确授权及唯一测量；私有测试还断言当时 `check-only` 尚不存在，不是可直接在完整归档上重跑的通用命令。复跑边界详见包内 `ARCHIVE.md`。
