@@ -25,6 +25,13 @@ const controls: [16]Dwords align(32) = blk: {
 };
 
 pub inline fn compress(comptime T: type, value: @Vector(4, T), bits: u4) @Vector(4, T) {
+    return compressImpl(T, value, bits);
+}
+pub inline fn compressBits(comptime T: type, value: @Vector(4, T), bits: u32) @Vector(4, T) {
+    std.debug.assert(bits < 16);
+    return compressImpl(T, value, bits);
+}
+inline fn compressImpl(comptime T: type, value: @Vector(4, T), bits: anytype) @Vector(4, T) {
     if (comptime !supported(T, 4)) @compileError("qword compaction requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
     const control = asm (""
         : [result] "=x" (-> Dwords),
@@ -38,6 +45,13 @@ pub inline fn compress(comptime T: type, value: @Vector(4, T), bits: u4) @Vector
 // All writes have element alignment; neither padding nor a readable suffix is
 // required. In particular, an empty mask never dereferences dst.ptr.
 pub inline fn store(comptime T: type, dst: []T, value: @Vector(4, T), bits: u4) usize {
+    return storeImpl(T, dst, value, bits);
+}
+pub inline fn storeBits(comptime T: type, dst: []T, value: @Vector(4, T), bits: u32) usize {
+    std.debug.assert(bits < 16);
+    return storeImpl(T, dst, value, bits);
+}
+inline fn storeImpl(comptime T: type, dst: []T, value: @Vector(4, T), bits: anytype) usize {
     if (comptime !supported(T, 4)) @compileError("qword compaction requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
     const count: usize = @popCount(bits);
     std.debug.assert(dst.len >= count);

@@ -3,6 +3,7 @@ const masks = @import("mask.zig");
 
 test {
     _ = @import("ops/compact_qword_tests.zig");
+    _ = @import("mask_tests.zig");
 }
 
 /// Every explicit width is an element count.
@@ -49,6 +50,8 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         pub const N = lanes;
         pub const V = @Vector(N, T);
         pub const Mask = masks.Of(Self);
+        /// Experimental descriptor-scoped four-qword carrier; not the legacy Mask.
+        pub const MaskAvx2 = masks.QwordAvx2(Self);
         pub const Indices = @Vector(N, usize);
         const ops = @import("ops.zig").Of(Self);
         pub const popCount = ops.popCount;
@@ -288,6 +291,21 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
                 @compileError("compressAvx2 requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
             if (@inComptime()) return compress(mask, value);
             return qword.compress(T, value, @truncate(mask.toBits()));
+        }
+
+        /// Experimental constructor-aware qword mask; no existing Mask layout change.
+        pub inline fn compressMaskAvx2(mask: MaskAvx2, value: V) V {
+            const qword = @import("ops/compact_qword_x86.zig");
+            if (comptime !qword.supported(T, N)) @compileError("compressMaskAvx2 requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
+            if (@inComptime()) return compress(mask.toMask(), value);
+            return qword.compressBits(T, value, @truncate(mask.toBits()));
+        }
+        /// Exact prefix store for MaskAvx2. No padding or writable suffix required.
+        pub inline fn compressStoreMaskAvx2(dst: []T, mask: MaskAvx2, value: V) usize {
+            const qword = @import("ops/compact_qword_x86.zig");
+            if (comptime !qword.supported(T, N)) @compileError("compressStoreMaskAvx2 requires four u64/i64/f64 lanes and LLVM AVX2 + POPCNT");
+            if (@inComptime()) return compressStore(dst, mask.toMask(), value);
+            return qword.storeBits(T, dst, value, @truncate(mask.toBits()));
         }
 
         /// Opt in to exact NEON byte compaction. The destination must have
