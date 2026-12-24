@@ -47,3 +47,9 @@ python3 -B summarize.py measured-reversed | diff - measured-reversed/summary.txt
 bash build.sh "$repo" /path/to/pinned/highway /path/to/pyarrow/package
 bash run.sh primary repeated
 ```
+
+## 后续未准入的优化探索
+
+- [位图零前缀](bitmap_zero_prefix.md) 与 [CSA 两轮实验](bitmap_csa.md)：保留正确性、实际对象和全部正负初筛结果，未替换生产计数算法。
+- [充足容量单遍压缩](bitmap_population/single-pass-screening.md)：省去全窗预扫描的候选正确性通过，但公开压缩 503/720 个初筛单元小于持平，P 核 full 最差耗时增加约 151.6%；完整原始数据和局限归档，候选不准入。
+- 这些探索产生的 [长位图与只读后缀测试](bitmap_validation.md) 已独立加入公共门禁；测试改进不表示算法更快。
