@@ -145,6 +145,39 @@ test "fresh real host snapshots preserve the floor and seal the scope" {
     }
 }
 
+test "Linux disabled CPUID falls back without executing probe instructions" {
+    const builtin = @import("builtin");
+    if (comptime builtin.cpu.arch != .x86_64 or builtin.os.tag != .linux) return error.SkipZigTest;
+    const linux = std.os.linux;
+    // ARCH_SET_CPUID affects only this thread. Restore its original permission
+    // before assertions or returning to the runner, even if the probe fails.
+    const original = linux.syscall2(.arch_prctl, 0x1011, 0);
+    if (original > 1) return error.SkipZigTest;
+    if (linux.syscall2(.arch_prctl, 0x1012, 0) != 0) return error.SkipZigTest;
+    var restored = false;
+    defer if (!restored) {
+        _ = linux.syscall2(.arch_prctl, 0x1012, original);
+    };
+    const snapshot = probe.probe(std.testing.io);
+    const xcr0 = @import("x86_probe.zig").readXcr0IfEnabled();
+    const restore = linux.syscall2(.arch_prctl, 0x1012, original);
+    restored = restore == 0;
+    try std.testing.expect(restored);
+    const evidence = try probe.inspect(snapshot);
+    try std.testing.expectEqual(@as(u64, 0), xcr0);
+    try std.testing.expectEqual(m.Scope.unknown, evidence.scope);
+    try std.testing.expectEqual(m.ProbeFailure{ .stage = .cpuid, .reason = .capability_unknown }, evidence.failure.?);
+    try std.testing.expectEqualDeep(builtin.cpu.features, evidence.yes);
+    try std.testing.expectEqualDeep(builtin.cpu.features, evidence.known);
+    var c = candidate(.x86_v3, .empty, 0, 0);
+    c.arch = builtin.cpu.arch;
+    c.os = builtin.os.tag;
+    c.abi = builtin.abi;
+    const ordinary = try selector.select(1, .{c}, evidence, .{ .pick = .available });
+    try std.testing.expect(ordinary.at(std.math.maxInt(usize)) == null);
+    try std.testing.expectError(error.UnavailableProfile, selector.select(1, .{c}, evidence, .{ .require = .x86_v3 }));
+}
+
 test "probe failures distinguish unknown guarantees and preserve policy rejection" {
     const c = candidate(.x86_v3, .empty, 0, 0);
     var h = host(.empty);

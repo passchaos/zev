@@ -33,8 +33,15 @@ noinline fn readXcr0() u64 {
     return @as(u64, high) << 32 | low;
 }
 
+// Linux can disable CPUID for the calling thread (ARCH_SET_CPUID). Query
+// permission without executing CPUID; an unavailable query proves nothing.
+fn cpuidEnabled() bool {
+    return std.os.linux.syscall2(.arch_prctl, 0x1011, 0) == 1; // ARCH_GET_CPUID
+}
+
 /// Owns the real CPUID check so the instruction exception has one auditable edge.
 pub noinline fn readXcr0IfEnabled() u64 {
+    if (!cpuidEnabled()) return 0;
     if (cpuid(0).eax < 1) return 0;
     const flags = asm volatile ("movl $1, %%eax\n\txorl %%ecx, %%ecx\n\tcpuid"
         : [_] "={ecx}" (-> u32),
@@ -52,6 +59,11 @@ pub fn probe(io: std.Io, host: *m.Evidence) void {
         host.failure = .{ .stage = .online_before, .reason = onlineFailure(err) };
         return;
     };
+    // Check after I/O, which can resume on a different native thread.
+    if (!cpuidEnabled()) {
+        host.failure = .{ .stage = .cpuid, .reason = .capability_unknown };
+        return;
+    }
     const max = cpuid(0).eax;
     if (max < 1) {
         host.failure = .{ .stage = .cpuid, .reason = .capability_unknown };
