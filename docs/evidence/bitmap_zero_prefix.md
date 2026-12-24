@@ -76,3 +76,26 @@ python3 -B docs/evidence/bitmap_validation/mutation_check.py --repo . \
 ```
 
 原始工具快照与后续 CLI/显式来源支持的差异均保留；不要把后续构建冒充原始计时 ELF。
+
+## 单独撤销强制内联的诊断
+
+进一步只删除上述候选 `Window.population` 声明中的 **7 字节 `inline `**，没有添加 `noinline`，也不假定编译器最终是否内联。128-byte 阈值及算法逐字节保留，未扫描其他变体。新候选 SHA-256 为 `3c445725676658140790b9897bccdcc2c12561a1070748b201c7d275d8dec322`。
+
+[诊断原始归档](bitmap_population/inlining-diagnostic.tar.gz) 的 SHA-256 为 `310a2beb579bd6a86ca63c0b91f914ed66e878a0b78f5d687916ef5f90192a4d`。归档包含源码差异、测试日志、两个新 ELF、全部原始样本和报告；与上一实验分开保存。唯一源码差异、全部源码/对象/命令/计时哈希均已重新核对；全新解包 **283/283** 文件 SHA 检查通过，普通 Python 与 `-O` 的 summary/report 逐字节复算一致。
+
+- ReleaseSafe / ReleaseFast 窗口测试各 **6/6**，check-only 各 **780/780**，CLI **66/66**。本诊断没有另跑保护页矩阵，不以基准哨兵代替保护页。
+- 沿用固定矩阵、两个布局、CPU4/P 和 CPU24/E，每组一次 12 轮，零重试；新计时共 **37,440 行**、**1040 条**分层汇总。
+- 每个数字仍是**本实验同轮** `min(old,A/A)/new` 的中位数，再按 pattern 等权几何平均。不是两个候选之间的同轮配对。
+
+| 核 / 入口 | 全零 | 全一 | 随机 | 长零前缀 | 仅首 word 零 |
+|---|---:|---:|---:|---:|---:|
+| P / population | 1.3561× | 0.8878× | 0.8858× | 1.0205× | 0.8370× |
+| P / compress_u32 | 1.2974× | 0.9720× | 1.0046× | 1.0009× | 0.9827× |
+| E / population | 1.2736× | 0.8962× | 0.8966× | 1.0088× | 0.8385× |
+| E / compress_u32 | 1.1370× | 0.9413× | 1.0015× | 0.9831× | 0.9825× |
+
+内部 population 的 P 核最差为 **0.6850×（耗时 +45.98%）**。完整压缩 P 核在 63-bit 长零前缀条件为 **0.7027×（+42.32%）**；E 核的 1-bit 全零条件为 **0.5721×（+74.80%）**。部分中等长度混合压缩较同轮 baseline 有收益，但极短输入的损失没有消失。
+
+**此诊断也不采用。** 跨实验看到部分 P 核混合条件改善，不能解释为撤销 inline 的已证实因果收益：工具版本、机器码布局与采样时段均有区别，完整并列表和所有负条件随归档保留。不为改变这些结果而调整阈值或重跑择优。
+
+新归档的只读复跑入口为 `experiment/harness/summarize.py --rounds 12 experiment/screening/raw/*.csv` 与 `experiment/harness/report.py experiment/screening/summary.csv`。原始 `validate.py` / `analyze.py` 是带旧绝对路径、会写派生报告的实验脚本，不是归档的可移植只读复跑入口；详见包内 `ARCHIVE.md`。
