@@ -76,6 +76,8 @@ x86 LLVM AVX2+POPCNT 的 `compressStore` 和字节 `filterInto` 已在 8/16/32 l
 
 8 个 32 位 lane 的 `Block.compress` 与 `Block.compressStore` 复用稳定重排表。两份真实 Parquet 位图的历史观察中，精确写入为 Highway 的 1.056–2.053×，寄存器压缩为 1.389–2.843×。后续静态复审发现历史 Highway 位图包装器未满足 `LoadMaskBits` 至少 8 字节可读的公开前置条件；虽固定 AVX2 实际只读一字节，这些位图成绩仍待合约完整的新包装器复测，不能作严格同契约领先证明。向量谓词分支不涉及此缺口，其 P 核寄存器个别条件接近持平。 [32 位块压缩及复审限制](evidence/compress_dword_avx2.md)
 
+四通道 64 位压缩的新验证已预先固定 [三列历史真实输入与独立标量参考](evidence/compress_qword_avx2/real-columns.md)，完整保留两个 Parquet 原件及来源边界。该输入包性能状态为 NOTRUN，不表示新后端已经准入，也不是新的 Parquet 解码或行业领先证据。
+
 AVX2 余段已去除实测尾循环的布尔栈写。同口径复测中 15 和 31 字节前缀达到最快 Highway 的 1.0860× 和 1.1684×，7 字节与部分单字节余段仍需验证新的候选。[余段复验](evidence/byte_filter_tails.md)
 
 AVX2 字节筛选已加入 128 字节批处理和全选块的容量边界直接复制。两核全保留相对旧 Zev 达到 1.491–1.514×，全丢弃达到 1.192–1.214×。相对匹配批处理的最快 Highway，全保留为 0.967–0.983×，全丢弃为 1.154–1.164×。 [批处理复验](evidence/byte_filter_batches.md)
