@@ -128,6 +128,12 @@ pub fn sumTreeAs(comptime T: type, comptime Acc: type, src: []const T, comptime 
         if (@inComptime()) return sumOrderedAs(T, Acc, src, .saturating);
         return @call(.never_inline, sumOrderedAs, .{ T, Acc, src, .saturating });
     }
+    // Keep tiny nonassociative calls out of the larger fixed-leaf tree frame.
+    // Unsigned saturation retains its independently calibrated front gate.
+    if (overflow == .checked or @typeInfo(Acc).int.signedness == .signed) {
+        if (src.len == 2) return add(Acc, @intCast(src[0]), @intCast(src[1]), overflow);
+        if (src.len == 3) return add(Acc, add(Acc, @intCast(src[0]), @intCast(src[1]), overflow), @intCast(src[2]), overflow);
+    }
     return intTree(T, Acc, src, overflow);
 }
 
@@ -135,6 +141,23 @@ fn intTree(comptime T: type, comptime Acc: type, src: []const T, comptime overfl
     if (src.len == 1) return @intCast(src[0]);
     if (src.len == 2) return add(Acc, @intCast(src[0]), @intCast(src[1]), overflow);
     if (src.len == 3) return add(Acc, add(Acc, @intCast(src[0]), @intCast(src[1]), overflow), @intCast(src[2]), overflow);
+    // Fixed leaves retain every conversion and the exact adjacent-pair tree.
+    // In particular, signed saturation and checked addition cannot be folded
+    // linearly even when the final result would fit.
+    if (src.len == 4) {
+        const left = add(Acc, @intCast(src[0]), @intCast(src[1]), overflow);
+        const right = add(Acc, @intCast(src[2]), @intCast(src[3]), overflow);
+        return add(Acc, left, right, overflow);
+    }
+    if (src.len == 8) {
+        const a = add(Acc, @intCast(src[0]), @intCast(src[1]), overflow);
+        const b = add(Acc, @intCast(src[2]), @intCast(src[3]), overflow);
+        const left = add(Acc, a, b, overflow);
+        const c = add(Acc, @intCast(src[4]), @intCast(src[5]), overflow);
+        const d = add(Acc, @intCast(src[6]), @intCast(src[7]), overflow);
+        const right = add(Acc, c, d, overflow);
+        return add(Acc, left, right, overflow);
+    }
     const split = treeSplit(src.len);
     return add(Acc, intTree(T, Acc, src[0..split], overflow), intTree(T, Acc, src[split..], overflow), overflow);
 }
