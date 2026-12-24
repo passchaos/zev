@@ -248,6 +248,112 @@ noinline fn checkConversion(comptime F: type, comptime I: type, comptime n: usiz
 
 test "extended saturating conversions cover exact exclusive integer bounds" {
     inline for (.{ f32, f64 }) |F| inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |I| {
-        inline for (.{ 1, 4, 16 }) |n| try checkConversion(F, I, n);
+        inline for (.{ 1, 2, 4, 8, 16 }) |n| try checkConversion(F, I, n);
     };
+}
+
+test "extended eight-bit 32-lane averages exhaust every operand pair" {
+    inline for (.{ u8, i8 }) |T| {
+        const D = z.Block(T, .{ .fixed = 32 });
+        for (0..256) |left| for (0..8) |batch| {
+            var right: [32]T = undefined;
+            for (&right, 0..) |*value, lane| value.* = @bitCast(@as(u8, @intCast(batch * 32 + lane)));
+            const a: T = @bitCast(@as(u8, @intCast(left)));
+            const floor: [32]T = D.averageFloor(D.splat(a), right);
+            const ceil: [32]T = D.averageCeil(D.splat(a), right);
+            for (right, 0..) |b, lane| {
+                try std.testing.expectEqual(@as(T, @intCast(@divFloor(@as(i32, a) + b, 2))), floor[lane]);
+                try std.testing.expectEqual(@as(T, @intCast(@divFloor(@as(i32, a) + b + 1, 2))), ceil[lane]);
+            }
+        };
+    }
+}
+
+test "extended minNumber and maxNumber preserve signed zeros sNaN and canonical NaN" {
+    inline for (.{ f32, f64 }) |T| {
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const qnan: T = std.math.nan(T);
+        const qnan_payload: T = @bitCast(@as(Bits, if (T == f32) 0x7fc12345 else 0x7ff8123456789abc));
+        const neg_qnan: T = @bitCast(@as(Bits, if (T == f32) 0xffc12345 else 0xfff8123456789abc));
+        const snan: T = @bitCast(@as(Bits, if (T == f32) 0x7f812345 else 0x7ff0123456789abc));
+        const neg_snan: T = @bitCast(@as(Bits, if (T == f32) 0xff812345 else 0xfff0123456789abc));
+        const values = [_]T{ -std.math.inf(T), -2.5, -0.0, 0.0, 2.5, std.math.inf(T), qnan, qnan_payload, neg_qnan, snan, neg_snan };
+        inline for (.{ 1, 2, 4, 8, 16 }) |n| {
+            const D = z.Block(T, .{ .fixed = n });
+            for (0..values.len) |i| for (0..values.len) |j| {
+                var a: [n]T = undefined;
+                var b: [n]T = undefined;
+                for (&a, &b, 0..) |*ap, *bp, lane| {
+                    ap.* = values[(i + lane) % values.len];
+                    bp.* = values[(j + lane * 3) % values.len];
+                }
+                const mn: [n]T = D.minNumber(a, b);
+                const mx: [n]T = D.maxNumber(a, b);
+                for (a, b, mn, mx) |av, bv, mv, xv| {
+                    const a_nan = std.math.isNan(av);
+                    const b_nan = std.math.isNan(bv);
+                    const ab: Bits = @bitCast(av);
+                    const bb: Bits = @bitCast(bv);
+                    const exp_min: Bits = if (a_nan and b_nan)
+                        @bitCast(qnan)
+                    else if (a_nan)
+                        bb
+                    else if (b_nan)
+                        ab
+                    else if (av == 0 and bv == 0)
+                        ab | bb
+                    else if (av < bv)
+                        ab
+                    else
+                        bb;
+                    const exp_max: Bits = if (a_nan and b_nan)
+                        @bitCast(qnan)
+                    else if (a_nan)
+                        bb
+                    else if (b_nan)
+                        ab
+                    else if (av == 0 and bv == 0)
+                        ab & bb
+                    else if (av > bv)
+                        ab
+                    else
+                        bb;
+                    try std.testing.expectEqual(exp_min, @as(Bits, @bitCast(mv)));
+                    try std.testing.expectEqual(exp_max, @as(Bits, @bitCast(xv)));
+                }
+            };
+        }
+    }
+}
+
+test "extended numeric and average operations evaluate at comptime on hardware widths" {
+    const F32 = z.Block(f32, .{ .fixed = 8 });
+    const F64 = z.Block(f64, .{ .fixed = 4 });
+    const U8 = z.Block(u8, .{ .fixed = 32 });
+    const I8 = z.Block(i8, .{ .fixed = 32 });
+    const U16 = z.Block(u16, .{ .fixed = 16 });
+    const I16 = z.Block(i16, .{ .fixed = 16 });
+    const r32: [8]f32 = comptime F32.roundTiesEven(.{ -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5, 4.5 });
+    const r64: [4]f64 = comptime F64.roundTiesEven(.{ -1.5, -0.5, 0.5, 2.5 });
+    const c32: [8]i32 = comptime F32.floatToIntSat(i32, .{ std.math.nan(f32), -std.math.inf(f32), -2.9, -0.0, 0.0, 2.9, 0x1p31, std.math.inf(f32) });
+    const mn32: [8]f32 = comptime F32.minNumber(.{ -0.0, 0.0, std.math.nan(f32), 3.0, 1.0, 2.0, -5.0, 4.0 }, .{ 0.0, -0.0, 5.0, std.math.nan(f32), 2.0, 1.0, -1.0, 4.0 });
+    const u8c: [32]u8 = comptime U8.averageCeil(U8.splat(254), U8.splat(255));
+    const u8f: [32]u8 = comptime U8.averageFloor(U8.splat(254), U8.splat(255));
+    const i8c: [32]i8 = comptime I8.averageCeil(I8.splat(-128), I8.splat(-127));
+    const i8f: [32]i8 = comptime I8.averageFloor(I8.splat(-128), I8.splat(-127));
+    const u16c: [16]u16 = comptime U16.averageCeil(U16.splat(65534), U16.splat(65535));
+    const i16f: [16]i16 = comptime I16.averageFloor(I16.splat(-32768), I16.splat(-32767));
+    try std.testing.expectEqualSlices(f32, &.{ -2, -2, -0.0, 0.0, 2, 2, 4, 4 }, &r32);
+    try std.testing.expectEqualSlices(f64, &.{ -2, -0.0, 0.0, 2 }, &r64);
+    try std.testing.expectEqualSlices(i32, &.{ 0, std.math.minInt(i32), -2, 0, 0, 2, std.math.maxInt(i32), std.math.maxInt(i32) }, &c32);
+    try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(mn32[0])));
+    try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(mn32[1])));
+    try std.testing.expectEqual(@as(f32, 5.0), mn32[2]);
+    try std.testing.expectEqual(@as(f32, 3.0), mn32[3]);
+    try std.testing.expectEqual(@as(u8, 255), u8c[0]);
+    try std.testing.expectEqual(@as(u8, 254), u8f[0]);
+    try std.testing.expectEqual(@as(i8, -127), i8c[0]);
+    try std.testing.expectEqual(@as(i8, -128), i8f[0]);
+    try std.testing.expectEqual(@as(u16, 65535), u16c[0]);
+    try std.testing.expectEqual(@as(i16, -32768), i16f[0]);
 }

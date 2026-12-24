@@ -1,5 +1,6 @@
 const std = @import("std");
 const blocks = @import("../block.zig");
+const numeric_x86 = @import("numeric_x86.zig");
 
 pub fn Of(comptime D: type) type {
     return struct {
@@ -16,6 +17,8 @@ pub fn Of(comptime D: type) type {
         pub inline fn roundTiesEven(value: V) V {
             requireFloat();
             @setFloatMode(.strict);
+            if (!@inComptime() and comptime numeric_x86.has_sse41)
+                return numeric_x86.roundTiesEven(T, N, value);
             const U = @Int(.unsigned, @bitSizeOf(T));
             const Bits = @Vector(N, U);
             const sign: Bits = @splat(@as(U, 1) << (@bitSizeOf(T) - 1));
@@ -50,6 +53,8 @@ pub fn Of(comptime D: type) type {
             blocks.requireElement(U);
             if (@typeInfo(U) != .int) @compileError("zev floatToIntSat requires integer output");
             @setFloatMode(.strict);
+            if (!@inComptime() and comptime numeric_x86.supportsFloatToIntSat(T, U, N))
+                return numeric_x86.floatToIntSat(T, U, N, value);
             const UV = D.rebind(U).V;
             const signed = @typeInfo(U).int.signedness == .signed;
             const lower = D.splat(@floatFromInt(std.math.minInt(U)));
