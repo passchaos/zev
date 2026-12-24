@@ -110,3 +110,32 @@ zig build test-bitmap-memory -Doptimize=ReleaseSafe -Dcpu=baseline -j1 --summary
 # Linux x86-64 AVX2 宿主；只改临时副本。
 python3 -B docs/evidence/bitmap_validation/large_mutation_check.py --repo . --temp-dir /tmp/opencode
 ```
+
+## 充足容量不授权后缀写入
+
+单遍压缩探索暴露了测试范围缺口，补充两项**不依赖候选准入**的门禁：
+
+- `src/bitmap_compress_tests.zig` 的既有逐位 oracle 现在对每个输入执行精确 count、n、n+1 三种容量的独立/原地调用，每次恢复源并按字节比较整个缓冲区。十种公开元素类型、NaN payload 和负零后缀继续覆盖，不只测试精确容量的原地路径。
+- [只读后缀 fixture](../../tests/bitmap/readonly_suffix.zig) 将 `dst[count..]` 所在页设为**可读、不可写**，但公开 slice 仍有 n 或 n+13 容量。原地调用需要读取这些源元素，所以不把它们设为不可读。零 count 时整个声明目标都不可写；非零 count 的最后一项紧邻只读页。
+
+新 fixture 每配置 **4,992 次调用**，总数有断言：u32/u64 × 13 个 count × 全部 8 个 bit offset × 首部/尾部/均匀分布三个选择模式 × 独立源和位图的页首/页尾 × 两容量 × 独立/原地。count 为 `0,1,3,4,7,8,9,31,32,33,page_elements-1,page_elements,page_elements+1`，覆盖向量与页边界；rows 为 `max(65,2*count+33)`，每次始终有未写后缀。ignored 位强制置一，独立逐位 oracle、源、位图、目标所有可读内容及前哨兵同时核对。
+
+值比较不能发现“先写后恢复”或“写回原值”。[变异检查](bitmap_validation/suffix_mutation_check.py) 分别在零输出、非零输出的第一个后缀元素加入 volatile 同值写入：**编译均成功，2/2 被执行中的保护故障拒绝**（Zig 信号处理器最终 exit=-6）。不把编译失败、任意非零退出或无关崩溃算成有效拒绝，运行时日志须含本 fixture 名和内存故障。工具只改临时副本，禁用 core dump，可用 `--log-dir` 保存完整编译与执行命令/输出。
+
+隔离快照 `/tmp/opencode/zev-bitmap-suffix-validation-20261224-01/snapshot` 固定生产基线 **`d69dba0380c83792e68796b1356e175a501b59c7`**，仅覆盖上述测试和导入，没有 dirty Window/reduce 或单遍候选。Zig 0.16.0 / Linux x86-64：
+
+```text
+ReleaseSafe / x86_64_v3-fma-bmi-bmi2: 6/6 steps; 19/19 tests passed
+ReleaseFast / x86_64_v3-fma-bmi-bmi2: 6/6 steps; 19/19 tests passed
+ReleaseSafe / baseline:             6/6 steps; 19/19 tests passed
+ReleaseFast / baseline:             6/6 steps; 19/19 tests passed
+unmodified: PASS (4,992 calls)
+zero-output-store: REJECTED by protection fault (exit -6)
+nonzero-output-suffix-store: REJECTED by protection fault (exit -6)
+```
+
+每配置运行 `zig build test-bitmap test-bitmap-memory -Doptimize=<mode> -Dcpu=<cpu> -j1 --summary all`，核心 14 项、保护页 5 项。新 fixture 在本批未于 macOS/AArch64 执行；不宣称生产性能改变。
+
+```sh
+python3 -B docs/evidence/bitmap_validation/suffix_mutation_check.py --repo . --temp-dir /tmp/opencode
+```

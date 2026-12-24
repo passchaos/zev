@@ -51,19 +51,23 @@ fn check(comptime T: type, src: []const T, bitmap: []const u8, offset: usize) !v
         expected[count] = value;
         count += 1;
     }
-    var separate: [2402]T = @splat(guard);
-    var alias: [2402]T = @splat(guard);
-    @memcpy(alias[1..][0..src.len], src);
-    try std.testing.expectEqual(count, try z.compressBitmapInto(T, src, bitmap, offset, separate[1..][0 .. src.len + 1]));
-    try std.testing.expectEqual(count, try z.compressBitmapInto(T, alias[1..][0..src.len], bitmap, offset, alias[1..][0..count]));
-    for ([_][]const T{ &separate, &alias }) |result| {
-        try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(expected[0..count]), std.mem.sliceAsBytes(result[1..][0..count]));
-        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&guard), std.mem.asBytes(&result[0]));
+    // Capacity is not the written extent. Exercise exact and roomy slices in
+    // both layouts, restoring the complete input before each in-place call.
+    for ([_]usize{ count, src.len, src.len + 1 }) |capacity| {
+        var separate: [2402]T = @splat(guard);
+        var alias: [2402]T = @splat(guard);
+        @memcpy(alias[1..][0..src.len], src);
+        var separate_expected = separate;
+        var alias_expected = alias;
+        @memcpy(separate_expected[1..][0..count], expected[0..count]);
+        @memcpy(alias_expected[1..][0..count], expected[0..count]);
+        try std.testing.expectEqual(count, try z.compressBitmapInto(T, src, bitmap, offset, separate[1..][0..capacity]));
+        try std.testing.expectEqual(count, try z.compressBitmapInto(T, alias[1..][0..src.len], bitmap, offset, alias[1..][0..capacity]));
+        // Byte comparisons preserve NaN payloads and signed zero, including
+        // the original in-place suffix and storage beyond declared capacity.
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&separate_expected), std.mem.asBytes(&separate));
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&alias_expected), std.mem.asBytes(&alias));
     }
-    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(src[count..]), std.mem.sliceAsBytes(alias[1 + count ..][0 .. src.len - count]));
-    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&guard), std.mem.asBytes(&alias[1 + src.len]));
-    for (separate[1 + count .. src.len + 2]) |value|
-        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&guard), std.mem.asBytes(&value));
 }
 
 test "compressBitmapInto validates before writing and supports compile-time aliases" {
