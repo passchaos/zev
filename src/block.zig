@@ -275,6 +275,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             const wide = @import("ops/compact_wide_x86.zig");
             if (!@inComptime() and comptime wide.supportsDwordBlock(T, N))
                 return wide.storeDwords(T, dst, value, @truncate(mask.toBits()));
+            const word = @import("ops/compact_word_x86.zig");
+            if (!@inComptime() and comptime word.supported(T, N))
+                return word.store(T, N, dst, value, @truncate(mask.toBits()));
             const x86 = @import("ops/compact_x86.zig");
             if (!@inComptime() and comptime x86.supported(T, N))
                 return x86.tryStore(T, N, dst, mask.lanes, value) orelse unreachable;

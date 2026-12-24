@@ -7,6 +7,7 @@ test {
     _ = @import("bitmap/large_guard.zig");
     _ = @import("bitmap/readonly_suffix.zig");
     _ = @import("compact/readonly_suffix.zig");
+    _ = @import("compact/word_guard.zig");
 }
 
 fn starts(comptime D: type, x: D.V) D.Mask {
@@ -382,7 +383,7 @@ test "expandLoad reads only its dense prefix at protected pages" {
     const live = mapping[page..][0..page];
     try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(live.ptr)), page, .{ .READ = true, .WRITE = true }));
 
-    inline for (.{ u8, u32, u64 }) |T| {
+    inline for (.{ u8, u16, i16, u32, u64 }) |T| {
         const cells: []T = @ptrCast(@alignCast(mapping));
         const page_elements = page / @sizeOf(T);
         inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |lanes| {

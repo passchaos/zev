@@ -1,5 +1,6 @@
 const Bytes16 = @Vector(16, u8);
 const Bytes32 = @Vector(32, u8);
+const Dwords4 = @Vector(4, i32);
 const Dwords = @Vector(8, i32);
 
 // A direct call avoids assigning an intrinsic address to a Debug local.
@@ -19,6 +20,12 @@ pub inline fn permuteDwords(data: Dwords, control: Dwords) Dwords {
     return @extern(*const fn (Dwords, Dwords) callconv(.c) Dwords, .{
         .name = "llvm.x86.avx2.permd",
     })(data, control);
+}
+
+pub inline fn maskloadDwords128(src: [*]const u8, mask: Dwords4) Dwords4 {
+    return @extern(*const fn ([*]const u8, Dwords4) callconv(.c) Dwords4, .{
+        .name = "llvm.x86.avx2.maskload.d",
+    })(src, mask);
 }
 
 pub inline fn maskloadDwords(src: [*]const i32, mask: Dwords) Dwords {
