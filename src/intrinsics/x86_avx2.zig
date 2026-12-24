@@ -20,3 +20,9 @@ pub inline fn permuteDwords(data: Dwords, control: Dwords) Dwords {
         .name = "llvm.x86.avx2.permd",
     })(data, control);
 }
+
+pub inline fn maskloadDwords(src: [*]const i32, mask: Dwords) Dwords {
+    return @extern(*const fn ([*]const i32, Dwords) callconv(.c) Dwords, .{
+        .name = "llvm.x86.avx2.maskload.d.256",
+    })(src, mask);
+}

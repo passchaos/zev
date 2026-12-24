@@ -38,7 +38,7 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 8 个 32 位 lane 的 AVX2 精确前缀展开在两列 cuDF Parquet 日期值上达到旧 Zev 的 2.031–2.301×。相对更快的 Highway 掩码加载为 0.993–1.015×。精确窗口路径在 QEMU 8.2.2 的页末通过。完整 Arrow-rs 读取相对同轮较快的原标量对照达到 1.036–1.073×，同数据的 PLAIN 控制达到 1.049–1.101×。 [32 位列恢复、边界与完整读取](evidence/expand_load_dword_avx2.md)
 
-首窗口复用使两列 cuDF 上的原语在 i9-13900K 的 E 核达到上一版的 1.226–1.293×、同轮较快 Highway 的 1.697–1.779×。P 核在 4,096 个块的半密度合成输入上仍由 Highway 掩码加载领先。完整 Arrow-rs 读取与上一版接近。 [四核复验](evidence/expand_load_dword_fill.md)
+首窗口复用后，进一步采用单表 2 KiB `VPMOVSXBD` + 页边守卫 `VPMASKMOVD` + `VPBLENDD $0x80` + `VPERMD` 消除了 `count < 4` 分支误预测：4,096 块 50% 随机位图在 P 核已由 0.591× 翻正并领先 Highway `MaskedLoad+Expand`（1.003–1.188×，无节流进程 1.158–1.188×），E 核升至 2.123–2.126×，真实 cuDF 在 P/E 核分别达到最快 Highway 的 1.113–1.299× 与 1.741–1.883×（P 核纯全空 `density-0` 仍有 0.834× 负例）；真机及 QEMU 8.2.2 21/21 保护页全通过。 [首窗口复验](evidence/expand_load_dword_fill.md) · [单表 VPMASKMOVD 复验](evidence/expand_load_dword_maskload.md)
 
 8-lane 的 32 位寄存器展开复用现有 rank 表。混合位图在 P/E 核相对 Highway 分别为 1.190–1.255× 和 1.847–1.856×。P 核向量谓词仍为 0.913–0.975×，位图加载探针与上一版共用同一段机器码。 [寄存器展开分层计时](evidence/expand_register_dword_avx2.md)
 
