@@ -4,6 +4,8 @@
 
 当前差距与推进顺序集中列于 [current_gaps.md](current_gaps.md)，区分验收缺口、原语成本和首版之后的平台扩展。
 
+本轮补充 Linux CPUID 线程许可守卫、整数树 4/8 项固定叶节点和位图错误回滚验证。主复核的 dispatch 三档各 32/32、核心/归约保护页 ReleaseSafe 82/82、内核/线程最终 ISA 59/59 构建步骤通过；ARM fixed-leaf QEMU 2/2 实际执行通过。局部性能收益、tiny 负证据与被拒绝重构分别见 [CPUID 许可](evidence/cpuid_permission.md)、[整数叶节点](evidence/integer_tree_leaves.md)、[位图复审](evidence/bitmap_validation_review.md)。未执行本轮拟发布提交的完整远端矩阵，不改变整体设计尚未完成的状态。
+
 首批核心与 intrinsics 的实际验证见[本批证据](evidence/core_intrinsics.md)。剩余构建器、运行时计划和完整验收继续按下表推进。
 
 内核构建、解析、外部包、缓存与负例证据见 [kernel_dispatch.md](evidence/kernel_dispatch.md)；构建身份与当前指令审计见 [identity_and_isa.md](evidence/identity_and_isa.md)。静态库多实例已验证，完整平台/优化矩阵与性能交付继续推进。

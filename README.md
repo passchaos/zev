@@ -18,6 +18,8 @@ RISC-V 的 `intrinsics.rvv.countStarts/vectorBytes` 已有实际 lane 原语和�
 
 `addKernels` 可用 `.scope = .thread` 生成绑定到初始化线程的 Plan，错误线程会在进入内核前被拒绝；`checkThread()` 提供显式错误检查。默认 process Plan 可只读共享。身份、重新探测前提与证据见 [线程 Plan](docs/evidence/thread_plan.md)。
 
+Linux x86 探测还检查执行线程的 CPUID 许可；禁用或无法确认时不执行 CPUID/XGETBV，保守回退到编译基线。真实禁用回归、Plan 执行与最终 ISA 复核见 [CPUID 许可守卫](docs/evidence/cpuid_permission.md)。位图错误回滚的多优化等级验证及被拒绝重构见 [位图校验复审](docs/evidence/bitmap_validation_review.md)。
+
 ## 获取依赖
 
 在新的消费项目中初始化构建根，再获取已验证的 Git 快照。Zig 会将 URL 与实际包哈希写入 `build.zig.zon`；版本更新时替换所选提交即可。
@@ -87,6 +89,8 @@ const written = try zev.compressBitmapInto(i32, &rows, &.{0b0101}, 0, &rows);
 ```
 
 浮点 `sumOrdered(T, src)` 按下标从正零累加，`sumTree(T, src)` 每轮相邻配对，奇数尾项原样进入下一轮。整数使用 `sumOrderedAs(T, Acc, src, overflow)` 或 `sumTreeAs`，明确累加类型与 `.checked`、`.wrapping`、`.saturating` 规则。[确定性树归约优化与对照](docs/evidence/tree_sums.md) · [严格浮点固定叶节点与保护页验证](docs/evidence/tree_sum_leaves.md) · [无符号饱和累加](docs/evidence/unsigned_saturation.md) · [SIMD wrapping 与真实 Highway 对照](docs/evidence/wrapping_sums.md) · [u8/u16 饱和 SIMD 与真实 Highway 对照](docs/evidence/saturating_vectors.md) · [饱和 tree 短输入优化与 tiny 开销取舍](docs/evidence/saturating_frontgate.md) · [u16 wrapping 宽累加与短输入取舍](docs/evidence/wrapping_widen.md) · [u8 wrapping 持续向量 SAD 与短输入取舍](docs/evidence/wrapping_bytes_vector.md)
+
+signed saturation / checked 整数树还使用保持相邻配对顺序的 4/8 项固定叶节点，减少递归开销。独立全组合差分、保护页、ARM 实际执行和短输入取舍见 [整数固定叶节点](docs/evidence/integer_tree_leaves.md)；这些局部微基准不代表端到端或跨平台领先。
 
 `minMaxInt(T, src)` 在一次遍历中返回整数切片的 `{ minimum, maximum }`，空切片返回 `null`。接受有符号和无符号的 8、16、32、64 位元素以及仅按元素对齐的输入，无需尾部填充。参见 [Highway 对照与 AVIF 消费证据](docs/evidence/integer_extrema.md)。
 
