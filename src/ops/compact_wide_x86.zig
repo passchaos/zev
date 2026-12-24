@@ -26,9 +26,23 @@ pub inline fn pack(comptime T: type, value: @Vector(32 / @sizeOf(T), T), bits: @
 }
 
 const Dwords = @Vector(8, i32);
-const dword_controls: [256]u64 = blk: {
+const dword_controls: [256]u64 align(64) = blk: {
     var table = bytes.permutations;
     for (&table) |*row| row.* ^= 0x8080_8080_8080_8080;
+    break :blk table;
+};
+
+// Full-width control vectors for register compaction avoid per-block
+// VPMOVSXBD Port 5 pressure and let LLVM unroll loops without an inline-asm
+// barrier, while storeDwords keeps the compact 2 KiB table to avoid extra
+// shl/L1D footprint on masked-store loops.
+const dword_controls_wide: [256]Dwords align(64) = blk: {
+    @setEvalBranchQuota(30_000);
+    var table: [256]Dwords = undefined;
+    for (&table, dword_controls) |*row, compact| {
+        const bytes_signed: @Vector(8, i8) = @bitCast(compact);
+        row.* = bytes_signed;
+    }
     break :blk table;
 };
 
@@ -44,10 +58,7 @@ inline fn dwordControl(bits: u8) Dwords {
 }
 
 pub inline fn compressDwords(comptime T: type, value: @Vector(8, T), bits: u8) @Vector(8, T) {
-    const control = asm (""
-        : [result] "=x" (-> Dwords),
-        : [value] "0" (dwordControl(bits)),
-    );
+    const control = dword_controls_wide[bits];
     const packed_values = permuteDwords(@bitCast(value), control);
     return @bitCast(packed_values & (control >> @as(Dwords, @splat(31))));
 }
