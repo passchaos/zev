@@ -138,6 +138,10 @@ test "bitmap window population supports compile-time scalar fallback above SIMD 
             try checkWindow(&bitmap, offset, 16 - offset);
             try checkWindow(&bitmap, offset, 2064 + offset);
         }
+        @memset(&bitmap, 0);
+        try std.testing.expectEqual(@as(usize, 0), try population(&bitmap));
+        bitmap[bitmap.len - 2] = 0x81;
+        try std.testing.expectEqual(@as(usize, 2), try population(&bitmap));
         try std.testing.expectError(error.BitmapOutOfBounds, Window.checked(&bitmap, std.math.maxInt(usize), 2));
     }
 }

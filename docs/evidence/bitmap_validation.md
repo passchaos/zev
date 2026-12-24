@@ -58,3 +58,16 @@ zig test src/bitmap_window_test.zig -target powerpc64-linux-musl -O ReleaseSafe 
   --test-cmd qemu-ppc64-static --test-cmd-bin
 python3 -B docs/evidence/bitmap_validation/mutation_check.py --repo .
 ```
+
+## 零前缀和容量回滚的保护页补充
+
+后续测试补充独立于任何计数优化：位图内部跨越 128/256 字节门槛，覆盖全零、混合、长零前缀后的单点及末项置位。每个场景遍历全部八个位偏移，并将源、位图和精确输出分别放在可读页的两侧；窗口外的首尾位全部置一，必须不影响有效计数。非空输出还以少一个元素的容量检查独立输出和原地输出均返回 `InsufficientCapacity`，且所有原内容保持不变。编译期测试补充大于批次门槛的全零和稀疏尾部输入。
+
+本批在 `/tmp/opencode/zev-bitmap-release` 隔离工作树从 `fb17aa02e3e9499851e031b8f94efedec3fc63f9` 构建，**仅应用两个测试文件，不包含工作树中的位图或归约性能候选**。Zig 0.16.0、Linux x86-64、`x86_64_v3-fma-bmi-bmi2` 下：
+
+```text
+ReleaseSafe: Build Summary: 6/6 steps succeeded; 16/16 tests passed
+ReleaseFast: Build Summary: 6/6 steps succeeded; 16/16 tests passed
+```
+
+两次均运行 `test-bitmap test-bitmap-memory -j1 --summary all`，核心 14 项、保护页 2 项。测试定义数没有增加；新增的是既有保护页和编译期测试内的边界场景。本批不改变生产算法，也不宣称性能提升。

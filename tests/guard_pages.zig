@@ -516,23 +516,44 @@ test "compressBitmapInto guards the source bitmap and exact output edges" {
         try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(mapping[index * page ..].ptr)), page, .{ .READ = true, .WRITE = true }));
     }
     for ([_]usize{ 1, 7, 8, 31, 32, 33, 63, 64, 65, 277 }) |len| {
-        inline for (.{ u8, u32, u64 }) |T| try checkCompressBitmapPages(T, len, mapping, page);
+        inline for (.{ u8, u32, u64 }) |T| try checkCompressBitmapPages(T, len, 0xa7, null, mapping, page);
+    }
+    // Clip head and tail bits across the first two SIMD population batches.
+    // Null and sparse bitmaps exercise skipping and resuming at both page edges.
+    for ([_]usize{ 1023, 1031, 1032, 1033, 1105, 2056, 2057, 2073 }) |len| {
+        for ([_]u8{ 0xa7, 0x00 }) |pattern| {
+            try checkCompressBitmapPages(u8, len, pattern, null, mapping, page);
+        }
+        for ([_]usize{ 0, 72, @min(1032, len - 1), len - 1 }) |selected| {
+            try checkCompressBitmapPages(u8, len, 0, selected, mapping, page);
+        }
     }
 }
 
-fn checkCompressBitmapPages(comptime T: type, len: usize, mapping: []align(std.heap.page_size_min) u8, page: usize) !void {
+fn checkCompressBitmapPages(comptime T: type, len: usize, pattern: u8, selected: ?usize, mapping: []align(std.heap.page_size_min) u8, page: usize) !void {
     const src_page: []T = @ptrCast(@alignCast(mapping[page..][0..page]));
     const dst_page: []T = @ptrCast(@alignCast(mapping[3 * page ..][0..page]));
     const bitmap_page = mapping[5 * page ..][0..page];
-    var expected: [277]T = undefined;
-    var original: [277]T = undefined;
+    const max_len = if (T == u8) 2073 else 277;
+    var expected: [max_len]T = undefined;
+    var original: [max_len]T = undefined;
     for (original[0..len], 0..) |*v, i| v.* = @truncate(@as(u64, @intCast(i)) *% 0x5f68_2210_9372_9ca1);
     for (0..8) |offset| {
         const bytes = (offset + len + 7) / 8;
         for ([_]bool{ false, true }) |at_end| {
             const bitmap = if (at_end) bitmap_page[page - bytes ..] else bitmap_page[0..bytes];
             const src = if (at_end) src_page[src_page.len - len ..] else src_page[0..len];
-            @memset(bitmap, 0xa7);
+            @memset(bitmap, pattern);
+            if (selected) |index| {
+                const bit = offset + index;
+                bitmap[bit / 8] |= @as(u8, 1) << @as(u3, @truncate(bit));
+                const last_bit = offset + len - 1;
+                bitmap[last_bit / 8] |= @as(u8, 1) << @as(u3, @truncate(last_bit));
+            }
+            // Set every ignored edge bit: none may contribute to capacity.
+            bitmap[0] |= (@as(u8, 1) << @as(u3, @intCast(offset))) - 1;
+            const end: u3 = @truncate(offset + len);
+            if (end != 0) bitmap[bytes - 1] |= @as(u8, 0xff) << end;
             var count: usize = 0;
             for (original[0..len], 0..) |value, i| {
                 const bit = offset + i;
@@ -544,6 +565,13 @@ fn checkCompressBitmapPages(comptime T: type, len: usize, mapping: []align(std.h
             @memcpy(src, original[0..len]);
             std.mem.doNotOptimizeAway(src.ptr);
             std.mem.doNotOptimizeAway(bitmap.ptr);
+            if (count != 0) {
+                @memset(dst, 0xa9);
+                try std.testing.expectError(error.InsufficientCapacity, z.compressBitmapInto(T, src, bitmap, offset, dst[0 .. count - 1]));
+                for (dst) |value| try std.testing.expectEqual(@as(T, 0xa9), value);
+                try std.testing.expectError(error.InsufficientCapacity, z.compressBitmapInto(T, src, bitmap, offset, src[0 .. count - 1]));
+                try std.testing.expectEqualSlices(T, original[0..len], src);
+            }
             try std.testing.expectEqual(count, try z.compressBitmapInto(T, src, bitmap, offset, dst));
             try std.testing.expectEqualSlices(T, expected[0..count], dst);
             try std.testing.expectEqual(count, try z.compressBitmapInto(T, src, bitmap, offset, src));
