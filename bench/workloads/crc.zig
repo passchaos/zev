@@ -1,7 +1,9 @@
-//! Vort IEEE CRC-32 fold adapted to ordinary slices and Zev's PCLMUL primitive.
+//! Vort IEEE CRC-32 and Castagnoli CRC-32C kernels adapted to ordinary slices
+//! and Zev's strictly ISA-isolated carryless-multiply / CRC32 primitives.
 const std = @import("std");
 const builtin = @import("builtin");
 const z = @import("zev");
+const poly = @import("crc_polynomial.zig");
 
 pub fn ieee(previous: u32, bytes: []const u8) u32 {
     var state = std.hash.crc.Crc32IsoHdlc{ .crc = ~previous };
@@ -16,115 +18,177 @@ pub fn castagnoli(previous: u32, bytes: []const u8) u32 {
 }
 
 const Fold128 = @Vector(2, u64);
+const has_vpclmul256 = builtin.cpu.arch == .x86_64 and
+    builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .avx2) and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .vpclmulqdq);
 
-/// Minimum length the caller must guarantee before calling.
+/// Minimum length the caller must guarantee before calling PCLMUL/PMULL entries.
 pub const min_input_len: usize = 128;
 
 pub fn ieeePclmul(previous: u32, bytes: []const u8) u32 {
     if (comptime builtin.cpu.arch != .x86_64 or !std.Target.x86.featureSetHas(builtin.cpu.features, .pclmul))
         @compileError("IEEE PCLMUL entry requires an x86_64+pclmul object");
-    return foldPolynomial(0xedb88320, previous, bytes);
+    if (comptime has_vpclmul256) {
+        return @import("crc_vpclmul.zig").foldPolynomial(0xedb88320, previous, bytes);
+    }
+    return foldPolynomial128(0xedb88320, previous, bytes);
 }
 
 pub fn ieeePmull(previous: u32, bytes: []const u8) u32 {
     if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .aes))
         @compileError("IEEE PMULL entry requires an aarch64+aes object");
-    return foldPolynomial(0xedb88320, previous, bytes);
+    return foldPolynomial128(0xedb88320, previous, bytes);
 }
 
 pub fn castagnoliPclmul(previous: u32, bytes: []const u8) u32 {
     if (comptime builtin.cpu.arch != .x86_64 or !std.Target.x86.featureSetHas(builtin.cpu.features, .pclmul))
         @compileError("Castagnoli PCLMUL entry requires an x86_64+pclmul object");
-    return foldPolynomial(0x82f63b78, previous, bytes);
+    if (comptime has_vpclmul256) {
+        return @import("crc_vpclmul.zig").foldCastagnoli(previous, bytes);
+    }
+    return foldPolynomial128(0x82f63b78, previous, bytes);
 }
 
 pub fn castagnoliPmull(previous: u32, bytes: []const u8) u32 {
     if (comptime builtin.cpu.arch != .aarch64 or !std.Target.aarch64.featureSetHas(builtin.cpu.features, .aes))
         @compileError("Castagnoli PMULL entry requires an aarch64+aes object");
-    return foldPolynomial(0x82f63b78, previous, bytes);
+    return foldPolynomial128(0x82f63b78, previous, bytes);
 }
 
-fn foldPolynomial(comptime polynomial_reflected: u32, previous: u32, bytes: []const u8) u32 {
-    const constants = comptime @import("crc_polynomial.zig").keys(polynomial_reflected);
-    const len = bytes.len;
-    std.debug.assert(len >= min_input_len);
-    var index: usize = 0;
-    var x3: Fold128 = @bitCast(bytes[index..][0..16].*);
-    index += 16;
-    var x2: Fold128 = @bitCast(bytes[index..][0..16].*);
-    index += 16;
-    var x1: Fold128 = @bitCast(bytes[index..][0..16].*);
-    index += 16;
-    var x0: Fold128 = @bitCast(bytes[index..][0..16].*);
-    index += 16;
-    x3[0] ^= @as(u64, ~previous);
-
-    const k1k2 = Fold128{ constants.k1, constants.k2 };
-    while (index + 64 <= len) : (index += 64) {
-        x3 = reduceFold(x3, @bitCast(bytes[index..][0..16].*), k1k2);
-        x2 = reduceFold(x2, @bitCast(bytes[index + 16 ..][0..16].*), k1k2);
-        x1 = reduceFold(x1, @bitCast(bytes[index + 32 ..][0..16].*), k1k2);
-        x0 = reduceFold(x0, @bitCast(bytes[index + 48 ..][0..16].*), k1k2);
-    }
-
-    const k3k4 = Fold128{ constants.k3, constants.k4 };
-    var x = reduceFold(x3, x2, k3k4);
-    x = reduceFold(x, x1, k3k4);
-    x = reduceFold(x, x0, k3k4);
-    while (index + 16 <= len) : (index += 16) {
-        x = reduceFold(x, @bitCast(bytes[index..][0..16].*), k3k4);
-    }
-
-    // The hot four-lane fold stays in XMM registers. Convert once for the
-    // final scalar-shaped 128->64->32 Barrett reduction.
-    var reduced: u128 = @bitCast(x);
-    const k3k4_scalar = (@as(u128, constants.k4) << 64) | constants.k3;
-    reduced = clmul(reduced, k3k4_scalar, 0x10) ^ (reduced >> 64);
-    const k5_wide: u128 = constants.k5;
-    reduced = clmul(reduced & 0xffff_ffff, k5_wide, 0x00) ^ (reduced >> 32);
-
-    const poly_mu = (@as(u128, constants.mu) << 64) | constants.poly;
-    const t1 = clmul(reduced & 0xffff_ffff, poly_mu, 0x10);
-    const t2 = clmul(t1 & 0xffff_ffff, poly_mu, 0x00);
-    var crc: u32 = @truncate((reduced ^ t2) >> 32);
-
-    // Fewer than sixteen bytes: use admitted raw CRC instructions where the
-    // object target permits them; otherwise avoid carrying a 256-entry table.
-    while (index < len) : (index += 1) {
-        crc = finishByte(polynomial_reflected, crc, bytes[index]);
-    }
-    return ~crc;
+inline fn load128(ptr: [*]const u8) Fold128 {
+    return @bitCast(ptr[0..16].*);
 }
 
-inline fn reduceFold(a: Fold128, b: Fold128, keys: Fold128) Fold128 {
-    return b ^ fold(a, keys, 0x00) ^ fold(a, keys, 0x11);
-}
-
-inline fn fold(a: Fold128, b: Fold128, comptime immediate: u8) Fold128 {
+inline fn fold128(a: Fold128, b: Fold128, comptime immediate: u8) Fold128 {
     return if (comptime builtin.cpu.arch == .aarch64)
         z.intrinsics.aarch64.carrylessMul(a, b, immediate & 1, (immediate >> 4) & 1)
     else
         z.intrinsics.x86.carrylessMul(a, b, immediate & 1, (immediate >> 4) & 1);
 }
 
-inline fn clmul(a: u128, b: u128, comptime immediate: u8) u128 {
-    return @bitCast(fold(@bitCast(a), @bitCast(b), immediate));
+inline fn reduceFold128(a: Fold128, b: Fold128, keys: Fold128) Fold128 {
+    return (fold128(a, keys, 0x00) ^ fold128(a, keys, 0x11)) ^ b;
+}
+
+inline fn shiftRight8(v: Fold128) Fold128 {
+    return @shuffle(u64, v, Fold128{ 0, 0 }, @Vector(2, i32){ 1, -1 });
+}
+
+inline fn shiftRight4(v: Fold128) Fold128 {
+    const words: @Vector(4, u32) = @bitCast(v);
+    const shifted = @shuffle(u32, words, @Vector(4, u32){ 0, 0, 0, 0 }, @Vector(4, i32){ 1, 2, 3, -1 });
+    return @bitCast(shifted);
+}
+
+/// Pure-vector 128 -> 64 -> 32 Barrett reduction (zero intermediate XMM<->GPR hops).
+inline fn barrettReduce128(comptime polynomial_reflected: u32, x_in: Fold128) u32 {
+    const c = comptime poly.keys(polynomial_reflected);
+    const k3k4 = Fold128{ c.k3, c.k4 };
+    const mask32 = Fold128{ 0xffff_ffff, 0 };
+
+    var x = fold128(x_in, k3k4, 0x10) ^ shiftRight8(x_in);
+    const k5v = Fold128{ c.k5, 0 };
+    x = fold128(x & mask32, k5v, 0x00) ^ shiftRight4(x);
+
+    const poly_mu = Fold128{ c.poly, c.mu };
+    const t1 = fold128(x & mask32, poly_mu, 0x10);
+    const t2 = fold128(t1 & mask32, poly_mu, 0x00);
+    const words: @Vector(4, u32) = @bitCast(x ^ t2);
+    return ~words[1];
+}
+
+/// Fold 1..15 remaining bytes using a masked overlapping 16-byte load and one
+/// carryless-multiply fold. Caller guarantees `len >= 16` and `1 <= rem <= 15`.
+inline fn foldTail128(comptime polynomial_reflected: u32, x: Fold128, last16_ptr: [*]const u8, rem: usize) Fold128 {
+    const tail_keys = comptime poly.tailKeys(polynomial_reflected);
+    const t_top = load128(last16_ptr) & poly.top_byte_masks[rem];
+    return reduceFold128(x, t_top, tail_keys[rem]);
+}
+
+fn foldPolynomial128(comptime polynomial_reflected: u32, previous: u32, bytes: []const u8) u32 {
+    const c = comptime poly.keys(polynomial_reflected);
+    const len = bytes.len;
+    const ptr = bytes.ptr;
+    std.debug.assert(len >= min_input_len);
+
+    const k512 = Fold128{ c.k1, c.k2 };
+    const k256 = Fold128{ c.k256_lo, c.k256_hi };
+    const k128 = Fold128{ c.k3, c.k4 };
+
+    var v0 = load128(ptr) ^ Fold128{ ~previous, 0 };
+    var v1 = load128(ptr + 16);
+    var v2 = load128(ptr + 32);
+    var v3 = load128(ptr + 48);
+    var index: usize = 64;
+
+    if (len >= 256) {
+        var x4 = load128(ptr + 64);
+        var x5 = load128(ptr + 80);
+        var x6 = load128(ptr + 96);
+        var x7 = load128(ptr + 112);
+        index = 128;
+
+        const k1024 = Fold128{ c.k1024_lo, c.k1024_hi };
+        while (index + 128 <= len) : (index += 128) {
+            v0 = reduceFold128(v0, load128(ptr + index), k1024);
+            v1 = reduceFold128(v1, load128(ptr + index + 16), k1024);
+            v2 = reduceFold128(v2, load128(ptr + index + 32), k1024);
+            v3 = reduceFold128(v3, load128(ptr + index + 48), k1024);
+            x4 = reduceFold128(x4, load128(ptr + index + 64), k1024);
+            x5 = reduceFold128(x5, load128(ptr + index + 80), k1024);
+            x6 = reduceFold128(x6, load128(ptr + index + 96), k1024);
+            x7 = reduceFold128(x7, load128(ptr + index + 112), k1024);
+        }
+        v0 = reduceFold128(v0, x4, k512);
+        v1 = reduceFold128(v1, x5, k512);
+        v2 = reduceFold128(v2, x6, k512);
+        v3 = reduceFold128(v3, x7, k512);
+        if (index + 64 <= len) {
+            v0 = reduceFold128(v0, load128(ptr + index), k512);
+            v1 = reduceFold128(v1, load128(ptr + index + 16), k512);
+            v2 = reduceFold128(v2, load128(ptr + index + 32), k512);
+            v3 = reduceFold128(v3, load128(ptr + index + 48), k512);
+            index += 64;
+        }
+    } else {
+        while (index + 64 <= len) : (index += 64) {
+            v0 = reduceFold128(v0, load128(ptr + index), k512);
+            v1 = reduceFold128(v1, load128(ptr + index + 16), k512);
+            v2 = reduceFold128(v2, load128(ptr + index + 32), k512);
+            v3 = reduceFold128(v3, load128(ptr + index + 48), k512);
+        }
+    }
+
+    // Parallel tree reduction: 4 -> 2 -> 1
+    v2 = reduceFold128(v0, v2, k256);
+    v3 = reduceFold128(v1, v3, k256);
+    var x = reduceFold128(v2, v3, k128);
+
+    while (index + 16 <= len) : (index += 16) {
+        x = reduceFold128(x, load128(ptr + index), k128);
+    }
+
+    if (comptime polynomial_reflected == 0x82f63b78 and
+        builtin.cpu.arch == .x86_64 and
+        std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2))
+    {
+        const c0 = z.intrinsics.x86.crc32CWord64(0, x[0]);
+        const crc = z.intrinsics.x86.crc32CWord64(c0, x[1]);
+        return @import("crc_sse42.zig").finishShort(crc, ptr + index, len - index);
+    }
+
+    if (index < len) {
+        x = foldTail128(polynomial_reflected, x, ptr + len - 16, len - index);
+    }
+    return barrettReduce128(polynomial_reflected, x);
 }
 
 /// CRC-32C is an independent entry and polynomial, never the IEEE fallback.
 pub fn castagnoliSse42(previous: u32, bytes: []const u8) u32 {
     if (comptime builtin.cpu.arch != .x86_64 or !std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2))
         @compileError("CRC-32C SSE4.2 entry requires an x86_64+sse4_2 object");
-    var crc: u32 = ~previous;
-    var index: usize = 0;
-    while (bytes.len - index >= 8) : (index += 8) {
-        const value = std.mem.readInt(u64, bytes[index..][0..8], .little);
-        crc = z.intrinsics.x86.crc32CWord(crc, value);
-    }
-    while (index < bytes.len) : (index += 1) {
-        crc = z.intrinsics.x86.crc32CByte(crc, bytes[index]);
-    }
-    return ~crc;
+    return @import("crc_sse42.zig").update(previous, bytes);
 }
 
 pub fn castagnoliArm(previous: u32, bytes: []const u8) u32 {
@@ -138,15 +202,4 @@ pub fn castagnoliArm(previous: u32, bytes: []const u8) u32 {
         accumulator = z.intrinsics.aarch64.crc32CByte(accumulator, byte);
     }
     return ~accumulator;
-}
-
-inline fn finishByte(comptime polynomial: u32, accumulator: u32, byte: u8) u32 {
-    if (comptime builtin.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .crc)) {
-        return if (comptime polynomial == 0xedb88320) z.intrinsics.aarch64.crc32Byte(accumulator, byte) else z.intrinsics.aarch64.crc32CByte(accumulator, byte);
-    }
-    if (comptime polynomial == 0x82f63b78 and builtin.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2))
-        return z.intrinsics.x86.crc32CByte(accumulator, byte);
-    var result = accumulator ^ byte;
-    for (0..8) |_| result = (result >> 1) ^ (polynomial & (0 -% (result & 1)));
-    return result;
 }
