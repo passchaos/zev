@@ -39,8 +39,34 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         .optimize = optimize,
         .imports = &.{ .{ .name = "workloads", .module = module }, .{ .name = "shared", .module = shared } },
     }) });
-    b.step("test-workloads", "Verify real text, incremental CRC and ordered BF16 lexical workloads").dependOn(&b.addRunArtifact(tests).step);
-    b.step("test-workloads-compile", "Compile real workloads without executing target code").dependOn(&tests.step);
+    const workload_step = b.step("test-workloads", "Verify real text, incremental CRC and ordered BF16 lexical workloads");
+    workload_step.dependOn(&b.addRunArtifact(tests).step);
+    const compile_step = b.step("test-workloads-compile", "Compile real workloads without executing target code");
+    compile_step.dependOn(&tests.step);
+    // Keep the ordered tile's exhaustive numeric/guard tests in the normal
+    // workload gate, with a focused step for inexpensive kernel iteration.
+    const lexical_tests = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/lexical_ordered.zig"),
+        .target = baseline,
+        .optimize = optimize,
+        .link_libc = baseline.result.os.tag == .linux or baseline.result.os.tag == .macos,
+        .imports = &.{
+            .{ .name = "lexical", .module = b.createModule(.{
+                .root_source_file = b.path("bench/workloads/lexical.zig"),
+                .target = baseline,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "zev", .module = b.createModule(.{
+                    .root_source_file = b.path("src/root.zig"),
+                    .target = baseline,
+                    .optimize = optimize,
+                }) }},
+            }) },
+        },
+    }) });
+    const lexical_run = b.addRunArtifact(lexical_tests);
+    b.step("test-lexical", "Verify ordered BF16 tiles, all bit patterns and protected-page tails").dependOn(&lexical_run.step);
+    workload_step.dependOn(&lexical_run.step);
+    compile_step.dependOn(&lexical_tests.step);
     const memory = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/workload_guard_pages.zig"),
         .target = baseline,
