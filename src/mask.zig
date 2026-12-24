@@ -73,3 +73,106 @@ pub fn Of(comptime D: type) type {
         }
     };
 }
+
+/// An explicit experimental four-qword mask carrier. It is a different,
+/// descriptor-scoped type: the existing Mask.lanes layout and direct mutation
+/// remain unchanged. Comparison constructors retain a native vector predicate
+/// until one movemask; fromBits stays scalar. Compatibility bridges cannot
+/// remove costs already incurred while constructing a legacy Mask.
+pub fn QwordAvx2(comptime D: type) type {
+    return struct {
+        const Self = @This();
+        const Native = @Vector(4, i64);
+        const Carrier = u32;
+        /// Only bits 0..3 may be set. Use constructors to preserve this invariant.
+        carrier: Carrier,
+
+        fn requireQword() void {
+            if (D.N != 4 or (D.T != u64 and D.T != i64 and D.T != f64))
+                @compileError("experimental qword mask requires four u64/i64/f64 lanes");
+        }
+
+        inline fn bitsOf(native: Native) u32 {
+            if (!@inComptime() and comptime @import("ops/compact_qword_x86.zig").supported(D.T, D.N)) {
+                return asm ("vmovmskpd %[native], %[bits]"
+                    : [bits] "=r" (-> u32),
+                    : [native] "x" (native),
+                ) & 15;
+            }
+            var bits: u32 = 0;
+            inline for (0..4) |i| bits |= @as(u32, @intFromBool(native[i] < 0)) << i;
+            return bits;
+        }
+
+        pub inline fn fromPredicate(selected: @Vector(4, bool)) Self {
+            requireQword();
+            const native = @select(i64, selected, @as(Native, @splat(-1)), @as(Native, @splat(0)));
+            return .{ .carrier = bitsOf(native) };
+        }
+        pub inline fn fromBits(bits: u64) Self {
+            requireQword();
+            return .{ .carrier = @as(u32, @truncate(bits)) & 15 };
+        }
+        pub inline fn splat(value: bool) Self {
+            return fromBits(if (value) 15 else 0);
+        }
+        pub inline fn toBits(self: Self) u64 {
+            return self.carrier;
+        }
+        pub inline fn fromMask(mask: D.Mask) Self {
+            // Compatibility bridge, not a native-predicate performance bypass.
+            return fromPredicate(mask.lanes);
+        }
+        pub inline fn toMask(self: Self) D.Mask {
+            return D.Mask.fromBits(self.toBits());
+        }
+        pub inline fn eq(a: D.V, b: D.V) Self {
+            return fromPredicate(a == b);
+        }
+        pub inline fn ne(a: D.V, b: D.V) Self {
+            return fromPredicate(a != b);
+        }
+        pub inline fn lt(a: D.V, b: D.V) Self {
+            return fromPredicate(a < b);
+        }
+        pub inline fn le(a: D.V, b: D.V) Self {
+            return fromPredicate(a <= b);
+        }
+        pub inline fn gt(a: D.V, b: D.V) Self {
+            return fromPredicate(a > b);
+        }
+        pub inline fn ge(a: D.V, b: D.V) Self {
+            return fromPredicate(a >= b);
+        }
+        pub inline fn andWith(self: Self, other: Self) Self {
+            return .{ .carrier = self.carrier & other.carrier };
+        }
+        pub inline fn orWith(self: Self, other: Self) Self {
+            return .{ .carrier = self.carrier | other.carrier };
+        }
+        pub inline fn xorWith(self: Self, other: Self) Self {
+            return .{ .carrier = self.carrier ^ other.carrier };
+        }
+        pub inline fn invert(self: Self) Self {
+            return .{ .carrier = self.carrier ^ 15 };
+        }
+        pub inline fn count(self: Self) usize {
+            return @popCount(self.toBits());
+        }
+        pub inline fn first(self: Self) ?usize {
+            const bits = self.toBits();
+            return if (bits == 0) null else @ctz(bits);
+        }
+        pub inline fn any(self: Self) bool {
+            return self.toBits() != 0;
+        }
+        pub inline fn all(self: Self) bool {
+            return self.toBits() == 15;
+        }
+        pub inline fn select(self: Self, yes: D.V, no: D.V) D.V {
+            const flags: @Vector(4, u32) = .{ 1, 2, 4, 8 };
+            const repeated: @Vector(4, u32) = @splat(self.carrier);
+            return @select(D.T, (repeated & flags) != @as(@Vector(4, u32), @splat(0)), yes, no);
+        }
+    };
+}

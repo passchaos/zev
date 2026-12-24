@@ -4,6 +4,8 @@
 
 当前差距与推进顺序集中列于 [current_gaps.md](current_gaps.md)，区分验收缺口、原语成本和首版之后的平台扩展。
 
+在 `467efdd` 之后，四 lane qword 压缩新增构造感知的显式实验载体 `Block.MaskAvx2`（`src/mask.zig::QwordAvx2`）及 `compressMaskAvx2` / `compressStoreMaskAvx2`：保持默认 `Mask` 前 75 行与 `.lanes` 公开可变布局及旧 opt-in 机器码逐字节不变，通过标量 `u32` 低 4 位载体消除 `predicate -> movemask -> byte stack write -> canonical reconstruction` 成本。81,600 行/816 单元独立双重复算显示：相对原 opt-in 描述性几何平均 **1.1090698×**，相对最快实测 Highway **1.3868300×**；长 `bits_register/4096` 相对 Highway 升至 **1.609–1.688×**，消除原 0.53× 短板；但仍有 **205/816** 相对原 opt-in 负单元与 **173/816** 相对 Highway 负单元（含 CPU 4 长 `predicate_register/4096` 约 **0.9406×** 与 CPU 24 `predicate_register/128` 约 **0.9046×**），故严格保留显式实验 API，不修改默认 `Mask` 或宣称全面超越 Highway，见 [构造感知 qword Mask 载体与独立复核](evidence/qword_mask_carrier.md)。
+
 在 `6560e39` 之后，普通 BF16 lexical 的多列内核拆分为内聚的 `bench/workloads/lexical_tiles.zig`：采用 8 组物理 4 列 f64 累加器、纯 128-bit 零交错 BF16 解包（消除移位与 256-bit 跨 lane 拆分）、f64 级 `vcmpunordpd` NaN 判定、≤64 token 行地址准备以及 >64 token 两 token 展开。228 份进程/59,280 条样本独立复算显示：真实冻结 training 相对基线 `6560e39` 达 **1.2433–1.2486×**（相对 `fixed8` **1.1764–1.1849×**，最快实测 Highway **1.3371–1.3440×**，最快实测 Fearless **1.2084–1.2120×**）；validation 达 **1.2466–1.2503×**（`fixed8` **1.1900–1.1966×**，Highway **1.3449–1.3494×**，Fearless **1.2316–1.2393×**），大表 `8192×512` 相对最快外库达 **1.3182–1.6367×**；`0×1/7×3/8×3/9×3` 仍保留负条件且不将已知冻结语料当作盲留出或默认 runtime 提升依据，见 [128-bit 零交错分块与完整负例](evidence/lexical_xmm_unpack.md)。
 
 在 `8c3c191` 之后，普通 BF16 lexical 补充单列专用路径（`bench/workloads/lexical_scalar.zig`），消除 `width == 1` 的除法/行跨度检查并展开 2–3 token 累加；84 份进程/21,840 条样本显示 `1×1/1×2/1×3/1×32` 均显著超越基线及最快实测 Highway/Fearless，但 `1×7` 仍落后最快外库（0.8102–0.9626×），见 [单列专用路径与负例](evidence/lexical_single_column.md)。
