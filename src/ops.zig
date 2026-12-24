@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const compact_wide_x86 = @import("ops/compact_wide_x86.zig");
 const expand_x86 = @import("ops/expand_x86.zig");
 const insert_x86 = @import("ops/insert_x86.zig");
+const numeric_x86 = @import("ops/numeric_x86.zig");
 
 /// Portable operations use Zig builtins or explicit combinations. A builtin does
 /// not promise one machine instruction; that depends on the compiled target.
@@ -152,6 +153,8 @@ pub fn Of(comptime D: type) type {
         pub inline fn minNumber(a: V, b: V) V {
             requireFloat();
             @setFloatMode(.strict);
+            if (!@inComptime() and comptime numeric_x86.has_sse2 and N * @sizeOf(T) >= 16)
+                return numeric_x86.minMaxNumber(false, T, N, a, b);
             const Bits = @Vector(N, @Int(.unsigned, @bitSizeOf(T)));
             const a_nan = a != a;
             const b_nan = b != b;
@@ -168,6 +171,8 @@ pub fn Of(comptime D: type) type {
         pub inline fn maxNumber(a: V, b: V) V {
             requireFloat();
             @setFloatMode(.strict);
+            if (!@inComptime() and comptime numeric_x86.has_sse2 and N * @sizeOf(T) >= 16)
+                return numeric_x86.minMaxNumber(true, T, N, a, b);
             const Bits = @Vector(N, @Int(.unsigned, @bitSizeOf(T)));
             const a_nan = a != a;
             const b_nan = b != b;

@@ -1,10 +1,33 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const llvm_avx2 = builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .x86_64 and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+const llvm_sse2 = builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .x86_64 and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
+const llvm_avx2 = llvm_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 const llvm_neon = builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .aarch64 and
     std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+
+inline fn pavgChunk(comptime U: type, comptime lanes: usize, a: @Vector(lanes, U), b: @Vector(lanes, U)) @Vector(lanes, U) {
+    const V = @Vector(lanes, U);
+    if (U == u8 and lanes == 32) return @extern(*const fn (V, V) callconv(.c) V, .{ .name = "llvm.x86.avx2.pavg.b" })(a, b);
+    if (U == u16 and lanes == 16) return @extern(*const fn (V, V) callconv(.c) V, .{ .name = "llvm.x86.avx2.pavg.w" })(a, b);
+    if (U == u8 and lanes == 16) return @extern(*const fn (V, V) callconv(.c) V, .{ .name = "llvm.x86.sse2.pavg.b" })(a, b);
+    if (U == u16 and lanes == 8) return @extern(*const fn (V, V) callconv(.c) V, .{ .name = "llvm.x86.sse2.pavg.w" })(a, b);
+    unreachable;
+}
+
+inline fn pavgUnsigned(comptime U: type, comptime N: usize, a: @Vector(N, U), b: @Vector(N, U)) @Vector(N, U) {
+    const bytes = N * @sizeOf(U);
+    const chunk_bytes: usize = if (comptime llvm_avx2 and bytes >= 32) 32 else 16;
+    const lanes = chunk_bytes / @sizeOf(U);
+    if (N == lanes) return pavgChunk(U, lanes, a, b);
+    const Chunk = @Vector(lanes, U);
+    const ca: [N / lanes]Chunk = @bitCast(a);
+    const cb: [N / lanes]Chunk = @bitCast(b);
+    var out: [N / lanes]Chunk = undefined;
+    inline for (0..N / lanes) |i| out[i] = pavgChunk(U, lanes, ca[i], cb[i]);
+    return @bitCast(out);
+}
 
 /// Exact integer combinations. Wide products may require multiple instructions.
 pub fn Of(comptime D: type) type {
@@ -81,6 +104,18 @@ pub fn Of(comptime D: type) type {
         /// floor((a+b)/2), without overflowing at either integer boundary.
         pub inline fn averageFloor(a: V, b: V) V {
             requireInt();
+            if (!@inComptime() and comptime llvm_sse2 and D.N * @sizeOf(T) >= 16) {
+                if (comptime T == u8 or T == u16)
+                    return ~pavgUnsigned(T, D.N, ~a, ~b);
+                if (comptime T == i8 or T == i16) {
+                    const U = @Int(.unsigned, @bitSizeOf(T));
+                    const UV = @Vector(D.N, U);
+                    const bias: UV = @splat((@as(U, 1) << (@bitSizeOf(T) - 1)) - 1);
+                    const au: UV = @bitCast(a);
+                    const bu: UV = @bitCast(b);
+                    return @bitCast(pavgUnsigned(U, D.N, au ^ bias, bu ^ bias) ^ bias);
+                }
+            }
             // The exact average stays within T. Wrapping addition expresses
             // that proof without a redundant wide-vector overflow reduction.
             return (a & b) +% D.shiftRight(a ^ b, 1);
@@ -89,7 +124,19 @@ pub fn Of(comptime D: type) type {
         /// ceil((a+b)/2), without overflowing at either integer boundary.
         pub inline fn averageCeil(a: V, b: V) V {
             requireInt();
-            return averageFloor(a, b) +% ((a ^ b) & D.splat(1));
+            if (!@inComptime() and comptime llvm_sse2 and D.N * @sizeOf(T) >= 16) {
+                if (comptime T == u8 or T == u16)
+                    return pavgUnsigned(T, D.N, a, b);
+                if (comptime T == i8 or T == i16) {
+                    const U = @Int(.unsigned, @bitSizeOf(T));
+                    const UV = @Vector(D.N, U);
+                    const bias: UV = @splat(@as(U, 1) << (@bitSizeOf(T) - 1));
+                    const au: UV = @bitCast(a);
+                    const bu: UV = @bitCast(b);
+                    return @bitCast(pavgUnsigned(U, D.N, au ^ bias, bu ^ bias) ^ bias);
+                }
+            }
+            return (a | b) -% D.shiftRight(a ^ b, 1);
         }
     };
 }
