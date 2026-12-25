@@ -309,3 +309,146 @@ test "layout interleaved full and tail stores stay within protected pages" {
         try std.testing.expectEqual(@as(u8, 0xee), output[page - bytes - 1]);
     }
 }
+
+noinline fn checkVectorWidthAndOffsets(comptime T: type, comptime vec_bytes: usize, comptime channels: usize) !void {
+    const D = z.Block(T, .{ .fixed = vec_bytes / @sizeOf(T) });
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
+    const total = D.N * channels;
+    var raw_src: [(total + 5) * @sizeOf(T) + 31]u8 align(32) = undefined;
+    var raw_dst: [(total + 5) * @sizeOf(T) + 31]u8 align(32) = undefined;
+    const align_offsets = [_]usize{ 0, @sizeOf(T), @min(@as(usize, 3), @sizeOf(T)) };
+    for (align_offsets) |raw_off| {
+        const byte_off = std.mem.alignForward(usize, raw_off, @alignOf(T));
+        const src_buf: []T = @ptrCast(@alignCast(raw_src[byte_off..][0 .. (total + 5) * @sizeOf(T)]));
+        const dst_buf: []T = @ptrCast(@alignCast(raw_dst[byte_off..][0 .. (total + 5) * @sizeOf(T)]));
+        const sentinel_bits: Bits = @truncate(0xa55a_5aa5_f00f_0ff0);
+        const sentinel: T = @bitCast(sentinel_bits);
+        for (src_buf, 0..) |*slot, i| {
+            const raw: Bits = @truncate((@as(u64, i) *% 0x9e37_79b9_7f4a_7c15) ^ 0x55aa_33cc_1234_5678);
+            slot.* = @bitCast(raw);
+        }
+        for ([_]usize{ 0, 1, 2 }) |elem_off| {
+            const src = src_buf[elem_off..][0..total];
+            std.mem.doNotOptimizeAway(src.ptr);
+            const planes = D.loadInterleaved(channels, src);
+            inline for (0..channels) |c| {
+                const plane: [D.N]T = planes[c];
+                for (0..D.N) |lane| {
+                    try std.testing.expectEqual(
+                        @as(Bits, @bitCast(src[lane * channels + c])),
+                        @as(Bits, @bitCast(plane[lane])),
+                    );
+                }
+            }
+            @memset(dst_buf, sentinel);
+            const dst = dst_buf[elem_off + 1 ..][0..total];
+            D.storeInterleaved(channels, dst, planes);
+            for (dst, src) |got, exp| {
+                try std.testing.expectEqual(@as(Bits, @bitCast(exp)), @as(Bits, @bitCast(got)));
+            }
+            try std.testing.expectEqual(sentinel_bits, @as(Bits, @bitCast(dst_buf[elem_off])));
+            try std.testing.expectEqual(sentinel_bits, @as(Bits, @bitCast(dst_buf[elem_off + 1 + total])));
+        }
+    }
+}
+
+test "layout interleaved full matrix across 10 types, 4 channels, 16/32/64B widths and unaligned offsets" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, f32, u64, i64, f64 }) |T| {
+        inline for (.{ 16, 32, 64 }) |vec_bytes| {
+            inline for (.{ 2, 3, 4, 8 }) |channels| {
+                try checkVectorWidthAndOffsets(T, vec_bytes, channels);
+            }
+        }
+    }
+}
+
+test "layout interleaved preserves exact float bit patterns (-0.0, qNaN, sNaN) across all channels and widths" {
+    @setEvalBranchQuota(200_000);
+    inline for (.{ f32, f64 }) |T| {
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const special: [8]Bits = if (T == f32) .{
+            0x0000_0000, // +0.0
+            0x8000_0000, // -0.0
+            0x7fc0_1234, // +qNaN
+            0xffc0_5678, // -qNaN
+            0x7f80_0001, // +sNaN
+            0xff80_0042, // -sNaN
+            0x0000_0001, // +min subnormal
+            0xff80_0000, // -inf
+        } else .{
+            0x0000_0000_0000_0000, // +0.0
+            0x8000_0000_0000_0000, // -0.0
+            0x7ff8_0000_1234_5678, // +qNaN
+            0xfff8_0000_8765_4321, // -qNaN
+            0x7ff0_0000_0000_0001, // +sNaN
+            0xfff0_0000_0000_0042, // -sNaN
+            0x0000_0000_0000_0001, // +min subnormal
+            0xfff0_0000_0000_0000, // -inf
+        };
+        inline for (.{ 16, 32 }) |vec_bytes| {
+            const D = z.Block(T, .{ .fixed = vec_bytes / @sizeOf(T) });
+            inline for (.{ 2, 3, 4, 8 }) |channels| {
+                var src: [D.N * channels]T = undefined;
+                for (&src, 0..) |*slot, i| {
+                    // Mix unique payload bits into NaNs while preserving exact special classes.
+                    const base = special[i % special.len];
+                    const tweaked: Bits = if ((i % special.len) == 2 or (i % special.len) == 4)
+                        base | @as(Bits, @intCast(i + 1))
+                    else
+                        base;
+                    slot.* = @bitCast(tweaked);
+                }
+                std.mem.doNotOptimizeAway(&src);
+                const planes = D.loadInterleaved(channels, &src);
+                inline for (0..channels) |c| {
+                    const plane: [D.N]T = planes[c];
+                    for (0..D.N) |lane| {
+                        try std.testing.expectEqual(
+                            @as(Bits, @bitCast(src[lane * channels + c])),
+                            @as(Bits, @bitCast(plane[lane])),
+                        );
+                    }
+                }
+                var dst: [D.N * channels]T = undefined;
+                D.storeInterleaved(channels, &dst, planes);
+                for (dst, src) |got, exp| {
+                    try std.testing.expectEqual(@as(Bits, @bitCast(exp)), @as(Bits, @bitCast(got)));
+                }
+            }
+        }
+    }
+}
+
+test "layout interleaved comptime evaluation matches runtime across 10 types and 4 channels" {
+    @setEvalBranchQuota(500_000);
+    inline for (.{ u8, i8, u16, i16, u32, i32, f32, u64, i64, f64 }) |T| {
+        const D = z.Block(T, .{ .fixed = 32 / @sizeOf(T) });
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        inline for (.{ 2, 3, 4, 8 }) |channels| {
+            const ct = comptime blk: {
+                @setEvalBranchQuota(200_000);
+                var src: [D.N * channels]T = undefined;
+                for (&src, 0..) |*slot, i| slot.* = scalar(T, (i * 5 + 3) % 97);
+                const planes = D.loadInterleaved(channels, &src);
+                var dst: [D.N * channels]T = undefined;
+                D.storeInterleaved(channels, &dst, planes);
+                break :blk .{ .src = src, .planes = planes, .dst = dst };
+            };
+            var rt_src = ct.src;
+            std.mem.doNotOptimizeAway(&rt_src);
+            const rt_planes = D.loadInterleaved(channels, &rt_src);
+            inline for (0..channels) |c| {
+                const ct_p: [D.N]T = ct.planes[c];
+                const rt_p: [D.N]T = rt_planes[c];
+                for (0..D.N) |lane| {
+                    try std.testing.expectEqual(@as(Bits, @bitCast(ct_p[lane])), @as(Bits, @bitCast(rt_p[lane])));
+                }
+            }
+            var rt_dst: [D.N * channels]T = undefined;
+            D.storeInterleaved(channels, &rt_dst, rt_planes);
+            for (ct.dst, rt_dst) |exp, got| {
+                try std.testing.expectEqual(@as(Bits, @bitCast(exp)), @as(Bits, @bitCast(got)));
+            }
+        }
+    }
+}
