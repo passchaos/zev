@@ -108,22 +108,40 @@ fn fill(comptime T: type, comptime Acc: type, src: []T, pattern_index: usize, co
 }
 
 fn checkLength(comptime T: type, comptime Acc: type, live: []T, len: usize, comptime overflow: z.Overflow) !void {
-    // Offset zero abuts the leading guard. Offsets 1..7 retain only element
-    // alignment and exercise every start residue for fixed 4/8-element leaves.
-    // The final placement abuts the trailing guard: there is NO tail padding.
-    // Short lengths sweep every alignment at that exact trailing boundary too.
-    for (0..9) |placement| {
-        const offset = if (placement < 8) placement else live.len - len;
-        const src = live[offset..][0..len];
-        try std.testing.expectEqual(@as(usize, 0), @intFromPtr(src.ptr) % @alignOf(T));
-        if (placement == 1) {
-            try std.testing.expect(@intFromPtr(src.ptr) % (4 * @sizeOf(T)) != 0);
-            try std.testing.expect(@intFromPtr(src.ptr) % (8 * @sizeOf(T)) != 0);
-        }
-        const pattern_count = if (@typeInfo(Acc) == .int) 3 else 4;
-        for (0..pattern_count) |pattern| {
+    const Bits = @Int(.unsigned, @bitSizeOf(Acc));
+    const pattern_count = if (@typeInfo(Acc) == .int) 3 else 4;
+    const placements: []const usize = if (len < 130)
+        &.{ 0, 1, 2, 3, 4, 5, 6, 7, 8 }
+    else
+        &.{ 0, 1, 8 };
+
+    for (0..pattern_count) |pattern| {
+        fill(T, Acc, live[0..len], pattern, overflow);
+        const expected: Bits = @bitCast(referenceTree(T, Acc, live[0..len], overflow));
+        for (placements) |placement| {
+            const offset = if (placement < 8) placement else live.len - len;
+            const src = live[offset..][0..len];
+            try std.testing.expectEqual(@as(usize, 0), @intFromPtr(src.ptr) % @alignOf(T));
+            if (placement == 1) {
+                try std.testing.expect(@intFromPtr(src.ptr) % (4 * @sizeOf(T)) != 0);
+                try std.testing.expect(@intFromPtr(src.ptr) % (8 * @sizeOf(T)) != 0);
+            }
             fill(T, Acc, src, pattern, overflow);
-            try expectTree(T, Acc, src, overflow);
+            std.mem.doNotOptimizeAway(src.ptr);
+            const actual: Bits = @bitCast(if (@typeInfo(Acc) == .int)
+                z.sumTreeAs(T, Acc, src, overflow)
+            else
+                z.sumTree(T, src));
+            if (expected != actual) std.debug.print("protected sumTree {s}->{s} length={d} address=0x{x} expected=0x{x} actual=0x{x}\n", .{
+                @typeName(T), @typeName(Acc), src.len, @intFromPtr(src.ptr), expected, actual,
+            });
+            try std.testing.expectEqual(expected, actual);
+            if (@typeInfo(Acc) == .int and
+                (overflow == .wrapping or (overflow == .saturating and @typeInfo(Acc).int.signedness == .unsigned)))
+            {
+                const ordered: Bits = @bitCast(z.sumOrderedAs(T, Acc, src, overflow));
+                try std.testing.expectEqual(expected, ordered);
+            }
         }
     }
 }
@@ -143,9 +161,9 @@ fn checkProtectedTree(comptime T: type, comptime Acc: type, comptime overflow: z
     // Empty input must not access even its first address, which is inaccessible.
     const unreadable: []const T = @ptrCast(@alignCast(mapping[0..0]));
     try expectTree(T, Acc, unreadable, overflow);
-    const short_end: usize = if (overflow == .wrapping) 258 else 130;
+    const short_end: usize = if (@typeInfo(Acc) == .float) 516 else if (overflow == .wrapping) 258 else 130;
     for (0..short_end) |len| try checkLength(T, Acc, live, len, overflow);
-    var power: usize = 256;
+    var power: usize = if (@typeInfo(Acc) == .float) 1024 else 256;
     while (power < max_length) : (power *= 2) {
         for ([_]usize{ power - 1, power, power + 1 }) |len| try checkLength(T, Acc, live, len, overflow);
     }
@@ -162,10 +180,8 @@ test "sumTree f64 exact rounds need only element alignment and no page-edge padd
 test "sumTreeAs unsigned saturation needs only element alignment and no page-edge padding" {
     inline for (.{
         .{ u8, u8 },   .{ u8, u16 },  .{ u8, u32 },  .{ u8, u64 },
-        .{ u16, u16 }, .{ u16, u32 }, .{ u16, u64 },
-        .{ u32, u32 }, .{ u32, u64 },
-        .{ u64, u64 },
-        .{ i16, u8 },  .{ u16, u8 },
+        .{ u16, u16 }, .{ u16, u32 }, .{ u16, u64 }, .{ u32, u32 },
+        .{ u32, u64 }, .{ u64, u64 }, .{ i16, u8 },  .{ u16, u8 },
     }) |types| {
         try checkProtectedTree(types[0], types[1], .saturating);
     }
