@@ -61,6 +61,7 @@ pub fn buildWithComparisonPreference(b: *std.Build, comptime preferred: ?usize) 
         "type 'u8' cannot represent integer value '256'",
         "type 'u8' cannot represent integer value '256'",
         "type 'u8' cannot represent integer value '-1'",
+        "type 'u32' cannot represent integer value '-1'",
     };
     for (expected_errors, 0..) |message, i| {
         const config = b.addOptions();

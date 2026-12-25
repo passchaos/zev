@@ -45,6 +45,10 @@ comptime {
             // Saturation must not hide a negative input after reaching max.
             _ = z.sumTreeAs(i16, u8, &.{ 255, 0, 0, -1 }, .saturating);
         },
+        12 => {
+            // Signed input widening into unsigned Acc must still reject negative elements.
+            _ = z.sumOrderedAs(i8, u32, &.{ 127, 0, 0, -1 }, .saturating);
+        },
         else => @compileError("unknown negative test"),
     }
 }
