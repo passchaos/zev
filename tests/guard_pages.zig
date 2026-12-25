@@ -245,6 +245,59 @@ test "integer extrema respect leading and trailing protected pages across bulk a
     }
 }
 
+test "unsigned saturating sums respect leading and trailing protected pages across all 10 pairs" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const live_bytes = std.mem.alignForward(usize, 32 * 1024, page);
+    const mapping = try std.posix.mmap(null, live_bytes + page * 2, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const middle = mapping[page..][0..live_bytes];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(middle.ptr)), live_bytes, .{ .READ = true, .WRITE = true }));
+
+    const pairs = .{
+        .{ u8, u8 },   .{ u8, u16 },  .{ u8, u32 },  .{ u8, u64 },
+        .{ u16, u16 }, .{ u16, u32 }, .{ u16, u64 },
+        .{ u32, u32 }, .{ u32, u64 },
+        .{ u64, u64 },
+    };
+    const long_lens = [_]usize{ 255, 256, 257, 511, 512, 513, 1023, 1024, 1025, 2047, 2048, 2049, 4095, 4096 };
+    inline for (pairs) |pair| {
+        const T = pair[0];
+        const Acc = pair[1];
+        // Empty slice pointing directly into PROT_NONE must return 0 without faulting.
+        const guard_empty: []const T = @as([*]const T, @ptrCast(@alignCast(mapping.ptr)))[0..0];
+        try std.testing.expectEqual(@as(Acc, 0), z.sumOrderedAs(T, Acc, guard_empty, .saturating));
+        try std.testing.expectEqual(@as(Acc, 0), z.sumTreeAs(T, Acc, guard_empty, .saturating));
+
+        const live: []T = @ptrCast(@alignCast(middle));
+        const max_live = live.len;
+        // Sweep all short/medium lengths 0..135 plus bulk/flush boundaries against both guards.
+        for (0..136 + long_lens.len) |idx| {
+            const len = if (idx < 136) idx else long_lens[idx - 136];
+            if (len > max_live) continue;
+            for ([_][]T{ live[0..len], live[max_live - len ..][0..len] }) |src| {
+                // Non-saturating full-scan pattern + saturating full-range pattern.
+                for (0..2) |pat| {
+                    var expected: u128 = 0;
+                    for (src, 0..) |*slot, i| {
+                        const val: T = if (pat == 0)
+                            (if (Acc == u8) @intFromBool(i % 64 == 0) else @intFromBool(i % 2 == 0))
+                        else
+                            @truncate((@as(u64, i) *% 0x9e37_79b9_7f4a_7c15) ^ 0xd1b5_4a32_d192_ed03);
+                        slot.* = val;
+                        expected += val;
+                    }
+                    const lim: u128 = std.math.maxInt(Acc);
+                    const exp: Acc = @intCast(@min(expected, lim));
+                    std.mem.doNotOptimizeAway(src.ptr);
+                    try std.testing.expectEqual(exp, z.sumOrderedAs(T, Acc, src, .saturating));
+                    try std.testing.expectEqual(exp, z.sumTreeAs(T, Acc, src, .saturating));
+                }
+            }
+        }
+    }
+}
+
 test "SIMD tails never read or write a neighboring protected page" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const page = std.heap.pageSize();

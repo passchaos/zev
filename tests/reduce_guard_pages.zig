@@ -160,7 +160,13 @@ test "sumTree f64 exact rounds need only element alignment and no page-edge padd
 }
 
 test "sumTreeAs unsigned saturation needs only element alignment and no page-edge padding" {
-    inline for (.{ .{ u8, u8 }, .{ u16, u16 }, .{ u64, u64 }, .{ i16, u8 }, .{ u8, u64 } }) |types| {
+    inline for (.{
+        .{ u8, u8 },   .{ u8, u16 },  .{ u8, u32 },  .{ u8, u64 },
+        .{ u16, u16 }, .{ u16, u32 }, .{ u16, u64 },
+        .{ u32, u32 }, .{ u32, u64 },
+        .{ u64, u64 },
+        .{ i16, u8 },  .{ u16, u8 },
+    }) |types| {
         try checkProtectedTree(types[0], types[1], .saturating);
     }
 }

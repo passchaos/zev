@@ -84,9 +84,9 @@ fn add(comptime Acc: type, a: Acc, b: Acc, comptime overflow: Overflow) Acc {
 
 pub fn sumOrderedAs(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: Overflow) Acc {
     requireIntSum(T, Acc);
-    if (!@inComptime() and overflow == .saturating and T == Acc and (T == u8 or T == u16)) {
-        const D = blocks.Block(T, .native);
-        if (D.N > 1 and src.len >= D.N) return @import("reduce/saturating.zig").sum(T, src);
+    if (!@inComptime() and overflow == .saturating) {
+        const sat = @import("reduce/saturating.zig");
+        if (comptime sat.supported(T, Acc)) return sat.sum(T, Acc, src);
     }
     if (!@inComptime() and overflow == .wrapping and T == Acc) {
         const D = blocks.Block(T, .native);
@@ -124,13 +124,11 @@ pub fn sumTreeAs(comptime T: type, comptime Acc: type, src: []const T, comptime 
     // Modular addition is associative; the tree and linear fold have identical
     // bits. Checked and signed saturation must retain the specified tree.
     if (overflow == .wrapping) return sumOrderedAs(T, Acc, src, .wrapping);
-    // Dispatch native same-type saturation before tiny checks so long slices
-    // reach the ordered boundary through a single length comparison.
-    if (!@inComptime() and overflow == .saturating and T == Acc and (T == u8 or T == u16)) {
-        const D = blocks.Block(T, .native);
-        if (D.N > 4) {
-            if (src.len >= D.N) return @call(.never_inline, sumOrderedAs, .{ T, Acc, src, .saturating });
-            if (src.len > 3) return @call(.always_inline, @import("reduce/saturating.zig").short, .{ T, src });
+    if (overflow == .saturating) {
+        const sat = @import("reduce/saturating.zig");
+        if (comptime sat.supported(T, Acc)) {
+            if (!@inComptime()) return sat.sum(T, Acc, src);
+            return sumOrderedAs(T, Acc, src, .saturating);
         }
     }
     if (src.len == 0) return 0;
