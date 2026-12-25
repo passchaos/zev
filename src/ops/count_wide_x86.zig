@@ -8,12 +8,15 @@ const has_avx2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_
 const has_sse2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
     std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
 
+const has_sse42 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2);
+
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
     const is_wide = T == u16 or T == i16 or T == u32 or T == i32 or T == f32 or T == u64 or T == i64 or T == f64;
     if (!is_wide) return false;
     const bytes = lanes * @sizeOf(T);
     if (has_avx2 and bytes == 32) return true;
-    if (!has_avx2 and has_sse2 and @sizeOf(T) == 2 and bytes == 16) return true;
+    if (!has_avx2 and has_sse2 and bytes == 16) return true;
     return false;
 }
 
@@ -41,8 +44,16 @@ inline fn movmskpd256(v: @Vector(4, f64)) u32 {
     return @extern(*const fn (@Vector(4, f64)) callconv(.c) u32, .{ .name = "llvm.x86.avx.movmsk.pd.256" })(v);
 }
 
+inline fn packsswb128(a: @Vector(8, i16), b: @Vector(8, i16)) @Vector(16, i8) {
+    return @extern(*const fn (@Vector(8, i16), @Vector(8, i16)) callconv(.c) @Vector(16, i8), .{ .name = "llvm.x86.sse2.packsswb.128" })(a, b);
+}
+
 inline fn packsswb256(a: @Vector(16, i16), b: @Vector(16, i16)) @Vector(32, i8) {
     return @extern(*const fn (@Vector(16, i16), @Vector(16, i16)) callconv(.c) @Vector(32, i8), .{ .name = "llvm.x86.avx2.packsswb" })(a, b);
+}
+
+inline fn packssdw128(a: @Vector(4, i32), b: @Vector(4, i32)) @Vector(8, i16) {
+    return @extern(*const fn (@Vector(4, i32), @Vector(4, i32)) callconv(.c) @Vector(8, i16), .{ .name = "llvm.x86.sse2.packssdw.128" })(a, b);
 }
 
 inline fn packssdw256(a: @Vector(8, i32), b: @Vector(8, i32)) @Vector(16, i16) {
@@ -126,6 +137,17 @@ inline fn pairBits64Avx2(comptime D: type, a: []const D.T, b: []const D.T, compt
     return movmskps256(@bitCast(packssdw256(@bitCast(m0), @bitCast(m1))));
 }
 
+inline fn pairBits64Sse2(comptime D: type, a: []const D.T, b: []const D.T, comptime predicate: anytype) u32 {
+    if (comptime !has_sse42 and (D.T == u64 or D.T == i64)) {
+        const b0 = maskBits(D.T, D.N, predicate(D, D.load(a)).lanes);
+        const b1 = maskBits(D.T, D.N, predicate(D, D.load(b)).lanes);
+        return b0 | (b1 << 2);
+    }
+    const m0 = maskRaw(D.T, D.N, predicate(D, D.load(a)).lanes);
+    const m1 = maskRaw(D.T, D.N, predicate(D, D.load(b)).lanes);
+    return movmskps128(@bitCast(packssdw128(@bitCast(m0), @bitCast(m1))));
+}
+
 // Pack 4 full vectors for popcount without any cross-lane vpermq shuffles.
 inline fn groupBits4Full(comptime D: type, src: []const D.T, comptime predicate: anytype) u32 {
     const T = D.T;
@@ -138,10 +160,24 @@ inline fn groupBits4Full(comptime D: type, src: []const D.T, comptime predicate:
         const p23 = packssdw256(@bitCast(m2), @bitCast(m3));
         return pmovmskb256(@bitCast(packsswb256(p01, p23)));
     }
+    if (comptime @sizeOf(T) == 4 and D.N == 4) {
+        const m0 = maskRaw(T, D.N, predicate(D, D.load(src)).lanes);
+        const m1 = maskRaw(T, D.N, predicate(D, D.load(src[D.N..])).lanes);
+        const m2 = maskRaw(T, D.N, predicate(D, D.load(src[2 * D.N ..])).lanes);
+        const m3 = maskRaw(T, D.N, predicate(D, D.load(src[3 * D.N ..])).lanes);
+        const p01 = packssdw128(@bitCast(m0), @bitCast(m1));
+        const p23 = packssdw128(@bitCast(m2), @bitCast(m3));
+        return pmovmskb128(@bitCast(packsswb128(p01, p23)));
+    }
     if (comptime @sizeOf(T) == 8 and D.N == 4) {
         const b01 = pairBits64Avx2(D, src, src[D.N..], predicate);
         const b23 = pairBits64Avx2(D, src[2 * D.N ..], src[3 * D.N ..], predicate);
         return b01 | (b23 << 16);
+    }
+    if (comptime @sizeOf(T) == 8 and D.N == 2) {
+        const b01 = pairBits64Sse2(D, src, src[D.N..], predicate);
+        const b23 = pairBits64Sse2(D, src[2 * D.N ..], src[3 * D.N ..], predicate);
+        return b01 | (b23 << 4);
     }
     const stride: comptime_int = if (@sizeOf(T) == 8) 8 else D.N;
     const b0 = maskBits(T, D.N, predicate(D, D.load(src)).lanes);
@@ -155,7 +191,7 @@ inline fn groupBits4Full(comptime D: type, src: []const D.T, comptime predicate:
 inline fn groupBits32or64(comptime D: type, src: []const D.T, start: usize, comptime predicate: anytype) u32 {
     const T = D.T;
     const len = src.len - start;
-    const stride: comptime_int = if (@sizeOf(T) == 8) 8 else D.N;
+    const stride: comptime_int = if (@sizeOf(T) == 8 and D.N == 4) 8 else D.N;
     const b_last = maskBits(T, D.N, predicate(D, D.load(src[src.len - D.N ..])).lanes) >> dropShift(T, D.N, len);
     var combined: u32 = b_last;
     inline for (0..3) |i| {
@@ -172,18 +208,31 @@ inline fn countSmallGroup(comptime D: type, src: []const D.T, start: usize, comp
     const T = D.T;
     const len = src.len - start;
     if (len == D.N) {
-        return @as(usize, @popCount(maskBits(T, D.N, predicate(D, D.load(src[start..])).lanes))) >> laneShift(T);
+        const b = maskBits(T, D.N, predicate(D, D.load(src[start..])).lanes);
+        if (comptime @sizeOf(T) == 8 and D.N == 2) return b - (b >> 1);
+        return @as(usize, @popCount(b)) >> laneShift(T);
     }
     if (comptime @sizeOf(T) != 2) {
         if (len == 2 * D.N) {
             if (comptime @sizeOf(T) == 8 and D.N == 4) {
                 return @popCount(pairBits64Avx2(D, src[start..], src[start + D.N ..], predicate));
             }
+            if (comptime @sizeOf(T) == 8 and D.N == 2) {
+                return @popCount(pairBits64Sse2(D, src[start..], src[start + D.N ..], predicate));
+            }
             const b0 = maskBits(T, D.N, predicate(D, D.load(src[start..])).lanes);
             const b1 = maskBits(T, D.N, predicate(D, D.load(src[start + D.N ..])).lanes);
-            return @popCount(b0 | (b1 << 16));
+            const shift: comptime_int = if (D.N == 4) 4 else 16;
+            return @popCount(b0 | (b1 << shift));
         }
         if (len == 4 * D.N) return @popCount(groupBits4Full(D, src[start..], predicate));
+        if (comptime D.N * @sizeOf(T) == 16) {
+            if (len <= 2 * D.N) {
+                const b0 = maskBits(T, D.N, predicate(D, D.load(src[start..])).lanes);
+                const b_last = maskBits(T, D.N, predicate(D, D.load(src[src.len - D.N ..])).lanes) >> dropShift(T, D.N, len);
+                return @popCount((b0 << D.N) | b_last);
+            }
+        }
         return @popCount(groupBits32or64(D, src, start, predicate));
     }
     const b_last = maskBits(T, D.N, predicate(D, D.load(src[src.len - D.N ..])).lanes) >> dropShift(T, D.N, len);
@@ -226,6 +275,15 @@ inline fn countMediumGroup(comptime D: type, src: []const D.T, comptime predicat
         const b23 = pmovmskb256(@bitCast(packsswb256(@bitCast(m2), @bitCast(m3))));
         const first4: usize = @popCount((@as(u64, b23) << 32) | b01);
         return first4 + countSmallGroup(D, src, 4 * N, predicate);
+    }
+    if (comptime (@sizeOf(T) == 4 or @sizeOf(T) == 8) and N * @sizeOf(T) == 16) {
+        const lo: u32 = groupBits4Full(D, src, predicate);
+        const hi: u32 = if (src.len == 8 * N)
+            groupBits4Full(D, src[4 * N ..], predicate)
+        else
+            groupBits32or64(D, src, 4 * N, predicate);
+        const shift: comptime_int = if (@sizeOf(T) == 8) 8 else 16;
+        return @popCount((hi << shift) | lo);
     }
     if (comptime @sizeOf(T) == 4 or @sizeOf(T) == 8) {
         const lo: u64 = groupBits4Full(D, src, predicate);
@@ -285,6 +343,42 @@ inline fn accumulateSinglePass(
 
     var cur = cur_in;
     var rem = rem_in;
+
+    if (comptime !has_sse42 and (T == u64 or T == i64) and N == 2) {
+        var total: usize = 0;
+        const n4 = rem & ~@as(usize, step4 - 1);
+        const end = cur + n4;
+        if (guaranteed_nonempty) {
+            while (true) {
+                inline for (0..4) |k| {
+                    const b = maskBits(T, N, predicate(D, D.load((cur + k * N)[0..N])).lanes);
+                    total += b - (b >> 1);
+                }
+                cur += step4;
+                if (@intFromPtr(cur) >= @intFromPtr(end)) break;
+            }
+        } else {
+            while (@intFromPtr(cur) < @intFromPtr(end)) : (cur += step4) {
+                inline for (0..4) |k| {
+                    const b = maskBits(T, N, predicate(D, D.load((cur + k * N)[0..N])).lanes);
+                    total += b - (b >> 1);
+                }
+            }
+        }
+        rem &= step4 - 1;
+        while (rem >= N) {
+            const b = maskBits(T, N, predicate(D, D.load(cur[0..N])).lanes);
+            total += b - (b >> 1);
+            cur += N;
+            rem -= N;
+        }
+        if (rem != 0) {
+            const b_last = maskBits(T, N, predicate(D, D.load(src[src.len - N ..])).lanes) >> dropShift(T, N, rem);
+            total += b_last;
+        }
+        return total;
+    }
+
     var a0: Acc = @splat(0);
     var a1: Acc = @splat(0);
     var a2: Acc = @splat(0);
@@ -358,8 +452,12 @@ inline fn accumulateSinglePass(
 
     var total = reduceAcc4(T, N, a0, a1, a2, a3);
     if (rem != 0) {
-        const b_last = maskBits(T, N, predicate(D, D.load(src[src.len - N ..])).lanes);
-        total += @as(usize, @popCount(b_last >> dropShift(T, N, rem))) >> laneShift(T);
+        const b_last = maskBits(T, N, predicate(D, D.load(src[src.len - N ..])).lanes) >> dropShift(T, N, rem);
+        if (comptime @sizeOf(T) == 8 and N == 2) {
+            total += b_last;
+        } else {
+            total += @as(usize, @popCount(b_last)) >> laneShift(T);
+        }
     }
     return total;
 }
@@ -424,7 +522,10 @@ pub inline fn count(comptime T: type, src: []const T, comptime predicate: anytyp
             const lead = lead_bytes / @sizeOf(T);
             const bits = maskBits(T, N, predicate(D, D.load(src)).lanes);
             const active = (@as(u32, 1) << @intCast(lead * bitsPerLane(T))) - 1;
-            prefix = @as(usize, @popCount(bits & active)) >> laneShift(T);
+            prefix = if (comptime @sizeOf(T) == 8 and N == 2)
+                bits & active
+            else
+                @as(usize, @popCount(bits & active)) >> laneShift(T);
             cur += lead;
             rem -= lead;
         }
