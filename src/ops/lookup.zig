@@ -33,10 +33,8 @@ pub fn Of(comptime D: type) type {
                     return x86.vbmi(N, table, indices);
                 if (comptime use_avx2 and (N == 32 or N == 64))
                     return x86.avx2(N, N, table, indices);
-                if (comptime N == 16 and use_ssse3) {
-                    const zeroing = @select(u8, indices < D.splat(16), indices, D.splat(0x80));
-                    return isa.x86.shuffleBytes(table, zeroing);
-                }
+                if (comptime use_ssse3 and (N == 8 or N == 16 or N == 32 or N == 64))
+                    return x86.ssse3(N, N, table, indices);
             }
             const values: [N]u8 = table;
             const offsets: [N]u8 = indices;
@@ -58,6 +56,8 @@ pub fn Of(comptime D: type) type {
                     return x86.vbmi2Tables(N, a, b, indices);
                 if (comptime use_avx2 and (N == 32 or N == 64))
                     return x86.avx2(N, 2 * N, @bitCast([2]V{ a, b }), indices);
+                if (comptime use_ssse3 and (N == 8 or N == 16 or N == 32 or N == 64))
+                    return x86.ssse3(N, 2 * N, @bitCast([2]V{ a, b }), indices);
             }
             // A wrapping subtraction puts indices below N out of the second
             // table's range. N <= 64 keeps every out-of-range index invalid.

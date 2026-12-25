@@ -241,3 +241,87 @@ test "map and zip never write into a roomy PROT_READ suffix across all 10 types"
         try std.testing.expect(std.mem.allEqual(u8, ro_region, 0xa6));
     }
 }
+
+test "map with tableLookup, tableLookup2, saturatingAbs, popCount, and byteSwap respects PROT_NONE guard pages" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const map_a = try std.posix.mmap(null, 3 * page, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(map_a);
+    const map_d = try std.posix.mmap(null, 3 * page, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(map_d);
+    try protect(map_a[page..][0..page], true);
+    try protect(map_d[page..][0..page], true);
+
+    const live_u8_a: []u8 = map_a[page..][0..page];
+    const live_u8_d: []u8 = map_d[page..][0..page];
+    inline for (.{ 8, 16, 32, 64 }) |N| {
+        const D = z.Block(u8, .{ .fixed = N });
+        const iota = std.simd.iota(u8, N);
+        const tab1: D.V = iota *% D.splat(5) +% D.splat(3);
+        const tab2: D.V = iota *% D.splat(7) +% D.splat(11);
+        for (1..N) |len| {
+            const tail = D.Tail{ .offset = 0, .len = len };
+            for ([_]usize{ 0, live_u8_a.len - len }) |start| {
+                const sa = live_u8_a[start .. start + len];
+                const sd = live_u8_d[start .. start + len];
+                for (sa, 0..) |*x, i| x.* = @truncate(i *% 19 +% 7);
+                const idx = tail.loadOr(sa, 0xff);
+                tail.store(sd, D.tableLookup(tab1, idx));
+                for (sa, sd) |x, y| {
+                    const exp: u8 = if (x < N) @as([N]u8, tab1)[x] else 0;
+                    try std.testing.expectEqual(exp, y);
+                }
+                tail.store(sd, D.tableLookup2(tab1, tab2, idx));
+                for (sa, sd) |x, y| {
+                    const exp: u8 = if (x < N) @as([N]u8, tab1)[x] else if (x < 2 * N) @as([N]u8, tab2)[x - N] else 0;
+                    try std.testing.expectEqual(exp, y);
+                }
+            }
+        }
+        for ([_]usize{ 0, live_u8_a.len - N }) |start| {
+            const sa = live_u8_a[start .. start + N];
+            const sd = live_u8_d[start .. start + N];
+            for (sa, 0..) |*x, i| x.* = @truncate(i *% 19 +% 7);
+            const idx = D.load(sa);
+            D.store(sd, D.tableLookup(tab1, idx));
+            for (sa, sd) |x, y| try std.testing.expectEqual(if (x < N) @as([N]u8, tab1)[x] else 0, y);
+            D.store(sd, D.tableLookup2(tab1, tab2, idx));
+            for (sa, sd) |x, y| try std.testing.expectEqual(if (x < N) @as([N]u8, tab1)[x] else if (x < 2 * N) @as([N]u8, tab2)[x - N] else 0, y);
+        }
+    }
+
+    inline for (.{ i8, i16, i32, i64 }) |T| {
+        const U = @Int(.unsigned, @bitSizeOf(T));
+        const live_a: []T = @ptrCast(@alignCast(map_a[page..][0..page]));
+        const live_d: []T = @ptrCast(@alignCast(map_d[page..][0..page]));
+        const BitOps = struct {
+            fn satAbs(comptime D: type, v: D.V) D.V {
+                return D.saturatingAbs(v);
+            }
+            fn pop(comptime D: type, v: D.V) D.V {
+                return D.popCount(v);
+            }
+            fn bswap(comptime D: type, v: D.V) D.V {
+                return D.byteSwap(v);
+            }
+        };
+        for ([_]usize{ 0, 1, 3, 4, 7, 8, 15, 16, 31, 32, 33, 65 }) |len| {
+            for ([_]usize{ 0, live_a.len - len }) |start| {
+                const sa = live_a[start .. start + len];
+                const sd = live_d[start .. start + len];
+                for (sa, 0..) |*x, i| {
+                    x.* = if (i % 4 == 0) std.math.minInt(T) else @bitCast(@as(U, @truncate(i *% 0x9e37_79b9_7f4a_7c15)));
+                }
+                try z.map(T, sa, sd, BitOps.satAbs);
+                for (sa, sd) |x, y| {
+                    const exp: T = if (x == std.math.minInt(T)) std.math.maxInt(T) else if (x < 0) -x else x;
+                    try std.testing.expectEqual(exp, y);
+                }
+                try z.map(T, sa, sd, BitOps.pop);
+                for (sa, sd) |x, y| try std.testing.expectEqual(@as(T, @popCount(@as(U, @bitCast(x)))), y);
+                try z.map(T, sa, sd, BitOps.bswap);
+                for (sa, sd) |x, y| try std.testing.expectEqual(@byteSwap(x), y);
+            }
+        }
+    }
+}

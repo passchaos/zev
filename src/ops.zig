@@ -27,6 +27,8 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn popCount(value: V) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsPopCount(T, N))
+                return bits_x86.popCount(T, N, value);
             return @intCast(@popCount(value));
         }
 
@@ -46,6 +48,8 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn byteSwap(value: V) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsByteSwap(T, N))
+                return bits_x86.byteSwap(T, N, value);
             return @byteSwap(value);
         }
 
@@ -127,6 +131,8 @@ pub fn Of(comptime D: type) type {
         pub inline fn saturatingAbs(value: V) V {
             requireInt();
             if (@typeInfo(T).int.signedness == .unsigned) return value;
+            if (!@inComptime() and comptime bits_x86.supportsSaturatingAbs(T))
+                return bits_x86.saturatingAbs(T, N, value);
             return @select(T, value < D.splat(0), D.splat(0) -| value, value);
         }
 

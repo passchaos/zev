@@ -113,13 +113,13 @@ noinline fn verifyPairwisePair(comptime T: type, comptime U: type, comptime n: u
     const min_v = std.math.minInt(T);
     const max_v = std.math.maxInt(T);
     const edges = [_]T{
-        min_v, min_v,
-        max_v, max_v,
-        min_v, max_v,
-        max_v, min_v,
-        0,     0,
-        @bitCast(@as(Bits, 1)), @bitCast(@as(Bits, std.math.maxInt(Bits))),
-        @bitCast(@as(Bits, std.math.maxInt(Bits))), @bitCast(@as(Bits, 0)),
+        min_v,                                         min_v,
+        max_v,                                         max_v,
+        min_v,                                         max_v,
+        max_v,                                         min_v,
+        0,                                             0,
+        @bitCast(@as(Bits, 1)),                        @bitCast(@as(Bits, std.math.maxInt(Bits))),
+        @bitCast(@as(Bits, std.math.maxInt(Bits))),    @bitCast(@as(Bits, 0)),
         @bitCast(@as(Bits, 1) << (@bitSizeOf(T) - 1)), @bitCast((@as(Bits, 1) << (@bitSizeOf(T) - 1)) - 1),
     };
     var state: u64 = 0x9e37_79b9_7f4a_7c15;
@@ -155,11 +155,10 @@ test "pairwiseWideningAdd matches exact scalar sums for every legal type pair an
 
 test "pairwiseWideningAdd evaluates at comptime for every legal type pair" {
     inline for (.{
-        .{ u8, u16, 32 }, .{ u8, u32, 16 }, .{ u8, u64, 16 },
-        .{ i8, i16, 32 }, .{ i8, i32, 16 }, .{ i8, i64, 16 },
-        .{ u16, u32, 16 }, .{ u16, u64, 8 },
-        .{ i16, i32, 16 }, .{ i16, i64, 8 },
-        .{ u32, u64, 8 }, .{ i32, i64, 8 },
+        .{ u8, u16, 32 },  .{ u8, u32, 16 }, .{ u8, u64, 16 },
+        .{ i8, i16, 32 },  .{ i8, i32, 16 }, .{ i8, i64, 16 },
+        .{ u16, u32, 16 }, .{ u16, u64, 8 }, .{ i16, i32, 16 },
+        .{ i16, i64, 8 },  .{ u32, u64, 8 }, .{ i32, i64, 8 },
     }) |case| {
         const T = case[0];
         const U = case[1];
@@ -284,5 +283,100 @@ test "mulHigh exhausts all 8-bit operand pairs at 128-bit 256-bit and 512-bit wi
             break :blk res[0] == want and res[31] == want;
         };
         try std.testing.expect(ct_ok);
+    }
+}
+
+noinline fn verifyBitAndAbsOps(comptime T: type, comptime n: usize) !void {
+    const D = z.Block(T, .{ .fixed = n });
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const high: U = @as(U, 1) << (@bitSizeOf(T) - 1);
+    const patterns = [_]U{
+        0,
+        1,
+        2,
+        std.math.maxInt(U),
+        std.math.maxInt(U) - 1,
+        high,
+        high + 1,
+        high - 1,
+        @truncate(@as(u64, 0x0123_4567_89ab_cdef)),
+        @truncate(@as(u64, 0xfedc_ba98_7654_3210)),
+        @truncate(@as(u64, 0x8000_0001_7fff_fffe)),
+        @truncate(@as(u64, 0x5555_aaaa_3333_cccc)),
+    };
+    var state: u64 = 0x7f4a_7c15_9e37_79b9 ^ (@as(u64, @bitSizeOf(T)) << 16) ^ n;
+    for (0..32) |iter| {
+        var input: [n]T = undefined;
+        for (&input, 0..) |*slot, i| {
+            if (iter < patterns.len) {
+                slot.* = @bitCast(patterns[(iter + i) % patterns.len]);
+            } else {
+                state = state *% 6364136223846793005 +% 1442695040888963407;
+                slot.* = @bitCast(@as(U, @truncate(state >> 13)));
+            }
+        }
+        std.mem.doNotOptimizeAway(&input);
+        const abs_out: [n]T = D.saturatingAbs(input);
+        const pop_out: [n]T = D.popCount(input);
+        const bswap_out: [n]T = D.byteSwap(input);
+        for (input, 0..) |v, i| {
+            const exp_abs: T = if (@typeInfo(T).int.signedness == .unsigned)
+                v
+            else if (v == std.math.minInt(T))
+                std.math.maxInt(T)
+            else if (v < 0)
+                -v
+            else
+                v;
+            const exp_pop: T = @intCast(@popCount(@as(U, @bitCast(v))));
+            const exp_bswap: T = @bitCast(@byteSwap(@as(U, @bitCast(v))));
+            try std.testing.expectEqual(exp_abs, abs_out[i]);
+            try std.testing.expectEqual(exp_pop, pop_out[i]);
+            try std.testing.expectEqual(exp_bswap, bswap_out[i]);
+        }
+    }
+}
+
+test "saturatingAbs popCount and byteSwap match scalar across all integer types and widths" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| {
+            try verifyBitAndAbsOps(T, n);
+        }
+    }
+}
+
+test "saturatingAbs exhausts all i8 values and evaluates with popCount and byteSwap at comptime" {
+    inline for (.{ 8, 16, 32, 64 }) |n| {
+        const D = z.Block(i8, .{ .fixed = n });
+        var batch: usize = 0;
+        while (batch < 256) : (batch += n) {
+            var input: [n]i8 = undefined;
+            for (&input, 0..) |*slot, i| slot.* = @bitCast(@as(u8, @intCast(batch + i)));
+            std.mem.doNotOptimizeAway(&input);
+            const actual: [n]i8 = D.saturatingAbs(input);
+            for (input, actual) |v, got| {
+                const want: i8 = if (v == -128) 127 else if (v < 0) -v else v;
+                try std.testing.expectEqual(want, got);
+            }
+        }
+    }
+    inline for (.{ i8, i16, i32, i64 }) |T| {
+        const ok = comptime blk: {
+            const n = 32 / @sizeOf(T);
+            const D = z.Block(T, .{ .fixed = n });
+            const U = @Int(.unsigned, @bitSizeOf(T));
+            var in_arr: [n]T = @splat(std.math.minInt(T));
+            in_arr[1] = -1;
+            if (n > 2) in_arr[2] = 0;
+            if (n > 3) in_arr[3] = std.math.maxInt(T);
+            const abs_res: [n]T = D.saturatingAbs(in_arr);
+            const pop_res: [n]T = D.popCount(in_arr);
+            const bswap_res: [n]T = D.byteSwap(in_arr);
+            var pass = abs_res[0] == std.math.maxInt(T) and abs_res[1] == 1;
+            pass = pass and pop_res[0] == 1 and pop_res[1] == @bitSizeOf(T);
+            pass = pass and @as(U, @bitCast(bswap_res[0])) == @byteSwap(@as(U, @bitCast(in_arr[0])));
+            break :blk pass;
+        };
+        try std.testing.expect(ok);
     }
 }

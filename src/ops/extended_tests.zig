@@ -26,9 +26,47 @@ test "extended byte lookup zeros every invalid index at every logical width" {
 }
 
 test "extended byte lookup evaluates at comptime on hardware targets" {
-    const D = z.Block(u8, .{ .fixed = 32 });
-    const result = comptime D.tableLookup2(@splat(13), @splat(17), @splat(32));
-    try std.testing.expectEqual(@as(u8, 17), result[0]);
+    inline for (.{ 8, 16, 32, 64 }) |n| {
+        const D = z.Block(u8, .{ .fixed = n });
+        const single = comptime D.tableLookup(@splat(11), @splat(n - 1));
+        const oob = comptime D.tableLookup(@splat(11), @splat(n));
+        const double = comptime D.tableLookup2(@splat(13), @splat(17), @splat(n));
+        const double_oob = comptime D.tableLookup2(@splat(13), @splat(17), @splat(2 * n));
+        try std.testing.expectEqual(@as(u8, 11), single[0]);
+        try std.testing.expectEqual(@as(u8, 0), oob[0]);
+        try std.testing.expectEqual(@as(u8, 17), double[0]);
+        try std.testing.expectEqual(@as(u8, 0), double_oob[0]);
+    }
+}
+
+test "extended byte lookup matches scalar across random tables and indices" {
+    inline for (.{ 8, 16, 32, 64 }) |n| {
+        const D = z.Block(u8, .{ .fixed = n });
+        var state: u64 = 0xfeed_face_cafe_babe ^ n;
+        for (0..64) |_| {
+            var a: [n]u8 = undefined;
+            var b: [n]u8 = undefined;
+            var indices: [n]u8 = undefined;
+            for (0..n) |i| {
+                state = state *% 6364136223846793005 +% 1442695040888963407;
+                a[i] = @truncate(state >> 16);
+                state = state *% 6364136223846793005 +% 1442695040888963407;
+                b[i] = @truncate(state >> 24);
+                state = state *% 6364136223846793005 +% 1442695040888963407;
+                indices[i] = @truncate(state >> 32);
+            }
+            std.mem.doNotOptimizeAway(&a);
+            std.mem.doNotOptimizeAway(&b);
+            std.mem.doNotOptimizeAway(&indices);
+            const single: [n]u8 = D.tableLookup(a, indices);
+            const double: [n]u8 = D.tableLookup2(a, b, indices);
+            for (indices, 0..) |idx, i| {
+                try std.testing.expectEqual(if (idx < n) a[idx] else @as(u8, 0), single[i]);
+                const exp2: u8 = if (idx < n) a[idx] else if (idx < 2 * n) b[idx - n] else 0;
+                try std.testing.expectEqual(exp2, double[i]);
+            }
+        }
+    }
 }
 
 noinline fn checkIntegers(comptime T: type, comptime n: usize) !void {
