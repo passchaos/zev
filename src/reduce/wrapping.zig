@@ -1,9 +1,21 @@
 const blocks = @import("../block.zig");
+const x86 = @import("wrapping_x86.zig");
 
-// Equal input/accumulator types and at least one full native vector. Modular
-// integer addition permits independent lanes and arbitrary association. Other
-// conversion and arithmetic contracts stay in the public scalar implementation.
-pub fn sum(comptime T: type, src: []const T) T {
+/// Same-width modular integer sum. On x86-64 (SSE2 / AVX2), dispatches all
+/// lengths through `wrapping_x86`; other targets use the portable 4-way vector
+/// path when at least one native vector is available.
+pub inline fn sum(comptime T: type, src: []const T) T {
+    if (comptime x86.supported) return x86.sum(T, src);
+    const D = blocks.Block(T, .native);
+    if (comptime D.N > 1) {
+        if (src.len >= D.N) return sumPortable(T, src);
+    }
+    var result: T = 0;
+    for (src) |value| result +%= value;
+    return result;
+}
+
+fn sumPortable(comptime T: type, src: []const T) T {
     const D = blocks.Block(T, .native);
     const ways = 4;
     var accumulators: [ways]D.V = undefined;

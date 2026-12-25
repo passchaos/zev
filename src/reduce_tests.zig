@@ -2,6 +2,10 @@ const std = @import("std");
 const z = @import("root.zig");
 const equal = std.testing.expectEqual;
 
+test {
+    _ = @import("reduce/wrapping_tests.zig");
+}
+
 const max_length = 4097;
 const long_lengths = [_]usize{
     255,  256,  257,  511,  512,  513,  1023, 1024, 1025,

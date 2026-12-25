@@ -89,8 +89,7 @@ pub fn sumOrderedAs(comptime T: type, comptime Acc: type, src: []const T, compti
         if (comptime sat.supported(T, Acc)) return sat.sum(T, Acc, src);
     }
     if (!@inComptime() and overflow == .wrapping and T == Acc) {
-        const D = blocks.Block(T, .native);
-        if (D.N > 1 and src.len >= D.N) return @import("reduce/wrapping.zig").sum(T, src);
+        return @import("reduce/wrapping.zig").sum(T, src);
     }
     if (!@inComptime() and overflow == .wrapping) {
         const widen = @import("reduce/wrapping_widen.zig");
@@ -123,7 +122,10 @@ pub fn sumTreeAs(comptime T: type, comptime Acc: type, src: []const T, comptime 
     requireIntSum(T, Acc);
     // Modular addition is associative; the tree and linear fold have identical
     // bits. Checked and signed saturation must retain the specified tree.
-    if (overflow == .wrapping) return sumOrderedAs(T, Acc, src, .wrapping);
+    if (overflow == .wrapping) {
+        if (!@inComptime() and T == Acc) return @import("reduce/wrapping.zig").sum(T, src);
+        return sumOrderedAs(T, Acc, src, .wrapping);
+    }
     if (overflow == .saturating) {
         const sat = @import("reduce/saturating.zig");
         if (comptime sat.supported(T, Acc)) {
