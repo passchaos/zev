@@ -6,11 +6,13 @@ const expand_word = @import("expand_word_x86.zig");
 const avx2 = @import("../intrinsics/x86_avx2.zig");
 const permuteDwords = avx2.permuteDwords;
 const maskloadDwords = avx2.maskloadDwords;
+const Bytes16 = @Vector(16, u8);
+const Dwords4 = @Vector(4, i32);
 const Dwords = @Vector(8, i32);
 
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
-    const dwords = lanes == 8 and (T == u32 or T == i32 or T == f32);
-    const qwords = lanes == 4 and (T == u64 or T == i64 or T == f64);
+    const dwords = (lanes == 4 or lanes == 8) and (T == u32 or T == i32 or T == f32);
+    const qwords = (lanes == 2 or lanes == 4) and (T == u64 or T == i64 or T == f64);
     return compact.supported(T, lanes) or expand_word.supported(T, lanes) or ((dwords or qwords) and compact.supported(u8, 8));
 }
 
@@ -193,9 +195,75 @@ inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vecto
     };
 }
 
+// Direct 256-byte (4 cache line) VPSHUFB controls for 4-lane 32-bit expand.
+const expand4_controls: [16]Bytes16 align(64) = blk: {
+    var table: [16]Bytes16 = undefined;
+    for (&table, 0..) |*row, bits| {
+        var control: [16]u8 = @splat(0x80);
+        var rank: usize = 0;
+        for (0..4) |lane| {
+            if ((bits & (@as(usize, 1) << @intCast(lane))) != 0) {
+                for (0..4) |k| control[4 * lane + k] = @intCast(4 * rank + k);
+                rank += 1;
+            }
+        }
+        row.* = control;
+    }
+    break :blk table;
+};
+
+const expand4_masks: [16]Dwords4 align(64) = blk: {
+    var table: [16]Dwords4 = undefined;
+    for (&table, 0..) |*row, bits| {
+        const count: usize = @popCount(bits);
+        var mask: [4]i32 = .{ 0, 0, 0, 0 };
+        for (0..4) |d| if (d < count) {
+            mask[d] = -1;
+        };
+        row.* = mask;
+    }
+    break :blk table;
+};
+
+inline fn shuffleFill4(comptime T: type, data: Bytes16, control: Bytes16, fill: T) @Vector(4, T) {
+    const splat: Bytes16 = @bitCast(@as(@Vector(4, T), @splat(fill)));
+    return @bitCast(avx2.shuffleBytes128(data ^ splat, control) ^ splat);
+}
+
+fn loadDwords4PageEdge(src: [*]const u32, bits: u4, fill: u32) @Vector(4, u32) {
+    @branchHint(.cold);
+    var dense: [4]u32 = @splat(0);
+    const count: usize = @popCount(bits);
+    inline for (0..4) |i| {
+        if (i < count) dense[i] = src[i];
+    }
+    return shuffleFill4(u32, @bitCast(dense), expand4_controls[bits], fill);
+}
+
+inline fn loadDwords4(comptime T: type, src: []const T, bits: u4, fill: T) @Vector(4, T) {
+    const idx: u32 = bits;
+    if (idx == 0) {
+        @branchHint(.unlikely);
+        return @splat(fill);
+    }
+    if (std.debug.runtime_safety) _ = src[0..@popCount(idx)];
+    // Keep the 16-byte VPMASKMOVD window within the current 4 KiB page.
+    // This avoids QEMU 8.2.2 page-edge faults and hardware fault-suppression assists.
+    if ((@intFromPtr(src.ptr) & 4095) > 4096 - 16) {
+        @branchHint(.cold);
+        return @bitCast(@call(.never_inline, loadDwords4PageEdge, .{ @as([*]const u32, @ptrCast(src.ptr)), bits, @as(u32, @bitCast(fill)) }));
+    }
+    const loaded: Bytes16 = @bitCast(avx2.maskloadDwords128(@ptrCast(src.ptr), expand4_masks[idx]));
+    return shuffleFill4(T, loaded, expand4_controls[idx], fill);
+}
+
+inline fn expandDwords4(comptime T: type, value: @Vector(4, T), bits: u4, fill: T) @Vector(4, T) {
+    return shuffleFill4(T, @bitCast(value), expand4_controls[bits], fill);
+}
+
 pub inline fn load(comptime T: type, comptime lanes: usize, src: []const T, bits: u32, fill: T) @Vector(lanes, T) {
-    if (@sizeOf(T) == 8) return qword.load(T, src, @truncate(bits), fill);
-    if (@sizeOf(T) == 4) return loadDwords(T, src, @truncate(bits), fill);
+    if (@sizeOf(T) == 8) return if (lanes == 2) qword.load2(T, src, @truncate(bits), fill) else qword.load(T, src, @truncate(bits), fill);
+    if (@sizeOf(T) == 4) return if (lanes == 4) loadDwords4(T, src, @truncate(bits), fill) else loadDwords(T, src, @truncate(bits), fill);
     if (@sizeOf(T) == 2) return expand_word.load(T, lanes, src, @truncate(bits), fill);
     if (bits == 0) return @splat(fill);
     if (bits == std.math.maxInt(@Int(.unsigned, lanes))) return src[0..lanes].*;
@@ -282,8 +350,8 @@ pub inline fn expandSuffix(comptime T: type, comptime lanes: usize, value: @Vect
 }
 
 pub inline fn expand(comptime T: type, comptime lanes: usize, value: @Vector(lanes, T), bits: u32, fill: T) @Vector(lanes, T) {
-    if (@sizeOf(T) == 8) return qword.expand(T, value, @truncate(bits), fill);
-    if (@sizeOf(T) == 4) return expandDwords(T, value, @truncate(bits), fill);
+    if (@sizeOf(T) == 8) return if (lanes == 2) qword.expand2(T, value, @truncate(bits), fill) else qword.expand(T, value, @truncate(bits), fill);
+    if (@sizeOf(T) == 4) return if (lanes == 4) expandDwords4(T, value, @truncate(bits), fill) else expandDwords(T, value, @truncate(bits), fill);
     if (@sizeOf(T) == 2) return expand_word.expand(T, lanes, value, @truncate(bits), fill);
     if (lanes != 8 and bits == 0) return @splat(fill);
     if (lanes == 16)

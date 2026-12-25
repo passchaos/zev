@@ -2,6 +2,7 @@ const Bytes16 = @Vector(16, u8);
 const Bytes32 = @Vector(32, u8);
 const Dwords4 = @Vector(4, i32);
 const Dwords = @Vector(8, i32);
+const Qwords2 = @Vector(2, i64);
 
 // A direct call avoids assigning an intrinsic address to a Debug local.
 pub inline fn shuffleBytes128(value: Bytes16, indices: Bytes16) Bytes16 {
@@ -31,5 +32,17 @@ pub inline fn maskloadDwords128(src: [*]const u8, mask: Dwords4) Dwords4 {
 pub inline fn maskloadDwords(src: [*]const i32, mask: Dwords) Dwords {
     return @extern(*const fn ([*]const i32, Dwords) callconv(.c) Dwords, .{
         .name = "llvm.x86.avx2.maskload.d.256",
+    })(src, mask);
+}
+
+pub inline fn maskstoreDwords128(dst: [*]u8, mask: Dwords4, value: Dwords4) void {
+    @extern(*const fn ([*]u8, Dwords4, Dwords4) callconv(.c) void, .{
+        .name = "llvm.x86.avx2.maskstore.d",
+    })(dst, mask, value);
+}
+
+pub inline fn maskloadQwords128(src: [*]const u8, mask: Qwords2) Qwords2 {
+    return @extern(*const fn ([*]const u8, Qwords2) callconv(.c) Qwords2, .{
+        .name = "llvm.x86.avx2.maskload.q",
     })(src, mask);
 }
