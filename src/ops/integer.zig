@@ -1,5 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const bits_x86 = @import("bits_x86.zig");
 
 const llvm_sse2 = builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .x86_64 and
     std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
@@ -43,6 +44,8 @@ pub fn Of(comptime D: type) type {
         /// use arithmetic shift, so a negative fractional result rounds down.
         pub inline fn mulHigh(a: V, b: V) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsMulHighBytes(T, D.N))
+                return bits_x86.mulHighBytes(T, D.N, a, b);
             const Wide = @Int(@typeInfo(T).int.signedness, 2 * @bitSizeOf(T));
             const WV = @Vector(D.N, Wide);
             // Every T*T product fits Wide; no runtime vector overflow check is needed.

@@ -8,6 +8,7 @@ test {
     _ = @import("bitmap/readonly_suffix.zig");
     _ = @import("compact/filter_wide_guard.zig");
     _ = @import("compact/readonly_suffix.zig");
+    _ = @import("compact/wide128_guard.zig");
     _ = @import("compact/word_guard.zig");
     _ = @import("count_wide_guard_pages.zig");
     _ = @import("find_guard_pages.zig");

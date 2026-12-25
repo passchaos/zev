@@ -9,13 +9,13 @@ pub fn Of(comptime D: type) type {
         const native_bits = expand_x86.supported(D.T, D.N);
         lanes: @Vector(D.N, bool),
 
-        /// Store four-lane x86_64 LLVM masks as a full byte so SROA promotes
-        /// the struct slot instead of leaving an i4 stack write per block.
+        /// Store sub-byte x86_64 LLVM masks (2 or 4 lanes) as a full byte so
+        /// SROA promotes the struct slot instead of leaving an i2/i4 stack write.
         pub inline fn wrap(lanes: @Vector(D.N, bool)) Self {
-            if (!@inComptime() and comptime native_bits and D.N == 4) {
+            if (!@inComptime() and comptime native_bits and (D.N == 2 or D.N == 4)) {
                 comptime std.debug.assert(@sizeOf(Self) == 1 and @alignOf(Self) == 1);
                 var self: Self = undefined;
-                @as(*u8, @ptrCast(&self)).* = @as(u4, @bitCast(lanes));
+                @as(*u8, @ptrCast(&self)).* = @as(@Int(.unsigned, D.N), @bitCast(lanes));
                 return self;
             }
             return .{ .lanes = lanes };
@@ -27,10 +27,11 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn fromBits(bits: u64) Self {
             if (!@inComptime() and comptime native_bits) {
-                if (comptime D.N == 4) {
+                if (comptime D.N == 2 or D.N == 4) {
                     comptime std.debug.assert(@sizeOf(Self) == 1 and @alignOf(Self) == 1);
                     var self: Self = undefined;
-                    @as(*u8, @ptrCast(&self)).* = @as(u8, @truncate(bits)) & 15;
+                    const mask_bits: u8 = (@as(u8, 1) << D.N) - 1;
+                    @as(*u8, @ptrCast(&self)).* = @as(u8, @truncate(bits)) & mask_bits;
                     return self;
                 }
                 return .{ .lanes = @bitCast(@as(@Int(.unsigned, D.N), @truncate(bits))) };

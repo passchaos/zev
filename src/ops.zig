@@ -1,5 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const bits_x86 = @import("ops/bits_x86.zig");
 const compact_wide_x86 = @import("ops/compact_wide_x86.zig");
 const compact_word_x86 = @import("ops/compact_word_x86.zig");
 const compact_x86 = @import("ops/compact_x86.zig");
@@ -51,12 +52,16 @@ pub fn Of(comptime D: type) type {
         /// Counts are typed to remain strictly below the element bit width.
         pub inline fn shiftLeft(value: V, count: std.math.Log2Int(T)) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsShift(T, N))
+                return bits_x86.shiftLeft(T, N, value, count);
             return value << @as(@Vector(N, std.math.Log2Int(T)), @splat(count));
         }
 
         /// Signed elements use arithmetic right shift; unsigned elements use logical shift.
         pub inline fn shiftRight(value: V, count: std.math.Log2Int(T)) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsShift(T, N))
+                return bits_x86.shiftRight(T, N, value, count);
             return rightShiftBits(T, value, count);
         }
 
@@ -87,6 +92,8 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn rotateLeft(value: V, count: std.math.Log2Int(T)) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsShift(T, N))
+                return bits_x86.rotateLeft(T, N, value, count);
             const U = @Vector(N, @Int(.unsigned, @bitSizeOf(T)));
             const Shift = @Vector(N, std.math.Log2Int(T));
             const bits: U = @bitCast(value);
@@ -96,6 +103,8 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn rotateRight(value: V, count: std.math.Log2Int(T)) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsShift(T, N))
+                return bits_x86.rotateRight(T, N, value, count);
             return rotateLeft(value, 0 -% count);
         }
 
@@ -198,6 +207,8 @@ pub fn Of(comptime D: type) type {
             if (N < 2 or @typeInfo(U) != .int or @bitSizeOf(U) <= @bitSizeOf(T) or
                 @typeInfo(T).int.signedness != @typeInfo(U).int.signedness)
                 @compileError("zev pairwiseWideningAdd requires at least two lanes and wider elements of the same signedness");
+            if (!@inComptime() and comptime bits_x86.supportsPairwise(T, N))
+                return bits_x86.pairwiseWideningAdd(T, U, N, value);
             var result: @Vector(N / 2, U) = undefined;
             inline for (0..N / 2) |i| result[i] = @as(U, value[i * 2]) + @as(U, value[i * 2 + 1]);
             return result;
@@ -245,8 +256,8 @@ pub fn Of(comptime D: type) type {
 
         /// Stable compaction to low lanes; remaining lanes are positive zero.
         pub inline fn compress(mask: D.Mask, value: V) V {
-            if (!@inComptime() and comptime compact_wide_x86.supportsDwordBlock(T, N))
-                return compact_wide_x86.compressDwords(T, value, @truncate(mask.toBits()));
+            if (!@inComptime() and comptime compact_wide_x86.supportsBlock(T, N))
+                return compact_wide_x86.compress(T, N, value, @truncate(mask.toBits()));
             if (!@inComptime() and comptime compact_word_x86.supported(T, N))
                 return compact_word_x86.compress(T, N, value, @truncate(mask.toBits()));
             if (!@inComptime() and comptime compact_x86.supported(T, N))
