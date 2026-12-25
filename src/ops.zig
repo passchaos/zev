@@ -31,11 +31,15 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn clz(value: V) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsClz(T, N))
+                return bits_x86.clz(T, N, value);
             return @intCast(@clz(value));
         }
 
         pub inline fn ctz(value: V) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsCtz(T, N))
+                return bits_x86.ctz(T, N, value);
             return @intCast(@ctz(value));
         }
 

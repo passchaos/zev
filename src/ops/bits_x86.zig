@@ -18,6 +18,16 @@ pub fn supportsMulHighBytes(comptime T: type, comptime N: usize) bool {
     return has_sse2 and (T == u8 or T == i8) and N * @sizeOf(T) >= 16;
 }
 
+pub const has_sse41 = has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1);
+
+pub fn supportsClz(comptime T: type, comptime N: usize) bool {
+    return has_sse2 and (@bitSizeOf(T) == 32 or @bitSizeOf(T) == 64) and N * @sizeOf(T) >= 16;
+}
+
+pub fn supportsCtz(comptime T: type, comptime N: usize) bool {
+    return has_sse2 and @bitSizeOf(T) == 32 and N >= 4;
+}
+
 const shl8_masks: [8]u8 = .{ 0xFF, 0xFE, 0xFC, 0xF8, 0xF0, 0xE0, 0xC0, 0x80 };
 const shr8_masks: [8]u8 = .{ 0xFF, 0x7F, 0x3F, 0x1F, 0x0F, 0x07, 0x03, 0x01 };
 const sign8_masks: [8]u8 = .{ 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
@@ -348,5 +358,90 @@ pub inline fn mulHighBytes(comptime T: type, comptime N: usize, a: @Vector(N, T)
     const cb: [N / chunk_bytes]Chunk = @bitCast(b);
     var out: [N / chunk_bytes]Chunk = undefined;
     inline for (0..N / chunk_bytes) |i| out[i] = mulHighBytesChunk(T, chunk_bytes, ca[i], cb[i]);
+    return @bitCast(out);
+}
+
+// ---------------------------------------------------------------------------
+// Vector clz / ctz via IEEE-754 f32 exponent extraction (SSE2 / AVX2)
+// ---------------------------------------------------------------------------
+
+inline fn clz32Chunk(comptime W: usize, u: @Vector(W, u32)) @Vector(W, u32) {
+    @setFloatMode(.strict);
+    // Zero bit (msb - 24) when u >= 2^24 so signed i32->f32 never rounds up
+    // into the next power of two. Negative i32 (u >= 2^31) yields biased
+    // exponent | sign_bit in [391, 414], which saturates 158 -| e to 0.
+    const norm: @Vector(W, i32) = @bitCast(u & ~(u >> @splat(24)));
+    const f: @Vector(W, f32) = @floatFromInt(norm);
+    const e: @Vector(W, u32) = @as(@Vector(W, u32), @bitCast(f)) >> @splat(23);
+    const W16 = @Vector(W * 2, u16);
+    const I16 = @Vector(W * 2, i16);
+    const k158: W16 = @bitCast(@as(@Vector(W, u32), @splat(158)));
+    const diff: I16 = @bitCast(k158 -| @as(W16, @bitCast(e)));
+    const k32: I16 = @bitCast(@as(@Vector(W, u32), @splat(32)));
+    const clamped: I16 = @min(diff, k32);
+    return @bitCast(clamped);
+}
+
+inline fn clz64Chunk(comptime W: usize, u: @Vector(W, u64)) @Vector(W, u64) {
+    const U32W = @Vector(W * 2, u32);
+    const U64W = @Vector(W, u64);
+    const u32s: U32W = @bitCast(u);
+    const lz32: U64W = @bitCast(clz32Chunk(W * 2, u32s));
+    const zero32: U32W = @splat(0);
+    const eq0_mask: @Vector(W * 2, i32) = @select(i32, u32s == zero32, @as(@Vector(W * 2, i32), @splat(-1)), @as(@Vector(W * 2, i32), @splat(0)));
+    // Odd dwords hold (hi == 0); shifting right by 32 puts 0x00000000_ffffffff
+    // in each lane where hi == 0 and 0 where hi != 0.
+    const hi_zero_lo32: U64W = @as(U64W, @bitCast(eq0_mask)) >> @splat(32);
+    const clz_hi = lz32 >> @splat(32);
+    return clz_hi +% (lz32 & hi_zero_lo32);
+}
+
+inline fn ctz32Chunk(comptime W: usize, u: @Vector(W, u32)) @Vector(W, u32) {
+    @setFloatMode(.strict);
+    // lsb has at most one set bit, so i32->f32 is always exact.
+    const lsb: @Vector(W, i32) = @bitCast(u & (@as(@Vector(W, u32), @splat(0)) -% u));
+    const f: @Vector(W, f32) = @floatFromInt(lsb);
+    const e: @Vector(W, u32) = @as(@Vector(W, u32), @bitCast(f)) >> @splat(23);
+    const I16 = @Vector(W * 2, i16);
+    const k158: I16 = @bitCast(@as(@Vector(W, u32), @splat(158)));
+    const e_min: I16 = @min(@as(I16, @bitCast(e)), k158);
+    const e_clamped: @Vector(W, u32) = @bitCast(e_min);
+    const diff = e_clamped -% @as(@Vector(W, u32), @splat(127));
+    if (comptime has_sse41) {
+        const clamped: @Vector(W, u32) = @min(diff, @as(@Vector(W, u32), @splat(32)));
+        return clamped;
+    }
+    const U8 = @Vector(W * 4, u8);
+    const k32: U8 = @bitCast(@as(@Vector(W, u32), @splat(32)));
+    const clamped: U8 = @min(@as(U8, @bitCast(diff)), k32);
+    return @bitCast(clamped);
+}
+
+pub inline fn clz(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const bytes = N * @sizeOf(T);
+    const chunk_bytes: usize = if (comptime has_avx2 and bytes >= 32) 32 else 16;
+    const lanes = chunk_bytes / @sizeOf(T);
+    const uval: @Vector(N, U) = @bitCast(value);
+    if (comptime N == lanes) {
+        return @bitCast(if (@bitSizeOf(T) == 32) clz32Chunk(lanes, uval) else clz64Chunk(lanes, uval));
+    }
+    const Chunk = @Vector(lanes, U);
+    const chunks: [N / lanes]Chunk = @bitCast(uval);
+    var out: [N / lanes]Chunk = undefined;
+    inline for (0..N / lanes) |i| {
+        out[i] = if (@bitSizeOf(T) == 32) clz32Chunk(lanes, chunks[i]) else clz64Chunk(lanes, chunks[i]);
+    }
+    return @bitCast(out);
+}
+
+pub inline fn ctz(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
+    const lanes: usize = if (comptime has_avx2 and N >= 8) 8 else 4;
+    const uval: @Vector(N, u32) = @bitCast(value);
+    if (comptime N == lanes) return @bitCast(ctz32Chunk(lanes, uval));
+    const Chunk = @Vector(lanes, u32);
+    const chunks: [N / lanes]Chunk = @bitCast(uval);
+    var out: [N / lanes]Chunk = undefined;
+    inline for (0..N / lanes) |i| out[i] = ctz32Chunk(lanes, chunks[i]);
     return @bitCast(out);
 }
