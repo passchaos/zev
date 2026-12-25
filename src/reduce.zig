@@ -93,25 +93,7 @@ pub fn sumOrderedAs(comptime T: type, comptime Acc: type, src: []const T, compti
     }
     if (!@inComptime() and overflow == .wrapping) {
         const widen = @import("reduce/wrapping_widen.zig");
-        if (comptime widen.supported(T, Acc)) {
-            const bytes_x86 = @import("reduce/wrapping_bytes_x86.zig");
-            if (comptime (T == u8 or T == i8) and bytes_x86.supported) {
-                const U = @Int(.unsigned, @bitSizeOf(Acc));
-                if (comptime bytes_x86.has_long_avx2) {
-                    if (src.len >= 512) return @bitCast(@as(U, @truncate(@call(.never_inline, bytes_x86.sumU64Long, .{ T, src }))));
-                }
-                if (src.len >= bytes_x86.short_min) return @bitCast(@as(U, @truncate(@call(.never_inline, bytes_x86.sumU64Short, .{ T, src }))));
-            } else {
-                const D = blocks.Block(T, .native);
-                const min_len: usize = if (comptime @bitSizeOf(T) == 32)
-                    @max(4, blocks.Block(u64, .native).N * (if (T == u32) @as(usize, 2) else 1))
-                else if (comptime @bitSizeOf(T) == 16)
-                    @min(D.N, 8)
-                else
-                    D.N;
-                if (D.N > 1 and src.len >= min_len) return @call(.never_inline, widen.sum, .{ T, Acc, src });
-            }
-        }
+        if (comptime widen.supported(T, Acc)) return widen.sum(T, Acc, src);
     }
     var result: Acc = 0;
     for (src) |value| result = add(Acc, result, @intCast(value), overflow);
