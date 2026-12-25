@@ -156,11 +156,86 @@ test "fixed-point i16 pair multiply-add preserves pair order and wraps at every 
 
 test "fixed-point i16 operations evaluate at comptime on hardware targets" {
     const D = z.Block(i16, .{ .fixed = 16 });
+    const U32 = z.Block(u32, .{ .fixed = 8 });
     const minimum = std.math.minInt(i16);
     const q15: [16]i16 = comptime D.mulQ15RoundSat(D.splat(minimum), D.splat(minimum));
     const sums: [8]i32 = comptime D.mulAddPairs(D.splat(minimum), D.splat(minimum));
+    const brev: [8]u32 = comptime U32.bitReverse(U32.splat(0x8000_0001));
     for (q15) |value| try std.testing.expectEqual(@as(i16, std.math.maxInt(i16)), value);
     for (sums) |value| try std.testing.expectEqual(@as(i32, std.math.minInt(i32)), value);
+    for (brev) |value| try std.testing.expectEqual(@as(u32, 0x8000_0001), value);
+}
+
+test "extended i16 Q15 diagonal antidiagonal and random pairs match wide scalar reference" {
+    const D16 = z.Block(i16, .{ .fixed = 16 });
+    var base: i32 = -32768;
+    while (base <= 32767) : (base += 16) {
+        var a: [16]i16 = undefined;
+        var anti: [16]i16 = undefined;
+        for (0..16) |i| {
+            const v: i16 = @intCast(base + @as(i32, @intCast(i)));
+            a[i] = v;
+            anti[i] = -1 - v;
+        }
+        std.mem.doNotOptimizeAway(&a);
+        std.mem.doNotOptimizeAway(&anti);
+        const diag: [16]i16 = D16.mulQ15RoundSat(a, a);
+        const ad: [16]i16 = D16.mulQ15RoundSat(a, anti);
+        for (0..16) |i| {
+            const exp_d: i16 = @intCast(@min((@as(i32, a[i]) * a[i] + 16384) >> 15, 32767));
+            const exp_a: i16 = @intCast(@min((@as(i32, a[i]) * anti[i] + 16384) >> 15, 32767));
+            try std.testing.expectEqual(exp_d, diag[i]);
+            try std.testing.expectEqual(exp_a, ad[i]);
+        }
+    }
+    inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| {
+        const D = z.Block(i16, .{ .fixed = n });
+        var state: u64 = 0x9e37_79b9_7f4a_7c15 ^ n;
+        for (0..32) |iter| {
+            var a: [n]i16 = undefined;
+            var b: [n]i16 = undefined;
+            for (0..n) |i| {
+                state = state *% 6364136223846793005 +% 1442695040888963407;
+                a[i] = if (iter == 0 and i % 3 == 0) -32768 else @bitCast(@as(u16, @truncate(state >> 32)));
+                state = state *% 6364136223846793005 +% 1442695040888963407;
+                b[i] = if (iter == 0 and i % 3 == 0) -32768 else if (iter == 0 and i % 3 == 1) -32767 else if (iter == 0) 32767 else @bitCast(@as(u16, @truncate(state >> 32)));
+            }
+            std.mem.doNotOptimizeAway(&a);
+            std.mem.doNotOptimizeAway(&b);
+            const q15: [n]i16 = D.mulQ15RoundSat(a, b);
+            for (0..n) |i| {
+                const exp: i16 = @intCast(@min((@as(i32, a[i]) * b[i] + 16384) >> 15, 32767));
+                try std.testing.expectEqual(exp, q15[i]);
+            }
+            if (comptime n >= 2) {
+                const pairs: [n / 2]i32 = D.mulAddPairs(a, b);
+                for (0..n / 2) |i| {
+                    const sum = @as(i64, a[2 * i]) * b[2 * i] + @as(i64, a[2 * i + 1]) * b[2 * i + 1];
+                    try std.testing.expectEqual(@as(i32, @truncate(sum)), pairs[i]);
+                }
+            }
+        }
+    }
+}
+
+test "extended bitReverse matches scalar across all integer types and widths" {
+    inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {
+        const U = @Int(.unsigned, @bitSizeOf(T));
+        inline for (.{ 2, 4, 8, 16, 32, 64 }) |n| {
+            const D = z.Block(T, .{ .fixed = n });
+            var state: u64 = 0xcafe_babe_dead_beef ^ (@bitSizeOf(T) * 100 + n);
+            var in: [n]T = undefined;
+            for (&in) |*slot| {
+                state = state *% 6364136223846793005 +% 1;
+                slot.* = @bitCast(@as(U, @truncate(state)));
+            }
+            std.mem.doNotOptimizeAway(&in);
+            const out: [n]T = D.bitReverse(in);
+            for (in, out) |x, y| {
+                try std.testing.expectEqual(@bitReverse(@as(U, @bitCast(x))), @as(U, @bitCast(y)));
+            }
+        }
+    }
 }
 
 test "extended eight-bit averages and products exhaust every operand pair" {
@@ -394,4 +469,61 @@ test "extended numeric and average operations evaluate at comptime on hardware w
     try std.testing.expectEqual(@as(i8, -128), i8f[0]);
     try std.testing.expectEqual(@as(u16, 65535), u16c[0]);
     try std.testing.expectEqual(@as(i16, -32768), i16f[0]);
+    const fl32: [8]f32 = comptime F32.floor(.{ -1.5, -0.5, -0.0, 0.0, 0.5, 1.5, 2.5, -2.5 });
+    const ce32: [8]f32 = comptime F32.ceil(.{ -1.5, -0.5, -0.0, 0.0, 0.5, 1.5, 2.5, -2.5 });
+    const tr32: [8]f32 = comptime F32.trunc(.{ -1.5, -0.5, -0.0, 0.0, 0.5, 1.5, 2.5, -2.5 });
+    const ro32: [8]f32 = comptime F32.round(.{ -1.5, -0.5, -0.0, 0.0, 0.5, 1.5, 2.5, -2.5 });
+    try std.testing.expectEqualSlices(f32, &.{ -2, -1, -0.0, 0.0, 0, 1, 2, -3 }, &fl32);
+    try std.testing.expectEqualSlices(f32, &.{ -1, -0.0, -0.0, 0.0, 1, 2, 3, -2 }, &ce32);
+    try std.testing.expectEqualSlices(f32, &.{ -1, -0.0, -0.0, 0.0, 0, 1, 2, -2 }, &tr32);
+    try std.testing.expectEqualSlices(f32, &.{ -2, -1, -0.0, 0.0, 1, 2, 3, -3 }, &ro32);
+}
+
+test "extended floor ceil trunc and round preserve signed zeros NaNs and exact boundaries" {
+    inline for (.{ f32, f64 }) |T| {
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const sign: Bits = @as(Bits, 1) << (@bitSizeOf(T) - 1);
+        const payload_mask: Bits = if (T == f32) 0x003f_ffff else 0x0007_ffff_ffff_ffff;
+        const qnan: T = @bitCast(@as(Bits, if (T == f32) 0x7fc12345 else 0x7ff8123456789abc));
+        const snan: T = @bitCast(@as(Bits, if (T == f32) 0x7f812345 else 0x7ff0123456789abc));
+        const tiny: T = @bitCast(@as(Bits, 1));
+        const pred_half: T = std.math.nextAfter(T, 0.5, 0.0);
+        const limit: T = if (T == f32) 0x1p23 else 0x1p52;
+        const pre_limit = limit - 0.5;
+        const inf = std.math.inf(T);
+        const values = [_]T{ -0.0, 0.0, -0.5, 0.5, -1.5, 1.5, -2.5, 2.5, -pred_half, pred_half, -tiny, tiny, -pre_limit, pre_limit, -limit, limit, -inf, inf, qnan, snan };
+        const exp_fl = [_]T{ -0.0, 0.0, -1.0, 0.0, -2.0, 1.0, -3.0, 2.0, -1.0, 0.0, -1.0, 0.0, -limit, limit - 1.0, -limit, limit, -inf, inf, qnan, snan };
+        const exp_ce = [_]T{ -0.0, 0.0, -0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -0.0, 1.0, -0.0, 1.0, -(limit - 1.0), limit, -limit, limit, -inf, inf, qnan, snan };
+        const exp_tr = [_]T{ -0.0, 0.0, -0.0, 0.0, -1.0, 1.0, -2.0, 2.0, -0.0, 0.0, -0.0, 0.0, -(limit - 1.0), limit - 1.0, -limit, limit, -inf, inf, qnan, snan };
+        const exp_ro = [_]T{ -0.0, 0.0, -1.0, 1.0, -2.0, 2.0, -3.0, 3.0, -0.0, 0.0, -0.0, 0.0, -limit, limit, -limit, limit, -inf, inf, qnan, snan };
+        const exp_te = [_]T{ -0.0, 0.0, -0.0, 0.0, -2.0, 2.0, -2.0, 2.0, -0.0, 0.0, -0.0, 0.0, -limit, limit, -limit, limit, -inf, inf, qnan, snan };
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| {
+            const D = z.Block(T, .{ .fixed = n });
+            for (0..values.len) |start| {
+                var input: [n]T = undefined;
+                for (&input, 0..) |*slot, lane| slot.* = values[(start + lane) % values.len];
+                std.mem.doNotOptimizeAway(&input);
+                const fl: [n]T = D.floor(input);
+                const ce: [n]T = D.ceil(input);
+                const tr: [n]T = D.trunc(input);
+                const ro: [n]T = D.round(input);
+                const te: [n]T = D.roundTiesEven(input);
+                for (0..n) |lane| {
+                    const idx = (start + lane) % values.len;
+                    try std.testing.expectEqual(@as(Bits, @bitCast(exp_te[idx])), @as(Bits, @bitCast(te[lane])));
+                    if (idx == values.len - 1) {
+                        for ([_]T{ fl[lane], ce[lane], tr[lane], ro[lane] }) |v_out| {
+                            try std.testing.expect(std.math.isNan(v_out));
+                            try std.testing.expectEqual(@as(Bits, @bitCast(snan)) & (sign | payload_mask), @as(Bits, @bitCast(v_out)) & (sign | payload_mask));
+                        }
+                    } else {
+                        try std.testing.expectEqual(@as(Bits, @bitCast(exp_fl[idx])), @as(Bits, @bitCast(fl[lane])));
+                        try std.testing.expectEqual(@as(Bits, @bitCast(exp_ce[idx])), @as(Bits, @bitCast(ce[lane])));
+                        try std.testing.expectEqual(@as(Bits, @bitCast(exp_tr[idx])), @as(Bits, @bitCast(tr[lane])));
+                        try std.testing.expectEqual(@as(Bits, @bitCast(exp_ro[idx])), @as(Bits, @bitCast(ro[lane])));
+                    }
+                }
+            }
+        }
+    }
 }

@@ -16,10 +16,14 @@ pub const F32x8 = @Vector(8, f32);
 pub const F64x2 = @Vector(2, f64);
 pub const F64x4 = @Vector(4, f64);
 
+pub const cmp_eq: u8 = 0;
+pub const cmp_lt: u8 = 1;
 pub const cmp_le: u8 = 2;
 pub const cmp_unord: u8 = 3;
 pub const cmp_ord: u8 = 7;
 const round_nearest_no_exc: i32 = 8;
+
+pub const RoundOp = enum { floor, ceil, trunc, round, ties_even };
 
 // Direct @extern calls avoid taking an intrinsic address in Debug locals.
 pub inline fn cmpPs128(a: F32x4, b: F32x4, comptime imm: u8) F32x4 {
@@ -87,12 +91,72 @@ pub inline fn blendvPd256(a: F64x4, b: F64x4, mask: F64x4) F64x4 {
 }
 
 // ---------------------------------------------------------------------------
-// roundTiesEven (SSE4.1 / AVX)
-// VROUNDPS/VROUNDPD $0x8 executes exact IEEE round-to-nearest-even without
-// consulting or altering MXCSR, preserving -0.0, +0.0, +-inf, large integers,
-// and qNaN payloads. Because hardware ROUND quiets sNaN, blend the original
-// bits back on NaN lanes via CMPORD + BLENDV to keep Zev's exact NaN contract.
+// Float rounding (SSE2 / SSE4.1 / AVX)
+// On SSE4.1/AVX, VROUNDPS/VROUNDPD $0x8 executes exact IEEE round-to-nearest-even
+// without consulting or altering MXCSR, blending original NaN bits via CMPORD.
+// On SSE2 (without SSE4.1), CVTTPS2DQ/CVTDQ2PS (f32) and CVTTSD2SI/CVTSI2SD (f64)
+// truncate |x| < 2^23 (f32) or 2^52 (f64) toward zero independently of MXCSR
+// with zero libm calls and zero stack spills, preserving signed zeros and NaNs.
 // ---------------------------------------------------------------------------
+
+inline fn cmp128Bits(comptime T: type, a: @Vector(16 / @sizeOf(T), T), b: @Vector(16 / @sizeOf(T), T), comptime imm: u8) @Vector(16 / @sizeOf(T), @Int(.unsigned, @bitSizeOf(T))) {
+    return @bitCast(if (T == f32) cmpPs128(a, b, imm) else cmpPd128(a, b, imm));
+}
+
+inline fn cvttps2dq128(v: F32x4) @Vector(4, i32) {
+    return @extern(*const fn (F32x4) callconv(.c) @Vector(4, i32), .{ .name = "llvm.x86.sse2.cvttps2dq" })(v);
+}
+
+inline fn cvttsd2si64(v: F64x2) i64 {
+    return @extern(*const fn (F64x2) callconv(.c) i64, .{ .name = "llvm.x86.sse2.cvttsd2si64" })(v);
+}
+
+inline fn roundChunkSse2(comptime op: RoundOp, comptime T: type, v: @Vector(16 / @sizeOf(T), T)) @Vector(16 / @sizeOf(T), T) {
+    @setFloatMode(.strict);
+    const W = 16 / @sizeOf(T);
+    const V = @Vector(W, T);
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const I = @Int(.signed, @bitSizeOf(T));
+    const Bits = @Vector(W, U);
+    const IVec = @Vector(W, I);
+
+    const abs_mask: Bits = @splat(std.math.maxInt(U) >> 1);
+    const limit: V = @splat(if (T == f32) 0x1p23 else 0x1p52);
+    const one_bits: Bits = @bitCast(@as(V, @splat(1.0)));
+    const neg_one_bits: Bits = @bitCast(@as(V, @splat(-1.0)));
+    const half: V = @splat(0.5);
+
+    const v_bits: Bits = @bitCast(v);
+    const mag_bits: Bits = v_bits & abs_mask;
+    const mag: V = @bitCast(mag_bits);
+    const small_bits: Bits = cmp128Bits(T, mag, limit, cmp_lt);
+
+    const use_mag = op == .round or op == .ties_even;
+    const in_v: V = if (use_mag) mag else v;
+    const i_trunc: IVec = if (T == f32)
+        cvttps2dq128(in_v)
+    else
+        .{ cvttsd2si64(in_v), cvttsd2si64(@shuffle(f64, in_v, undefined, [2]i32{ 1, 1 })) };
+    const t: V = if (T == f32)
+        @floatFromInt(i_trunc)
+    else
+        .{ @floatFromInt(i_trunc[0]), @floatFromInt(i_trunc[1]) };
+
+    const r: V = switch (op) {
+        .trunc => t,
+        .floor => t + @as(V, @bitCast(cmp128Bits(T, in_v, t, cmp_lt) & neg_one_bits)),
+        .ceil => t + @as(V, @bitCast(cmp128Bits(T, t, in_v, cmp_lt) & one_bits)),
+        .round => t + @as(V, @bitCast(cmp128Bits(T, half, in_v - t, cmp_le) & one_bits)),
+        .ties_even => blk: {
+            const rem = in_v - t;
+            const odd = (i_trunc & @as(IVec, @splat(1))) != @as(IVec, @splat(0));
+            const up = (rem > half) | ((rem == half) & odd);
+            break :blk t + @select(T, up, @as(V, @splat(1.0)), @as(V, @splat(0.0)));
+        },
+    };
+    const keep: Bits = small_bits & abs_mask;
+    return @bitCast((@as(Bits, @bitCast(r)) & keep) | (v_bits & ~keep));
+}
 
 inline fn roundChunk(comptime T: type, comptime W: usize, v: @Vector(W, T)) @Vector(W, T) {
     @setFloatMode(.strict);
@@ -103,11 +167,11 @@ inline fn roundChunk(comptime T: type, comptime W: usize, v: @Vector(W, T)) @Vec
     unreachable;
 }
 
-pub inline fn roundTiesEven(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
+pub inline fn roundOp(comptime op: RoundOp, comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
     @setFloatMode(.strict);
     const wide: usize = if (T == f32) 8 else 4;
     const narrow: usize = if (T == f32) 4 else 2;
-    if (comptime has_avx and N >= wide) {
+    if (comptime op == .ties_even and has_avx and N >= wide) {
         if (N == wide) return roundChunk(T, wide, value);
         const chunks: [N / wide]@Vector(wide, T) = @bitCast(value);
         var out: [N / wide]@Vector(wide, T) = undefined;
@@ -115,16 +179,26 @@ pub inline fn roundTiesEven(comptime T: type, comptime N: usize, value: @Vector(
         return @bitCast(out);
     }
     if (comptime N >= narrow) {
-        if (N == narrow) return roundChunk(T, narrow, value);
+        if (N == narrow) {
+            return if (comptime op == .ties_even and has_sse41)
+                roundChunk(T, narrow, value)
+            else
+                roundChunkSse2(op, T, value);
+        }
         const chunks: [N / narrow]@Vector(narrow, T) = @bitCast(value);
         var out: [N / narrow]@Vector(narrow, T) = undefined;
-        inline for (0..N / narrow) |i| out[i] = roundChunk(T, narrow, chunks[i]);
+        inline for (0..N / narrow) |i| {
+            out[i] = if (comptime op == .ties_even and has_sse41)
+                roundChunk(T, narrow, chunks[i])
+            else
+                roundChunkSse2(op, T, chunks[i]);
+        }
         return @bitCast(out);
     }
     // Sub-128-bit vector (N < narrow): widen, round, slice back.
     const pad_mask = comptime blk: {
         var m: [narrow]i32 = undefined;
-        for (&m, 0..) |*slot, i| slot.* = @intCast(i % N);
+        for (&m, 0..) |*slot, i| slot.* = if (i < N) @intCast(i) else -1;
         break :blk m;
     };
     const cut_mask = comptime blk: {
@@ -132,8 +206,16 @@ pub inline fn roundTiesEven(comptime T: type, comptime N: usize, value: @Vector(
         for (&m, 0..) |*slot, i| slot.* = @intCast(i);
         break :blk m;
     };
-    const padded = @shuffle(T, value, undefined, pad_mask);
-    return @shuffle(T, roundChunk(T, narrow, padded), undefined, cut_mask);
+    const padded = @shuffle(T, value, @as(@Vector(narrow, T), @splat(0)), pad_mask);
+    const rounded = if (comptime op == .ties_even and has_sse41)
+        roundChunk(T, narrow, padded)
+    else
+        roundChunkSse2(op, T, padded);
+    return @shuffle(T, rounded, undefined, cut_mask);
+}
+
+pub inline fn roundTiesEven(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
+    return roundOp(.ties_even, T, N, value);
 }
 
 // ---------------------------------------------------------------------------

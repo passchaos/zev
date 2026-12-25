@@ -497,6 +497,11 @@ pub inline fn byteSwap(comptime T: type, comptime N: usize, value: @Vector(N, T)
     return @bitCast(@shuffle(u16, bswapped, undefined, mask));
 }
 
+pub inline fn bitReverse(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
+    const Bytes = @Vector(N * @sizeOf(T), u8);
+    return byteSwap(T, N, @bitCast(@bitReverse(@as(Bytes, @bitCast(value)))));
+}
+
 pub inline fn saturatingAbs(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
     const V = @Vector(N, T);
     const U = @Int(.unsigned, @bitSizeOf(T));

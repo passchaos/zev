@@ -55,6 +55,8 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn bitReverse(value: V) V {
             requireInt();
+            if (!@inComptime() and comptime bits_x86.supportsByteSwap(T, N))
+                return bits_x86.bitReverse(T, N, value);
             return @bitReverse(value);
         }
 
@@ -151,22 +153,30 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn floor(value: V) V {
             requireFloat();
+            if (!@inComptime() and comptime numeric_x86.has_sse2 and !numeric_x86.has_sse41)
+                return numeric_x86.roundOp(.floor, T, N, value);
             return @floor(value);
         }
 
         pub inline fn ceil(value: V) V {
             requireFloat();
+            if (!@inComptime() and comptime numeric_x86.has_sse2 and !numeric_x86.has_sse41)
+                return numeric_x86.roundOp(.ceil, T, N, value);
             return @ceil(value);
         }
 
         pub inline fn trunc(value: V) V {
             requireFloat();
+            if (!@inComptime() and comptime numeric_x86.has_sse2 and !numeric_x86.has_sse41)
+                return numeric_x86.roundOp(.trunc, T, N, value);
             return @trunc(value);
         }
 
         /// Rounds halfway cases away from zero, matching Zig's @round.
         pub inline fn round(value: V) V {
             requireFloat();
+            if (!@inComptime() and comptime numeric_x86.has_sse2 and !numeric_x86.has_sse41)
+                return numeric_x86.roundOp(.round, T, N, value);
             return @round(value);
         }
 
