@@ -1,5 +1,6 @@
 const std = @import("std");
 const blocks = @import("../block.zig");
+const convert_x86 = @import("convert_x86.zig");
 const numeric_x86 = @import("numeric_x86.zig");
 
 pub fn Of(comptime D: type) type {
@@ -43,6 +44,8 @@ pub fn Of(comptime D: type) type {
             if (@typeInfo(T) != .int or @typeInfo(U) != .float)
                 @compileError("zev intToFloat requires integer input and floating output");
             @setFloatMode(.strict);
+            if (!@inComptime() and comptime convert_x86.supportsIntToFloat(T, U, N))
+                return convert_x86.intToFloat(T, U, N, value);
             return @floatFromInt(value);
         }
 
@@ -53,8 +56,8 @@ pub fn Of(comptime D: type) type {
             blocks.requireElement(U);
             if (@typeInfo(U) != .int) @compileError("zev floatToIntSat requires integer output");
             @setFloatMode(.strict);
-            if (!@inComptime() and comptime numeric_x86.supportsFloatToIntSat(T, U, N))
-                return numeric_x86.floatToIntSat(T, U, N, value);
+            if (!@inComptime() and comptime convert_x86.supportsFloatToIntSat(T, U, N))
+                return convert_x86.floatToIntSat(T, U, N, value);
             const UV = D.rebind(U).V;
             const signed = @typeInfo(U).int.signedness == .signed;
             const lower = D.splat(@floatFromInt(std.math.minInt(U)));

@@ -25,6 +25,7 @@ test {
     _ = @import("reduce/saturating_tests.zig");
     _ = @import("ops_tests.zig");
     _ = @import("ops/bits_tests.zig");
+    _ = @import("ops/convert_tests.zig");
     _ = @import("ops/extended_tests.zig");
     _ = @import("ops/compact_byte_tests.zig");
     _ = @import("ops/find_tests.zig");
