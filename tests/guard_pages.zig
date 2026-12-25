@@ -12,6 +12,7 @@ test {
     _ = @import("compact/word_guard.zig");
     _ = @import("count_wide_guard_pages.zig");
     _ = @import("find_guard_pages.zig");
+    _ = @import("interleaved_guard_pages.zig");
     _ = @import("wrapping_same_guard_pages.zig");
 }
 
