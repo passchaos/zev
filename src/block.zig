@@ -177,8 +177,8 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             std.debug.assert(position <= N);
             const out = dst[0 .. N + 1];
             const insert_x86 = @import("ops/insert_x86.zig");
-            if (!@inComptime() and comptime insert_x86.supported(T, N)) {
-                insert_x86.store(N, @ptrCast(out), @bitCast(value), position, @bitCast(inserted));
+            if (!@inComptime() and comptime insert_x86.supportsStore(T, N)) {
+                insert_x86.store(T, N, out, value, position, inserted);
                 return;
             }
             if (position == N) {
