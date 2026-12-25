@@ -1,13 +1,45 @@
 const std = @import("std");
-const expand_x86 = @import("ops/expand_x86.zig");
+const builtin = @import("builtin");
+
+const is_x86_llvm = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
+const x86_has_avx2 = is_x86_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+const x86_needs_bsf = is_x86_llvm and !std.Target.x86.featureSetHas(builtin.cpu.features, .bmi);
+
+// Plain x86-64 BSF avoids LLVM emitting `rep bsf` (decoded as BMI1 tzcnt) on
+// targets without BMI (baseline, x86_64_v2, baseline+avx2+popcnt).
+inline fn ctzNonZero(comptime Wide: type, bits: Wide) usize {
+    if (!@inComptime() and comptime x86_needs_bsf) {
+        if (comptime Wide == u32) {
+            return asm ("bsfl %[bits], %[idx]"
+                : [idx] "=r" (-> u32),
+                : [bits] "r" (bits),
+            );
+        }
+        return asm ("bsfq %[bits], %[idx]"
+            : [idx] "=r" (-> u64),
+            : [bits] "r" (bits),
+        );
+    }
+    return @ctz(bits);
+}
 
 /// The descriptor is part of the type identity, even for equal lane counts.
 pub fn Of(comptime D: type) type {
     return struct {
         const Self = @This();
-        // LLVM packs these x86 predicates with lane zero at the low bit.
-        const native_bits = expand_x86.supported(D.T, D.N);
+        // LLVM packs x86_64 boolean vectors with lane zero at the low bit across
+        // SSE2, SSE4.2, and AVX2 targets.
+        const native_bits = is_x86_llvm and D.N >= 2 and D.N <= 64;
+        // On AVX2, 16x16-bit comparisons live in a 256-bit YMM register; reading
+        // vpmovmskb directly and halving avoids cross-lane vextracti128 + vpacksswb.
+        const avx2_word16_bytes = x86_has_avx2 and @sizeOf(D.T) == 2 and D.N == 16;
         lanes: @Vector(D.N, bool),
+
+        inline fn word16ByteBits(self: Self) u32 {
+            const ext: @Vector(16, i16) = @select(i16, self.lanes, @as(@Vector(16, i16), @splat(-1)), @as(@Vector(16, i16), @splat(0)));
+            const bytes: @Vector(32, i8) = @bitCast(ext);
+            return @bitCast(bytes < @as(@Vector(32, i8), @splat(0)));
+        }
 
         /// Store sub-byte x86_64 LLVM masks (2 or 4 lanes) as a full byte so
         /// SROA promotes the struct slot instead of leaving an i2/i4 stack write.
@@ -69,6 +101,8 @@ pub fn Of(comptime D: type) type {
         }
 
         pub inline fn count(self: Self) usize {
+            if (!@inComptime() and comptime avx2_word16_bytes)
+                return @popCount(self.word16ByteBits()) >> 1;
             if (!@inComptime() and comptime native_bits)
                 return @popCount(@as(@Int(.unsigned, D.N), @bitCast(self.lanes)));
             return std.simd.countTrues(self.lanes);
@@ -77,6 +111,27 @@ pub fn Of(comptime D: type) type {
         pub inline fn first(self: Self) ?usize {
             // Avoid std.simd's ?u0 index for a single lane on Zig 0.16/LLVM.
             if (comptime D.N == 1) return if (self.lanes[0]) 0 else null;
+            if (!@inComptime() and comptime avx2_word16_bytes) {
+                const bits = self.word16ByteBits();
+                if (bits == 0) return null;
+                return ctzNonZero(u32, bits) >> 1;
+            }
+            if (!@inComptime() and comptime native_bits) {
+                const Bits = @Int(.unsigned, D.N);
+                const Wide = if (D.N <= 32) u32 else u64;
+                const raw: Wide = @as(Bits, @bitCast(self.lanes));
+                // Prevent LLVM from narrowing @ctz(u32) back to i4/i8 when D.N < 32,
+                // which otherwise emits incb+movzbl+andl+testl instead of tzcnt+cmovb.
+                const bits: Wide = if (comptime !x86_needs_bsf and D.N < 32)
+                    asm (""
+                        : [out] "=r" (-> u32),
+                        : [in] "0" (raw),
+                    )
+                else
+                    raw;
+                if (bits == 0) return null;
+                return ctzNonZero(Wide, bits);
+            }
             if (std.simd.firstTrue(self.lanes)) |lane| return @intCast(lane);
             return null;
         }
@@ -188,8 +243,9 @@ pub fn QwordAvx2(comptime D: type) type {
             return @popCount(self.toBits());
         }
         pub inline fn first(self: Self) ?usize {
-            const bits = self.toBits();
-            return if (bits == 0) null else @ctz(bits);
+            const bits = self.carrier;
+            if (bits == 0) return null;
+            return ctzNonZero(u32, bits);
         }
         pub inline fn any(self: Self) bool {
             return self.toBits() != 0;

@@ -216,16 +216,27 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             /// Reads exactly len elements. Fill does not suppress later arithmetic.
             pub inline fn loadOr(self: Tail, src: []const T, fill: T) V {
                 std.debug.assert(self.len > 0 and self.len < N);
+                const slice = src[self.offset..][0..self.len];
+                const tail_x86 = @import("ops/tail_x86.zig");
+                if (!@inComptime() and comptime tail_x86.supported(T, N)) {
+                    return tail_x86.loadOr(T, N, slice, fill);
+                }
                 var result: [N]T = @splat(fill);
-                @memcpy(result[0..self.len], src[self.offset..][0..self.len]);
+                @memcpy(result[0..self.len], slice);
                 return result;
             }
 
             /// Writes exactly len elements, leaving adjacent elements untouched.
             pub inline fn store(self: Tail, dst: []T, value: V) void {
                 std.debug.assert(self.len > 0 and self.len < N);
+                const slice = dst[self.offset..][0..self.len];
+                const tail_x86 = @import("ops/tail_x86.zig");
+                if (!@inComptime() and comptime tail_x86.supported(T, N)) {
+                    tail_x86.store(T, N, slice, value);
+                    return;
+                }
                 const values: [N]T = value;
-                @memcpy(dst[self.offset..][0..self.len], values[0..self.len]);
+                @memcpy(slice, values[0..self.len]);
             }
 
             /// Fill is per channel; inactive lanes never read packed elements.
@@ -238,9 +249,17 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             }
 
             pub inline fn active(self: Tail) Mask {
-                var result: @Vector(N, bool) = undefined;
-                inline for (0..N) |i| result[i] = i < self.len;
-                return .{ .lanes = result };
+                const tail_x86 = @import("ops/tail_x86.zig");
+                if (!@inComptime() and comptime tail_x86.supportsActive(N)) {
+                    return Mask.wrap(tail_x86.active(N, self.len));
+                }
+                const iota = comptime blk: {
+                    var arr: [N]i8 = undefined;
+                    for (&arr, 0..) |*slot, i| slot.* = @intCast(i);
+                    break :blk @as(@Vector(N, i8), arr);
+                };
+                const clamped: i8 = @intCast(@min(self.len, N));
+                return Mask.wrap(iota < @as(@Vector(N, i8), @splat(clamped)));
             }
         };
 

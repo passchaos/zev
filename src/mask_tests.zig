@@ -190,6 +190,140 @@ test "experimental qword mask exact stores preserve inaccessible suffix" {
     try guard(f64);
 }
 
+fn MaskRuntime(comptime T: type, comptime N: usize) type {
+    const D = Block(T, .{ .fixed = N });
+    return struct {
+        noinline fn eqFirst(a: D.V, b: D.V) ?usize {
+            return D.eq(a, b).first();
+        }
+        noinline fn eqCount(a: D.V, b: D.V) usize {
+            return D.eq(a, b).count();
+        }
+        noinline fn eqToBits(a: D.V, b: D.V) u64 {
+            return D.eq(a, b).toBits();
+        }
+        noinline fn eqAny(a: D.V, b: D.V) bool {
+            return D.eq(a, b).any();
+        }
+        noinline fn eqAll(a: D.V, b: D.V) bool {
+            return D.eq(a, b).all();
+        }
+        noinline fn bitsFirst(bits: u64) ?usize {
+            return D.Mask.fromBits(bits).first();
+        }
+        noinline fn bitsCount(bits: u64) usize {
+            return D.Mask.fromBits(bits).count();
+        }
+        noinline fn bitsRoundtrip(bits: u64) u64 {
+            return D.Mask.fromBits(bits).toBits();
+        }
+    };
+}
+
+fn checkMaskPattern(comptime T: type, comptime N: usize, raw_bits: u64) !void {
+    const D = Block(T, .{ .fixed = N });
+    const R = MaskRuntime(T, N);
+    const valid_mask: u64 = if (N == 64) std.math.maxInt(u64) else (@as(u64, 1) << N) - 1;
+    const expected_bits = raw_bits & valid_mask;
+    const expected_first: ?usize = if (expected_bits == 0) null else @ctz(expected_bits);
+    const expected_count: usize = @popCount(expected_bits);
+
+    var a_arr: [N]T = undefined;
+    var b_arr: [N]T = undefined;
+    for (0..N) |i| {
+        const hit = (expected_bits & (@as(u64, 1) << @intCast(i))) != 0;
+        a_arr[i] = @intCast((i % 60) + 1);
+        b_arr[i] = if (hit) a_arr[i] else @intCast((i % 60) + 65);
+    }
+    const va: D.V = a_arr;
+    const vb: D.V = b_arr;
+
+    // Exercise real vector-comparison predicate path AND fromBits path (with high garbage bits).
+    const noisy = raw_bits | ~valid_mask;
+    try std.testing.expectEqual(expected_first, R.eqFirst(va, vb));
+    try std.testing.expectEqual(expected_count, R.eqCount(va, vb));
+    try std.testing.expectEqual(expected_bits, R.eqToBits(va, vb));
+    try std.testing.expectEqual(expected_bits != 0, R.eqAny(va, vb));
+    try std.testing.expectEqual(expected_bits == valid_mask, R.eqAll(va, vb));
+    try std.testing.expectEqual(expected_first, R.bitsFirst(noisy));
+    try std.testing.expectEqual(expected_count, R.bitsCount(noisy));
+    try std.testing.expectEqual(expected_bits, R.bitsRoundtrip(noisy));
+}
+
+fn checkMaskWidth(comptime T: type, comptime N: usize) !void {
+    if (comptime N <= 8) {
+        for (0..(@as(usize, 1) << N)) |bits| try checkMaskPattern(T, N, bits);
+        return;
+    }
+    // Empty, all-ones, alternating, every single bit, and every two-bit pair (first = min(i, j)).
+    try checkMaskPattern(T, N, 0);
+    try checkMaskPattern(T, N, std.math.maxInt(u64));
+    try checkMaskPattern(T, N, 0x5555_5555_5555_5555);
+    try checkMaskPattern(T, N, 0xaaaa_aaaa_aaaa_aaaa);
+    for (0..N) |i| {
+        const bi = @as(u64, 1) << @intCast(i);
+        try checkMaskPattern(T, N, bi);
+        try checkMaskPattern(T, N, ~bi);
+        var j = i + 1;
+        while (j < N) : (j += if (N == 64) 3 else 1) {
+            try checkMaskPattern(T, N, bi | (@as(u64, 1) << @intCast(j)));
+        }
+    }
+    // Direct Mask.lanes mutation visibility.
+    const D = Block(T, .{ .fixed = N });
+    var mutated = D.Mask.splat(false);
+    try std.testing.expectEqual(@as(?usize, null), mutated.first());
+    mutated.lanes[N - 1] = true;
+    try std.testing.expectEqual(@as(?usize, N - 1), mutated.first());
+    try std.testing.expectEqual(@as(usize, 1), mutated.count());
+    mutated.lanes[N / 2] = true;
+    try std.testing.expectEqual(@as(?usize, N / 2), mutated.first());
+    try std.testing.expectEqual(@as(usize, 2), mutated.count());
+}
+
+test "Mask first, count, toBits, fromBits, any, all across widths and bit patterns" {
+    inline for (.{ u8, i8 }) |T| {
+        inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |N| try checkMaskWidth(T, N);
+    }
+    inline for (.{ u16, i16 }) |T| {
+        inline for (.{ 1, 2, 4, 8, 16, 32 }) |N| try checkMaskWidth(T, N);
+    }
+    inline for (.{ u32, i32 }) |T| {
+        inline for (.{ 1, 2, 4, 8, 16 }) |N| try checkMaskWidth(T, N);
+    }
+    inline for (.{ u64, i64 }) |T| {
+        inline for (.{ 1, 2, 4, 8 }) |N| try checkMaskWidth(T, N);
+    }
+    // Float mask predicates (including NaN non-equality).
+    inline for (.{ f32, f64 }) |F| {
+        inline for (.{ 2, 4, 8 }) |N| {
+            const D = Block(F, .{ .fixed = N });
+            const nan = std.math.nan(F);
+            var a: [N]F = @splat(nan);
+            var b: [N]F = @splat(nan);
+            try std.testing.expectEqual(@as(?usize, null), D.eq(a, b).first());
+            a[N - 1] = -0.0;
+            b[N - 1] = 0.0;
+            try std.testing.expectEqual(@as(?usize, N - 1), D.eq(a, b).first());
+            try std.testing.expectEqual(@as(usize, 1), D.eq(a, b).count());
+        }
+    }
+}
+
+test "Mask first, count, toBits, fromBits comptime evaluation" {
+    inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |N| {
+        const D = Block(u8, .{ .fixed = N });
+        const empty = comptime D.Mask.fromBits(0);
+        try std.testing.expectEqual(@as(?usize, null), comptime empty.first());
+        try std.testing.expectEqual(@as(usize, 0), comptime empty.count());
+        const hi_bit = @as(u64, 1) << (N - 1);
+        const single = comptime D.Mask.fromBits(hi_bit);
+        try std.testing.expectEqual(@as(?usize, N - 1), comptime single.first());
+        try std.testing.expectEqual(@as(usize, 1), comptime single.count());
+        try std.testing.expectEqual(hi_bit, comptime single.toBits());
+    }
+}
+
 test "legacy four-lane qword mask preserves public lanes mutation and bitwise operations" {
     inline for (.{ u64, i64, f64 }) |T| {
         const D = Block(T, .{ .fixed = 4 });
