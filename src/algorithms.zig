@@ -8,6 +8,11 @@ pub fn map(comptime T: type, src: []const T, dst: []T, comptime transform: anyty
     if (src.len != dst.len) return error.LengthMismatch;
     memory.assertTransformAlias(T, src, dst);
     const D = blocks.Block(T, .native);
+    const x86 = @import("ops/transform_x86.zig");
+    if (!@inComptime() and comptime x86.supported(T, D.N)) {
+        x86.map(T, src, dst, transform);
+        return;
+    }
     const S = blocks.Block(T, .{ .fixed = 1 });
     var chunks = D.chunks(src.len);
     while (chunks.full()) |chunk| chunk.store(dst, transform(D, chunk.load(src)));
@@ -21,6 +26,11 @@ pub fn zip(comptime T: type, a: []const T, b: []const T, dst: []T, comptime tran
     memory.assertTransformAlias(T, a, dst);
     memory.assertTransformAlias(T, b, dst);
     const D = blocks.Block(T, .native);
+    const x86 = @import("ops/transform_x86.zig");
+    if (!@inComptime() and comptime x86.supported(T, D.N)) {
+        x86.zip(T, a, b, dst, transform);
+        return;
+    }
     const S = blocks.Block(T, .{ .fixed = 1 });
     var chunks = D.chunks(a.len);
     while (chunks.full()) |chunk| chunk.store(dst, transform(D, chunk.load(a), chunk.load(b)));

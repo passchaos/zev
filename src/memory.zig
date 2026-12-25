@@ -15,5 +15,7 @@ pub fn disjoint(comptime T: type, a: []const T, b: []const T) bool {
 }
 
 pub fn assertTransformAlias(comptime T: type, input: []const T, output: []T) void {
-    std.debug.assert((input.ptr == output.ptr and input.len == output.len) or disjoint(T, input, output));
+    if (@inComptime() or std.debug.runtime_safety) {
+        std.debug.assert((input.ptr == output.ptr and input.len == output.len) or disjoint(T, input, output));
+    }
 }
