@@ -576,6 +576,10 @@ test "floating operations define fused rounding NaNs zeros and rounding directio
         try std.testing.expectEqualSlices(T, &.{ -1, 0, 1, 2 }, &ceiled);
         try std.testing.expectEqualSlices(T, &.{ -1, 0, 0, 1 }, &truncated);
         try std.testing.expectEqualSlices(T, &.{ 0, 1, 2, 3 }, &roots);
+        const zeros: D.V = .{ -0.0, 0.0, -std.math.nextAfter(T, 0.5, 0), std.math.nextAfter(T, 0.5, 0) };
+        const z_bits = [4]Bits{ @as(Bits, 1) << (@bitSizeOf(T) - 1), 0, @as(Bits, 1) << (@bitSizeOf(T) - 1), 0 };
+        try std.testing.expectEqualSlices(Bits, &z_bits, &@as([4]Bits, @bitCast(D.round(zeros))));
+        try std.testing.expectEqualSlices(Bits, &z_bits, &@as([4]Bits, @bitCast(D.trunc(zeros))));
         const fused: [4]T = D.fusedMulAdd(.{ 1.000001, 3, -5, 0 }, .{ 1.000001, 7, 9, 3 }, .{ -1.000002, 2, 4, -0.0 });
         const aa = [_]T{ 1.000001, 3, -5, 0 };
         const bb = [_]T{ 1.000001, 7, 9, 3 };

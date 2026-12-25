@@ -18,7 +18,7 @@ pub fn Of(comptime D: type) type {
         pub inline fn roundTiesEven(value: V) V {
             requireFloat();
             @setFloatMode(.strict);
-            if (!@inComptime() and comptime numeric_x86.has_sse41)
+            if (!@inComptime() and comptime numeric_x86.has_sse2)
                 return numeric_x86.roundTiesEven(T, N, value);
             const U = @Int(.unsigned, @bitSizeOf(T));
             const Bits = @Vector(N, U);

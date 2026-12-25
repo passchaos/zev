@@ -304,6 +304,9 @@ test "map with tableLookup, tableLookup2, saturatingAbs, popCount, and byteSwap 
             fn bswap(comptime D: type, v: D.V) D.V {
                 return D.byteSwap(v);
             }
+            fn brev(comptime D: type, v: D.V) D.V {
+                return D.bitReverse(v);
+            }
         };
         for ([_]usize{ 0, 1, 3, 4, 7, 8, 15, 16, 31, 32, 33, 65 }) |len| {
             for ([_]usize{ 0, live_a.len - len }) |start| {
@@ -321,6 +324,87 @@ test "map with tableLookup, tableLookup2, saturatingAbs, popCount, and byteSwap 
                 for (sa, sd) |x, y| try std.testing.expectEqual(@as(T, @popCount(@as(U, @bitCast(x)))), y);
                 try z.map(T, sa, sd, BitOps.bswap);
                 for (sa, sd) |x, y| try std.testing.expectEqual(@byteSwap(x), y);
+                try z.map(T, sa, sd, BitOps.brev);
+                for (sa, sd) |x, y| try std.testing.expectEqual(@as(T, @bitCast(@bitReverse(@as(U, @bitCast(x))))), y);
+            }
+        }
+    }
+
+    const live_i16_a: []i16 = @ptrCast(@alignCast(map_a[page..][0..page]));
+    const live_i16_d: []i16 = @ptrCast(@alignCast(map_d[page..][0..page]));
+    const live_i32_a: []i32 = @ptrCast(@alignCast(map_a[page..][0..page]));
+    const live_i32_d: []i32 = @ptrCast(@alignCast(map_d[page..][0..page]));
+    const Q15Ops = struct {
+        fn q15(comptime D: type, a: D.V, b: D.V) D.V {
+            return D.mulQ15RoundSat(a, b);
+        }
+        fn madd(comptime D: type, a: D.V, b: D.V) D.V {
+            const D16 = z.Block(i16, .{ .fixed = D.N * 2 });
+            return D16.mulAddPairs(@bitCast(a), @bitCast(b));
+        }
+    };
+    for ([_]usize{ 0, 1, 3, 4, 7, 8, 15, 16, 31, 32, 33, 65 }) |len| {
+        for ([_]usize{ 0, live_i16_a.len - len }) |start| {
+            const sa = live_i16_a[start .. start + len];
+            const sd = live_i16_d[start .. start + len];
+            for (sa, 0..) |*x, i| x.* = if (i % 5 == 0) -32768 else @intCast(@as(i32, @intCast((i * 197) % 65535)) - 32767);
+            try z.zip(i16, sa, sa, sd, Q15Ops.q15);
+            for (sa, sd) |x, y| {
+                const exp: i16 = @intCast(@min((@as(i32, x) * x + 16384) >> 15, 32767));
+                try std.testing.expectEqual(exp, y);
+            }
+        }
+        for ([_]usize{ 0, live_i32_a.len - len }) |start| {
+            const sa = live_i32_a[start .. start + len];
+            const sd = live_i32_d[start .. start + len];
+            for (sa, 0..) |*x, i| x.* = @bitCast([2]i16{ @truncate(@as(isize, @intCast(i * 13)) - 500), @truncate(@as(isize, @intCast(i * 29)) - 900) });
+            try z.zip(i32, sa, sa, sd, Q15Ops.madd);
+            for (sa, sd) |x, y| {
+                const pair: [2]i16 = @bitCast(x);
+                const exp: i32 = @truncate(@as(i64, pair[0]) * pair[0] + @as(i64, pair[1]) * pair[1]);
+                try std.testing.expectEqual(exp, y);
+            }
+        }
+    }
+
+    inline for (.{ f32, f64 }) |T| {
+        const live_f_a: []T = @ptrCast(@alignCast(map_a[page..][0..page]));
+        const live_f_d: []T = @ptrCast(@alignCast(map_d[page..][0..page]));
+        const FloatOps = struct {
+            fn fl(comptime D: type, v: D.V) D.V {
+                return D.floor(v);
+            }
+            fn ce(comptime D: type, v: D.V) D.V {
+                return D.ceil(v);
+            }
+            fn tr(comptime D: type, v: D.V) D.V {
+                return D.trunc(v);
+            }
+            fn ro(comptime D: type, v: D.V) D.V {
+                return D.round(v);
+            }
+            fn te(comptime D: type, v: D.V) D.V {
+                return D.roundTiesEven(v);
+            }
+        };
+        for ([_]usize{ 0, 1, 3, 4, 7, 8, 15, 16, 31, 32, 33, 65 }) |len| {
+            for ([_]usize{ 0, live_f_a.len - len }) |start| {
+                const sa = live_f_a[start .. start + len];
+                const sd = live_f_d[start .. start + len];
+                for (sa, 0..) |*x, i| x.* = if (i % 7 == 0) -0.0 else (@as(T, @floatFromInt(@as(i32, @intCast(i % 41)) - 20)) * 0.25);
+                try z.map(T, sa, sd, FloatOps.fl);
+                for (sa, sd) |x, y| try expectBits(T, @floor(x), y);
+                try z.map(T, sa, sd, FloatOps.ce);
+                for (sa, sd) |x, y| try expectBits(T, @ceil(x), y);
+                try z.map(T, sa, sd, FloatOps.tr);
+                for (sa, sd) |x, y| try expectBits(T, @trunc(x), y);
+                try z.map(T, sa, sd, FloatOps.ro);
+                for (sa, sd) |x, y| try expectBits(T, @round(x), y);
+                try z.map(T, sa, sd, FloatOps.te);
+                for (sa, sd) |x, y| {
+                    const D1 = z.Block(T, .{ .fixed = 1 });
+                    try expectBits(T, D1.roundTiesEven(.{x})[0], y);
+                }
             }
         }
     }
