@@ -28,6 +28,24 @@ pub fn supportsCtz(comptime T: type, comptime N: usize) bool {
     return has_sse2 and @bitSizeOf(T) == 32 and N >= 4;
 }
 
+pub const has_vpopcnt = has_sse2 and
+    (std.Target.x86.featureSetHas(builtin.cpu.features, .avx512vpopcntdq) or
+        std.Target.x86.featureSetHas(builtin.cpu.features, .avx512bitalg));
+
+pub fn supportsPopCount(comptime T: type, comptime N: usize) bool {
+    const bytes = N * @sizeOf(T);
+    if (!has_sse2 or has_vpopcnt or bytes < 16) return false;
+    return (@bitSizeOf(T) == 16 and has_ssse3) or @bitSizeOf(T) == 32;
+}
+
+pub fn supportsByteSwap(comptime T: type, comptime N: usize) bool {
+    return has_sse2 and !has_ssse3 and @bitSizeOf(T) >= 32 and N >= 2 and N * @sizeOf(T) >= 8;
+}
+
+pub fn supportsSaturatingAbs(comptime T: type) bool {
+    return has_sse2 and @typeInfo(T).int.signedness == .signed;
+}
+
 const shl8_masks: [8]u8 = .{ 0xFF, 0xFE, 0xFC, 0xF8, 0xF0, 0xE0, 0xC0, 0x80 };
 const shr8_masks: [8]u8 = .{ 0xFF, 0x7F, 0x3F, 0x1F, 0x0F, 0x07, 0x03, 0x01 };
 const sign8_masks: [8]u8 = .{ 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
@@ -444,4 +462,61 @@ pub inline fn ctz(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Ve
     var out: [N / lanes]Chunk = undefined;
     inline for (0..N / lanes) |i| out[i] = ctz32Chunk(lanes, chunks[i]);
     return @bitCast(out);
+}
+
+pub inline fn popCount(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
+    const bytes = N * @sizeOf(T);
+    if (comptime @bitSizeOf(T) == 16) {
+        const byte_pops: @Vector(bytes, u8) = @intCast(@popCount(@as(@Vector(bytes, u8), @bitCast(value))));
+        return @bitCast(pairwiseWideningAdd(u8, u16, bytes, byte_pops));
+    }
+    if (comptime @bitSizeOf(T) == 32) {
+        const word_pops: @Vector(bytes / 2, i16) = if (comptime has_ssse3) blk: {
+            const byte_pops: @Vector(bytes, u8) = @intCast(@popCount(@as(@Vector(bytes, u8), @bitCast(value))));
+            break :blk @bitCast(pairwiseWideningAdd(u8, u16, bytes, byte_pops));
+        } else @intCast(@popCount(@as(@Vector(bytes / 2, u16), @bitCast(value))));
+        return @bitCast(pairwiseWideningAdd(i16, i32, bytes / 2, word_pops));
+    }
+    unreachable;
+}
+
+pub inline fn byteSwap(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
+    const words_len = N * (@sizeOf(T) / 2);
+    const W = @Vector(words_len, u16);
+    const w: W = @bitCast(value);
+    const bswapped: W = (w << @splat(8)) | (w >> @splat(8));
+    const mask: @Vector(words_len, i32) = comptime blk: {
+        const group = @sizeOf(T) / 2;
+        var m: [words_len]i32 = undefined;
+        for (0..words_len) |i| {
+            const base = (i / group) * group;
+            m[i] = @intCast(base + (group - 1 - (i % group)));
+        }
+        break :blk m;
+    };
+    return @bitCast(@shuffle(u16, bswapped, undefined, mask));
+}
+
+pub inline fn saturatingAbs(comptime T: type, comptime N: usize, value: @Vector(N, T)) @Vector(N, T) {
+    const V = @Vector(N, T);
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const UV = @Vector(N, U);
+    return switch (T) {
+        i8 => blk: {
+            const neg = @as(V, @splat(0)) -| value;
+            break :blk @bitCast(@min(@as(UV, @bitCast(value)), @as(UV, @bitCast(neg))));
+        },
+        i16 => @max(value, @as(V, @splat(0)) -| value),
+        i32 => if (comptime has_sse41)
+            @intCast(@min(@abs(value), @as(UV, @splat(0x7fff_ffff))))
+        else blk: {
+            const u = @abs(value);
+            break :blk @bitCast(u -% (u >> @splat(31)));
+        },
+        i64 => blk: {
+            const u = @abs(value);
+            break :blk @bitCast(u -% (u >> @splat(63)));
+        },
+        else => unreachable,
+    };
 }
