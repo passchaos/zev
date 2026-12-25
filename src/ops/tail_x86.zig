@@ -103,12 +103,19 @@ inline fn writeB16(p: [*]u8, v: Bytes16) void {
     @as(*align(1) Bytes16, @ptrCast(p)).* = v;
 }
 
+/// Returns a byte-granular prefix mask (`0xff` for bytes `0..byte_len`, `0x00`
+/// for `byte_len..vec_bytes`) for `0 <= byte_len <= vec_bytes <= 32`.
+pub inline fn activeBytes(comptime vec_bytes: usize, byte_len: usize) @Vector(vec_bytes, u8) {
+    comptime std.debug.assert(vec_bytes <= 32);
+    const base: [*]const u8 = @as([*]const u8, &prefix_masks) + 32;
+    return (base - byte_len)[0..vec_bytes].*;
+}
+
 pub inline fn active(comptime N: usize, len: usize) @Vector(N, bool) {
     const clamped: usize = @min(len, N);
     // Pointer subtraction avoids LLVM folding 32 - @min(u8, 32) into an 8-bit
     // saturating sub (movb $32, %bl; subb) which creates a partial-register stall.
-    const base: [*]const u8 = @as([*]const u8, &prefix_masks) + 32;
-    const raw: @Vector(N, i8) = @bitCast((base - clamped)[0..N].*);
+    const raw: @Vector(N, i8) = @bitCast(activeBytes(N, clamped));
     return raw < @as(@Vector(N, i8), @splat(0));
 }
 
@@ -408,4 +415,52 @@ pub inline fn store(comptime T: type, comptime N: usize, slice: []T, value: @Vec
         return;
     }
     store32(T, p, slice.len, lo);
+}
+
+/// Reads strictly `byte_len` bytes (`0 < byte_len < vec_bytes`, multiple of
+/// `step_bytes`) from a byte-aligned pointer into a zero-padded vector.
+pub inline fn loadZeroBytes(
+    comptime vec_bytes: usize,
+    comptime step_bytes: usize,
+    p: [*]const u8,
+    byte_len: usize,
+) @Vector(vec_bytes, u8) {
+    if (comptime vec_bytes == 16) {
+        if (comptime step_bytes == 8) {
+            return @bitCast(@Vector(2, u64){ readU64(p), 0 });
+        }
+        return loadOr16(step_bytes, p, byte_len, @splat(0));
+    }
+    comptime std.debug.assert(vec_bytes == 32);
+    if (comptime step_bytes == 16) {
+        return std.simd.join(readB16(p), @as(Bytes16, @splat(0)));
+    }
+    const Gran = @Int(.unsigned, step_bytes * 8);
+    return @bitCast(loadOr32(Gran, p, byte_len >> comptime std.math.log2_int(usize, step_bytes), 0));
+}
+
+/// Writes strictly `byte_len` bytes (`0 < byte_len < vec_bytes`, multiple of
+/// `step_bytes`) from `raw` to a byte-aligned pointer.
+pub inline fn storeBytes(
+    comptime vec_bytes: usize,
+    comptime step_bytes: usize,
+    p: [*]u8,
+    byte_len: usize,
+    raw: @Vector(vec_bytes, u8),
+) void {
+    if (comptime vec_bytes == 16) {
+        if (comptime step_bytes == 8) {
+            writeU64(p, @as(@Vector(2, u64), @bitCast(raw))[0]);
+            return;
+        }
+        store16(step_bytes, p, byte_len, raw);
+        return;
+    }
+    comptime std.debug.assert(vec_bytes == 32);
+    if (comptime step_bytes == 16) {
+        writeB16(p, std.simd.extract(raw, 0, 16));
+        return;
+    }
+    const Gran = @Int(.unsigned, step_bytes * 8);
+    store32(Gran, p, byte_len >> comptime std.math.log2_int(usize, step_bytes), @bitCast(raw));
 }

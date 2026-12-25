@@ -38,6 +38,9 @@ fn Runtime(comptime T: type, comptime N: usize) type {
             while (chunks.full()) |chunk| chunk.store(dst, chunk.load(src));
             if (chunks.tail()) |tail| tail.store(dst, tail.loadOr(src, fill));
         }
+        noinline fn storeWithInsert(dst: []T, value: D.V, pos: usize, ins: T) void {
+            D.storeWithInsert(dst, value, pos, ins);
+        }
     };
 }
 
@@ -204,4 +207,88 @@ test "Tail store never writes into a roomy read-only suffix across all 10 types 
     inline for (.{ u8, u16, u32, u64 }) |T| {
         try checkReadOnlySuffix(T, 64 / @sizeOf(T), live, page);
     }
+}
+
+noinline fn checkStoreWithInsertEdges(
+    comptime T: type,
+    comptime N: usize,
+    dst_page: []u8,
+    rw_ro: []u8,
+    page: usize,
+) !void {
+    const U = @Int(.unsigned, @bitSizeOf(T));
+    const D = z.Block(T, .{ .fixed = N });
+    const R = Runtime(T, N);
+    const elems = page / @sizeOf(T);
+    const dst_all: []T = @ptrCast(@alignCast(dst_page));
+    const rw_ro_words: []U = @ptrCast(@alignCast(rw_ro));
+    const sentinel_bits: U = @truncate(@as(u64, 0xa55a_a55a_5aa5_5aa5));
+    const sentinel: T = @bitCast(sentinel_bits);
+    const ro_sentinel: U = @truncate(@as(u64, 0xa6a6_a6a6_a6a6_a6a6));
+
+    var vec_bits: [N]U = undefined;
+    for (&vec_bits, 0..) |*slot, i| slot.* = elemPattern(T, i + 1);
+    std.mem.doNotOptimizeAway(&vec_bits);
+    const val: D.V = @bitCast(vec_bits);
+    const ins_bits: U = fillPattern(T);
+    const ins: T = @bitCast(ins_bits);
+
+    var max_pos: usize = N + 1;
+    std.mem.doNotOptimizeAway(&max_pos);
+    for (0..max_pos) |pos| {
+        // 1. Leading PROT_NONE (start = 0) and trailing PROT_NONE (start = elems - (N + 1)).
+        for ([_]usize{ 0, 1, elems - (N + 1), elems - (N + 2) }) |start| {
+            const clear_lo = start -| 2;
+            const clear_hi = @min(elems, start + N + 3);
+            @memset(dst_all[clear_lo..clear_hi], sentinel);
+            const slice = dst_all[start..][0 .. N + 1];
+            std.mem.doNotOptimizeAway(slice.ptr);
+            R.storeWithInsert(slice, val, pos, ins);
+            for (clear_lo..start) |i| try std.testing.expectEqual(sentinel_bits, @as(U, @bitCast(dst_all[i])));
+            for (0..N + 1) |j| {
+                const exp = if (j == pos) ins_bits else vec_bits[j - @intFromBool(j > pos)];
+                try std.testing.expectEqual(exp, @as(U, @bitCast(slice[j])));
+            }
+            for (start + N + 1..clear_hi) |i| try std.testing.expectEqual(sentinel_bits, @as(U, @bitCast(dst_all[i])));
+        }
+
+        // 2. Roomy PROT_READ suffix: N + 1 elements end right at the RW | RO boundary,
+        //    while dst slice has length 2 * N + 2 extending into the PROT_READ page.
+        const boundary = page / @sizeOf(T);
+        const start = boundary - (N + 1);
+        @memset(rw_ro_words[start - 2 .. boundary], ro_sentinel);
+        const roomy: []T = @ptrCast(rw_ro_words[start..][0 .. 2 * N + 2]);
+        std.mem.doNotOptimizeAway(roomy.ptr);
+        R.storeWithInsert(roomy, val, pos, ins);
+        for (start - 2..start) |i| try std.testing.expectEqual(ro_sentinel, rw_ro_words[i]);
+        for (0..N + 1) |j| {
+            const exp = if (j == pos) ins_bits else vec_bits[j - @intFromBool(j > pos)];
+            try std.testing.expectEqual(exp, rw_ro_words[start + j]);
+        }
+        for (boundary..boundary + N + 1) |i| try std.testing.expectEqual(ro_sentinel, rw_ro_words[i]);
+    }
+}
+
+test "Block storeWithInsert never crosses leading/trailing PROT_NONE or roomy PROT_READ suffix across all 10 types and positions" {
+    if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const page = std.heap.pageSize();
+    const mapping = try std.posix.mmap(null, page * 6, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    defer std.posix.munmap(mapping);
+    const dst_page = mapping[page..][0..page];
+    const rw_ro = mapping[3 * page ..][0 .. 2 * page];
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(dst_page.ptr)), page, .{ .READ = true, .WRITE = true }));
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(rw_ro.ptr)), 2 * page, .{ .READ = true, .WRITE = true }));
+    @memset(rw_ro, 0xa6);
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mprotect(@ptrCast(@alignCast(rw_ro[page..].ptr)), page, .{ .READ = true }));
+
+    inline for (.{ u8, i8, u16, i16, u32, i32, f32, u64, i64, f64 }) |T| {
+        try checkStoreWithInsertEdges(T, 2, dst_page, rw_ro, page);
+        try checkStoreWithInsertEdges(T, 16 / @sizeOf(T), dst_page, rw_ro, page);
+        try checkStoreWithInsertEdges(T, 32 / @sizeOf(T), dst_page, rw_ro, page);
+        try checkStoreWithInsertEdges(T, 64 / @sizeOf(T), dst_page, rw_ro, page);
+    }
+    try checkStoreWithInsertEdges(u8, 8, dst_page, rw_ro, page);
+    try checkStoreWithInsertEdges(i8, 8, dst_page, rw_ro, page);
+    try checkStoreWithInsertEdges(u16, 4, dst_page, rw_ro, page);
+    try checkStoreWithInsertEdges(i16, 4, dst_page, rw_ro, page);
 }

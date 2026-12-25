@@ -367,23 +367,11 @@ test "layout interleaved preserves exact float bit patterns (-0.0, qNaN, sNaN) a
     inline for (.{ f32, f64 }) |T| {
         const Bits = @Int(.unsigned, @bitSizeOf(T));
         const special: [8]Bits = if (T == f32) .{
-            0x0000_0000, // +0.0
-            0x8000_0000, // -0.0
-            0x7fc0_1234, // +qNaN
-            0xffc0_5678, // -qNaN
-            0x7f80_0001, // +sNaN
-            0xff80_0042, // -sNaN
-            0x0000_0001, // +min subnormal
-            0xff80_0000, // -inf
+            0x0000_0000, 0x8000_0000, 0x7fc0_1234, 0xffc0_5678,
+            0x7f80_0001, 0xff80_0042, 0x0000_0001, 0xff80_0000,
         } else .{
-            0x0000_0000_0000_0000, // +0.0
-            0x8000_0000_0000_0000, // -0.0
-            0x7ff8_0000_1234_5678, // +qNaN
-            0xfff8_0000_8765_4321, // -qNaN
-            0x7ff0_0000_0000_0001, // +sNaN
-            0xfff0_0000_0000_0042, // -sNaN
-            0x0000_0000_0000_0001, // +min subnormal
-            0xfff0_0000_0000_0000, // -inf
+            0x0000_0000_0000_0000, 0x8000_0000_0000_0000, 0x7ff8_0000_1234_5678, 0xfff8_0000_8765_4321,
+            0x7ff0_0000_0000_0001, 0xfff0_0000_0000_0042, 0x0000_0000_0000_0001, 0xfff0_0000_0000_0000,
         };
         inline for (.{ 16, 32 }) |vec_bytes| {
             const D = z.Block(T, .{ .fixed = vec_bytes / @sizeOf(T) });
@@ -447,6 +435,112 @@ test "layout interleaved comptime evaluation matches runtime across 10 types and
             var rt_dst: [D.N * channels]T = undefined;
             D.storeInterleaved(channels, &rt_dst, rt_planes);
             for (ct.dst, rt_dst) |exp, got| {
+                try std.testing.expectEqual(@as(Bits, @bitCast(exp)), @as(Bits, @bitCast(got)));
+            }
+        }
+    }
+}
+
+fn TailRuntime(comptime T: type, comptime N: usize, comptime channels: usize) type {
+    const D = z.Block(T, .{ .fixed = N });
+    return struct {
+        noinline fn loadOr(src: []const T, offset: usize, len: usize, fill: [channels]T) [channels]D.V {
+            const tail: D.Tail = .{ .offset = offset, .len = len };
+            return tail.loadInterleavedOr(channels, src, fill);
+        }
+        noinline fn store(dst: []T, offset: usize, len: usize, values: [channels]D.V) void {
+            const tail: D.Tail = .{ .offset = offset, .len = len };
+            tail.storeInterleaved(channels, dst, values);
+        }
+    };
+}
+
+noinline fn checkTailMatrix(comptime T: type, comptime N: usize, comptime channels: usize) !void {
+    const R = TailRuntime(T, N, channels);
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
+    const fill_base: [8]Bits = if (T == f32) .{
+        0x8000_0000, 0x7fc0_1234, 0x7f80_0001, 0xff80_0042,
+        0xffc0_5678, 0x0000_0001, 0x7f80_0000, 0xff80_0000,
+    } else if (T == f64) .{
+        0x8000_0000_0000_0000, 0x7ff8_0000_1234_5678, 0x7ff0_0000_0000_0001, 0xfff0_0000_0000_0042,
+        0xfff8_0000_8765_4321, 0x0000_0000_0000_0001, 0x7ff0_0000_0000_0000, 0xfff0_0000_0000_0000,
+    } else .{
+        @truncate(0xfedc_ba98_7654_3210), @truncate(0x8000_0000_0000_0001),
+        @truncate(0x7fff_ffff_ffff_fffe), @truncate(0xdead_beef_cafe_babe),
+        @truncate(0x0123_4567_89ab_cdef), @truncate(0x5555_aaaa_5555_aaaa),
+        @truncate(0xcafe_f00d_1234_5678), @truncate(0xaaaa_5555_aaaa_5555),
+    };
+    const sentinel_bits: Bits = @truncate(0xa55a_5aa5_3cc3_c33c);
+    const sentinel: T = @bitCast(sentinel_bits);
+
+    var fill: [channels]T = undefined;
+    inline for (0..channels) |c| fill[c] = @bitCast(fill_base[c]);
+
+    var src_buf: [(N + 3) * channels]T = undefined;
+    for (&src_buf, 0..) |*slot, i| {
+        const raw: Bits = if (T == f32 or T == f64)
+            fill_base[i % fill_base.len] ^ @as(Bits, @intCast((i + 1) & 0x1f))
+        else
+            @truncate((@as(u64, i + 1) *% 0x9e37_79b9_7f4a_7c15) ^ 0xd1b5_4a32_d192_ed03);
+        slot.* = @bitCast(raw);
+    }
+    std.mem.doNotOptimizeAway(&src_buf);
+
+    for ([_]usize{ 0, 1 }) |frame_off| for (1..N) |frames| {
+        const slice_len = (frame_off + frames) * channels;
+        const planes = R.loadOr(src_buf[0..slice_len], frame_off, frames, fill);
+        inline for (0..channels) |c| {
+            const plane: [N]T = planes[c];
+            for (0..N) |lane| {
+                const exp: T = if (lane < frames) src_buf[(frame_off + lane) * channels + c] else fill[c];
+                try std.testing.expectEqual(@as(Bits, @bitCast(exp)), @as(Bits, @bitCast(plane[lane])));
+            }
+        }
+        var dst_buf: [(N + 3) * channels]T = @splat(sentinel);
+        R.store(dst_buf[0..slice_len], frame_off, frames, planes);
+        for (dst_buf, 0..) |got, i| {
+            const in_range = i >= frame_off * channels and i < (frame_off + frames) * channels;
+            const exp_bits = if (in_range) @as(Bits, @bitCast(src_buf[i])) else sentinel_bits;
+            try std.testing.expectEqual(exp_bits, @as(Bits, @bitCast(got)));
+        }
+    };
+}
+
+test "layout interleaved tail loadInterleavedOr and storeInterleaved cover all 10 types, 4 channels, widths and tail lengths" {
+    @setEvalBranchQuota(500_000);
+    inline for (.{ u8, i8, u16, i16, u32, i32, f32, u64, i64, f64 }) |T| {
+        inline for (.{ 16, 32, 64 }) |vec_bytes| {
+            inline for (.{ 2, 3, 4, 8 }) |channels| {
+                try checkTailMatrix(T, vec_bytes / @sizeOf(T), channels);
+            }
+        }
+    }
+    inline for (.{ 2, 3, 4, 8 }) |channels| {
+        try checkTailMatrix(u8, 8, channels);
+        try checkTailMatrix(i8, 8, channels);
+        try checkTailMatrix(u16, 4, channels);
+        try checkTailMatrix(i16, 4, channels);
+        try checkTailMatrix(u32, 2, channels);
+        try checkTailMatrix(f32, 2, channels);
+    }
+
+    // Comptime evaluation of Tail.loadInterleavedOr and Tail.storeInterleaved.
+    inline for (.{ u8, i16, f32, f64 }) |T| {
+        const D = z.Block(T, .{ .fixed = 4 });
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        inline for (.{ 2, 3, 4, 8 }) |channels| {
+            const ct = comptime blk: {
+                var src: [3 * channels]T = undefined;
+                for (&src, 0..) |*slot, i| slot.* = scalar(T, i + 10);
+                var fill: [channels]T = undefined;
+                for (&fill, 0..) |*slot, c| slot.* = scalar(T, 100 + c);
+                const tail: D.Tail = .{ .offset = 0, .len = 3 };
+                const planes = tail.loadInterleavedOr(channels, &src, fill);
+                var dst: [3 * channels]T = undefined;
+                tail.storeInterleaved(channels, &dst, planes);
+                break :blk .{ .src = src, .dst = dst };
+            };
+            for (ct.src, ct.dst) |exp, got| {
                 try std.testing.expectEqual(@as(Bits, @bitCast(exp)), @as(Bits, @bitCast(got)));
             }
         }

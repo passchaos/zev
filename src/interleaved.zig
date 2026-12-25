@@ -321,6 +321,10 @@ pub fn Of(comptime D: type) type {
             std.debug.assert(frames > 0 and frames < N);
             const first = start(channels, offset, frames, src.len);
             if (comptime N == 1) return loadFull(channels, src, offset);
+            const tail_x86 = @import("interleaved/tail_x86.zig");
+            if (!@inComptime() and comptime tail_x86.supported(T, N)) {
+                return tail_x86.loadTailOr(T, N, channels, src.ptr + first, frames, fill);
+            }
             const Half = @import("block.zig").Block(T, .{ .fixed = N / 2 });
             const low_frames = @min(frames, N / 2);
             const low = if (low_frames == N / 2) Half.loadInterleaved(channels, src[first..]) else Half.Tail.loadInterleavedOr(.{ .offset = 0, .len = low_frames }, channels, src[first..], fill);
@@ -346,6 +350,11 @@ pub fn Of(comptime D: type) type {
             const first = start(channels, offset, frames, dst.len);
             if (comptime N == 1) {
                 storeFull(channels, dst, offset, values);
+                return;
+            }
+            const tail_x86 = @import("interleaved/tail_x86.zig");
+            if (!@inComptime() and comptime tail_x86.supported(T, N)) {
+                tail_x86.storeTail(T, N, channels, dst.ptr + first, frames, values);
                 return;
             }
             const Half = @import("block.zig").Block(T, .{ .fixed = N / 2 });
