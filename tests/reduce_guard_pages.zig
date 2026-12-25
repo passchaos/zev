@@ -32,6 +32,19 @@ fn referenceTree(comptime T: type, comptime Acc: type, src: []const T, comptime 
     return scratch[0];
 }
 
+fn referenceOrdered(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: z.Overflow) Acc {
+    var acc: Acc = 0;
+    for (src) |value| {
+        const x: Acc = @intCast(value);
+        acc = switch (overflow) {
+            .checked => acc + x,
+            .wrapping => acc +% x,
+            .saturating => acc +| x,
+        };
+    }
+    return acc;
+}
+
 fn expectTree(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: z.Overflow) !void {
     const Bits = @Int(.unsigned, @bitSizeOf(Acc));
     const expected: Bits = @bitCast(referenceTree(T, Acc, src, overflow));
@@ -44,11 +57,10 @@ fn expectTree(comptime T: type, comptime Acc: type, src: []const T, comptime ove
         @typeName(T), @typeName(Acc), src.len, @intFromPtr(src.ptr), expected, actual,
     });
     try std.testing.expectEqual(expected, actual);
-    if (@typeInfo(Acc) == .int and
-        (overflow == .wrapping or (overflow == .saturating and @typeInfo(Acc).int.signedness == .unsigned)))
-    {
+    if (@typeInfo(Acc) == .int) {
+        const exp_ord: Bits = @bitCast(referenceOrdered(T, Acc, src, overflow));
         const ordered: Bits = @bitCast(z.sumOrderedAs(T, Acc, src, overflow));
-        try std.testing.expectEqual(expected, ordered);
+        try std.testing.expectEqual(exp_ord, ordered);
     }
 }
 
@@ -64,7 +76,7 @@ fn fill(comptime T: type, comptime Acc: type, src: []T, pattern_index: usize, co
             return;
         }
         const high: T = @intCast(@min(std.math.maxInt(T), std.math.maxInt(Acc)));
-        if (@typeInfo(Acc).int.signedness == .signed) {
+        if (@typeInfo(Acc).int.signedness == .signed and @typeInfo(T).int.signedness == .signed) {
             const low: T = @intCast(@max(std.math.minInt(T), std.math.minInt(Acc)));
             for (src, 0..) |*value, i| value.* = switch (pattern_index) {
                 0 => 0,
@@ -118,6 +130,7 @@ fn checkLength(comptime T: type, comptime Acc: type, live: []T, len: usize, comp
     for (0..pattern_count) |pattern| {
         fill(T, Acc, live[0..len], pattern, overflow);
         const expected: Bits = @bitCast(referenceTree(T, Acc, live[0..len], overflow));
+        const exp_ord: Bits = if (@typeInfo(Acc) == .int) @bitCast(referenceOrdered(T, Acc, live[0..len], overflow)) else 0;
         for (placements) |placement| {
             const offset = if (placement < 8) placement else live.len - len;
             const src = live[offset..][0..len];
@@ -136,11 +149,9 @@ fn checkLength(comptime T: type, comptime Acc: type, live: []T, len: usize, comp
                 @typeName(T), @typeName(Acc), src.len, @intFromPtr(src.ptr), expected, actual,
             });
             try std.testing.expectEqual(expected, actual);
-            if (@typeInfo(Acc) == .int and
-                (overflow == .wrapping or (overflow == .saturating and @typeInfo(Acc).int.signedness == .unsigned)))
-            {
+            if (@typeInfo(Acc) == .int) {
                 const ordered: Bits = @bitCast(z.sumOrderedAs(T, Acc, src, overflow));
-                try std.testing.expectEqual(expected, ordered);
+                try std.testing.expectEqual(exp_ord, ordered);
             }
         }
     }
@@ -161,7 +172,7 @@ fn checkProtectedTree(comptime T: type, comptime Acc: type, comptime overflow: z
     // Empty input must not access even its first address, which is inaccessible.
     const unreadable: []const T = @ptrCast(@alignCast(mapping[0..0]));
     try expectTree(T, Acc, unreadable, overflow);
-    const short_end: usize = if (@typeInfo(Acc) == .float) 516 else if (overflow == .wrapping) 258 else 130;
+    const short_end: usize = if (@typeInfo(Acc) == .float) 516 else if (overflow == .wrapping or overflow == .saturating) 261 else 130;
     for (0..short_end) |len| try checkLength(T, Acc, live, len, overflow);
     var power: usize = if (@typeInfo(Acc) == .float) 1024 else 256;
     while (power < max_length) : (power *= 2) {
@@ -188,8 +199,18 @@ test "sumTreeAs unsigned saturation needs only element alignment and no page-edg
 }
 
 test "sumTreeAs signed fixed leaves need only element alignment and no page-edge padding" {
-    inline for (.{ .{ i8, i8 }, .{ i16, i16 }, .{ i32, i32 }, .{ i64, i64 }, .{ i16, i8 } }) |types| {
+    inline for (.{
+        .{ i8, i8 },   .{ i16, i16 }, .{ i32, i32 }, .{ i64, i64 }, .{ i16, i8 },
+        .{ i8, i16 },  .{ i8, i32 },  .{ i8, i64 },  .{ u8, i16 },  .{ u8, i32 },
+        .{ u8, i64 },  .{ i16, i32 }, .{ i16, i64 }, .{ u16, i32 }, .{ u16, i64 },
+        .{ i32, i64 }, .{ u32, i64 },
+    }) |types| {
         try checkProtectedTree(types[0], types[1], .saturating);
+    }
+    inline for (.{
+        .{ i8, i8 },  .{ i16, i16 }, .{ i32, i32 }, .{ i64, i64 }, .{ i16, i8 },
+        .{ i8, i32 }, .{ i16, i32 }, .{ i32, i64 }, .{ u8, u32 },  .{ u16, u32 },
+    }) |types| {
         try checkProtectedTree(types[0], types[1], .checked);
     }
 }

@@ -79,18 +79,41 @@ fn add(comptime Acc: type, a: Acc, b: Acc, comptime overflow: Overflow) Acc {
     };
 }
 
+/// Maximum slice length for which a widening reduction `T -> Acc` can never
+/// overflow or saturate `Acc` at any intermediate step in either `sumOrderedAs`
+/// or `sumTreeAs`. Returns 0 when `T -> Acc` is not a lossless widening pair.
+pub fn maxSafeWideningLen(comptime T: type, comptime Acc: type) usize {
+    comptime {
+        const widen = @import("reduce/wrapping_widen.zig");
+        if (!widen.supported(T, Acc)) return 0;
+        const max_abs_t: u128 = if (@typeInfo(T).int.signedness == .signed)
+            (@as(u128, 1) << (@bitSizeOf(T) - 1))
+        else
+            std.math.maxInt(T);
+        const limit: u128 = @as(u128, @intCast(std.math.maxInt(Acc))) / max_abs_t;
+        return @intCast(@min(limit, @as(u128, std.math.maxInt(usize))));
+    }
+}
+
 pub fn sumOrderedAs(comptime T: type, comptime Acc: type, src: []const T, comptime overflow: Overflow) Acc {
     requireIntSum(T, Acc);
-    if (!@inComptime() and overflow == .saturating) {
-        const sat = @import("reduce/saturating.zig");
-        if (comptime sat.supported(T, Acc)) return sat.sum(T, Acc, src);
-    }
-    if (!@inComptime() and overflow == .wrapping and T == Acc) {
-        return @import("reduce/wrapping.zig").sum(T, src);
-    }
-    if (!@inComptime() and overflow == .wrapping) {
-        const widen = @import("reduce/wrapping_widen.zig");
-        if (comptime widen.supported(T, Acc)) return widen.sum(T, Acc, src);
+    if (!@inComptime()) {
+        if (overflow == .saturating) {
+            const sat = @import("reduce/saturating.zig");
+            if (comptime sat.supported(T, Acc)) return sat.sum(T, Acc, src);
+            if (comptime sat.supportedSigned(T, Acc)) return sat.sumSignedOrdered(T, Acc, src);
+        }
+        if (overflow == .wrapping and T == Acc) {
+            return @import("reduce/wrapping.zig").sum(T, src);
+        }
+        if (overflow == .wrapping) {
+            const widen = @import("reduce/wrapping_widen.zig");
+            if (comptime widen.supported(T, Acc)) return widen.sum(T, Acc, src);
+        }
+        const safe_len = comptime maxSafeWideningLen(T, Acc);
+        if (safe_len > 0 and src.len <= safe_len) {
+            return @import("reduce/wrapping_widen.zig").sum(T, Acc, src);
+        }
     }
     var result: Acc = 0;
     for (src) |value| result = add(Acc, result, @intCast(value), overflow);
@@ -110,6 +133,16 @@ pub fn sumTreeAs(comptime T: type, comptime Acc: type, src: []const T, comptime 
         if (comptime sat.supported(T, Acc)) {
             if (!@inComptime()) return sat.sum(T, Acc, src);
             return sumOrderedAs(T, Acc, src, .saturating);
+        }
+        if (!@inComptime()) {
+            const int_tree = @import("reduce/int_tree_x86.zig");
+            if (comptime int_tree.supported(T, Acc)) return int_tree.sum(T, Acc, src);
+        }
+    }
+    if (!@inComptime()) {
+        const safe_len = comptime maxSafeWideningLen(T, Acc);
+        if (safe_len > 0 and src.len <= safe_len) {
+            return @import("reduce/wrapping_widen.zig").sum(T, Acc, src);
         }
     }
     if (src.len == 0) return 0;
