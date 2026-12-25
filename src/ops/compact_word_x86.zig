@@ -46,7 +46,7 @@ pub const compress8_controls: [256]Bytes16 align(64) = blk: {
 // - count >= 4: words 0..3 hold selected[0..4], words 4..7 hold selected[count-4..count]
 // - count in 2..3: words 0..1 hold selected[0..2], words 2..3 hold selected[count-2..count]
 // - count == 1: word 0 holds selected[0]
-const overlap_store8_controls: [256]Bytes16 align(64) = blk: {
+pub const overlap_store8_controls: [256]Bytes16 align(64) = blk: {
     @setEvalBranchQuota(20_000);
     var table: [256]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {

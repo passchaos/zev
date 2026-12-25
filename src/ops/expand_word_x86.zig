@@ -12,7 +12,7 @@ pub fn supported(comptime T: type, comptime lanes: usize) bool {
 
 // Direct 16-byte VPSHUFB controls for 8-lane 16-bit register expand.
 // Active lanes map to their compacted word rank 0..7; inactive bytes carry 0x80.
-const expand8_controls: [256]Bytes16 align(64) = blk: {
+pub const expand8_controls: [256]Bytes16 align(64) = blk: {
     @setEvalBranchQuota(20_000);
     var table: [256]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {

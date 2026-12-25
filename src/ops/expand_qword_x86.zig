@@ -72,7 +72,7 @@ pub inline fn load(comptime T: type, src: []const T, bits: u4, fill: T) @Vector(
 }
 
 // Direct 64-byte (single cache line) VPSHUFB controls for 2-lane 64-bit expand.
-const expand2_controls: [4]Bytes16 align(64) = blk: {
+pub const expand2_controls: [4]Bytes16 align(64) = blk: {
     var table: [4]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {
         var control: [16]u8 = @splat(0x80);

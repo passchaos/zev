@@ -1,10 +1,21 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const blocks = @import("../block.zig");
 const compact_bytes = @import("compact_bytes.zig");
 const x86 = @import("compact_x86.zig");
 
+const has_bmi = std.Target.x86.featureSetHas(builtin.cpu.features, .bmi);
+
 // LLVM lowers the packed pair as an integer without stack struct temporaries.
 pub const PackedFilterResult = packed struct { consumed: usize, written: usize };
+
+inline fn ctzNonZero(bits: u32) usize {
+    if (comptime has_bmi) return @as(usize, @ctz(bits));
+    return asm ("bsfl %[bits], %[idx]"
+        : [idx] "=r" (-> u32),
+        : [bits] "r" (bits),
+    );
+}
 
 inline fn filterBatchPrefix(comptime T: type, src: []const T, dst: []T, comptime predicate: anytype) PackedFilterResult {
     const D = blocks.Block(T, .{ .fixed = 32 });
@@ -53,7 +64,7 @@ inline fn firstKeptInBatches(comptime T: type, src: []const T, start: usize, com
         if (x86.maskBits(32, kept.lanes) != 0) {
             inline for (masks, 0..) |mask, block| {
                 const bits = x86.maskBits(32, mask.lanes);
-                if (bits != 0) return offset + block * D.N + if (exact_lane) @ctz(bits) else 0;
+                if (bits != 0) return offset + block * D.N + if (exact_lane) ctzNonZero(bits) else 0;
             }
             unreachable;
         }
@@ -303,12 +314,12 @@ inline fn filterShortBytes(comptime T: type, comptime width: usize, src: []const
     if (width == 2) {
         // Mixed 2..3 byte inputs keep 1 or 2 bytes; scalar indexing avoids table lookup and PSHUFB.
         const kept = (selected & head_mask) | ((selected >> overlap) & tail_mask);
-        const first: usize = @ctz(kept);
+        const first: usize = ctzNonZero(kept);
         if (dst.len == 0) return .{ .consumed = first, .written = 0 };
         dst[0] = src[first];
         const after_first = kept & (kept - 1);
         if (after_first == 0) return .{ .consumed = src.len, .written = 1 };
-        const second: usize = @ctz(after_first);
+        const second: usize = ctzNonZero(after_first);
         if (dst.len == 1) return .{ .consumed = second, .written = 1 };
         dst[1] = src[second];
         return .{ .consumed = src.len, .written = 2 };
@@ -316,11 +327,12 @@ inline fn filterShortBytes(comptime T: type, comptime width: usize, src: []const
 
     if (dst.len <= 1) {
         const kept = (selected & head_mask) | ((selected >> overlap) & tail_mask);
-        const first: usize = @ctz(kept);
+        const first: usize = ctzNonZero(kept);
         if (dst.len == 0) return .{ .consumed = first, .written = 0 };
         dst[0] = src[first];
         const after_first = kept & (kept - 1);
-        return .{ .consumed = @min(src.len, @ctz(after_first)), .written = 1 };
+        const next_idx: usize = if (comptime has_bmi) @ctz(after_first) else if (after_first == 0) 32 else ctzNonZero(after_first);
+        return .{ .consumed = @min(src.len, next_idx), .written = 1 };
     }
 
     // Keep original lane positions for compaction, discarding the repeated bytes.
@@ -355,7 +367,7 @@ noinline fn finishPartialMixedBlock(
     var consumed = consumed_in;
     var written = written_in;
     var rem_cap = dst.len - written;
-    if (rem_cap == 0) return .{ .consumed = consumed + @ctz(bits), .written = written };
+    if (rem_cap == 0) return .{ .consumed = consumed + ctzNonZero(bits), .written = written };
     const groups: [width / 8]@Vector(8, T) = @bitCast(values);
     inline for (groups, 0..) |group_vec, g| {
         const gb: u8 = @truncate(bits >> (g * 8));

@@ -300,6 +300,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             const x86 = @import("ops/compact_x86.zig");
             if (!@inComptime() and comptime x86.supported(T, N))
                 return x86.tryStore(T, N, dst, mask.lanes, value) orelse unreachable;
+            const sse = @import("ops/compact_sse_x86.zig");
+            if (!@inComptime() and comptime sse.supported(T, N))
+                return sse.store(T, N, dst, value, @truncate(mask.toBits()));
             std.debug.assert(dst.len >= mask.count());
             const selected: [N]bool = mask.lanes;
             const values: [N]T = value;

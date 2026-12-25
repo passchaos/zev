@@ -179,6 +179,59 @@ test "compress expand preserve order signed zeros and NaN payload bits" {
     try std.testing.expectEqualSlices(u32, &.{ 0x80000000, 0, 0x7fc12345, 0 }, &restored_bits);
 }
 
+test "128-bit dword and qword compress compressStore expand and expandLoad preserve all masks and float payloads" {
+    inline for (.{ u32, i32, f32, u64, i64, f64 }) |T| {
+        const n = 16 / @sizeOf(T);
+        const D = z.Block(T, .{ .fixed = n });
+        const U = @Int(.unsigned, @bitSizeOf(T));
+        const input_bits: [n]U = if (n == 4)
+            .{ 0x8000_0000, 0x7fc1_2345, 0x7f81_2345, 0xff80_0000 }
+        else
+            .{ 0x8000_0000_0000_0000, 0x7ff0_1234_5678_9abc };
+        const fill_bits: U = if (n == 4) 0xffc5_6789 else 0xfff8_1234_5678_9abc;
+        const sentinel: U = if (n == 4) 0xa55a_5aa5 else 0xa55a_5aa5_c33c_3cc3;
+        const input: D.V = @bitCast(input_bits);
+        const fill: T = @bitCast(fill_bits);
+
+        for (0..(@as(usize, 1) << n)) |b| {
+            inline for (.{ false, true }) |use_pred| {
+                var pred_in: [n]i32 = undefined;
+                for (&pred_in, 0..) |*slot, i| slot.* = if ((b & (@as(usize, 1) << @intCast(i))) != 0) 1 else -1;
+                std.mem.doNotOptimizeAway(&pred_in);
+                const P = z.Block(i32, .{ .fixed = n });
+                const mask: D.Mask = if (use_pred)
+                    .{ .lanes = P.gt(P.load(&pred_in), P.splat(0)).lanes }
+                else
+                    D.Mask.fromBits(@as(u64, b) | (~@as(u64, 0) << n));
+
+                var exp_compact: [n]U = @splat(0);
+                var exp_expand: [n]U = @splat(fill_bits);
+                var count: usize = 0;
+                for (0..n) |lane| {
+                    if ((b & (@as(usize, 1) << @intCast(lane))) == 0) continue;
+                    exp_compact[count] = input_bits[lane];
+                    exp_expand[lane] = input_bits[count];
+                    count += 1;
+                }
+
+                const compacted: [n]U = @bitCast(D.compress(mask, input));
+                try std.testing.expectEqualSlices(U, &exp_compact, &compacted);
+
+                var stored: [n + 2]U = @splat(sentinel);
+                const written = D.compressStore(@ptrCast(&stored), mask, input);
+                try std.testing.expectEqual(count, written);
+                try std.testing.expectEqualSlices(U, exp_compact[0..count], stored[0..count]);
+                for (stored[count..]) |w| try std.testing.expectEqual(sentinel, w);
+
+                const expanded: [n]U = @bitCast(D.expand(mask, input, fill));
+                const loaded: [n]U = @bitCast(D.expandLoad(@as([]const T, @ptrCast(&input_bits))[0..count], mask, fill));
+                try std.testing.expectEqualSlices(U, &exp_expand, &expanded);
+                try std.testing.expectEqualSlices(U, &exp_expand, &loaded);
+            }
+        }
+    }
+}
+
 test "expand and expandLoad match scalar lane ranks for every element type and width" {
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
         inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try verifyExpandLoad(T, n);
@@ -355,16 +408,20 @@ noinline fn verifyExpandLoad(comptime T: type, comptime n: usize) !void {
     };
     var src_bits: [n]Bits = undefined;
     for (&src_bits, 0..) |*value, lane| value.* = laneInputBits(T, lane);
-    const dwords = n == 8 and @sizeOf(T) == 4;
-    const qwords = n == 4 and @sizeOf(T) == 8;
-    if (dwords or qwords) std.mem.doNotOptimizeAway(&src_bits);
+    const dwords8 = n == 8 and @sizeOf(T) == 4;
+    const dwords4 = n == 4 and @sizeOf(T) == 4;
+    const qwords4 = n == 4 and @sizeOf(T) == 8;
+    const qwords2 = n == 2 and @sizeOf(T) == 8;
+    if (dwords8 or dwords4 or qwords4 or qwords2) std.mem.doNotOptimizeAway(&src_bits);
     const src: [n]T = @bitCast(src_bits);
     const all = std.math.maxInt(@Int(.unsigned, n));
     const highest = @as(u64, 1) << (n - 1);
-    const masks: []const u64 = if (dwords)
+    const masks: []const u64 = if (dwords8)
         &@as([256]u64, std.simd.iota(u64, 256))
-    else if (qwords)
+    else if (dwords4 or qwords4)
         &@as([16]u64, std.simd.iota(u64, 16))
+    else if (qwords2)
+        &@as([4]u64, std.simd.iota(u64, 4))
     else
         &.{ 0, 1, highest, 0xa55a_c33c_9669_f005 & all, all };
     for (masks) |bits| {
