@@ -23,12 +23,9 @@ pub fn sumTree(comptime T: type, src: []const T) T {
     requireFloat(T);
     @setFloatMode(.strict);
     if (!@inComptime()) {
-        const float_tree = @import("reduce/float_tree.zig");
-        if (src.len > 8) return @call(.never_inline, float_tree.sum, .{ T, src });
-        if (src.len == 8) return float_tree.reduce8(T, src);
+        return @import("reduce/float_tree.zig").sumInline(T, src);
     }
     if (src.len == 0) return 0;
-    if (src.len == 1) return src[0];
     return floatTree(T, src);
 }
 

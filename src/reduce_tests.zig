@@ -426,6 +426,13 @@ fn referenceFloatRecursive(comptime T: type, values: []const T) T {
     if (values.len == 0) return 0;
     if (values.len == 1) return values[0];
     if (values.len == 2) return values[0] + values[1];
+    if (values.len == 3) return (values[0] + values[1]) + values[2];
+    if (values.len == 4) return (values[0] + values[1]) + (values[2] + values[3]);
+    if (values.len == 8) {
+        const left = (values[0] + values[1]) + (values[2] + values[3]);
+        const right = (values[4] + values[5]) + (values[6] + values[7]);
+        return left + right;
+    }
     const split = std.math.floorPowerOfTwo(usize, values.len - 1);
     return referenceFloatRecursive(T, values[0..split]) + referenceFloatRecursive(T, values[split..]);
 }
@@ -487,11 +494,12 @@ test "floating tree sums match exact bits on adversarial cancellation, mixed mag
             };
             slot.* = sign * (rand.float(T) + 0.25) * scale;
         }
-        for (0..516) |len| {
+        // Exhaustive 0-ULP bit-for-bit verification across every length 0..4096 against recursive floatTree.
+        for (0..4097) |len| {
             const slice = buf[0..len];
             try expectFloatBitsEqual(T, referenceFloatRecursive(T, slice), z.sumTree(T, slice), len);
         }
-        for ([_]usize{ 1023, 1024, 1025, 1026, 4095, 4096, 4097, 4098, 65535, 65536, 65537 }) |len| {
+        for ([_]usize{ 4097, 4098, 65535, 65536, 65537 }) |len| {
             const slice = buf[0..len];
             try expectFloatBitsEqual(T, referenceFloatRecursive(T, slice), z.sumTree(T, slice), len);
         }
@@ -508,9 +516,10 @@ test "floating tree sums match exact bits on adversarial cancellation, mixed mag
             buf[lane] = 0.0;
             try expectFloatBitsEqual(T, referenceFloatRecursive(T, buf[0..256]), z.sumTree(T, buf[0..256]), 256);
         }
-        // Single NaN or +/-inf in every lane of a 64-item block and opposite infinities across halves.
+        // Single qNaN, sNaN, or +/-inf in every lane of a 64-item block and opposite infinities across halves.
+        const snan: T = std.math.snan(T);
         for (0..64) |lane| {
-            for ([_]T{ std.math.nan(T), std.math.inf(T), -std.math.inf(T) }) |special| {
+            for ([_]T{ std.math.nan(T), snan, std.math.inf(T), -std.math.inf(T) }) |special| {
                 @memset(buf[0..64], 1.5);
                 buf[lane] = special;
                 try expectFloatBitsEqual(T, referenceFloatRecursive(T, buf[0..64]), z.sumTree(T, buf[0..64]), 64);
