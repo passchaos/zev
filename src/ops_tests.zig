@@ -81,6 +81,57 @@ test "insertAndShiftRight evaluates at comptime for a byte block" {
     try std.testing.expectEqualSlices(u8, &.{ 0, 1, 2, 3, 4, 5, 6, 201, 7, 8, 9, 10, 11, 12, 13, 14 }, &actual);
 }
 
+noinline fn verifyInsertFloatSpecials(comptime F: type, comptime n: usize, specials: []const @Int(.unsigned, @bitSizeOf(F))) !void {
+    const Bits = @Int(.unsigned, @bitSizeOf(F));
+    const D = z.Block(F, .{ .fixed = n });
+    const Pos = std.math.IntFittingRange(0, n - 1);
+    var src_bits: [n]Bits = undefined;
+    for (&src_bits, 0..) |*slot, i| slot.* = specials[i % specials.len];
+    std.mem.doNotOptimizeAway(&src_bits);
+    const vec: D.V = @bitCast(src_bits);
+    for (specials) |ins_bits| {
+        for (0..n) |pos| {
+            const p: Pos = @intCast(pos);
+            const got: [n]Bits = @bitCast(D.insertAndShiftRight(vec, p, @bitCast(ins_bits)));
+            for (0..n) |lane| {
+                const exp = if (lane < pos) src_bits[lane] else if (lane == pos) ins_bits else src_bits[lane - 1];
+                try std.testing.expectEqual(exp, got[lane]);
+            }
+        }
+    }
+}
+
+test "insertAndShiftRight preserves -0.0 qNaN and sNaN payloads across widths 2..64" {
+    const f32_specials = [_]u32{
+        0x0000_0000, // +0.0
+        0x8000_0000, // -0.0
+        0x7f80_0000, // +inf
+        0xff80_0000, // -inf
+        0x7fc1_2345, // +qNaN payload
+        0xffc5_6789, // -qNaN payload
+        0x7f81_2345, // +sNaN payload
+        0xff81_6789, // -sNaN payload
+        0x0000_0001, // +min subnormal
+        0x8000_0001, // -min subnormal
+    };
+    const f64_specials = [_]u64{
+        0x0000_0000_0000_0000, // +0.0
+        0x8000_0000_0000_0000, // -0.0
+        0x7ff0_0000_0000_0000, // +inf
+        0xfff0_0000_0000_0000, // -inf
+        0x7ff8_1234_5678_9abc, // +qNaN payload
+        0xfff8_fedc_ba98_7654, // -qNaN payload
+        0x7ff0_1234_5678_9abc, // +sNaN payload
+        0xfff0_fedc_ba98_7654, // -sNaN payload
+        0x0000_0000_0000_0001, // +min subnormal
+        0x8000_0000_0000_0001, // -min subnormal
+    };
+    inline for (.{ 2, 4, 8, 16, 32, 64 }) |n| {
+        try verifyInsertFloatSpecials(f32, n, &f32_specials);
+        try verifyInsertFloatSpecials(f64, n, &f64_specials);
+    }
+}
+
 test "storeWithInsert matches scalar bit patterns at every position including append" {
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64, f32, f64 }) |T| {
         inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |n| try verifyStoreWithInsert(z.Block(T, .{ .fixed = n }));
