@@ -131,9 +131,9 @@ fn Fixture(comptime T: type) type {
     };
 }
 
-test "compressBitmapInto never writes a roomy read-only suffix for narrow (u8/i8/u16/i16) types" {
+test "compressBitmapInto never writes a roomy read-only suffix across all remaining element types" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
-    inline for (.{ u8, i8, u16, i16 }) |T| {
+    inline for (.{ u8, i8, u16, i16, i32, f32, i64, f64 }) |T| {
         const Bits = @Int(.unsigned, @bitSizeOf(T));
         const page_elements = std.heap.pageSize() / @sizeOf(T);
         const counts = [_]usize{ 0, 1, 3, 7, 8, 9, 31, 32, 33, 63, 64, 65, page_elements - 1, page_elements, page_elements + 1 };
@@ -148,10 +148,11 @@ test "compressBitmapInto never writes a roomy read-only suffix for narrow (u8/i8
         defer std.testing.allocator.free(original);
         const expected = try std.testing.allocator.alloc(T, destination.live.len);
         defer std.testing.allocator.free(expected);
-        const sentinel: T = @bitCast(@as(Bits, @truncate(0xa6a6)));
+        const sentinel: T = @bitCast(@as(Bits, @truncate(0x3ea6_a6a6_3ea6_a6a6)));
         for (original, 0..) |*v, i| {
             const bits = @as(u64, @intCast(i)) *% 0x91e3_4f25_b387_a419 +% 0x9234_abcd_8765_4321;
-            v.* = @bitCast(@as(Bits, @truncate(bits)));
+            const raw = @as(Bits, @truncate(bits)) & ~(@as(Bits, 1) << (@bitSizeOf(T) - 2));
+            v.* = @bitCast(raw);
         }
         const boundary = 2 * page_elements;
         for (counts) |count| {

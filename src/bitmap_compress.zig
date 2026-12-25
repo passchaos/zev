@@ -5,6 +5,7 @@ const blocks = @import("block.zig");
 const memory = @import("memory.zig");
 const x86 = @import("ops/compact_wide_x86.zig");
 const narrow = @import("bitmap_compress_narrow.zig");
+const sse = @import("bitmap_sse_x86.zig");
 
 /// Copies the elements selected by src.len LSB-first bits starting at bit_offset.
 /// Preserves source order and returns the number of elements written. Only that
@@ -34,6 +35,8 @@ pub fn compressBitmapInto(
         if (!in_place) @memcpy(written, src);
     } else if (!@inComptime() and comptime narrow.supported(T)) {
         narrow.compressForward(T, src, window, written, in_place);
+    } else if (!@inComptime() and comptime sse.supported(T)) {
+        sse.compressForward(T, src, window, written, in_place);
     } else if (!@inComptime() and comptime (@sizeOf(T) == 4 and x86.supported(T))) {
         @call(.never_inline, compressForward, .{ T, src, window, written, in_place });
     } else {
