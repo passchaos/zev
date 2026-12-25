@@ -238,16 +238,19 @@ fn reference(comptime T: type, original: []const T, bitmap: []const u8, offset: 
     return count;
 }
 
-test "compressBitmapInto and expandBitmapInto preserve narrow (u8/i8/u16/i16) bulk contracts at protected boundaries" {
+test "compressBitmapInto and expandBitmapInto preserve all 10 element types at protected boundaries" {
     if (comptime builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const narrow_interiors = [_]usize{ 63, 511, 513, 2049 };
     const narrow_offsets = [_]usize{ 0, 1, 3, 7 };
     const narrow_tails = [_]usize{ 0, 1, 7 };
-    inline for (.{ u8, i8, u16, i16 }) |T| {
+    inline for (.{ u8, i8, u16, i16, u32, i32, f32, u64, i64, f64 }) |T| {
         const Bits = @Int(.unsigned, @bitSizeOf(T));
-        const fill: T = @bitCast(@as(Bits, @truncate(0x9d7b)));
-        const src_sentinel: T = @bitCast(@as(Bits, @truncate(0x3d3d)));
-        const dst_sentinel: T = @bitCast(@as(Bits, @truncate(0xa6a6)));
+        const fill_bits: Bits = @truncate(0x3ff0_0000_3f80_9d7b);
+        const src_sentinel_bits: Bits = @truncate(0x3fd5_5555_3d3d_3d3d);
+        const dst_sentinel_bits: Bits = @truncate(0xbfa6_a6a6_3ea6_a6a6);
+        const fill: T = @bitCast(fill_bits);
+        const src_sentinel: T = @bitCast(src_sentinel_bits);
+        const dst_sentinel: T = @bitCast(dst_sentinel_bits);
 
         for (narrow_interiors) |interior| {
             const bytes = interior + 2;
@@ -271,7 +274,8 @@ test "compressBitmapInto and expandBitmapInto preserve narrow (u8/i8/u16/i16) bu
 
             for (original, 0..) |*value, i| {
                 const mixed = (@as(u64, @intCast(i)) *% 0x9e37_79b9_7f4a_7c15) ^ 0x2d83_ae7b_5c19_4603;
-                value.* = @bitCast(@as(Bits, @truncate(mixed)) | (@as(Bits, 1) << (@bitSizeOf(T) - 1)));
+                const raw = (@as(Bits, @truncate(mixed)) | (@as(Bits, 1) << (@bitSizeOf(T) - 1))) & ~(@as(Bits, 1) << (@bitSizeOf(T) - 2));
+                value.* = @bitCast(raw);
             }
 
             for (narrow_offsets) |offset| {
