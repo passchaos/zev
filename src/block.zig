@@ -408,6 +408,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             requireElement(U);
             if (@typeInfo(T) != .int or @typeInfo(U) != .int or @bitSizeOf(U) >= @bitSizeOf(T))
                 @compileError("zev narrowSat requires a narrower integer element");
+            const narrow_x86 = @import("ops/narrow_sat_x86.zig");
+            if (!@inComptime() and comptime narrow_x86.supportsNarrowSat(T, U, N))
+                return narrow_x86.narrowSat(T, U, N, value);
             var result: rebind(U).V = undefined;
             const Wide = i128;
             inline for (0..N) |i| {

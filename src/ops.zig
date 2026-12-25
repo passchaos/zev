@@ -286,6 +286,13 @@ pub fn Of(comptime D: type) type {
             if (N == 1) return @splat(inserted);
             if (!@inComptime() and comptime insert_x86.supported(T, N))
                 return insert_x86.insert(T, N, value, position, inserted);
+            if (N == 2) {
+                const v0 = value[0];
+                return .{
+                    if (position == 0) inserted else v0,
+                    if (position == 0) v0 else inserted,
+                };
+            }
             const indices = comptime std.simd.iota(u8, N);
             const preceding = comptime blk: {
                 var order: [N]i32 = undefined;

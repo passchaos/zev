@@ -386,4 +386,140 @@ test "conversion and bitcount comptime evaluation matches runtime" {
     const c_ctz = comptime DU32.ctz(.{ 0, 1, 0x8000_0000, 0x00FF_FFFF, 0x0001_0000, 0xFFFF_FFFF, 16, 128 });
     const r_ctz = DU32.ctz(.{ 0, 1, 0x8000_0000, 0x00FF_FFFF, 0x0001_0000, 0xFFFF_FFFF, 16, 128 });
     try testing.expectEqual(c_ctz, r_ctz);
+
+    const DI64 = zev.Block(i64, .{ .fixed = 4 });
+    const c_nsat_i64_i32 = comptime DI64.narrowSat(i32, .{ std.math.minInt(i64), -0x8000_0001, 0x7FFF_FFFF, 0x8000_0000 });
+    const r_nsat_i64_i32 = DI64.narrowSat(i32, .{ std.math.minInt(i64), -0x8000_0001, 0x7FFF_FFFF, 0x8000_0000 });
+    try testing.expectEqual(c_nsat_i64_i32, r_nsat_i64_i32);
+
+    const c_nsat_i64_u32 = comptime DI64.narrowSat(u32, .{ -1, 0, 0xFFFF_FFFF, 0x1_0000_0000 });
+    const r_nsat_i64_u32 = DI64.narrowSat(u32, .{ -1, 0, 0xFFFF_FFFF, 0x1_0000_0000 });
+    try testing.expectEqual(c_nsat_i64_u32, r_nsat_i64_u32);
+
+    const c_nsat_u64_i32 = comptime DU64.narrowSat(i32, .{ 0, 0x7FFF_FFFF, 0x8000_0000, std.math.maxInt(u64) });
+    const r_nsat_u64_i32 = DU64.narrowSat(i32, .{ 0, 0x7FFF_FFFF, 0x8000_0000, std.math.maxInt(u64) });
+    try testing.expectEqual(c_nsat_u64_i32, r_nsat_u64_i32);
+}
+
+fn scalarNarrowSat(comptime T: type, comptime U: type, v: T) U {
+    const scalar: i128 = v;
+    return @intCast(@min(@max(scalar, @as(i128, std.math.minInt(U))), @as(i128, std.math.maxInt(U))));
+}
+
+noinline fn checkNarrowSatWidth(comptime T: type, comptime U: type, comptime N: usize, vals: []const T) !void {
+    const D = zev.Block(T, .{ .fixed = N });
+    var i: usize = 0;
+    while (i < vals.len) : (i += N) {
+        var in: [N]T = undefined;
+        for (0..N) |j| in[j] = vals[(i + j) % vals.len];
+        std.mem.doNotOptimizeAway(&in);
+        const out: [N]U = D.narrowSat(U, in);
+        for (0..N) |j| {
+            const exp = scalarNarrowSat(T, U, in[j]);
+            if (exp != out[j]) {
+                std.debug.print("narrowSat T={s} U={s} N={d} j={d} in={d} exp={d} got={d}\n", .{
+                    @typeName(T), @typeName(U), N, j, in[j], exp, out[j],
+                });
+            }
+            try testing.expectEqual(exp, out[j]);
+        }
+    }
+}
+
+fn checkNarrowSatPair(comptime T: type, comptime U: type, vals: []const T) !void {
+    inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |N| {
+        try checkNarrowSatWidth(T, U, N, vals);
+    }
+}
+
+test "narrowSat exactness across all 24 (T, U) pairs and widths 1..64" {
+    var prng = std.Random.DefaultPrng.init(0x5A7_2026_9E37_79B9);
+    const rand = prng.random();
+
+    // 16-bit sources -> u8, i8
+    inline for (.{ u16, i16 }) |T| {
+        var vals: [256]T = undefined;
+        const fixed = [_]i64{
+            std.math.minInt(T),      std.math.minInt(i8) - 1, std.math.minInt(i8),     std.math.minInt(i8) + 1,
+            -1,                      0,                       1,                       std.math.maxInt(i8) - 1,
+            std.math.maxInt(i8),     std.math.maxInt(i8) + 1, std.math.maxInt(u8) - 1, std.math.maxInt(u8),
+            std.math.maxInt(u8) + 1, 0x0100,                  0x01ff,                  0x0200,
+            0x7ffe,                  0x7fff,                  std.math.maxInt(T) - 1,  std.math.maxInt(T),
+        };
+        var k: usize = 0;
+        for (fixed) |f| {
+            if (f >= std.math.minInt(T) and f <= std.math.maxInt(T)) {
+                vals[k] = @intCast(f);
+                k += 1;
+            }
+        }
+        while (k < vals.len) : (k += 1) vals[k] = @bitCast(rand.int(u16));
+        inline for (.{ u8, i8 }) |U| try checkNarrowSatPair(T, U, &vals);
+    }
+
+    // 32-bit sources -> u16, i16, u8, i8
+    inline for (.{ u32, i32 }) |T| {
+        var vals: [256]T = undefined;
+        const fixed = [_]i64{
+            std.math.minInt(T),          std.math.minInt(T) + 1,       std.math.minInt(T) + 0x7fff, std.math.minInt(T) + 0x8000,
+            std.math.minInt(T) + 0xffff, std.math.minInt(T) + 0x10000, -65536,                      -65535,
+            -32769,                      -32768,                       -32767,                      -129,
+            -128,                        -127,                         -1,                          0,
+            1,                           126,                          127,                         128,
+            254,                         255,                          256,                         32766,
+            32767,                       32768,                        65534,                       65535,
+            65536,                       0x00ff_ffff,                  0x0100_0000,                 0x01ff_ffff,
+            0x0200_0000,                 0x7fff_7fff,                  0x7fff_8000,                 0x7fff_fffe,
+            0x7fff_ffff,                 std.math.maxInt(T) - 1,       std.math.maxInt(T),
+        };
+        var k: usize = 0;
+        for (fixed) |f| {
+            if (f >= std.math.minInt(T) and f <= std.math.maxInt(T)) {
+                vals[k] = @intCast(f);
+                k += 1;
+            }
+        }
+        while (k < vals.len) : (k += 1) vals[k] = @bitCast(rand.int(u32));
+        inline for (.{ u16, i16, u8, i8 }) |U| try checkNarrowSatPair(T, U, &vals);
+    }
+
+    // 64-bit sources -> u32, i32, u16, i16, u8, i8
+    inline for (.{ u64, i64 }) |T| {
+        var vals: [256]T = undefined;
+        const fixed = [_]i128{
+            std.math.minInt(T),        std.math.minInt(T) + 1,
+            -@as(i128, 0x1_0000_0001), -@as(i128, 0x1_0000_0000),
+            -@as(i128, 0xffff_ffff),   -@as(i128, 0x8000_0001),
+            -@as(i128, 0x8000_0000),   -@as(i128, 0x7fff_ffff),
+            -65536,                    -65535,
+            -32769,                    -32768,
+            -32767,                    -129,
+            -128,                      -127,
+            -1,                        0,
+            1,                         126,
+            127,                       128,
+            254,                       255,
+            256,                       32766,
+            32767,                     32768,
+            65534,                     65535,
+            65536,                     0x00ff_ffff,
+            0x0100_0000,               0x01ff_ffff,
+            0x0200_0000,               0x7fff_fffe,
+            0x7fff_ffff,               0x8000_0000,
+            0x8000_0001,               0xffff_fffe,
+            0xffff_ffff,               0x1_0000_0000,
+            0x1_0000_0001,             0x1_7fff_ffff,
+            0x1_8000_0000,             0x7fff_ffff_0000_0000,
+            std.math.maxInt(T) - 1,    std.math.maxInt(T),
+        };
+        var k: usize = 0;
+        for (fixed) |f| {
+            if (f >= std.math.minInt(T) and f <= std.math.maxInt(T)) {
+                vals[k] = @intCast(f);
+                k += 1;
+            }
+        }
+        while (k < vals.len) : (k += 1) vals[k] = @bitCast(rand.int(u64));
+        inline for (.{ u32, i32, u16, i16, u8, i8 }) |U| try checkNarrowSatPair(T, U, &vals);
+    }
 }
