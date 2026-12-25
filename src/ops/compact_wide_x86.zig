@@ -63,7 +63,7 @@ pub fn supportsBlock(comptime T: type, comptime lanes: usize) bool {
 // Direct 256-byte (4 cache line) VPSHUFB controls for 4-lane 32-bit compaction.
 // Active lanes pack to low dwords; suffix bytes hold 0x80 so VPSHUFB produces
 // positive zero in one instruction.
-const dword4_shuf: [16]Bytes16 align(64) = blk: {
+pub const dword4_shuf: [16]Bytes16 align(64) = blk: {
     var table: [16]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {
         var shuf: [16]u8 = @splat(0x80);
@@ -95,7 +95,7 @@ const dword4_masks: [16]Dwords4 align(64) = blk: {
 };
 
 // Single-cache-line VPSHUFB controls for 2-lane 64-bit register compaction.
-const qword2_compress_controls: [4]Bytes16 align(64) = blk: {
+pub const qword2_compress_controls: [4]Bytes16 align(64) = blk: {
     var table: [4]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {
         var shuf: [16]u8 = @splat(0x80);
@@ -114,7 +114,7 @@ const qword2_compress_controls: [4]Bytes16 align(64) = blk: {
 // Store-oriented 2-lane 64-bit controls: count == 1 duplicates the selected
 // lane into both halves so two 8-byte stores at dst+0 and dst+(count-1) write
 // strictly dst[0..count] without a count branch or VPMASKMOVQ.
-const qword2_store_controls: [4]Bytes16 align(64) = blk: {
+pub const qword2_store_controls: [4]Bytes16 align(64) = blk: {
     var table: [4]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {
         const slots: [2]u8 = switch (bits) {

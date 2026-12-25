@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const bits_x86 = @import("ops/bits_x86.zig");
 const compact_wide_x86 = @import("ops/compact_wide_x86.zig");
 const compact_word_x86 = @import("ops/compact_word_x86.zig");
+const compact_sse_x86 = @import("ops/compact_sse_x86.zig");
 const compact_x86 = @import("ops/compact_x86.zig");
 const expand_x86 = @import("ops/expand_x86.zig");
 const insert_x86 = @import("ops/insert_x86.zig");
@@ -266,6 +267,8 @@ pub fn Of(comptime D: type) type {
                 return compact_word_x86.compress(T, N, value, @truncate(mask.toBits()));
             if (!@inComptime() and comptime compact_x86.supported(T, N))
                 return compact_x86.compress(T, N, value, @truncate(mask.toBits()));
+            if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
+                return compact_sse_x86.compress(T, N, value, @truncate(mask.toBits()));
             var result: [N]T = @splat(0);
             _ = D.compressStore(&result, mask, value);
             return result;
@@ -293,6 +296,8 @@ pub fn Of(comptime D: type) type {
         pub inline fn expand(mask: D.Mask, compacted: V, fill: T) V {
             if (!@inComptime() and comptime expand_x86.supported(T, N))
                 return expand_x86.expand(T, N, compacted, @truncate(mask.toBits()), fill);
+            if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
+                return compact_sse_x86.expand(T, N, compacted, @truncate(mask.toBits()), fill);
             const selected: [N]bool = mask.lanes;
             const values: [N]T = compacted;
             return expandSelected(selected, values, fill);
@@ -305,6 +310,8 @@ pub fn Of(comptime D: type) type {
         pub inline fn expandLoad(src: []const T, mask: D.Mask, fill: T) V {
             if (!@inComptime() and comptime expand_x86.supported(T, N))
                 return expand_x86.load(T, N, src, @truncate(mask.toBits()), fill);
+            if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
+                return compact_sse_x86.load(T, N, src, @truncate(mask.toBits()), fill);
             return expandSelected(mask.lanes, src, fill);
         }
 

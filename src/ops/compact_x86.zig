@@ -145,7 +145,7 @@ pub const permutations_hi: [256]u64 align(64) = blk: {
 
 // Merge two already-compacted, zero-padded 8-byte halves inside a 128-bit lane.
 // Indexed by the low-half population count (0..8); trailing lanes get 0xff -> hardware zero.
-const merge_16: [9]@Vector(16, u8) align(64) = blk: {
+pub const merge_16: [9]@Vector(16, u8) align(64) = blk: {
     var table: [9]@Vector(16, u8) = undefined;
     for (&table, 0..) |*row, low_count| {
         var lanes: [16]u8 = @splat(255);

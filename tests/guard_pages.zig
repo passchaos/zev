@@ -8,6 +8,7 @@ test {
     _ = @import("bitmap/readonly_suffix.zig");
     _ = @import("compact/filter_wide_guard.zig");
     _ = @import("compact/readonly_suffix.zig");
+    _ = @import("compact/sse42_guard.zig");
     _ = @import("compact/wide128_guard.zig");
     _ = @import("compact/word_guard.zig");
     _ = @import("count_wide_guard_pages.zig");
@@ -261,9 +262,8 @@ test "unsigned saturating sums respect leading and trailing protected pages acro
 
     const pairs = .{
         .{ u8, u8 },   .{ u8, u16 },  .{ u8, u32 },  .{ u8, u64 },
-        .{ u16, u16 }, .{ u16, u32 }, .{ u16, u64 },
-        .{ u32, u32 }, .{ u32, u64 },
-        .{ u64, u64 },
+        .{ u16, u16 }, .{ u16, u32 }, .{ u16, u64 }, .{ u32, u32 },
+        .{ u32, u64 }, .{ u64, u64 },
     };
     const long_lens = [_]usize{ 255, 256, 257, 511, 512, 513, 1023, 1024, 1025, 2047, 2048, 2049, 4095, 4096 };
     inline for (pairs) |pair| {

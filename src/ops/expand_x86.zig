@@ -18,7 +18,7 @@ pub fn supported(comptime T: type, comptime lanes: usize) bool {
 
 // Invert the compact permutation: each selected destination asks for its rank.
 // The inactive index keeps its high bit even after a group bias or a subtraction of 16.
-const ranks: [256]u64 = blk: {
+pub const ranks: [256]u64 = blk: {
     @setEvalBranchQuota(10_000);
     var table: [256]u64 = undefined;
     for (tables.permutations, &table) |perm, *entry| {
@@ -33,7 +33,7 @@ const ranks: [256]u64 = blk: {
     break :blk table;
 };
 
-const suffix_ranks: [256]@Vector(8, i8) = blk: {
+pub const suffix_ranks: [256]@Vector(8, i8) = blk: {
     @setEvalBranchQuota(20_000);
     var table: [256]@Vector(8, i8) = undefined;
     for (ranks, &table, 0..) |local, *entry, bits| {
@@ -76,7 +76,7 @@ pub inline fn expandSuffixBytes16(comptime T: type, value: @Vector(16, T), lo_bi
 // Each entry has eight local ranks followed by the offset for the next
 // eight lanes. Indexing by inactive bits also matches the inverted mask
 // produced by LLVM's unsigned byte comparison on AVX2.
-const register_groups: [256][2]u64 align(16) = blk: {
+pub const register_groups: [256][2]u64 align(16) = blk: {
     var groups: [256][2]u64 = undefined;
     for (ranks, 0..) |local, active| {
         const count: u64 = @popCount(@as(u8, @intCast(active)));
@@ -196,7 +196,7 @@ inline fn loadDwords(comptime T: type, src: []const T, bits: u8, fill: T) @Vecto
 }
 
 // Direct 256-byte (4 cache line) VPSHUFB controls for 4-lane 32-bit expand.
-const expand4_controls: [16]Bytes16 align(64) = blk: {
+pub const expand4_controls: [16]Bytes16 align(64) = blk: {
     var table: [16]Bytes16 = undefined;
     for (&table, 0..) |*row, bits| {
         var control: [16]u8 = @splat(0x80);
