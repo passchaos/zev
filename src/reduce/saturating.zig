@@ -1,6 +1,7 @@
 const std = @import("std");
 const blocks = @import("../block.zig");
 const x86 = @import("saturating_x86.zig");
+const signed_x86 = @import("saturating_signed_x86.zig");
 
 /// Returns true iff `T` and `Acc` are standard unsigned SIMD integer types
 /// with `@bitSizeOf(Acc) >= @bitSizeOf(T)`, so every `@intCast(value)` is
@@ -18,11 +19,23 @@ pub fn supported(comptime T: type, comptime Acc: type) bool {
     return ab == 8 or ab == 16 or ab == 32 or ab == 64;
 }
 
+/// Returns true iff `T -> Acc` is a lossless signed-accumulator saturating pair
+/// (`i8/u8/i16/u16/i32/u32/i64 -> i8/i16/i32/i64` with every `T` value fitting `Acc`).
+pub fn supportedSigned(comptime T: type, comptime Acc: type) bool {
+    return signed_x86.supported(T, Acc);
+}
+
 /// Runtime unsigned saturating reduction for all 10 valid unsigned (T, Acc) pairs.
 pub inline fn sum(comptime T: type, comptime Acc: type, src: []const T) Acc {
     comptime std.debug.assert(supported(T, Acc));
     if (comptime x86.supported) return x86.sum(T, Acc, src);
     return sumPortable(T, Acc, src);
+}
+
+/// Runtime signed-accumulator ordered saturating reduction for all 16 valid (T, Acc) pairs.
+pub inline fn sumSignedOrdered(comptime T: type, comptime Acc: type, src: []const T) Acc {
+    comptime std.debug.assert(supportedSigned(T, Acc));
+    return signed_x86.sumOrdered(T, Acc, src);
 }
 
 fn sumPortable(comptime T: type, comptime Acc: type, src: []const T) Acc {

@@ -15,21 +15,38 @@ const long_lengths = [_]usize{
 // Deliberately use rounds and scratch, not the implementation's recursive split.
 fn referenceInt(comptime T: type, comptime Acc: type, values: []const T, comptime overflow: z.Overflow) Acc {
     var scratch: [max_length]Acc = undefined;
-    for (values, 0..) |value, i| scratch[i] = @intCast(value);
+    return referenceIntSlice(T, Acc, scratch[0..values.len], values, overflow);
+}
+
+fn scalarOrdered(comptime T: type, comptime Acc: type, values: []const T, comptime overflow: z.Overflow) Acc {
+    var acc: Acc = 0;
+    for (values) |v| {
+        const x: Acc = @intCast(v);
+        acc = switch (overflow) {
+            .checked => acc + x,
+            .wrapping => acc +% x,
+            .saturating => acc +| x,
+        };
+    }
+    return acc;
+}
+
+fn referenceIntSlice(comptime T: type, comptime Acc: type, scratch: []Acc, values: []const T, comptime overflow: z.Overflow) Acc {
     if (values.len == 0) return 0;
+    for (values, 0..) |v, i| scratch[i] = @intCast(v);
     var len = values.len;
     while (len > 1) {
         var read: usize = 0;
         var write: usize = 0;
-        while (read + 1 < len) : (read += 2) {
-            const a = scratch[read];
-            const b = scratch[read + 1];
-            scratch[write] = switch (overflow) {
-                .checked => a + b,
-                .wrapping => a +% b,
-                .saturating => a +| b,
-            };
+        while (read + 1 < len) : ({
+            read += 2;
             write += 1;
+        }) {
+            scratch[write] = switch (overflow) {
+                .checked => scratch[read] + scratch[read + 1],
+                .wrapping => scratch[read] +% scratch[read + 1],
+                .saturating => scratch[read] +| scratch[read + 1],
+            };
         }
         if (read != len) {
             scratch[write] = scratch[read];
@@ -47,18 +64,14 @@ fn checkInt(comptime T: type, comptime Acc: type, values: []const T, comptime ov
         @typeName(T), @typeName(Acc), @tagName(overflow), values.len,
     });
     try equal(expected, actual);
-    // Modular addition and unsigned saturation are associative, so both APIs
-    // must match the independent scratch oracle even with shared optimizations.
     if (overflow == .wrapping or (overflow == .saturating and @typeInfo(Acc).int.signedness == .unsigned))
         try equal(expected, z.sumOrderedAs(T, Acc, values, overflow));
 }
 
 fn checkIntLength(comptime T: type, values: []const T, checked_values: []const T) !void {
     const Wide = @Int(@typeInfo(T).int.signedness, 128);
-    // Checked arithmetic is only exercised where every intermediate fits.
     try checkInt(T, T, checked_values, .checked);
     inline for (.{ z.Overflow.checked, .wrapping, .saturating }) |overflow| {
-        // Widen before adding, including sign extension of negative inputs.
         try checkInt(T, Wide, values, overflow);
     }
     try checkInt(T, T, values, .wrapping);
@@ -92,7 +105,6 @@ test "signed integer fixed leaves preserve each adjacent saturation and checked 
         const hi = std.math.maxInt(T);
         const lo = std.math.minInt(T);
         var values: [8]T = undefined;
-        // Exhaust every four-item combination of both extrema, zero and +/-1.
         const choices = [_]T{ lo, hi, -1, 0, 1 };
         for (0..625) |encoding| {
             var code = encoding;
@@ -102,8 +114,6 @@ test "signed integer fixed leaves preserve each adjacent saturation and checked 
             }
             try checkInt(T, T, values[0..4], .saturating);
         }
-        // Every eight-item extrema/zero combination stresses both levels of
-        // the fixed leaf, including saturation inside either four-item half.
         const extremes = [_]T{ lo, hi, 0 };
         for (0..6561) |encoding| {
             var code = encoding;
@@ -113,7 +123,6 @@ test "signed integer fixed leaves preserve each adjacent saturation and checked 
             }
             try checkInt(T, T, &values, .saturating);
         }
-        // Both trees are checked-valid, but a linear fold overflows at index 2.
         const checked = [_]T{ hi, 0, 1, -1, -hi, 0, -1, 1 };
         try equal(hi, z.sumTreeAs(T, T, checked[0..4], .checked));
         try equal(@as(T, 0), z.sumTreeAs(T, T, &checked, .checked));
@@ -123,7 +132,6 @@ test "signed integer fixed leaves preserve each adjacent saturation and checked 
             try equal(@as(T, 0), z.sumTreeAs(T, T, &checked, .checked));
         }
     }
-    // The fixed leaves still cast each wider input before doing arithmetic.
     try checkInt(i16, i8, &.{ 127, 127, -128, -128 }, .saturating);
     try checkInt(i16, i8, &.{ 127, 127, -128, -128, 127, -128, 1, -1 }, .saturating);
     try equal(@as(i8, 0), z.sumTreeAs(i16, i8, &.{ 127, 0, 1, -1, -127, 0, -1, 1 }, .checked));
@@ -133,8 +141,6 @@ fn fillWrapping(comptime T: type, values: []T, pattern_index: usize) void {
     const Bits = @Int(.unsigned, @bitSizeOf(T));
     for (values, 0..) |*value, i| {
         value.* = switch (pattern_index) {
-            // Mix all bits, including the high half of 64-bit lanes, rather
-            // than testing only small integers sign-extended into wide lanes.
             0 => @bitCast(@as(Bits, @truncate((@as(u64, @intCast(i)) *% 0x9e3779b97f4a7c15) ^ 0xd1b54a32d192ed03))),
             1 => if (i % 2 == 0) std.math.minInt(T) else std.math.maxInt(T),
             else => std.math.maxInt(T),
@@ -148,8 +154,6 @@ test "wrapping sums agree for same-type integers at vector and power boundaries"
         for (0..3) |pattern| {
             fillWrapping(T, &values, pattern);
             for (0..8) |offset| {
-                // Covers every tail around native 2N/4N accumulator thresholds,
-                // including 256-byte groups, without assuming a host lane count.
                 for (0..258) |len| try checkInt(T, T, values[offset..][0..len], .wrapping);
                 for (long_lengths) |len| try checkInt(T, T, values[offset..][0..len], .wrapping);
             }
@@ -165,12 +169,9 @@ test "unsigned saturating sums preserve every lane and global saturation thresho
             for (0..258 + long_lengths.len) |index| {
                 const len = if (index < 258) index else long_lengths[index - 258];
                 const src = values[offset..][0..len];
-                // Multiple contributions without saturation: at most 129 ones.
                 for (src, 0..) |*value, i| value.* = @intFromBool(i % 32 == 0);
                 try checkInt(T, T, src, .saturating);
                 if (len < 2) continue;
-                // Separated lanes sum to max-1, then exactly max+1. Neither
-                // input alone saturates, including at long vector boundaries.
                 @memset(src, 0);
                 src[len / 4] = hi / 2;
                 src[len - 1] = hi / 2;
@@ -178,8 +179,6 @@ test "unsigned saturating sums preserve every lane and global saturation thresho
                 src[len - 1] += 2;
                 try checkInt(T, T, src, .saturating);
             }
-            // Scan both halves of every likely vector and the scalar tail;
-            // saturated dense inputs alone could hide dropped upper lanes.
             const src = values[offset..][0..130];
             @memset(src, 0);
             for (0..src.len) |lane| {
@@ -196,8 +195,6 @@ test "unsigned saturating sums retain every short lane" {
         const N = z.Block(T, .native).N;
         const hi = std.math.maxInt(T);
         var values: [2 * N]T align(64) = undefined;
-        // Cover every element alignment of the largest short block. Single
-        // nonzero lanes prevent saturation from hiding a dropped contribution.
         for (0..@max(1, N / 2)) |offset| {
             for (0..N) |len| {
                 const src = values[offset..][0..len];
@@ -238,18 +235,12 @@ test "unsigned saturating sums remain comptime across native thresholds" {
 }
 
 fn checkNarrowSums() !void {
-    // Every input fits i8; only accumulation may overflow. Wrapping must not
-    // silently turn the preceding per-element conversion into truncation.
     try equal(@as(i8, -1), z.sumTreeAs(i16, i8, &.{ 120, 120, -120, -120 }, .saturating));
     try equal(@as(i8, 0), z.sumTreeAs(i16, i8, &.{ 120, 120, -120, -120 }, .wrapping));
     try equal(@as(i8, -16), z.sumTreeAs(u16, i8, &.{ 120, 120 }, .wrapping));
     try equal(@as(u8, 255), z.sumTreeAs(i16, u8, &.{ 100, 100, 55 }, .checked));
-    // A linear checked fold would overflow at its third element; this tree is
-    // valid: (127 + 0) + (1 - 1). Keep checked distinct from the wrapping fold.
     try equal(@as(i8, 127), z.sumTreeAs(i16, i8, &.{ 127, 0, 1, -1 }, .checked));
     inline for (.{ i16, u16 }) |T| {
-        // Unsigned Acc saturation is associative even for signed or wider
-        // inputs, but every input must still convert exactly before adding.
         try equal(@as(u8, 0), z.sumTreeAs(T, u8, &.{}, .saturating));
         try equal(@as(u8, 0), z.sumTreeAs(T, u8, &.{0}, .saturating));
         try equal(@as(u8, 37), z.sumTreeAs(T, u8, &.{37}, .saturating));
@@ -259,7 +250,6 @@ fn checkNarrowSums() !void {
         try equal(@as(u8, 255), z.sumTreeAs(T, u8, &.{ 200, 100, 0, 1, 0 }, .saturating));
         try checkInt(T, u8, &.{ 100, 100, 55, 0, 1, 0, 255, 0, 1 }, .saturating);
     }
-    // Acc is any integer type, not just a standard SIMD element width.
     try equal(@as(u0, 0), z.sumTreeAs(u8, u0, &.{ 0, 0, 0, 0, 0 }, .saturating));
     try equal(@as(u1, 1), z.sumTreeAs(i8, u1, &.{ 0, 1, 0, 1, 0 }, .saturating));
     inline for (.{ z.Overflow.checked, .wrapping, .saturating }) |overflow| {
@@ -294,9 +284,11 @@ fn referenceFloat(comptime T: type, values: []const T) T {
     while (len > 1) {
         var read: usize = 0;
         var write: usize = 0;
-        while (read + 1 < len) : (read += 2) {
-            scratch[write] = scratch[read] + scratch[read + 1];
+        while (read + 1 < len) : ({
+            read += 2;
             write += 1;
+        }) {
+            scratch[write] = scratch[read] + scratch[read + 1];
         }
         if (read != len) {
             scratch[write] = scratch[read];
@@ -310,23 +302,10 @@ fn referenceFloat(comptime T: type, values: []const T) T {
 fn checkFloat(comptime T: type, values: []const T) !void {
     const expected_value = referenceFloat(T, values);
     const actual_value = z.sumTree(T, values);
-    // NaN sign/payload may differ between scalar and SIMD additions. Infinities
-    // must retain their sign; finite values (including both zeros) match bits.
-    if (std.math.isNan(expected_value)) {
-        try std.testing.expect(std.math.isNan(actual_value));
-        return;
-    }
-    if (std.math.isInf(expected_value)) {
-        try equal(expected_value, actual_value);
-        return;
-    }
+    if (std.math.isNan(expected_value)) return std.testing.expect(std.math.isNan(actual_value));
+    if (std.math.isInf(expected_value)) return equal(expected_value, actual_value);
     const Bits = @Int(.unsigned, @bitSizeOf(T));
-    const expected: Bits = @bitCast(expected_value);
-    const actual: Bits = @bitCast(actual_value);
-    if (expected != actual) std.debug.print("tree sums {s} length={d} expected=0x{x} found=0x{x}\n", .{
-        @typeName(T), values.len, expected, actual,
-    });
-    try equal(expected, actual);
+    try equal(@as(Bits, @bitCast(expected_value)), @as(Bits, @bitCast(actual_value)));
 }
 
 fn fillFloats(comptime T: type, values: []T, pattern_index: usize) void {
@@ -335,14 +314,8 @@ fn fillFloats(comptime T: type, values: []T, pattern_index: usize) void {
     const huge: T = if (T == f32) 0x1p24 else 0x1p53;
     for (values, 0..) |*value, i| {
         value.* = switch (pattern_index) {
-            0 => blk: {
-                const pattern = [_]T{ huge, 1, -huge, 3, -0.5, huge, -2, -huge, 0.25, 7, -3 };
-                break :blk pattern[i % pattern.len];
-            },
-            1 => blk: {
-                const pattern = [_]T{ tiny, tiny, -tiny, 0.0, -0.0, tiny, -tiny };
-                break :blk pattern[i % pattern.len];
-            },
+            0 => ([_]T{ huge, 1, -huge, 3, -0.5, huge, -2, -huge, 0.25, 7, -3 })[i % 11],
+            1 => ([_]T{ tiny, tiny, -tiny, 0.0, -0.0, tiny, -tiny })[i % 7],
             else => -0.0,
         };
     }
@@ -350,8 +323,6 @@ fn fillFloats(comptime T: type, values: []T, pattern_index: usize) void {
 
 test "floating tree sums match strict bits at longer power boundaries" {
     inline for (.{ f32, f64 }) |T| {
-        // A known vector-aligned base makes offsets 1..7 exercise addresses
-        // that retain T alignment without requiring 4/8-lane vector alignment.
         var values: [max_length + 7]T align(64) = undefined;
         for (0..3) |pattern| {
             fillFloats(T, &values, pattern);
@@ -364,8 +335,6 @@ test "floating tree sums match strict bits at longer power boundaries" {
         try checkFloat(T, &.{ 1, std.math.nan(T), 2 });
         try checkFloat(T, &.{ std.math.inf(T), 1, -2 });
         try checkFloat(T, &.{ -std.math.inf(T), 1, -2 });
-        // Put each exceptional value in every leaf lane. Opposite infinities
-        // also meet at every possible round, not just in one adjacent pair.
         for ([_]usize{ 4, 8 }) |len| {
             for (0..8) |offset| {
                 const leaf = values[offset..][0..len];
@@ -429,30 +398,19 @@ fn referenceFloatRecursive(comptime T: type, values: []const T) T {
     if (values.len == 3) return (values[0] + values[1]) + values[2];
     if (values.len == 4) return (values[0] + values[1]) + (values[2] + values[3]);
     if (values.len == 8) {
-        const left = (values[0] + values[1]) + (values[2] + values[3]);
-        const right = (values[4] + values[5]) + (values[6] + values[7]);
-        return left + right;
+        return ((values[0] + values[1]) + (values[2] + values[3])) +
+            ((values[4] + values[5]) + (values[6] + values[7]));
     }
     const split = std.math.floorPowerOfTwo(usize, values.len - 1);
     return referenceFloatRecursive(T, values[0..split]) + referenceFloatRecursive(T, values[split..]);
 }
 
 fn expectFloatBitsEqual(comptime T: type, expected_value: T, actual_value: T, len: usize) !void {
-    if (std.math.isNan(expected_value)) {
-        try std.testing.expect(std.math.isNan(actual_value));
-        return;
-    }
-    if (std.math.isInf(expected_value)) {
-        try equal(expected_value, actual_value);
-        return;
-    }
+    _ = len;
+    if (std.math.isNan(expected_value)) return std.testing.expect(std.math.isNan(actual_value));
+    if (std.math.isInf(expected_value)) return equal(expected_value, actual_value);
     const Bits = @Int(.unsigned, @bitSizeOf(T));
-    const expected: Bits = @bitCast(expected_value);
-    const actual: Bits = @bitCast(actual_value);
-    if (expected != actual) std.debug.print("sumTree bit mismatch {s} len={d} expected=0x{x} actual=0x{x}\n", .{
-        @typeName(T), len, expected, actual,
-    });
-    try equal(expected, actual);
+    try equal(@as(Bits, @bitCast(expected_value)), @as(Bits, @bitCast(actual_value)));
 }
 
 test "floating tree sums match exact bits on adversarial cancellation, mixed magnitudes, and long boundaries" {
@@ -466,7 +424,6 @@ test "floating tree sums match exact bits on adversarial cancellation, mixed mag
         const big: T = if (T == f32) 1e20 else 1e100;
         const small: T = if (T == f32) 1e-20 else 1e-100;
 
-        // Pattern 0: adversarial cancellation & mixed magnitudes (1e20, 1.0, -1e20, 1e-20, -0.0, subnormals).
         const adv = [_]T{ big, 1.0, -big, small, -0.0, subnormal, -1.0, 0.5, -small, big, -big, -subnormal, 0.0 };
         for (buf, 0..) |*slot, i| slot.* = adv[i % adv.len];
         for (0..8) |offset| {
@@ -480,7 +437,6 @@ test "floating tree sums match exact bits on adversarial cancellation, mixed mag
             }
         }
 
-        // Pattern 1: randomized IEEE-754 floats spanning wide exponent ranges and alternating signs.
         var prng = std.Random.DefaultPrng.init(0x5a73_19f2_8b4c_6d01);
         const rand = prng.random();
         for (buf, 0..) |*slot, i| {
@@ -494,7 +450,6 @@ test "floating tree sums match exact bits on adversarial cancellation, mixed mag
             };
             slot.* = sign * (rand.float(T) + 0.25) * scale;
         }
-        // Exhaustive 0-ULP bit-for-bit verification across every length 0..4096 against recursive floatTree.
         for (0..4097) |len| {
             const slice = buf[0..len];
             try expectFloatBitsEqual(T, referenceFloatRecursive(T, slice), z.sumTree(T, slice), len);
@@ -504,19 +459,16 @@ test "floating tree sums match exact bits on adversarial cancellation, mixed mag
             try expectFloatBitsEqual(T, referenceFloatRecursive(T, slice), z.sumTree(T, slice), len);
         }
 
-        // Pattern 2: all -0.0 must preserve negative zero across every length 1..515.
         @memset(buf[0..520], -0.0);
         for (1..516) |len| {
             const got = z.sumTree(T, buf[0..len]);
             try equal(@as(Bits, @bitCast(@as(T, -0.0))), @as(Bits, @bitCast(got)));
         }
-        // Single +0.0 turns the entire tree sum to +0.0 at every lane of a 256-item block.
         for (0..256) |lane| {
             @memset(buf[0..256], -0.0);
             buf[lane] = 0.0;
             try expectFloatBitsEqual(T, referenceFloatRecursive(T, buf[0..256]), z.sumTree(T, buf[0..256]), 256);
         }
-        // Single qNaN, sNaN, or +/-inf in every lane of a 64-item block and opposite infinities across halves.
         const snan: T = std.math.snan(T);
         for (0..64) |lane| {
             for ([_]T{ std.math.nan(T), snan, std.math.inf(T), -std.math.inf(T) }) |special| {
@@ -532,23 +484,10 @@ test "floating tree sums match exact bits on adversarial cancellation, mixed mag
     }
 }
 
-fn scalarWrapping(comptime T: type, comptime Acc: type, src: []const T) Acc {
-    var acc: Acc = 0;
-    for (src) |v| acc +%= @intCast(v);
-    return acc;
-}
-
 fn checkWideningPair(comptime T: type, comptime Acc: type, values: []const T) !void {
-    const expected = scalarWrapping(T, Acc, values);
-    const ordered = z.sumOrderedAs(T, Acc, values, .wrapping);
-    const tree = z.sumTreeAs(T, Acc, values, .wrapping);
-    if (expected != ordered or expected != tree) {
-        std.debug.print("widening mismatch {s}->{s} len={d} expected={d} ordered={d} tree={d}\n", .{
-            @typeName(T), @typeName(Acc), values.len, expected, ordered, tree,
-        });
-    }
-    try equal(expected, ordered);
-    try equal(expected, tree);
+    const expected = scalarOrdered(T, Acc, values, .wrapping);
+    try equal(expected, z.sumOrderedAs(T, Acc, values, .wrapping));
+    try equal(expected, z.sumTreeAs(T, Acc, values, .wrapping));
 }
 
 test "widening integer wrapping sums match exact modular oracle across thresholds and multi-block flushes" {
@@ -559,7 +498,6 @@ test "widening integer wrapping sums match exact modular oracle across threshold
         .{ u16, i64 }, .{ i16, i32 }, .{ i16, i64 }, .{ u32, u64 }, .{ u32, i64 }, .{ i32, i64 },
     };
 
-    // Short & medium lengths (0..520) across all 8 element alignments and 3 patterns.
     inline for (.{ u8, i8, u16, i16, u32, i32 }) |T| {
         var short_buf: [528]T align(64) = undefined;
         for (0..3) |pattern| {
@@ -575,7 +513,6 @@ test "widening integer wrapping sums match exact modular oracle across threshold
         }
     }
 
-    // Large multi-block flush boundaries (exceeding 16KB u8/i8 blocks, 64KB u16/i16 blocks, and u32 2^17 wrap).
     const large_len: usize = 131075;
     const large_lengths = [_]usize{
         1023,   1024,  1025,  16255, 16256, 16257, 16383,  16384,  16385,
@@ -592,8 +529,8 @@ test "widening integer wrapping sums match exact modular oracle across threshold
                 0 => fillWrapping(T, buf, 0),
                 1 => @memset(buf, hi),
                 2 => @memset(buf, lo),
-                else => {
-                    for (buf, 0..) |*v, i| v.* = if (i % 2 == 0) lo else hi;
+                else => for (buf, 0..) |*v, i| {
+                    v.* = if (i % 2 == 0) lo else hi;
                 },
             }
             inline for (Pairs) |pair| {
@@ -608,22 +545,99 @@ test "widening integer wrapping sums match exact modular oracle across threshold
         }
     }
 
-    // Signed-to-unsigned and same-width-signedness-change must remain on the exact scalar path.
     try equal(@as(u32, 30), z.sumTreeAs(i8, u32, &.{ 10, 20 }, .wrapping));
     try equal(@as(u64, 30), z.sumTreeAs(i16, u64, &.{ 10, 20 }, .wrapping));
     try equal(@as(u64, 30), z.sumTreeAs(i32, u64, &.{ 10, 20 }, .wrapping));
     try equal(@as(i16, 30), z.sumTreeAs(u16, i16, &.{ 10, 20 }, .wrapping));
 
-    // Comptime evaluation for all widening pairs.
     comptime {
         @setEvalBranchQuota(500_000);
         for (Pairs) |pair| {
-            const T = pair[0];
-            const Acc = pair[1];
-            var arr: [35]T = undefined;
-            fillWrapping(T, &arr, 0);
+            var arr: [35]pair[0] = undefined;
+            fillWrapping(pair[0], &arr, 0);
             for ([_]usize{ 0, 1, 15, 16, 17, 32, 35 }) |len| {
-                try checkWideningPair(T, Acc, arr[0..len]);
+                try checkWideningPair(pair[0], pair[1], arr[0..len]);
+            }
+        }
+    }
+}
+
+fn checkBothSatAndChecked(comptime T: type, comptime Acc: type, scratch: []Acc, slice: []const T) !void {
+    const exp_ord = scalarOrdered(T, Acc, slice, .saturating);
+    const exp_tree = referenceIntSlice(T, Acc, scratch, slice, .saturating);
+    try equal(exp_ord, z.sumOrderedAs(T, Acc, slice, .saturating));
+    try equal(exp_tree, z.sumTreeAs(T, Acc, slice, .saturating));
+    if (comptime T != Acc and (@typeInfo(Acc).int.signedness == .signed or @typeInfo(T).int.signedness == .unsigned)) {
+        const safe_len = comptime @import("reduce.zig").maxSafeWideningLen(T, Acc);
+        if (slice.len <= safe_len) {
+            try equal(exp_ord, z.sumOrderedAs(T, Acc, slice, .checked));
+            try equal(exp_tree, z.sumTreeAs(T, Acc, slice, .checked));
+        }
+    }
+}
+
+test "signed and widening saturating/checked sums match exact oracles across 0..1025 and 65535..65537" {
+    const allocator = std.testing.allocator;
+    const SatPairs = .{
+        .{ i8, i8 },   .{ i8, i16 },  .{ i8, i32 },  .{ i8, i64 },
+        .{ u8, u8 },   .{ u8, u16 },  .{ u8, i16 },  .{ u8, u32 },
+        .{ u8, i32 },  .{ u8, u64 },  .{ u8, i64 },  .{ i16, i16 },
+        .{ i16, i32 }, .{ i16, i64 }, .{ u16, u16 }, .{ u16, u32 },
+        .{ u16, i32 }, .{ u16, u64 }, .{ u16, i64 }, .{ i32, i32 },
+        .{ i32, i64 }, .{ u32, u32 }, .{ u32, u64 }, .{ u32, i64 },
+        .{ i64, i64 }, .{ u64, u64 },
+    };
+
+    var prng = std.Random.DefaultPrng.init(0x9e37_79b9_7f4a_7c15);
+    const rand = prng.random();
+    const max_len: usize = 65537;
+    const raw_scratch = try allocator.alignedAlloc(u64, .@"64", max_len);
+    defer allocator.free(raw_scratch);
+
+    inline for (.{ i8, u8, i16, u16, i32, u32, i64, u64 }) |T| {
+        const buf = try allocator.alloc(T, max_len + 7);
+        defer allocator.free(buf);
+        const hi = std.math.maxInt(T);
+        const lo = std.math.minInt(T);
+
+        for (buf) |*v| v.* = rand.int(T);
+        inline for (SatPairs) |pair| {
+            if (pair[0] == T) {
+                const Acc = pair[1];
+                const scratch: [*]Acc = @ptrCast(raw_scratch.ptr);
+                const sweep_len: usize = if (T == Acc or (T == i8 and Acc == i16) or (T == u8 and Acc == i16)) 1026 else 260;
+                var ord_acc: Acc = 0;
+                for (0..sweep_len) |len| {
+                    if (len > 0) ord_acc +|= @intCast(buf[len - 1]);
+                    try equal(ord_acc, z.sumOrderedAs(T, Acc, buf[0..len], .saturating));
+                    if (T == Acc or @bitSizeOf(Acc) == 16 or len <= 65 or (len & 15) == 0) {
+                        try equal(referenceIntSlice(T, Acc, scratch[0..len], buf[0..len], .saturating), z.sumTreeAs(T, Acc, buf[0..len], .saturating));
+                    }
+                }
+                for ([_]usize{ 127, 128, 129, 254, 255, 256, 511, 512, 513, 1023, 1024, 1025, 32767, 32768, 32769, 65535, 65536, 65537 }) |len| {
+                    try checkBothSatAndChecked(T, Acc, scratch[0..len], buf[0..len]);
+                    try checkBothSatAndChecked(T, Acc, scratch[0..len], buf[3..][0..len]);
+                }
+            }
+        }
+
+        for (buf, 0..) |*v, i| {
+            v.* = switch (i % 7) {
+                0, 1 => hi,
+                2, 3 => lo,
+                4 => if (@typeInfo(T).int.signedness == .signed) -1 else 1,
+                5 => 0,
+                else => hi / 2,
+            };
+        }
+        inline for (SatPairs) |pair| {
+            if (pair[0] == T) {
+                const Acc = pair[1];
+                const scratch: [*]Acc = @ptrCast(raw_scratch.ptr);
+                for (0..260) |len| try checkBothSatAndChecked(T, Acc, scratch[0..len], buf[1..][0..len]);
+                for ([_]usize{ 511, 512, 513, 1023, 1024, 1025, 65535, 65536, 65537 }) |len| {
+                    try checkBothSatAndChecked(T, Acc, scratch[0..len], buf[1..][0..len]);
+                }
             }
         }
     }
