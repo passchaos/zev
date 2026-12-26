@@ -360,6 +360,10 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
         }
 
         /// Indices are element offsets. Inactive lanes never form an address.
+        /// This stays portable: measured `VPGATHER` is 2.77x faster on a
+        /// Raptor Cove P-core yet 0.68x on a Gracemont E-core for eight u32
+        /// lanes, and slower still for 64-bit lanes, so the vector entry is
+        /// an explicit opt-in (`gatherAvx2`) rather than the default.
         pub inline fn gather(src: []const T, indices: Indices, active: Mask, fill: T) V {
             const selected: [N]bool = active.lanes;
             const offsets: [N]usize = indices;
@@ -371,11 +375,16 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             return result;
         }
 
-        /// Masked AVX2 gather for four or eight u32, i32, or f32 lanes.
-        /// Active element offsets must be less than src.len and at most
-        /// maxInt(i32). Inactive lanes retain fill and perform no memory access.
+        /// True when `gatherAvx2` is available for this element type and lane
+        /// count, so callers can gate the opt-in without instantiating it.
+        pub const gather_avx2_supported: bool = @import("ops/gather_x86.zig").supports(T, N);
+
+        /// Opt in to the AVX2 gather for 32-bit elements at four or more lanes
+        /// and 64-bit elements at two or more lanes. Active element offsets must
+        /// be below src.len and below 2^31. Inactive lanes retain fill and
+        /// perform no memory access. This is not an unconditional improvement.
         pub inline fn gatherAvx2(src: []const T, indices: @Vector(N, u32), active: Mask, fill: T) V {
-            return @import("ops/gather_x86.zig").gatherAvx2(T, N, src, indices, active.lanes, fill);
+            return @import("ops/gather_x86.zig").gatherNarrow(T, N, src, indices, active.lanes, fill);
         }
 
         /// Ordered portable scatter: later active lanes overwrite repeated indices.

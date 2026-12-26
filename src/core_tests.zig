@@ -176,6 +176,74 @@ test "gather inactive indices never access memory and scatter duplicates are ord
     D.scatter(output[0..0], @splat(std.math.maxInt(usize)), D.Mask.splat(false), D.splat(9));
 }
 
+/// Only instantiated on targets that expose the explicit 32-bit offset entry.
+fn explicitNarrowGather(comptime T: type, comptime N: usize, input: *const [N]T, fill: T, bits: u64) !void {
+    const D = z.Block(T, .{ .fixed = N });
+    var indices: @Vector(N, u32) = undefined;
+    inline for (0..N) |i| indices[i] = @intCast(N - 1 - i);
+    const got: [N]T = D.gatherAvx2(input, indices, D.Mask.fromBits(bits), fill);
+    var want: [N]T = @splat(fill);
+    inline for (0..N) |i| {
+        if (bits & (@as(u64, 1) << i) != 0) want[i] = input[N - 1 - i];
+    }
+    try slices(T, &want, &got);
+}
+
+test "gather covers 64-bit lanes, wider vectors, and the explicit 32-bit offsets" {
+    // Eight 32-bit lanes: the AVX2 wide chunk when available, scalar elsewhere.
+    {
+        const D = z.Block(u32, .{ .fixed = 8 });
+        const input = [_]u32{ 10, 20, 30, 40, 50, 60, 70, 80 };
+        var indices: D.Indices = undefined;
+        inline for (0..8) |i| indices[i] = 7 - i;
+        const got: [8]u32 = D.gather(&input, indices, D.Mask.splat(true), 9);
+        try slices(u32, &.{ 80, 70, 60, 50, 40, 30, 20, 10 }, &got);
+        const masked: [8]u32 = D.gather(&input, indices, D.Mask.fromBits(0b1000_0001), 9);
+        try slices(u32, &.{ 80, 9, 9, 9, 9, 9, 9, 10 }, &masked);
+        if (comptime z.Block(u32, .{ .fixed = 8 }).gather_avx2_supported)
+            try explicitNarrowGather(u32, 8, &input, 9, 0b0100_0010);
+    }
+    // Four 64-bit lanes exercise the qword gather and signedness-independent bits.
+    {
+        const D = z.Block(i64, .{ .fixed = 4 });
+        const input = [_]i64{ -1, std.math.minInt(i64), std.math.maxInt(i64), 0 };
+        const indices: D.Indices = .{ 2, std.math.maxInt(usize), 1, 0 };
+        const got: [4]i64 = D.gather(&input, indices, D.Mask.fromBits(0b1101), -7);
+        try slices(i64, &.{ std.math.maxInt(i64), -7, std.math.minInt(i64), -1 }, &got);
+        if (comptime z.Block(i64, .{ .fixed = 4 }).gather_avx2_supported)
+            try explicitNarrowGather(i64, 4, &input, -7, 0b1101);
+    }
+    // Two-lane doubles preserve NaN and signed-zero payload bits.
+    {
+        const D = z.Block(f64, .{ .fixed = 2 });
+        const input = [_]f64{ -0.0, @bitCast(@as(u64, 0x7ff0_0000_0000_0001)) };
+        const got: [2]f64 = D.gather(&input, .{ 1, 0 }, D.Mask.splat(true), 3.5);
+        const want: [2]u64 = .{ 0x7ff0_0000_0000_0001, 0x8000_0000_0000_0000 };
+        try slices(u64, &want, @as(*const [2]u64, @ptrCast(&got)));
+    }
+    // Sixteen 32-bit lanes split into two gathers and stay exact at the seam.
+    {
+        const D = z.Block(u32, .{ .fixed = 16 });
+        var input: [16]u32 = undefined;
+        for (&input, 0..) |*slot, i| slot.* = @intCast(i * 3);
+        var indices: D.Indices = undefined;
+        inline for (0..16) |i| indices[i] = 15 - i;
+        const got: [16]u32 = D.gather(&input, indices, D.Mask.splat(true), 0);
+        var wake: [16]u32 = undefined;
+        for (&wake, 0..) |*slot, i| slot.* = @intCast((15 - i) * 3);
+        try slices(u32, &wake, &got);
+    }
+}
+
+test "gather falls back to scalar when the source cannot be narrowed to 32-bit offsets" {
+    if (comptime @import("builtin").cpu.arch != .x86_64) return error.SkipZigTest;
+    const D = z.Block(u32, .{ .fixed = 4 });
+    // A slice of max_elements elements or more keeps the portable per-lane path,
+    // so a zero-length live window still resolves every inactive lane to fill.
+    const got: [4]u32 = D.gather(&.{}, @splat(std.math.maxInt(usize)), D.Mask.splat(false), 5);
+    try slices(u32, &.{ 5, 5, 5, 5 }, &got);
+}
+
 test "compressStore preserves order and writes only matching elements" {
     const D = z.Block(u8, .{ .fixed = 8 });
     var output: [10]u8 = @splat(99);
