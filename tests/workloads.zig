@@ -139,6 +139,37 @@ test "Hetu lexical BF16 means preserve rounding signed zero and nonfinite result
     }
 }
 
+test "Hetu lexical eight-lane entry matches lexicalMeans on non-finite rows and every tail" {
+    const plan = try w.resolve(std.testing.io, .{ .pick = .available });
+    // Alternating +inf / -inf over width=1, 7 tokens: the exact divergence case.
+    const inf_rows = [_]u16{ 0x7f80, 0xff80, 0x7f80, 0xff80, 0x7f80, 0xff80, 0x7f80 };
+    const inf_ids = [_]u32{ 0, 1, 2, 3, 4, 5, 6 };
+    var means_out: [1]f32 = @splat(7);
+    var fixed_out: [1]f32 = @splat(7);
+    try std.testing.expectEqual(@as(usize, 1), plan.lexicalMeans(&inf_rows, &inf_ids, 1, &means_out));
+    try std.testing.expectEqual(@as(usize, 1), plan.lexical8(&inf_rows, &inf_ids, 1, &fixed_out));
+    try std.testing.expectEqual(@as(u32, @bitCast(means_out[0])), @as(u32, @bitCast(fixed_out[0])));
+
+    // Replay corpus pattern 3 across widths 1..34, including wide dispatch >= 32.
+    var words: [37 * 34]u16 = undefined;
+    var tokens: [31]u32 = undefined;
+    const pat = [_]u16{ 0x7f80, 0xff80, 0x7fc1, 0x3f80 };
+    for (&tokens, 0..) |*tok, i| tok.* = @intCast((i * 13 + 7) % 37);
+    for ([_]usize{ 1, 2, 7, 8, 9, 16, 31, 32, 33, 34 }) |width| {
+        const rows = words[0 .. 37 * width];
+        for (rows, 0..) |*word, i| word.* = pat[i % pat.len];
+        for ([_]usize{ 1, 3, 7, 17, 31 }) |count| {
+            var a: [34]f32 = @splat(7);
+            var b: [34]f32 = @splat(7);
+            try std.testing.expectEqual(width, plan.lexicalMeans(rows, tokens[0..count], width, a[0..width]));
+            try std.testing.expectEqual(width, plan.lexical8(rows, tokens[0..count], width, b[0..width]));
+            for (a[0..width], b[0..width]) |x, y| {
+                try std.testing.expectEqual(@as(u32, @bitCast(x)), @as(u32, @bitCast(y)));
+            }
+        }
+    }
+}
+
 fn sharedWorker(plan: *const shared.Plan, bytes: []const u8, result: *usize) void {
     result.* = 0;
     for (0..2048) |_| result.* += plan.countStarts(bytes);

@@ -81,15 +81,37 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
             }) },
         },
     }) });
+    const wide_tests = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/lexical_wide.zig"),
+        .target = baseline,
+        .optimize = optimize,
+        .link_libc = baseline.result.os.tag == .linux or baseline.result.os.tag == .macos,
+        .imports = &.{
+            .{ .name = "wide", .module = b.createModule(.{
+                .root_source_file = b.path("bench/workloads/lexical_wide.zig"),
+                .target = baseline,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "zev", .module = b.createModule(.{
+                    .root_source_file = b.path("src/root.zig"),
+                    .target = baseline,
+                    .optimize = optimize,
+                }) }},
+            }) },
+        },
+    }) });
     const lexical_run = b.addRunArtifact(lexical_tests);
     const tiles_run = b.addRunArtifact(tiles_tests);
+    const wide_run = b.addRunArtifact(wide_tests);
     const lexical_step = b.step("test-lexical", "Verify ordered BF16 tiles, all bit patterns and protected-page tails");
     lexical_step.dependOn(&lexical_run.step);
     lexical_step.dependOn(&tiles_run.step);
+    lexical_step.dependOn(&wide_run.step);
     workload_step.dependOn(&lexical_run.step);
     workload_step.dependOn(&tiles_run.step);
+    workload_step.dependOn(&wide_run.step);
     compile_step.dependOn(&lexical_tests.step);
     compile_step.dependOn(&tiles_tests.step);
+    compile_step.dependOn(&wide_tests.step);
     const memory = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/workload_guard_pages.zig"),
         .target = baseline,
