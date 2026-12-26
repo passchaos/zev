@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const icuz = @import("icuz");
 const build_options = @import("build_options");
 const collation = icuz.collation;
@@ -56,8 +57,11 @@ fn verifyGuardPage() !usize {
     const mapping = try std.posix.mmap(null, 3 * page, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
     defer std.posix.munmap(mapping);
     const bytes = mapping[page..][0..page];
-    if (std.c.mprotect(@ptrCast(@alignCast(bytes.ptr)), page, .{ .READ = true, .WRITE = true }) != 0)
-        return error.ProtectFailed;
+    const prot_rc = if (builtin.os.tag == .linux)
+        std.os.linux.mprotect(bytes.ptr, page, .{ .READ = true, .WRITE = true })
+    else
+        std.c.mprotect(@ptrCast(@alignCast(bytes.ptr)), page, .{ .READ = true, .WRITE = true });
+    if (prot_rc != 0) return error.ProtectFailed;
     for (0..3) |pattern| {
         for (bytes, 0..) |*byte, i| byte.* = switch (pattern) {
             0 => 0x80,
@@ -146,6 +150,11 @@ fn verify(allocator: Allocator, writer: *std.Io.Writer, storage: []u8) !void {
 const Operation = enum { count, sort_key, elements };
 
 fn now() !u64 {
+    if (builtin.os.tag == .linux) {
+        var time: std.os.linux.timespec = undefined;
+        if (std.os.linux.clock_gettime(.MONOTONIC, &time) != 0) return error.ClockFailed;
+        return @as(u64, @intCast(time.sec)) * std.time.ns_per_s + @as(u64, @intCast(time.nsec));
+    }
     var time: std.c.timespec = undefined;
     if (std.c.clock_gettime(.MONOTONIC, &time) != 0) return error.ClockFailed;
     return @as(u64, @intCast(time.sec)) * std.time.ns_per_s + @as(u64, @intCast(time.nsec));

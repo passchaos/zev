@@ -28,7 +28,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("zev_driver.zig"),
         .target = target,
         .optimize = optimize,
-        .link_libc = true,
+        .link_libc = target.result.os.tag == .macos,
         .imports = &.{
             .{ .name = "icuz", .module = icuz },
             .{ .name = "build_options", .module = build_options },

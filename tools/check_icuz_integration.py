@@ -46,6 +46,15 @@ def replace_once(path, text, replacement):
     path.write_text(source.replace(text, replacement))
 
 
+def cpu_brand(repo):
+    if platform.system() == "Darwin":
+        return command(["sysctl", "-n", "machdep.cpu.brand_string"], repo).strip()
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("model name"):
+            return line.split(":", 1)[1].strip()
+    return platform.processor() or platform.machine()
+
+
 def verify(executable, expected, observe):
     result = subprocess.run([executable, "verify"], capture_output=True, timeout=60)
     if result.returncode != 0:
@@ -98,6 +107,8 @@ def measure(executables, rounds, output):
 
 
 def run(args, repo, directory, server):
+    is_darwin = platform.system() == "Darwin"
+    cpu_model = args.cpu or ("baseline" if is_darwin else "x86_64_v3")
     icuz = directory / "icuz"
     snapshot(args.icuz, ICUZ, icuz)
     snapshot(args.regexz, REGEXZ, directory / "regexz")
@@ -122,7 +133,7 @@ def run(args, repo, directory, server):
         prefix = directory / label
         optimize = "ReleaseSafe" if observe else "ReleaseFast"
         argv = [args.zig, "build", "install", f"-Dbackend={backend}", f"-Doptimize={optimize}",
-                "-Dcpu=baseline", "-j1", "--prefix", str(prefix), "--global-cache-dir", str(cache),
+                f"-Dcpu={cpu_model}", "-j1", "--prefix", str(prefix), "--global-cache-dir", str(cache),
                 "--cache-dir", str(local), "--summary", "all"]
         if backend != "fixed32" and not observe:
             argv += ["audit", f"-Daudit-python={args.audit_python}"]
@@ -137,7 +148,7 @@ def run(args, repo, directory, server):
         exe = prefix / "bin/icuz-count"
         identity = sha(exe)
         record = {"backend": backend, "argv": argv, "seconds": elapsed, "exe_sha256": identity,
-                  "text_bytes": text_size(exe), "scalar_sha256": sha(scalar), "build_log": build_log}
+                  "text_bytes": text_size(exe, args.objdump), "scalar_sha256": sha(scalar), "build_log": build_log}
         if backend != "fixed32" and not observe:
             for path in local.rglob("instruction_audit.json"):
                 report = json.loads(path.read_text())
@@ -156,7 +167,8 @@ def run(args, repo, directory, server):
     replace_once(scalar, COUNT_SIGNATURE, COUNT_SIGNATURE + COUNT_HOOK)
     hooked_scalar = sha(scalar)
     timings = {"original": original}
-    for backend in ("portable", "neon"):
+    backends = ("portable", "neon") if is_darwin else ("portable",)
+    for backend in backends:
         label = backend + "-observed"
         builds_observed = build(label, backend, observe=True)
         builds[label]["verification"], _ = verify(builds_observed, expected, True)
@@ -165,6 +177,8 @@ def run(args, repo, directory, server):
         timings[backend] = exe
     withdrawn = build("withdrawn", "fixed32")
     builds["withdrawn"]["verification"], _ = verify(withdrawn, expected, False)
+    if not is_darwin:
+        timings["withdrawn"] = withdrawn
     if any(builds[name]["scalar_sha256"] != hooked_scalar for name in builds if name != "original"):
         raise RuntimeError("changing the backend changed ICUZ's patched source")
     print("Start paired measurements after completing compilation", flush=True)
@@ -172,7 +186,7 @@ def run(args, repo, directory, server):
     report = {
         "schema": "zev.icuz-integration/1", "icuz_commit": ICUZ, "regexz_commit": REGEXZ,
         "zev_commit": revision, "zev_archive_sha256": sha(archive), "zev_package_hash": package,
-        "host": platform.platform(), "cpu": command(["sysctl", "-n", "machdep.cpu.brand_string"], repo).strip(),
+        "host": platform.platform(), "cpu": cpu_brand(repo), "target_cpu": cpu_model,
         "zig": command([args.zig, "version"], repo).strip(),
         "original_scalar_sha256": original_scalar, "hooked_scalar_sha256": hooked_scalar,
         "builds": builds, "rounds": args.rounds, "samples": samples, "results": summary,
@@ -184,15 +198,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--icuz", type=Path, required=True)
     parser.add_argument("--regexz", type=Path, required=True)
-    parser.add_argument("--zev-commit", default="015433e")
+    parser.add_argument("--zev-commit", default="015433e" if platform.system() == "Darwin" else "HEAD")
     parser.add_argument("--zig", default="zig")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--audit-python", default="python3")
     parser.add_argument("--objdump")
-    parser.add_argument("--rounds", type=int, default=18)
+    parser.add_argument("--cpu")
+    parser.add_argument("--rounds", type=int, default=18 if platform.system() == "Darwin" else 24)
     args = parser.parse_args()
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        parser.error("this benchmark compares the NEON path on arm64 macOS")
+    if (platform.system(), platform.machine()) not in {("Darwin", "arm64"), ("Linux", "x86_64")}:
+        parser.error("this benchmark requires arm64 macOS or x86_64 Linux")
     if args.rounds < 6 or args.rounds % 6:
         parser.error("use a positive multiple of six rounds for balanced ordering")
     for key in ("icuz", "regexz", "output"):
@@ -201,13 +216,14 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="zev-icuz-") as temp:
         directory = Path(temp).resolve()
-        with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=temp)) as server:
+        with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(directory))) as server:
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
                 run(args, repo, directory, server)
             finally:
                 server.shutdown()
+                server.server_close()
                 worker.join()
 
 

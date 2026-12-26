@@ -13,8 +13,8 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def text_size(path):
-    objdump = shutil.which("llvm-objdump") or "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump"
+def text_size(path, objdump=None):
+    objdump = objdump or shutil.which("llvm-objdump") or "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump"
     output = subprocess.check_output([objdump, "--section-headers", str(path)], text=True)
     sections = []
     for line in output.splitlines():
