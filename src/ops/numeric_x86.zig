@@ -236,6 +236,10 @@ inline fn minNumberChunk(comptime T: type, comptime W: usize, a: @Vector(W, T), 
     const a_ord: Bits = @bitCast(if (T == f32 and W == 8) cmpPs256(a, a, cmp_ord) else if (T == f32) cmpPs128(a, a, cmp_ord) else if (W == 4) cmpPd256(a, a, cmp_ord) else cmpPd128(a, a, cmp_ord));
     const b_ord: Bits = @bitCast(if (T == f32 and W == 8) cmpPs256(b, b, cmp_ord) else if (T == f32) cmpPs128(b, b, cmp_ord) else if (W == 4) cmpPd256(b, b, cmp_ord) else cmpPd128(b, b, cmp_ord));
     const res0 = (m1 & b_ord) | (m2 & a_ord);
+    if (comptime has_sse41 and !has_avx) {
+        const any_ord: @Vector(W, T) = @bitCast(a_ord | b_ord);
+        return if (T == f32) blendvPs128(@bitCast(qnan), @bitCast(res0), any_ord) else blendvPd128(@bitCast(qnan), @bitCast(res0), any_ord);
+    }
     const both_nan_qnan = (~(a_ord | b_ord)) & qnan;
     return @bitCast(res0 | both_nan_qnan);
 }
@@ -250,6 +254,11 @@ inline fn maxNumberChunk(comptime T: type, comptime W: usize, a: @Vector(W, T), 
     const a_nan: Bits = @bitCast(if (T == f32 and W == 8) cmpPs256(a, a, cmp_unord) else if (T == f32) cmpPs128(a, a, cmp_unord) else if (W == 4) cmpPd256(a, a, cmp_unord) else cmpPd128(a, a, cmp_unord));
     const b_nan: Bits = @bitCast(if (T == f32 and W == 8) cmpPs256(b, b, cmp_unord) else if (T == f32) cmpPs128(b, b, cmp_unord) else if (W == 4) cmpPd256(b, b, cmp_unord) else cmpPd128(b, b, cmp_unord));
     const res0 = (m1 | b_nan) & (m2 | a_nan);
+    if (comptime has_sse41 and !has_avx) {
+        const qnan_v: @Vector(W, T) = @splat(std.math.nan(T));
+        const both_nan: @Vector(W, T) = @bitCast(a_nan & b_nan);
+        return if (T == f32) blendvPs128(@bitCast(res0), qnan_v, both_nan) else blendvPd128(@bitCast(res0), qnan_v, both_nan);
+    }
     const clear = a_nan & (b_nan & not_qnan);
     return @bitCast(res0 & ~clear);
 }

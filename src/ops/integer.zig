@@ -1,5 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const arith_x86 = @import("arith_x86.zig");
 const bits_x86 = @import("bits_x86.zig");
 
 const llvm_sse2 = builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .x86_64 and
@@ -107,6 +108,8 @@ pub fn Of(comptime D: type) type {
             requireInt();
             if (!@inComptime() and comptime bits_x86.supportsMulHighBytes(T, D.N))
                 return bits_x86.mulHighBytes(T, D.N, a, b);
+            if (!@inComptime() and comptime arith_x86.supportsMulHigh(T, D.N))
+                return arith_x86.mulHigh(T, D.N, a, b);
             const Wide = @Int(@typeInfo(T).int.signedness, 2 * @bitSizeOf(T));
             const WV = @Vector(D.N, Wide);
             // Every T*T product fits Wide; no runtime vector overflow check is needed.
@@ -170,6 +173,8 @@ pub fn Of(comptime D: type) type {
                     return @bitCast(pavgUnsigned(U, D.N, au ^ bias, bu ^ bias) ^ bias);
                 }
             }
+            if (!@inComptime() and comptime arith_x86.supportsAverageI64(T, D.N))
+                return arith_x86.averageFloorI64(D.N, a, b);
             // The exact average stays within T. Wrapping addition expresses
             // that proof without a redundant wide-vector overflow reduction.
             return (a & b) +% D.shiftRight(a ^ b, 1);
@@ -190,6 +195,8 @@ pub fn Of(comptime D: type) type {
                     return @bitCast(pavgUnsigned(U, D.N, au ^ bias, bu ^ bias) ^ bias);
                 }
             }
+            if (!@inComptime() and comptime arith_x86.supportsAverageI64(T, D.N))
+                return arith_x86.averageCeilI64(D.N, a, b);
             return (a | b) -% D.shiftRight(a ^ b, 1);
         }
     };
