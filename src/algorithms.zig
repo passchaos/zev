@@ -92,6 +92,11 @@ pub fn filterInto(comptime T: type, src: []const T, dst: []T, comptime predicate
         const result = sse.filter(T, src, dst, predicate);
         return .{ .consumed = result.consumed, .written = result.written };
     }
+    const base_x86 = @import("ops/filter_baseline_x86.zig");
+    if (!@inComptime() and comptime base_x86.supported(T, D.N)) {
+        const result = base_x86.filter(T, src, dst, predicate);
+        return .{ .consumed = result.consumed, .written = result.written };
+    }
     const S = blocks.Block(T, .{ .fixed = 1 });
     var written: usize = 0;
     var chunks = D.chunks(src.len);
