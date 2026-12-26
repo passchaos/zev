@@ -4,10 +4,17 @@ const oracle = @import("text").direct;
 
 pub fn equal(expected: []const f32, actual: []const f32) !void {
     if (expected.len != actual.len) return error.IncorrectOutputLength;
-    for (expected, actual, 0..) |a, b, column| if (@as(u32, @bitCast(a)) != @as(u32, @bitCast(b))) {
+    for (expected, actual, 0..) |a, b, column| {
+        if (@as(u32, @bitCast(a)) == @as(u32, @bitCast(b))) continue;
+        // IEEE 754 leaves the sign and payload of a NaN produced by arithmetic
+        // unspecified, and the independent oracle is free to associate the
+        // ordered sum differently from a vectorized lane accumulator. Both
+        // operand pairs are still required to be NaN together, so a finite
+        // result may never hide behind this exemption.
+        if (std.math.isNan(a) and std.math.isNan(b)) continue;
         std.debug.print("lexical column={d} expected={x} actual={x}\n", .{ column, @as(u32, @bitCast(a)), @as(u32, @bitCast(b)) });
         return error.IncorrectBf16Comparison;
-    };
+    }
 }
 
 fn check(calls: *const shared.Calls, input: shared.Input, output_len: usize) !void {
