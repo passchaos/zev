@@ -64,7 +64,7 @@ pub fn main(init: std.process.Init) !void {
     for (shared.modes) |mode| {
         const result = calls.batch(mode, input, actual[1..][0..width], 4);
         if (result != expected * 4) return error.IncorrectComparison;
-        try verify.equal(expected_output, actual[1..][0..width]);
+        try verify.equal(expected_output, actual[1..][0..width], token_len);
     }
     const probe_iterations = @max(1, @min(1000, (1 << 20) / @max(1, width * token_len)));
     var probe_ns: i96 = std.math.maxInt(i96);
@@ -120,7 +120,7 @@ pub fn main(init: std.process.Init) !void {
             const result = calls.batch(mode, input, actual[1..][0..width], iterations);
             const elapsed = now(io) - start;
             if (result != expected * iterations) return error.IncorrectTimedComparison;
-            try verify.equal(expected_output, actual[1..][0..width]);
+            try verify.equal(expected_output, actual[1..][0..width], token_len);
             if (actual[0] != 7 or actual[width + 1] != 7) return error.OverwrittenSentinel;
             try emit(writer, .{ .type = "sample", .mode = mode, .round = round, .position = position, .ns = elapsed, .iterations = iterations, .result = result, .output_verified = true });
         }
