@@ -1,9 +1,10 @@
 const std = @import("std");
 const blocks = @import("../block.zig");
 const compact_word = @import("compact_word_x86.zig");
-const base = @import("filter_wide_x86.zig");
+const prim = @import("filter_wide_prim_x86.zig");
+const tails = @import("filter_wide_tails_x86.zig");
 
-const PackedFilterResult = base.PackedFilterResult;
+const PackedFilterResult = prim.PackedFilterResult;
 
 // Dense lookahead bulk loop for 32-bit and 64-bit:
 // - Pre-packs vectors on load -> ZERO mask packing/unpacking, 4 popcnts (not 5).
@@ -42,14 +43,14 @@ noinline fn filterBulkDenseWide(
         const v1 = D.load((src_cur + N)[0..N]);
         const v2 = D.load((src_cur + 2 * N)[0..N]);
         const v3 = D.load((src_cur + 3 * N)[0..N]);
-        const b0 = base.maskBitsFull(T, predicate(D, v0).lanes);
-        const b1 = base.maskBitsFull(T, predicate(D, v1).lanes);
-        const b2 = base.maskBitsFull(T, predicate(D, v2).lanes);
-        const b3 = base.maskBitsFull(T, predicate(D, v3).lanes);
-        cur_p0 = if (comptime @sizeOf(T) == 4) base.packDwords(T, v0, b0) else base.packQwords(T, v0, b0);
-        cur_p1 = if (comptime @sizeOf(T) == 4) base.packDwords(T, v1, b1) else base.packQwords(T, v1, b1);
-        cur_p2 = if (comptime @sizeOf(T) == 4) base.packDwords(T, v2, b2) else base.packQwords(T, v2, b2);
-        cur_p3 = if (comptime @sizeOf(T) == 4) base.packDwords(T, v3, b3) else base.packQwords(T, v3, b3);
+        const b0 = prim.maskBitsFull(T, predicate(D, v0).lanes);
+        const b1 = prim.maskBitsFull(T, predicate(D, v1).lanes);
+        const b2 = prim.maskBitsFull(T, predicate(D, v2).lanes);
+        const b3 = prim.maskBitsFull(T, predicate(D, v3).lanes);
+        cur_p0 = if (comptime @sizeOf(T) == 4) prim.packDwords(T, v0, b0) else prim.packQwords(T, v0, b0);
+        cur_p1 = if (comptime @sizeOf(T) == 4) prim.packDwords(T, v1, b1) else prim.packQwords(T, v1, b1);
+        cur_p2 = if (comptime @sizeOf(T) == 4) prim.packDwords(T, v2, b2) else prim.packQwords(T, v2, b2);
+        cur_p3 = if (comptime @sizeOf(T) == 4) prim.packDwords(T, v3, b3) else prim.packQwords(T, v3, b3);
         cur_c0 = @popCount(b0);
         cur_c1 = @popCount(b1);
         cur_c2 = @popCount(b2);
@@ -64,14 +65,14 @@ noinline fn filterBulkDenseWide(
             const nv1 = D.load((nxt_ptr + N)[0..N]);
             const nv2 = D.load((nxt_ptr + 2 * N)[0..N]);
             const nv3 = D.load((nxt_ptr + 3 * N)[0..N]);
-            const nb0 = base.maskBitsFull(T, predicate(D, nv0).lanes);
-            const nb1 = base.maskBitsFull(T, predicate(D, nv1).lanes);
-            const nb2 = base.maskBitsFull(T, predicate(D, nv2).lanes);
-            const nb3 = base.maskBitsFull(T, predicate(D, nv3).lanes);
-            const np0 = if (comptime @sizeOf(T) == 4) base.packDwords(T, nv0, nb0) else base.packQwords(T, nv0, nb0);
-            const np1 = if (comptime @sizeOf(T) == 4) base.packDwords(T, nv1, nb1) else base.packQwords(T, nv1, nb1);
-            const np2 = if (comptime @sizeOf(T) == 4) base.packDwords(T, nv2, nb2) else base.packQwords(T, nv2, nb2);
-            const np3 = if (comptime @sizeOf(T) == 4) base.packDwords(T, nv3, nb3) else base.packQwords(T, nv3, nb3);
+            const nb0 = prim.maskBitsFull(T, predicate(D, nv0).lanes);
+            const nb1 = prim.maskBitsFull(T, predicate(D, nv1).lanes);
+            const nb2 = prim.maskBitsFull(T, predicate(D, nv2).lanes);
+            const nb3 = prim.maskBitsFull(T, predicate(D, nv3).lanes);
+            const np0 = if (comptime @sizeOf(T) == 4) prim.packDwords(T, nv0, nb0) else prim.packQwords(T, nv0, nb0);
+            const np1 = if (comptime @sizeOf(T) == 4) prim.packDwords(T, nv1, nb1) else prim.packQwords(T, nv1, nb1);
+            const np2 = if (comptime @sizeOf(T) == 4) prim.packDwords(T, nv2, nb2) else prim.packQwords(T, nv2, nb2);
+            const np3 = if (comptime @sizeOf(T) == 4) prim.packDwords(T, nv3, nb3) else prim.packQwords(T, nv3, nb3);
             const nc0: usize = @popCount(nb0);
             const nc1: usize = @popCount(nb1);
             const nc2: usize = @popCount(nb2);
@@ -92,10 +93,10 @@ noinline fn filterBulkDenseWide(
                 const o1 = cur_c0;
                 const o2 = o1 + cur_c1;
                 const o3 = o2 + cur_c2;
-                base.storePackedExact(T, dst_cur, cur_p0, cur_c0);
-                base.storePackedExact(T, dst_cur + o1, cur_p1, cur_c1);
-                base.storePackedExact(T, dst_cur + o2, cur_p2, cur_c2);
-                base.storePackedExact(T, dst_cur + o3, cur_p3, cur_c3);
+                prim.storePackedExact(T, dst_cur, cur_p0, cur_c0);
+                prim.storePackedExact(T, dst_cur + o1, cur_p1, cur_c1);
+                prim.storePackedExact(T, dst_cur + o2, cur_p2, cur_c2);
+                prim.storePackedExact(T, dst_cur + o3, cur_p3, cur_c3);
                 dst_cur += cur_cnt;
             }
 
@@ -118,10 +119,10 @@ noinline fn filterBulkDenseWide(
             const o1 = cur_c0;
             const o2 = o1 + cur_c1;
             const o3 = o2 + cur_c2;
-            base.storePackedExact(T, dst_cur, cur_p0, cur_c0);
-            base.storePackedExact(T, dst_cur + o1, cur_p1, cur_c1);
-            base.storePackedExact(T, dst_cur + o2, cur_p2, cur_c2);
-            base.storePackedExact(T, dst_cur + o3, cur_p3, cur_c3);
+            prim.storePackedExact(T, dst_cur, cur_p0, cur_c0);
+            prim.storePackedExact(T, dst_cur + o1, cur_p1, cur_c1);
+            prim.storePackedExact(T, dst_cur + o2, cur_p2, cur_c2);
+            prim.storePackedExact(T, dst_cur + o3, cur_p3, cur_c3);
             dst_cur += cur_cnt;
         }
         src_cur += width;
@@ -129,7 +130,7 @@ noinline fn filterBulkDenseWide(
 
     const c = (@intFromPtr(src_cur) - @intFromPtr(src.ptr)) / @sizeOf(T);
     const w = (@intFromPtr(dst_cur) - @intFromPtr(dst.ptr)) / @sizeOf(T);
-    return base.finishSingleBlocksCold(T, src, dst, c, w, predicate);
+    return tails.finishSingleBlocksCold(T, src, dst, c, w, predicate);
 }
 
 inline fn storeWordBatchUnmasked(
@@ -153,24 +154,24 @@ inline fn storeWordBatchUnmasked(
     const b2_hi: u8 = @truncate(p23 >> 16);
     const b3_hi: u8 = @truncate(p23 >> 24);
 
-    Half.store((out_ptr + pos)[0..8], base.packWords8(T, std.simd.extract(v0, 0, 8), b0_lo));
+    Half.store((out_ptr + pos)[0..8], prim.packWords8(T, std.simd.extract(v0, 0, 8), b0_lo));
     pos += @popCount(b0_lo);
-    Half.store((out_ptr + pos)[0..8], base.packWords8(T, std.simd.extract(v0, 8, 8), b0_hi));
+    Half.store((out_ptr + pos)[0..8], prim.packWords8(T, std.simd.extract(v0, 8, 8), b0_hi));
     pos += @popCount(b0_hi);
 
-    Half.store((out_ptr + pos)[0..8], base.packWords8(T, std.simd.extract(v1, 0, 8), b1_lo));
+    Half.store((out_ptr + pos)[0..8], prim.packWords8(T, std.simd.extract(v1, 0, 8), b1_lo));
     pos += @popCount(b1_lo);
-    Half.store((out_ptr + pos)[0..8], base.packWords8(T, std.simd.extract(v1, 8, 8), b1_hi));
+    Half.store((out_ptr + pos)[0..8], prim.packWords8(T, std.simd.extract(v1, 8, 8), b1_hi));
     pos += @popCount(b1_hi);
 
-    Half.store((out_ptr + pos)[0..8], base.packWords8(T, std.simd.extract(v2, 0, 8), b2_lo));
+    Half.store((out_ptr + pos)[0..8], prim.packWords8(T, std.simd.extract(v2, 0, 8), b2_lo));
     pos += @popCount(b2_lo);
-    Half.store((out_ptr + pos)[0..8], base.packWords8(T, std.simd.extract(v2, 8, 8), b2_hi));
+    Half.store((out_ptr + pos)[0..8], prim.packWords8(T, std.simd.extract(v2, 8, 8), b2_hi));
     pos += @popCount(b2_hi);
 
-    Half.store((out_ptr + pos)[0..8], base.packWords8(T, std.simd.extract(v3, 0, 8), b3_lo));
+    Half.store((out_ptr + pos)[0..8], prim.packWords8(T, std.simd.extract(v3, 0, 8), b3_lo));
     pos += @popCount(b3_lo);
-    Half.store((out_ptr + pos)[0..8], base.packWords8(T, std.simd.extract(v3, 8, 8), b3_hi));
+    Half.store((out_ptr + pos)[0..8], prim.packWords8(T, std.simd.extract(v3, 8, 8), b3_hi));
 }
 
 noinline fn storeWordBatchExactCold(
@@ -187,7 +188,7 @@ noinline fn storeWordBatchExactCold(
     if (total_count == 0) return;
     var tmp: [64 + 8]T align(32) = undefined;
     storeWordBatchUnmasked(T, &tmp, v0, v1, v2, v3, p01, p23);
-    base.copyExact(T, dst_ptr, &tmp, total_count);
+    prim.copyExact(T, dst_ptr, &tmp, total_count);
 }
 
 // Dense lookahead bulk loop for 16-bit (u16/i16): uses VPACKSSWB+VPMOVMSKB mask pairs
@@ -213,8 +214,8 @@ noinline fn filterBulkDenseWord(
     var cur_v1 = D.load((src_cur + 16)[0..16]);
     var cur_v2 = D.load((src_cur + 32)[0..16]);
     var cur_v3 = D.load((src_cur + 48)[0..16]);
-    var cur_p01 = base.maskPair16(predicate(D, cur_v0).lanes, predicate(D, cur_v1).lanes);
-    var cur_p23 = base.maskPair16(predicate(D, cur_v2).lanes, predicate(D, cur_v3).lanes);
+    var cur_p01 = prim.maskPair16(predicate(D, cur_v0).lanes, predicate(D, cur_v1).lanes);
+    var cur_p23 = prim.maskPair16(predicate(D, cur_v2).lanes, predicate(D, cur_v3).lanes);
     var cur_cnt: usize = @popCount(@as(u64, cur_p01) | (@as(u64, cur_p23) << 32));
 
     if (dst.len >= 2 * width) {
@@ -224,8 +225,8 @@ noinline fn filterBulkDenseWord(
             const nxt_v1 = D.load((nxt_ptr + 16)[0..16]);
             const nxt_v2 = D.load((nxt_ptr + 32)[0..16]);
             const nxt_v3 = D.load((nxt_ptr + 48)[0..16]);
-            const nxt_p01 = base.maskPair16(predicate(D, nxt_v0).lanes, predicate(D, nxt_v1).lanes);
-            const nxt_p23 = base.maskPair16(predicate(D, nxt_v2).lanes, predicate(D, nxt_v3).lanes);
+            const nxt_p01 = prim.maskPair16(predicate(D, nxt_v0).lanes, predicate(D, nxt_v1).lanes);
+            const nxt_p23 = prim.maskPair16(predicate(D, nxt_v2).lanes, predicate(D, nxt_v3).lanes);
             const nxt_cnt: usize = @popCount(@as(u64, nxt_p01) | (@as(u64, nxt_p23) << 32));
 
             if (nxt_cnt >= 8) {
@@ -259,7 +260,7 @@ noinline fn filterBulkDenseWord(
 
     const c = (@intFromPtr(src_cur) - @intFromPtr(src.ptr)) / @sizeOf(T);
     const w = (@intFromPtr(dst_cur) - @intFromPtr(dst.ptr)) / @sizeOf(T);
-    return base.finishSingleBlocksCold(T, src, dst, c, w, predicate);
+    return tails.finishSingleBlocksCold(T, src, dst, c, w, predicate);
 }
 
 // Sparse bulk loop (5% selectivity): branchless unmasked stores into a 512B L1D staging buffer.
@@ -283,8 +284,8 @@ noinline fn filterBulkSparse(
     // modulo 4096 (prevents P-core 4K store-to-load aliasing at low selectivity).
     var stage_raw: [stage_cap + alias_shift]T align(32) = undefined;
     const ctrl0_addr: usize = switch (@sizeOf(T)) {
-        8 => @intFromPtr(&base.qword_controls[0]),
-        4 => @intFromPtr(&base.dword_controls[0]),
+        8 => @intFromPtr(&prim.qword_controls[0]),
+        4 => @intFromPtr(&prim.dword_controls[0]),
         2 => @intFromPtr(&compact_word.compress8_controls[0]),
         else => unreachable,
     };
@@ -297,14 +298,14 @@ noinline fn filterBulkSparse(
 
     while (src.len - consumed >= width) {
         if (buf_len >= stage_flush) {
-            base.copyExact(T, dst.ptr + written, stage, buf_len);
+            prim.copyExact(T, dst.ptr + written, stage, buf_len);
             written += buf_len;
             buf_len = 0;
         }
         if (dst.len - written < buf_len + width) {
             @branchHint(.unlikely);
             if (buf_len != 0) {
-                base.copyExact(T, dst.ptr + written, stage, buf_len);
+                prim.copyExact(T, dst.ptr + written, stage, buf_len);
                 written += buf_len;
                 buf_len = 0;
             }
@@ -322,36 +323,36 @@ noinline fn filterBulkSparse(
 
         switch (@sizeOf(T)) {
             8 => {
-                const b0 = base.maskBitsFull(T, m0);
-                const b1 = base.maskBitsFull(T, m1);
-                const b2 = base.maskBitsFull(T, m2);
-                const b3 = base.maskBitsFull(T, m3);
-                D.store((stage + buf_len)[0..4], base.packQwords(T, v0, b0));
+                const b0 = prim.maskBitsFull(T, m0);
+                const b1 = prim.maskBitsFull(T, m1);
+                const b2 = prim.maskBitsFull(T, m2);
+                const b3 = prim.maskBitsFull(T, m3);
+                D.store((stage + buf_len)[0..4], prim.packQwords(T, v0, b0));
                 buf_len += @popCount(b0);
-                D.store((stage + buf_len)[0..4], base.packQwords(T, v1, b1));
+                D.store((stage + buf_len)[0..4], prim.packQwords(T, v1, b1));
                 buf_len += @popCount(b1);
-                D.store((stage + buf_len)[0..4], base.packQwords(T, v2, b2));
+                D.store((stage + buf_len)[0..4], prim.packQwords(T, v2, b2));
                 buf_len += @popCount(b2);
-                D.store((stage + buf_len)[0..4], base.packQwords(T, v3, b3));
+                D.store((stage + buf_len)[0..4], prim.packQwords(T, v3, b3));
                 buf_len += @popCount(b3);
             },
             4 => {
-                const b0 = base.maskBitsFull(T, m0);
-                const b1 = base.maskBitsFull(T, m1);
-                const b2 = base.maskBitsFull(T, m2);
-                const b3 = base.maskBitsFull(T, m3);
-                D.store((stage + buf_len)[0..8], base.packDwords(T, v0, b0));
+                const b0 = prim.maskBitsFull(T, m0);
+                const b1 = prim.maskBitsFull(T, m1);
+                const b2 = prim.maskBitsFull(T, m2);
+                const b3 = prim.maskBitsFull(T, m3);
+                D.store((stage + buf_len)[0..8], prim.packDwords(T, v0, b0));
                 buf_len += @popCount(b0);
-                D.store((stage + buf_len)[0..8], base.packDwords(T, v1, b1));
+                D.store((stage + buf_len)[0..8], prim.packDwords(T, v1, b1));
                 buf_len += @popCount(b1);
-                D.store((stage + buf_len)[0..8], base.packDwords(T, v2, b2));
+                D.store((stage + buf_len)[0..8], prim.packDwords(T, v2, b2));
                 buf_len += @popCount(b2);
-                D.store((stage + buf_len)[0..8], base.packDwords(T, v3, b3));
+                D.store((stage + buf_len)[0..8], prim.packDwords(T, v3, b3));
                 buf_len += @popCount(b3);
             },
             2 => {
-                const p01 = base.maskPair16(m0, m1);
-                const p23 = base.maskPair16(m2, m3);
+                const p01 = prim.maskPair16(m0, m1);
+                const p23 = prim.maskPair16(m2, m3);
                 storeWordBatchUnmasked(T, stage + buf_len, v0, v1, v2, v3, p01, p23);
                 buf_len += @popCount(@as(u64, p01) | (@as(u64, p23) << 32));
             },
@@ -361,10 +362,10 @@ noinline fn filterBulkSparse(
     }
 
     if (buf_len != 0) {
-        base.copyExact(T, dst.ptr + written, stage, buf_len);
+        prim.copyExact(T, dst.ptr + written, stage, buf_len);
         written += buf_len;
     }
-    return base.finishSingleBlocksCold(T, src, dst, consumed, written, predicate);
+    return tails.finishSingleBlocksCold(T, src, dst, consumed, written, predicate);
 }
 
 // Commit an already-loaded, already-evaluated 4-vector mixed batch directly into dst
@@ -384,8 +385,8 @@ pub inline fn commitLoadedBatch(
 ) usize {
     var w = written_in;
     if (comptime @sizeOf(T) == 2) {
-        const p01 = base.maskPair16(m0, m1);
-        const p23 = base.maskPair16(m2, m3);
+        const p01 = prim.maskPair16(m0, m1);
+        const p23 = prim.maskPair16(m2, m3);
         const b0: u16 = @as(u16, @as(u8, @truncate(p01))) | (@as(u16, @as(u8, @truncate(p01 >> 16))) << 8);
         const b1: u16 = @as(u16, @as(u8, @truncate(p01 >> 8))) | (@as(u16, @as(u8, @truncate(p01 >> 24))) << 8);
         const b2: u16 = @as(u16, @as(u8, @truncate(p23))) | (@as(u16, @as(u8, @truncate(p23 >> 16))) << 8);
@@ -395,10 +396,10 @@ pub inline fn commitLoadedBatch(
         w += compact_word.store(T, 16, dst[w..], v2, b2);
         w += compact_word.store(T, 16, dst[w..], v3, b3);
     } else {
-        w += base.storeBlockMasked(T, dst.ptr + w, v0, base.maskBitsFull(T, m0));
-        w += base.storeBlockMasked(T, dst.ptr + w, v1, base.maskBitsFull(T, m1));
-        w += base.storeBlockMasked(T, dst.ptr + w, v2, base.maskBitsFull(T, m2));
-        w += base.storeBlockMasked(T, dst.ptr + w, v3, base.maskBitsFull(T, m3));
+        w += prim.storeBlockMasked(T, dst.ptr + w, v0, prim.maskBitsFull(T, m0));
+        w += prim.storeBlockMasked(T, dst.ptr + w, v1, prim.maskBitsFull(T, m1));
+        w += prim.storeBlockMasked(T, dst.ptr + w, v2, prim.maskBitsFull(T, m2));
+        w += prim.storeBlockMasked(T, dst.ptr + w, v3, prim.maskBitsFull(T, m3));
     }
     return w - written_in;
 }

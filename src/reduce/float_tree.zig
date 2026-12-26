@@ -1,5 +1,7 @@
+//! Exact adjacent-pair floating-point tree sum entry, 0..8 short leaves, and SIMD pair primitives.
 const std = @import("std");
 const builtin = @import("builtin");
+const fold = @import("float_tree_fold.zig");
 
 const llvm_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
 const has_sse2 = llvm_x86 and
@@ -12,6 +14,21 @@ const F32x8 = @Vector(8, f32);
 const F64x2 = @Vector(2, f64);
 const F64x4 = @Vector(4, f64);
 
+const LeafOps = struct {
+    pub const addScalarFn = addScalar;
+    pub const addPairAtFn = addPairAt;
+    pub const addPairScalarFn = addPairScalar;
+    pub const reduce4Fn = reduce4;
+    pub const reduce8Fn = reduce8;
+    pub const pairAddF32_128Fn = pairAddF32_128;
+    pub const hsumF32x4Fn = hsumF32x4;
+    pub const pairAddF32AvxFn = pairAddF32Avx;
+    pub const hsumPairF32AvxFn = hsumPairF32Avx;
+    pub const pairAddF64AvxFn = pairAddF64Avx;
+    pub const hsumPairF64AvxFn = hsumPairF64Avx;
+    pub const hsum2PairsF64AvxFn = hsum2PairsF64Avx;
+};
+
 /// Exact adjacent-pair tree sum with no heap allocation and no recursion.
 /// - `0 <= src.len <= 8`: zero-stack, zero-branch-table inline register tree.
 /// - `9 <= src.len < chunk`: zero-stack right-to-left register bit-folding (`foldRem*`).
@@ -20,24 +37,8 @@ pub inline fn sumInline(comptime T: type, src: []const T) T {
     @setFloatMode(.strict);
     comptime std.debug.assert(T == f32 or T == f64);
     if (src.len > 8) {
-        if (comptime has_avx) {
-            if (T == f32) {
-                if (src.len >= 256) return sumChunkedLong(f32, 8, reduce256F32Avx, foldRem256F32Avx, src);
-                return foldRem256F32Avx(src.ptr + src.len, src.len);
-            } else {
-                if (src.len >= 64) return sumChunkedLong(f64, 6, reduce64F64Avx, foldRem64F64Avx, src);
-                return foldRem64F64Avx(src.ptr + src.len, src.len);
-            }
-        }
-        if (comptime has_sse2) {
-            if (T == f32) {
-                if (src.len >= 64) return sumChunkedLong(f32, 6, reduce64F32Sse2, foldRem64F32Sse2, src);
-                return foldRem64F32Sse2(src.ptr + src.len, src.len);
-            } else {
-                if (src.len >= 64) return sumChunkedLong(f64, 6, reduce64F64Sse2, foldRem64F64Sse2, src);
-                return foldRem64F64Sse2(src.ptr + src.len, src.len);
-            }
-        }
+        if (comptime has_avx) return fold.sumAvxGt8(LeafOps, T, src);
+        if (comptime has_sse2) return fold.sumSse2Gt8(LeafOps, T, src);
         return sumPortable(T, src);
     }
     return sumShort0To8(T, src.ptr, src.len);
@@ -235,10 +236,6 @@ inline fn hsumF32x4(v: F32x4) f32 {
     return pairs[0] + hi[0];
 }
 
-// ---------------------------------------------------------------------------
-// x86-64 AVX exact pairwise tree (f32: 256-elem chunks, f64: 64-elem chunks)
-// ---------------------------------------------------------------------------
-
 inline fn vshufps256(a: F32x8, b: F32x8, comptime imm: []const u8) F32x8 {
     return asm ("vshufps $" ++ imm ++ ", %[b], %[a], %[dst]"
         : [dst] "=x" (-> F32x8),
@@ -260,34 +257,6 @@ inline fn pairAddF32Avx(a: F32x8, b: F32x8) F32x8 {
     return vshufps256(a, b, "0x88") + vshufps256(a, b, "0xdd");
 }
 
-inline fn reduce4YmmF32ToQ(v0: F32x8, v1: F32x8, v2: F32x8, v3: F32x8) F32x8 {
-    @setFloatMode(.strict);
-    const p01 = pairAddF32Avx(v0, v1);
-    const p23 = pairAddF32Avx(v2, v3);
-    return pairAddF32Avx(p01, p23);
-}
-
-inline fn combineQToR(qa: F32x8, qb: F32x8) F32x8 {
-    @setFloatMode(.strict);
-    const even = @shuffle(f32, qa, qb, [8]i32{ 0, 1, 2, 3, -1, -2, -3, -4 });
-    const odd = @shuffle(f32, qa, qb, [8]i32{ 4, 5, 6, 7, -5, -6, -7, -8 });
-    return even + odd;
-}
-
-inline fn reduce64F32ToYmmAvx(ptr: [*]const f32) F32x8 {
-    @setFloatMode(.strict);
-    const qa = reduce4YmmF32ToQ(ptr[0..8].*, ptr[8..16].*, ptr[16..24].*, ptr[24..32].*);
-    const qb = reduce4YmmF32ToQ(ptr[32..40].*, ptr[40..48].*, ptr[48..56].*, ptr[56..64].*);
-    return combineQToR(qa, qb);
-}
-
-inline fn reduceQToScalarF32(q: F32x8) f32 {
-    @setFloatMode(.strict);
-    const lo: F32x4 = @shuffle(f32, q, undefined, [4]i32{ 0, 1, 2, 3 });
-    const hi: F32x4 = @shuffle(f32, q, undefined, [4]i32{ 4, 5, 6, 7 });
-    return hsumF32x4(lo + hi);
-}
-
 inline fn hsumPairF32Avx(p01: F32x8) f32 {
     @setFloatMode(.strict);
     const q = p01 + vshufps256(p01, p01, "0xf5");
@@ -297,60 +266,9 @@ inline fn hsumPairF32Avx(p01: F32x8) f32 {
     return r[0] + r[2];
 }
 
-inline fn reduce16F32Avx(ptr: [*]const f32) f32 {
-    @setFloatMode(.strict);
-    return hsumPairF32Avx(pairAddF32Avx(ptr[0..8].*, ptr[8..16].*));
-}
-
-inline fn reduce32F32Avx(ptr: [*]const f32) f32 {
-    @setFloatMode(.strict);
-    return reduceQToScalarF32(reduce4YmmF32ToQ(ptr[0..8].*, ptr[8..16].*, ptr[16..24].*, ptr[24..32].*));
-}
-
-inline fn reduce64F32Avx(ptr: [*]const f32) f32 {
-    @setFloatMode(.strict);
-    const qa = reduce4YmmF32ToQ(ptr[0..8].*, ptr[8..16].*, ptr[16..24].*, ptr[24..32].*);
-    const qb = reduce4YmmF32ToQ(ptr[32..40].*, ptr[40..48].*, ptr[48..56].*, ptr[56..64].*);
-    const ra: F32x4 = @as(F32x4, @shuffle(f32, qa, undefined, [4]i32{ 0, 1, 2, 3 })) +
-        @as(F32x4, @shuffle(f32, qa, undefined, [4]i32{ 4, 5, 6, 7 }));
-    const rb: F32x4 = @as(F32x4, @shuffle(f32, qb, undefined, [4]i32{ 0, 1, 2, 3 })) +
-        @as(F32x4, @shuffle(f32, qb, undefined, [4]i32{ 4, 5, 6, 7 }));
-    return hsumF32x4(pairAddF32_128(ra, rb));
-}
-
-inline fn reduce128F32Avx(ptr: [*]const f32) f32 {
-    @setFloatMode(.strict);
-    const r0 = reduce64F32ToYmmAvx(ptr);
-    const r1 = reduce64F32ToYmmAvx(ptr + 64);
-    return hsumPairF32Avx(pairAddF32Avx(r0, r1));
-}
-
-inline fn reduce256F32Avx(ptr: [*]const f32) f32 {
-    @setFloatMode(.strict);
-    const r0 = reduce64F32ToYmmAvx(ptr);
-    const r1 = reduce64F32ToYmmAvx(ptr + 64);
-    const r2 = reduce64F32ToYmmAvx(ptr + 128);
-    const r3 = reduce64F32ToYmmAvx(ptr + 192);
-    return reduceQToScalarF32(reduce4YmmF32ToQ(r0, r1, r2, r3));
-}
-
 inline fn pairAddF64Avx(a: F64x4, b: F64x4) F64x4 {
     @setFloatMode(.strict);
     return vshufpd256(a, b, "0x0") + vshufpd256(a, b, "0xf");
-}
-
-inline fn combineF64Q(p01: F64x4, p23: F64x4) F64x4 {
-    @setFloatMode(.strict);
-    const even = @shuffle(f64, p01, p23, [4]i32{ 0, 1, -1, -2 });
-    const odd = @shuffle(f64, p01, p23, [4]i32{ 2, 3, -3, -4 });
-    return even + odd;
-}
-
-inline fn reduce16F64ToYmmAvx(ptr: [*]const f64) F64x4 {
-    @setFloatMode(.strict);
-    const p01 = pairAddF64Avx(ptr[0..4].*, ptr[4..8].*);
-    const p23 = pairAddF64Avx(ptr[8..12].*, ptr[12..16].*);
-    return combineF64Q(p01, p23);
 }
 
 inline fn hsumPairF64Avx(p01: F64x4) f64 {
@@ -371,230 +289,6 @@ inline fn hsum2PairsF64Avx(p01: F64x4, p23: F64x4) f64 {
     const q23 = lo23 + hi23;
     const r2 = pairAddF64_128(q01, q23);
     return r2[0] + r2[1];
-}
-
-inline fn reduce16F64Avx(ptr: [*]const f64) f64 {
-    @setFloatMode(.strict);
-    const p01 = pairAddF64Avx(ptr[0..4].*, ptr[4..8].*);
-    const p23 = pairAddF64Avx(ptr[8..12].*, ptr[12..16].*);
-    return hsum2PairsF64Avx(p01, p23);
-}
-
-inline fn reduce32F64Avx(ptr: [*]const f64) f64 {
-    @setFloatMode(.strict);
-    const q0 = reduce16F64ToYmmAvx(ptr);
-    const q1 = reduce16F64ToYmmAvx(ptr + 16);
-    return hsumPairF64Avx(pairAddF64Avx(q0, q1));
-}
-
-inline fn reduce64F64Avx(ptr: [*]const f64) f64 {
-    @setFloatMode(.strict);
-    const q0 = reduce16F64ToYmmAvx(ptr);
-    const q1 = reduce16F64ToYmmAvx(ptr + 16);
-    const q2 = reduce16F64ToYmmAvx(ptr + 32);
-    const q3 = reduce16F64ToYmmAvx(ptr + 48);
-    return hsum2PairsF64Avx(pairAddF64Avx(q0, q1), pairAddF64Avx(q2, q3));
-}
-
-noinline fn foldRem(
-    comptime T: type,
-    comptime reduce16Fn: anytype,
-    comptime reduce32Fn: anytype,
-    comptime reduce64Fn: anytype,
-    comptime reduce128Fn: anytype,
-    end_ptr: [*]const T,
-    rem: usize,
-) T {
-    @setFloatMode(.strict);
-    var end = end_ptr;
-    var acc: T = -0.0;
-    if (rem & 1 != 0) {
-        end -= 1;
-        acc = end[0];
-    }
-    if (rem & 2 != 0) {
-        end -= 2;
-        acc = addPairScalar(T, end) + acc;
-    }
-    if (rem & 4 != 0) {
-        end -= 4;
-        acc = reduce4(T, end) + acc;
-    }
-    if (rem & 8 != 0) {
-        end -= 8;
-        acc = reduce8(T, end) + acc;
-    }
-    if (rem & 16 != 0) {
-        end -= 16;
-        const b = reduce16Fn(end);
-        if (rem == 16) return b;
-        acc = b + acc;
-    }
-    if (rem & 32 != 0) {
-        end -= 32;
-        const b = reduce32Fn(end);
-        if (rem == 32) return b;
-        acc = b + acc;
-    }
-    if (@TypeOf(reduce64Fn) != void) {
-        if (rem & 64 != 0) {
-            end -= 64;
-            const b = reduce64Fn(end);
-            if (rem == 64) return b;
-            acc = b + acc;
-        }
-        if (rem & 128 != 0) {
-            end -= 128;
-            const b = reduce128Fn(end);
-            if (rem == 128) return b;
-            acc = b + acc;
-        }
-    }
-    return acc;
-}
-
-inline fn foldRem256F32Avx(end_ptr: [*]const f32, rem: usize) f32 {
-    @setFloatMode(.strict);
-    return foldRem(f32, reduce16F32Avx, reduce32F32Avx, reduce64F32Avx, reduce128F32Avx, end_ptr, rem);
-}
-
-inline fn foldRem64(
-    comptime T: type,
-    comptime reduce16Fn: anytype,
-    comptime reduce32Fn: anytype,
-    end_ptr: [*]const T,
-    rem: usize,
-) T {
-    @setFloatMode(.strict);
-    return foldRem(T, reduce16Fn, reduce32Fn, {}, {}, end_ptr, rem);
-}
-
-inline fn foldRem64F64Avx(end_ptr: [*]const f64, rem: usize) f64 {
-    @setFloatMode(.strict);
-    return foldRem64(f64, reduce16F64Avx, reduce32F64Avx, end_ptr, rem);
-}
-
-// ---------------------------------------------------------------------------
-// x86-64 SSE2 exact pairwise tree (baseline and x86_64_v2; pure SSE/SSE2)
-// ---------------------------------------------------------------------------
-
-inline fn reduce16F32ToXmmSse2(ptr: [*]const f32) F32x4 {
-    @setFloatMode(.strict);
-    const p01 = pairAddF32_128(ptr[0..4].*, ptr[4..8].*);
-    const p23 = pairAddF32_128(ptr[8..12].*, ptr[12..16].*);
-    return pairAddF32_128(p01, p23);
-}
-
-inline fn reduce16F32Sse2(ptr: [*]const f32) f32 {
-    @setFloatMode(.strict);
-    return hsumF32x4(reduce16F32ToXmmSse2(ptr));
-}
-
-inline fn reduce32F32Sse2(ptr: [*]const f32) f32 {
-    @setFloatMode(.strict);
-    const q0 = reduce16F32ToXmmSse2(ptr);
-    const q1 = reduce16F32ToXmmSse2(ptr + 16);
-    return hsumF32x4(pairAddF32_128(q0, q1));
-}
-
-inline fn reduce64F32Sse2(ptr: [*]const f32) f32 {
-    @setFloatMode(.strict);
-    const q0 = reduce16F32ToXmmSse2(ptr);
-    const q1 = reduce16F32ToXmmSse2(ptr + 16);
-    const q2 = reduce16F32ToXmmSse2(ptr + 32);
-    const q3 = reduce16F32ToXmmSse2(ptr + 48);
-    return hsumF32x4(pairAddF32_128(pairAddF32_128(q0, q1), pairAddF32_128(q2, q3)));
-}
-
-inline fn foldRem64F32Sse2(end_ptr: [*]const f32, rem: usize) f32 {
-    @setFloatMode(.strict);
-    return foldRem64(f32, reduce16F32Sse2, reduce32F32Sse2, end_ptr, rem);
-}
-
-inline fn reduce16F64Sse2At(ptr: [*]const f64, comptime off: isize) f64 {
-    @setFloatMode(.strict);
-    var p: [8]f64 = undefined;
-    inline for (0..8) |i| p[i] = addPairAt(f64, ptr, off + @as(isize, i * 2));
-    const q0 = addScalar(f64, p[0], p[1]);
-    const q1 = addScalar(f64, p[2], p[3]);
-    const q2 = addScalar(f64, p[4], p[5]);
-    const q3 = addScalar(f64, p[6], p[7]);
-    return addScalar(f64, addScalar(f64, q0, q1), addScalar(f64, q2, q3));
-}
-
-inline fn reduce16F64Sse2(ptr: [*]const f64) f64 {
-    @setFloatMode(.strict);
-    return reduce16F64Sse2At(ptr, 0);
-}
-
-inline fn reduce32F64Sse2At(ptr: [*]const f64, comptime off: isize) f64 {
-    @setFloatMode(.strict);
-    var p: [16]f64 = undefined;
-    inline for (0..16) |i| p[i] = addPairAt(f64, ptr, off + @as(isize, i * 2));
-    var q: [8]f64 = undefined;
-    inline for (0..8) |i| q[i] = addScalar(f64, p[2 * i], p[2 * i + 1]);
-    const r0 = addScalar(f64, q[0], q[1]);
-    const r1 = addScalar(f64, q[2], q[3]);
-    const r2 = addScalar(f64, q[4], q[5]);
-    const r3 = addScalar(f64, q[6], q[7]);
-    return addScalar(f64, addScalar(f64, r0, r1), addScalar(f64, r2, r3));
-}
-
-inline fn reduce32F64Sse2(ptr: [*]const f64) f64 {
-    @setFloatMode(.strict);
-    return reduce32F64Sse2At(ptr, 0);
-}
-
-inline fn reduce64F64Sse2(ptr: [*]const f64) f64 {
-    @setFloatMode(.strict);
-    return addScalar(f64, reduce32F64Sse2At(ptr, 0), reduce32F64Sse2At(ptr, 32));
-}
-
-inline fn foldRem64F64Sse2(end_ptr: [*]const f64, rem: usize) f64 {
-    @setFloatMode(.strict);
-    return foldRem64(f64, reduce16F64Sse2, reduce32F64Sse2, end_ptr, rem);
-}
-
-noinline fn sumChunkedLong(
-    comptime T: type,
-    comptime chunk_shift: u6,
-    comptime reduceChunkFn: anytype,
-    comptime foldRemFn: anytype,
-    src: []const T,
-) T {
-    @setFloatMode(.strict);
-    const chunk_len: usize = @as(usize, 1) << chunk_shift;
-    const chunk_mask: usize = chunk_len - 1;
-    var stack: [64]T = undefined;
-    var sp: usize = 0;
-    var p = src.ptr;
-    const total_chunks = src.len >> chunk_shift;
-    var chunks: usize = 0;
-
-    var res = while (true) {
-        var cur = reduceChunkFn(p);
-        p += chunk_len;
-        chunks += 1;
-        // Shift off trailing zeros instead of @ctz so baseline/v2 never emit BMI1 TZCNT.
-        var c = chunks;
-        while ((c & 1) == 0) : (c >>= 1) {
-            sp -= 1;
-            cur = stack[sp] + cur;
-        }
-        if (chunks == total_chunks) break cur;
-        stack[sp] = cur;
-        sp += 1;
-    };
-
-    const rem = src.len & chunk_mask;
-    if (rem != 0) {
-        res = res + foldRemFn(src.ptr + src.len, rem);
-    }
-    while (sp > 0) {
-        sp -= 1;
-        res = stack[sp] + res;
-    }
-    return res;
 }
 
 // ---------------------------------------------------------------------------
