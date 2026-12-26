@@ -8,7 +8,7 @@ const tiles = @import("lexical_tiles.zig");
 
 const fast_ctz = builtin.cpu.arch != .x86_64 or std.Target.x86.featureSetHas(builtin.cpu.features, .bmi);
 
-pub fn compute(weights: []const u16, tokens: []const u32, width: usize, output: []f32) usize {
+pub noinline fn compute(weights: []const u16, tokens: []const u32, width: usize, output: []f32) usize {
     @setFloatMode(.strict);
     if (width == 1) return @import("lexical_scalar.zig").compute(weights, tokens, output);
     if (width == 0 or tokens.len == 0 or output.len < width) return 0;
