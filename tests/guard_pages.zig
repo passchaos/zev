@@ -7,6 +7,7 @@ test {
     _ = @import("bitmap/large_guard.zig");
     _ = @import("bitmap/readonly_suffix.zig");
     _ = @import("compact/filter_wide_guard.zig");
+    _ = @import("compact/network_guard.zig");
     _ = @import("compact/readonly_suffix.zig");
     _ = @import("compact/sse42_guard.zig");
     _ = @import("compact/wide128_guard.zig");

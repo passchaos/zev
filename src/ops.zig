@@ -285,6 +285,9 @@ pub fn Of(comptime D: type) type {
                 return compact_x86.compress(T, N, value, @truncate(mask.toBits()));
             if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
                 return compact_sse_x86.compress(T, N, value, @truncate(mask.toBits()));
+            const network = @import("ops/compact_network_x86.zig");
+            if (!@inComptime() and comptime network.supported(T, N))
+                return network.compress(T, N, value, @truncate(mask.toBits()));
             var result: [N]T = @splat(0);
             _ = D.compressStore(&result, mask, value);
             return result;
@@ -321,6 +324,12 @@ pub fn Of(comptime D: type) type {
                 return expand_x86.expand(T, N, compacted, @truncate(mask.toBits()), fill);
             if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
                 return compact_sse_x86.expand(T, N, compacted, @truncate(mask.toBits()), fill);
+            const group = @import("ops/expand_group_x86.zig");
+            if (!@inComptime() and comptime group.supported(T, N))
+                return group.expand(T, N, compacted, @truncate(mask.toBits()), fill);
+            const network = @import("ops/compact_network_x86.zig");
+            if (!@inComptime() and comptime network.supportedExpand(T, N))
+                return network.expand(T, N, compacted, @truncate(mask.toBits()), fill);
             const selected: [N]bool = mask.lanes;
             const values: [N]T = compacted;
             return expandSelected(selected, values, fill);
@@ -335,6 +344,12 @@ pub fn Of(comptime D: type) type {
                 return expand_x86.load(T, N, src, @truncate(mask.toBits()), fill);
             if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
                 return compact_sse_x86.load(T, N, src, @truncate(mask.toBits()), fill);
+            const group = @import("ops/expand_group_x86.zig");
+            if (!@inComptime() and comptime group.supported(T, N))
+                return group.load(T, N, src, @truncate(mask.toBits()), fill);
+            const network = @import("ops/compact_network_x86.zig");
+            if (!@inComptime() and comptime network.supportedExpand(T, N))
+                return network.load(T, N, src, @truncate(mask.toBits()), fill);
             return expandSelected(mask.lanes, src, fill);
         }
 
