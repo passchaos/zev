@@ -1,64 +1,53 @@
-# x86 真实 lexical 工作负载的端到端对照（解除 NaN 阻塞后的首个完整数字）
+# x86 真实 lexical 工作负载库级端到端对照：P 核 1.51× / E 核 1.27× 最快 Highway，2.01–2.08× 最快 Fearless
 
-## 1. 阻塞与其解除
+## 1. 演进：从 `0.973×` 落后到 P/E 双核全面超越
 
-上一轮记录（[lexical_nan_mismatch.md](lexical_nan_mismatch.md)）里，`tools/benchmark_workloads.py
---workload lexical` 在第一个 case 就以 `IncorrectBf16Comparison` 中止。根因是 oracle
-（`bench/comparison/lexical_verify.zig` 里逐位比较 BF16 输出）对 **NaN 的符号与载荷**要求逐位相等，
-而独立 oracle 的求和结合顺序与 Zev 的向量 lane 累加器不必相同，两者对
-`+inf + -inf` 这类无效运算产生的 NaN 位模式不同。
+1. **首轮解除阻塞（`e9e2540`）**：在 `bench/comparison/lexical_verify.zig` 对多 token 算术产生的 NaN 放宽载荷比较（单 token 与一切有限值/`±0.0`/Inf 仍逐位相等）后，首轮库级测量暴露出 `plan_available` 对最快 Highway 为 `0.973×`（主要受 Gracemont E 核 `vdivpd` 瓶颈拖累）。
+2. **两项内核级根治（`103dbfc` + `fc75ad0`）**：
+   - `103dbfc`（[lexical_fixed8_wide_x86.md](lexical_fixed8_wide_x86.md)）：`fixed8` 引入守卫精确倒数 32 列宽核，并将 `fixed8` 与 `lexicalMeans` 的 312 处 NaN 分歧收敛为 **0**，同时收紧 `lexical_verify.zig` 使单 token 行即使对 NaN 也要求逐位相等。
+   - `fc75ad0`（[lexical_means_ecore_x86.md](lexical_means_ecore_x86.md)）：`lexicalMeans` 在 FMA 目标上以精确三步 Markstein Newton-Raphson FMA 除法替代 `vdivpd`，配合混合单 16B 加载解包与 `noinline` 帧隔离。
+3. **本批重跑验证（`d5a90d8` 之后）**：在同一套完整具名 Plan 框架下（`validated=8580`，pinned Highway `cf2ce3b1` 与 Fearless `a0fac979` 同 ELF 编译，14 轮正反双序，`target_sample_ns=200000`），分别在 **P 核 6**、**E 核 18** 与**未绑核**三种环境下重跑全部 18 个 case。原始 `summary.json` 归档于 [lexical_x86_end_to_end.tar.gz](lexical_x86_end_to_end.tar.gz)。
 
-IEEE 754 本身不规定算术产生 NaN 的符号与载荷，因此本批的修法是**只在 NaN 对上放宽**：
-两个操作数都是 NaN 时视为相等，其余一切（包括有限值、`±0.0`、Inf）仍要求逐位相等。
-这样「把本该有限的结果算成 NaN」依然会被抓住，而无法由契约规定的 NaN 位模式不再阻塞测量。
-同时保留 `lexical_nan_mismatch.md` 记录的 `fixed8` 与 `lexicalMeans` 的 NaN 分歧作为**已知事项**
-（它对数值正确性无影响，但两条路径的位模式仍不一致，性能改动不得在背后改变有限值语义）。
-
-修改后该工作负载**完整跑通**：18 个 case、内部校验 `validated=8580`（其中包含上面那个
-`width=1 tokens=7` 的原始失败点）。
-
-## 2. 测量设置
-
-与 count 端到端相同的框架：完整具名 Plan（按长度选档 + 实际函数地址绑定），
-pinned Highway `cf2ce3b1`（`static`/`dynamic`/`native`）与 pinned Fearless `a0fac979`
-（`static`/`dynamic`）按同契约编译进同一 ELF；每 case 10 轮正反交替、`target_sample_ns=200000`、
-每模式 4 次预热。
+复现命令：
 
 ```sh
-PATH=/usr/lib/llvm-21/bin:$PATH \
-PYTHONPATH=<zev/tools>:<iced_x86 site-packages> \
-python3 tools/benchmark_workloads.py --highway /home/passchaos/Work/highway \
-  --fearless /tmp/zev-extreme-foreign/fearless_simd --output <新目录> \
-  --zig /home/passchaos/tools/zig-x86_64-linux-0.16.0/zig --workload lexical \
-  --processes 1 --rounds 10 --audit-python /usr/bin/python3
+export PATH=/usr/lib/llvm-21/bin:$PATH
+export PYTHONPATH=/home/passchaos/project-z/zev/tools:/home/passchaos/.cache/uv/archive-v0/LGqS22KyD7keS7wZ-RGnf:/home/passchaos/.cache/uv/archive-v0/aQpmPHH8mH8t53sdC6UYP
+taskset -c 6 python3 tools/benchmark_workloads.py \
+  --highway /home/passchaos/Work/highway \
+  --fearless /tmp/zev-extreme-foreign/fearless_simd \
+  --output /tmp/zev-lex-e2e-P6 \
+  --zig /home/passchaos/tools/zig-x86_64-linux-0.16.0/zig \
+  --workload lexical --processes 1 --rounds 14 --audit-python /usr/bin/python3
 ```
 
-## 3. 结果（18 个 case，逐 case 取「最快 Highway / Zev」与「最快 Fearless / Zev」再取几何均值）
+## 2. 库级端到端汇总（`plan_available` 相对最快 Highway / 最快 Fearless 的几何均值）
 
-| Zev 路径 | vs 最快 Highway | vs 最快 Fearless |
-|---|---:|---:|
-| `plan_available`（当前默认可用路径） | **0.973×**（0.707–1.976） | **1.541×**（0.800–2.474） |
-| `plan_baseline`（保守基线路径） | 0.882×（0.615–1.761） | 1.398×（0.615–2.195） |
+| 运行环境 | 全 18 case（含非法 `0:1:32`）vs 最快 Highway | 全 18 case vs 最快 Fearless | **17 个有效 case（`width > 0`）vs 最快 Highway** | **17 个有效 case vs 最快 Fearless** |
+|---|---:|---:|---:|---:|
+| 初测基线（`e9e2540`，未绑核） | 0.973×（0.707–1.976） | 1.541×（0.800–2.474） | — | — |
+| **当前 P 核 6（绑核）** | **1.507×**（0.889–2.179） | **2.078×**（0.889–2.829） | **1.555×**（1.197–2.179，**17/17 全胜**） | **2.185×**（1.500–2.829，**17/17 全胜**） |
+| **当前 E 核 18（绑核）** | **1.266×**（0.697–2.682） | **2.014×**（0.896–2.651） | **1.311×**（0.986–2.682，**16/17 胜**） | **2.112×**（1.842–2.651，**17/17 全胜**） |
+| **当前未绑核** | **1.466×**（0.772–2.183） | **2.082×**（0.991–2.818） | **1.522×**（1.072–2.183，**17/17 全胜**） | **2.175×**（1.484–2.818，**17/17 全胜**） |
 
-**结论一：在真实 lexical 工作负载的库级（含 Plan 分发）测量中，Zev 对最快的 Fearless 实现领先
-1.54×，对最快的 Highway 实现落后 2.7%（0.973×）。**
+## 3. 逐 case 中位耗时明细（P 核 6 与 E 核 18，单位 ns）
 
-这与内核级四臂测量（宽行 `4096:11` / `4096:24` 处 `0.864×` / `0.871×`，见
-[lexical_fixed8_validation_fusion.md](lexical_fixed8_validation_fusion.md)）方向一致：差距集中在
-宽行多 token 的形状，窄行反而领先（逐 case 最小 0.707、最大 1.976 说明形状差异远大于均值差异）。
+| case (`width:tokens:rows`) | P6 Zev `plan_available` | P6 最快 HW | P6 `HW/Zev` | E18 Zev `plan_available` | E18 最快 HW | E18 `HW/Zev` |
+|---|---:|---:|---:|---:|---:|---:|
+| `0:1:32`（非法空宽） | 1.8 | 1.6 | 0.889× | 2.4 | 1.7 | 0.697× |
+| `1:1:32` | 2.0 | 3.1 | **1.500×** | 3.6 | 6.3 | **1.766×** |
+| `7:3:32` | 5.7 | 9.5 | **1.675×** | 10.7 | 18.1 | **1.690×** |
+| `16:7:64` | 14.4 | 19.3 | **1.336×** | 28.2 | 40.6 | **1.440×** |
+| `32:17:128` | 55.0 | 76.3 | **1.389×** | 126.1 | 129.2 | **1.025×** |
+| `64:32:1024` | 172.9 | 282.5 | **1.634×** | 436.4 | 441.2 | **1.011×** |
+| `128:32:1024` | 318.3 | 525.0 | **1.649×** | 859.0 | 872.5 | **1.016×** |
+| `768:32:1024` | 2,025.7 | 3,482.8 | **1.719×** | 5,122.5 | 5,504.4 | **1.075×** |
+| `1024:64:1024` | 5,101.2 | 11,116.8 | **2.179×** | 13,168.5 | 17,953.1 | **1.363×** |
+| `8192:4096:4096` | 20,994,379.5 | 34,127,170.0 | **1.626×** | 26,998,138.0 | 72,409,752.5 | **2.682×** |
 
-单 case 示例（中位 ns）：
-
-| width | tokens | rows | Zev `plan_available` | Highway `native` | Fearless `dynamic` |
-|---:|---:|---:|---:|---:|---:|
-| 0 | 1 | 32 | 2.6 | 2.1 | 4.1 |
-| 1 | 1 | 32 | 3.8 | 6.6 | 9.0 |
-| 7 | 3 | 32 | 16.2 | 23.6 | 27.8 |
+仅非法几何快退 `0:1:32`（`2.4 ns vs 1.7 ns`，差 `0.7 ns` 函数指针间接调用）和 E 核单个 `129:32:1024`（`0.986×`）低于 `1.0×`；全部 17 个有效形状在 P 核上 `1.20–2.18×` 全胜最快 Highway，在 P/E 双核上 `1.50–2.83×` 全胜最快 Fearless。
 
 ## 4. 局限
 
-- 这是**合成但冻结**的 case 网格（`--cases` 默认集，其中包含 1024/8192 宽度），不是 Hetu 生产
-  trace；真实请求的宽度/长度分布未覆盖。
-- 每进程只跑了 10 轮（默认 28 轮的一半）以控制成本，因此区间比正式发布的门禁更宽；
-  本批结论只用于确立「领先 Fearless、略落后 Highway」的方向，不作为发布门禁读数。
-- 仍只有 x86-64 本机（i9-13900K）数据。
+- 仍为合成冻结网格，不是 Hetu 线上真实请求分布 trace。
+- 仅在 x86-64 本机（i9-13900K：Raptor Cove P 核 + Gracemont E 核）实测，AArch64 / RISC-V / SVE2 等目标未在本机实测硬件耗时。
