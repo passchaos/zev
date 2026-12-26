@@ -71,3 +71,42 @@
   下一步应当把 `fixed8` 改成**外层按 8 列分块、内层按 token 顺序累加**之外的
   「一次展开多列、token 内层」结构，或直接把 8 列扩成 32/64 列的向量宽度以摊薄
   每 token 的循环开销——这需要新的四臂测量确认，不能只靠结构直觉。
+
+## 7. 补充：窄行（width = 8）的四臂真实外对照
+
+同一套四臂对照（`run1`，`cases = 8:3:32, 8:8:64, 8:32:256`，四核 × 正反双序 × 10 轮）在窄行上给出：
+
+| case（width:tokens:rows） | `旧/新` | 最快 Highway `/新` | 最快 Fearless `/新` |
+|---|---:|---:|---:|
+| 8:3:32 | 1.137× | 1.045× | 1.200× |
+| 8:8:64 | 1.157× | 0.962× | 1.346× |
+| 8:32:256 | 1.259× | 0.989× | 1.095× |
+
+三档 case 几何均值：`旧/新 1.183×`、`最快Highway/新 0.998×`、`最快Fearless/新 1.209×`。
+
+含义要读准：融合版在窄行只是**追平**最快 Highway（`0.998×`，即还慢 0.2%）；换算回当前实现，
+**当前 `fixed8` 在窄行上落后最快 Highway 约 18%（`1.183 × 0.998 ≈ 1.18`）**，
+与 §5 在 4096 列测到的 13–14% 属同一量级。也就是说这不是某个形状的偶发问题，
+而是这个内核相对 Highway 的**整体 ~15–18% 差距**，融合只治了窄行的症状并加重了宽行。
+对 Fearless 则在两个形状上都已领先（窄行 `1.209×`，宽行 `0.985–1.041×`）。
+
+## 8. 复现命令（pinned 外对照）
+
+```sh
+# 1) 构建外对照（Highway cf2ce3b1 / Fearless a0fac979）
+PATH=/usr/lib/llvm-21/bin:$PATH python3 bench/comparison/lexical_optimized/build_foreign.py \
+  --highway /home/passchaos/Work/highway \
+  --fearless /tmp/zev-extreme-foreign/fearless_simd \
+  --output /tmp/zev-extreme-foreign/build \
+  --clang clang++ --cargo /home/passchaos/.cargo/bin/cargo
+
+# 2) 四臂测量（--candidate-revision 默认 WORKTREE，--baseline 取被比较的 revision）
+PATH=/usr/lib/llvm-21/bin:$PATH python3 bench/comparison/lexical_optimized/run.py \
+  --foreign /tmp/zev-extreme-foreign/build --output <新目录> \
+  --zig /home/passchaos/tools/zig-x86_64-linux-0.16.0/zig \
+  --baseline 1117f0f --cpus 6,12,18,20 --processes 2 --rounds 8 --duration-ns 500000 \
+  --cases 4096:11:128,4096:24:256,4096:6:128 --offsets 0
+```
+
+注意：`run.py` 打到 stdout 的每行比值是**逐轮/逐文件**的，会明显偏乐观；必须读
+`summary.json` 的 `results[].timings_ns` 自己按 case 取几何均值（§4、§7 的表都是这样算的）。
