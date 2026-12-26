@@ -4,6 +4,7 @@ const memory = @import("memory.zig");
 const x86 = @import("ops/expand_x86.zig");
 const narrow = @import("bitmap_expand_narrow.zig");
 const sse = @import("bitmap_sse_x86.zig");
+const base_x86 = @import("bitmap_expand_baseline_x86.zig");
 
 /// Expands src into dst using the dst.len bits starting at bit_offset.
 /// Bits are LSB-first. Each set bit consumes one value in order, and each
@@ -33,6 +34,8 @@ pub fn expandBitmapInto(
     const end_rem: u3 = @truncate(end);
     const pop_ok = if (window.len <= 9)
         matchesPopulationShort(window, start, end_rem, src.len)
+    else if (!@inComptime() and comptime base_x86.supported(T))
+        base_x86.matchesPopulationLarge(window, start, end_rem, src.len, dst.len)
     else
         matchesPopulation(window, start, end_rem, src.len, dst.len);
     if (!pop_ok) return error.LengthMismatch;
@@ -44,6 +47,8 @@ pub fn expandBitmapInto(
             narrow.fillSlice(T, dst, fill);
         } else if (!@inComptime() and comptime sse.supported(T)) {
             sse.fillSlice(T, dst, fill);
+        } else if (!@inComptime() and comptime base_x86.supported(T)) {
+            base_x86.fillSlice(T, dst, fill);
         } else {
             @memset(dst, fill);
         }
@@ -57,6 +62,8 @@ pub fn expandBitmapInto(
         narrow.expandBackward(T, src, window, start, dst, fill, in_place);
     } else if (!@inComptime() and comptime sse.supported(T)) {
         sse.expandBackward(T, src, window, start, dst, fill, in_place);
+    } else if (!@inComptime() and comptime base_x86.supported(T)) {
+        base_x86.expandBackward(T, src, window, start, dst, fill, in_place);
     } else {
         expandBackward(T, src, window, start, dst, fill, in_place);
     }

@@ -6,6 +6,7 @@ const memory = @import("memory.zig");
 const x86 = @import("ops/compact_wide_x86.zig");
 const narrow = @import("bitmap_compress_narrow.zig");
 const sse = @import("bitmap_sse_x86.zig");
+const base_x86 = @import("bitmap_compress_baseline_x86.zig");
 
 /// Copies the elements selected by src.len LSB-first bits starting at bit_offset.
 /// Preserves source order and returns the number of elements written. Only that
@@ -23,7 +24,10 @@ pub fn compressBitmapInto(
     blocks.requireElement(T);
     if (src.len == 0) return 0;
     const window = try bitmaps.Window.checked(bitmap, bit_offset, src.len);
-    const count = window.population();
+    const count = if (!@inComptime() and comptime base_x86.supported(T))
+        base_x86.populationInline(window)
+    else
+        window.population();
     if (count > dst.len) return error.InsufficientCapacity;
     if (count == 0) return 0;
     const written = dst[0..count];
@@ -37,6 +41,8 @@ pub fn compressBitmapInto(
         narrow.compressForward(T, src, window, written, in_place);
     } else if (!@inComptime() and comptime sse.supported(T)) {
         sse.compressForward(T, src, window, written, in_place);
+    } else if (!@inComptime() and comptime base_x86.supported(T)) {
+        base_x86.compressForward(T, src, window, written, in_place);
     } else if (!@inComptime() and comptime (@sizeOf(T) == 4 and x86.supported(T))) {
         @call(.never_inline, compressForward, .{ T, src, window, written, in_place });
     } else {
