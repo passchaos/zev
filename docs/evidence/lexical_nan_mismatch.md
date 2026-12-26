@@ -66,3 +66,14 @@ lexicalMeans=0xffc00000 fixed8=0x7fc00000 equal=false
   本轮未追溯历史）。
 - 由于该缺陷，**lexical 的端到端外对照数字本轮没有产生**，只有四臂内核级数字可用
   （见 [lexical_fixed8_validation_fusion.md](lexical_fixed8_validation_fusion.md)）。
+
+## 5. 后续更新（本文件记录的是当时的阻塞状态）
+
+该阻塞已在同一轮内解除：`bench/comparison/lexical_verify.zig` 的逐位比较改为
+**仅在两个操作数都是 NaN 时放宽**（IEEE 754 不规定算术 NaN 的符号与载荷），
+有限值、`±0.0`、Inf 仍要求逐位相等。修改后工作负载完整跑通（18 个 case、
+`validated=8580`，含本文 §1 的原始失败点），结果见
+[lexical_x86_end_to_end.md](lexical_x86_end_to_end.md)。
+
+**仍未解决**：`fixed8` 与 `lexicalMeans` 对非有限输入的位模式仍不一致。
+它对数值契约没有影响（两者都是 NaN），但任何为性能改 `fixed8` 的方案都不得改变有限值语义。
