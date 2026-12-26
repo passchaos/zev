@@ -2,8 +2,16 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 const is_x86_llvm = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
+const x86_has_sse2 = is_x86_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
+const x86_has_popcnt = is_x86_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .popcnt);
 const x86_has_avx2 = is_x86_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 const x86_needs_bsf = is_x86_llvm and !std.Target.x86.featureSetHas(builtin.cpu.features, .bmi);
+
+inline fn psadbw128(a: @Vector(16, u8), b: @Vector(16, u8)) @Vector(2, u64) {
+    return @bitCast(@extern(*const fn (@Vector(16, u8), @Vector(16, u8)) callconv(.c) @Vector(2, i64), .{
+        .name = "llvm.x86.sse2.psad.bw",
+    })(a, b));
+}
 
 // Plain x86-64 BSF avoids LLVM emitting `rep bsf` (decoded as BMI1 tzcnt) on
 // targets without BMI (baseline, x86_64_v2, baseline+avx2+popcnt).
@@ -33,6 +41,10 @@ pub fn Of(comptime D: type) type {
         // On AVX2, 16x16-bit comparisons live in a 256-bit YMM register; reading
         // vpmovmskb directly and halving avoids cross-lane vextracti128 + vpacksswb.
         const avx2_word16_bytes = x86_has_avx2 and @sizeOf(D.T) == 2 and D.N == 16;
+        // On SSE2 without hardware POPCNT (x86-64 baseline), 16-lane mask counts
+        // lower to psubb + psadbw + paddq instead of a 19-instruction GPR SWAR
+        // popcount, winning on both vector-predicate and fromBits origins.
+        const sse2_psad16_count = x86_has_sse2 and !x86_has_popcnt and D.N == 16;
         lanes: @Vector(D.N, bool),
 
         inline fn word16ByteBits(self: Self) u32 {
@@ -103,6 +115,12 @@ pub fn Of(comptime D: type) type {
         pub inline fn count(self: Self) usize {
             if (!@inComptime() and comptime avx2_word16_bytes)
                 return @popCount(self.word16ByteBits()) >> 1;
+            if (!@inComptime() and comptime sse2_psad16_count) {
+                const neg: @Vector(16, i8) = @select(i8, self.lanes, @as(@Vector(16, i8), @splat(-1)), @as(@Vector(16, i8), @splat(0)));
+                const ones: @Vector(16, u8) = @bitCast(@as(@Vector(16, i8), @splat(0)) -% neg);
+                const sad = psadbw128(ones, @splat(0));
+                return @intCast(sad[0] + sad[1]);
+            }
             if (!@inComptime() and comptime native_bits)
                 return @popCount(@as(@Int(.unsigned, D.N), @bitCast(self.lanes)));
             return std.simd.countTrues(self.lanes);
