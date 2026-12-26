@@ -2,6 +2,7 @@ const std = @import("std");
 const masks = @import("mask.zig");
 
 test {
+    _ = @import("ops/compact_network_tests.zig");
     _ = @import("ops/compact_qword_tests.zig");
     _ = @import("mask_tests.zig");
 }
@@ -303,6 +304,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             const sse = @import("ops/compact_sse_x86.zig");
             if (!@inComptime() and comptime sse.supported(T, N))
                 return sse.store(T, N, dst, value, @truncate(mask.toBits()));
+            const network = @import("ops/compact_network_x86.zig");
+            if (!@inComptime() and comptime network.supportedStore(T, N))
+                return network.store(T, N, dst, value, @truncate(mask.toBits()));
             std.debug.assert(dst.len >= mask.count());
             const selected: [N]bool = mask.lanes;
             const values: [N]T = value;
