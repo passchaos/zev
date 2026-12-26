@@ -14,10 +14,12 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
             .{ .profile = .x86_v3 }, .{ .profile = .arm_neon, .entry = "countOptimized" },
         } },
         .ieee = .{ .signature = fn (u32, []const u8) u32, .length_arg = 1, .cases = .{
+            .{ .profile = .x86_vpclmul, .entry = "ieeePclmul", .requires_len = 128 },
             .{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128 },
             .{ .profile = .arm_pmull, .entry = "ieeePmull", .requires_len = 128 },
         } },
         .castagnoli = .{ .signature = fn (u32, []const u8) u32, .length_arg = 1, .cases = .{
+            .{ .profile = .x86_vpclmul, .entry = "castagnoliPclmul", .requires_len = 128 },
             .{ .profile = .x86_pclmul, .entry = "castagnoliPclmul", .requires_len = 128 },
             .{ .profile = .x86_sse42, .entry = "castagnoliSse42" },
             .{ .profile = .arm_pmull, .entry = "castagnoliPmull", .requires_len = 128 },

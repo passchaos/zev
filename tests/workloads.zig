@@ -50,25 +50,22 @@ test "Vort IEEE and Castagnoli CRCs remain separate and incremental on every tai
         _ = if (kernel == .ieee) plan.ieee(0, input[0..129]) else plan.castagnoli(0, input[0..129]);
         try std.testing.expectEqual(before + 1, w.observed(kernel, selected));
     }
-    inline for (.{ w.Profile.x86_pclmul, w.Profile.arm_pmull }) |profile| {
-        if (plan.explain(.ieee, 129).selected == profile) {
-            const forced = try w.resolve(std.testing.io, .{ .require = .{ .ieee = profile } });
+    inline for (.{ w.Profile.x86_vpclmul, w.Profile.x86_pclmul, w.Profile.arm_pmull }) |profile| {
+        if (w.resolve(std.testing.io, .{ .require = .{ .ieee = profile } })) |forced| {
             for ([_]usize{ 0, 127, 128, 129, 511, 512, 513 }) |len| {
                 try std.testing.expectEqual(std.hash.crc.Crc32IsoHdlc.hash(input[0..len]), forced.ieee(0, input[0..len]));
                 try std.testing.expectEqual(if (len < 128) w.Profile.base else profile, forced.explain(.ieee, len).selected);
             }
-        } else {
-            try std.testing.expectError(error.UnavailableProfile, w.resolve(std.testing.io, .{ .require = .{ .ieee = profile } }));
-        }
+        } else |err| try std.testing.expectEqual(error.UnavailableProfile, err);
     }
     const denied = try w.resolve(std.testing.io, .{ .pick = .available, .deny = std.EnumSet(w.Profile).initFull() });
     try std.testing.expectEqual(w.Profile.base, denied.explain(.ieee, 513).selected);
     try std.testing.expectEqual(std.hash.crc.Crc32IsoHdlc.hash(input[0..513]), denied.ieee(0, input[0..513]));
-    inline for (.{ w.Profile.x86_pclmul, w.Profile.x86_sse42, w.Profile.arm_pmull, w.Profile.arm_crc32 }) |profile| {
+    inline for (.{ w.Profile.x86_vpclmul, w.Profile.x86_pclmul, w.Profile.x86_sse42, w.Profile.arm_pmull, w.Profile.arm_crc32 }) |profile| {
         if (w.resolve(std.testing.io, .{ .require = .{ .castagnoli = profile } })) |forced| {
             for ([_]usize{ 0, 1, 7, 8, 127, 128, 129, 511, 512, 513 }) |len| {
                 try std.testing.expectEqual(std.hash.crc.Crc32Iscsi.hash(input[0..len]), forced.castagnoli(0, input[0..len]));
-                const minimum: usize = if (profile == .x86_pclmul or profile == .arm_pmull) 128 else 0;
+                const minimum: usize = if (profile == .x86_vpclmul or profile == .x86_pclmul or profile == .arm_pmull) 128 else 0;
                 try std.testing.expectEqual(if (len < minimum) w.Profile.base else profile, forced.explain(.castagnoli, len).selected);
             }
         } else |err| try std.testing.expectEqual(error.UnavailableProfile, err);

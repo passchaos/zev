@@ -52,7 +52,7 @@ test "Vort IEEE and Castagnoli CRC kernels never cross protected pages at either
         try checkSlice(plan, input[0..len]);
         try checkSlice(plan, input[input.len - len ..]);
     }
-    inline for (.{ w.Profile.x86_pclmul, w.Profile.x86_sse42, w.Profile.arm_pmull, w.Profile.arm_crc32 }) |profile| {
+    inline for (.{ w.Profile.x86_vpclmul, w.Profile.x86_pclmul, w.Profile.x86_sse42, w.Profile.arm_pmull, w.Profile.arm_crc32 }) |profile| {
         if (w.resolve(std.testing.io, .{ .require = .{ .castagnoli = profile } })) |forced| {
             for ([_]usize{ 0, 1, 4, 15, 16, 95, 96, 97, 127, 128, 129, 143, 191, 192, 193, 767, 768, 769, 3071, 3072, 3073, 4088, 9216 }) |len| {
                 try std.testing.expectEqual(std.hash.crc.Crc32Iscsi.hash(input[0..len]), forced.castagnoli(0, input[0..len]));

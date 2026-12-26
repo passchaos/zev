@@ -41,6 +41,7 @@ pub fn main(init: std.process.Init) !void {
     }
     if (limited) {
         if (w.resolve(init.io, .{ .require = .{ .countStarts = .x86_v3 } })) |_| return error.UnexpectedRequiredProfile else |err| if (err != error.UnavailableProfile) return err;
+        if (w.resolve(init.io, .{ .require = .{ .ieee = .x86_vpclmul } })) |_| return error.UnexpectedRequiredProfile else |err| if (err != error.UnavailableProfile) return err;
         if (w.resolve(init.io, .{ .require = .{ .ieee = .x86_pclmul } })) |_| return error.UnexpectedRequiredProfile else |err| if (err != error.UnavailableProfile) return err;
         if (w.resolve(init.io, .{ .require = .{ .castagnoli = .x86_sse42 } })) |_| return error.UnexpectedRequiredProfile else |err| if (err != error.UnavailableProfile) return err;
     } else if (extras == 0) return error.NoNativeExtraProfile;

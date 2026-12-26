@@ -85,6 +85,7 @@ pub fn run(init: std.process.Init, path: []const u8, rounds: usize, target_ns: u
     const replay: Trace = .{ .source = parsed, .calls = .{ .baseline = baseline, .available = available, .planned = planned }, .entries = entries };
     const TraceRoutes = struct {
         base: usize = 0,
+        x86_vpclmul: usize = 0,
         x86_pclmul: usize = 0,
         x86_sse42: usize = 0,
         arm_pmull: usize = 0,
@@ -104,7 +105,7 @@ pub fn run(init: std.process.Init, path: []const u8, rounds: usize, target_ns: u
             if (selected != .base and actual != entry.extra) return error.BadSpecializedRoute;
         }
         switch (selected) {
-            inline .base, .x86_pclmul, .x86_sse42, .arm_pmull, .arm_crc32 => |profile| @field(routes, @tagName(profile)) += 1,
+            inline .base, .x86_vpclmul, .x86_pclmul, .x86_sse42, .arm_pmull, .arm_crc32 => |profile| @field(routes, @tagName(profile)) += 1,
             else => return error.UnexpectedCrcRoute,
         }
         index += 1;

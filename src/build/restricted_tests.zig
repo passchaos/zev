@@ -7,7 +7,7 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
     dep.* = .{ .builder = b };
     const module = kernels.addKernels(b, dep, .{ .name = "restricted-workloads", .source = b.path("bench/workloads/kernels.zig"), .target = target, .optimize = optimize, .observe_calls = true }, .{
         .countStarts = .{ .signature = fn ([]const u8) usize, .length_arg = 0, .cases = .{.{ .profile = .x86_v3 }} },
-        .ieee = .{ .signature = fn (u32, []const u8) u32, .length_arg = 1, .cases = .{.{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128 }} },
+        .ieee = .{ .signature = fn (u32, []const u8) u32, .length_arg = 1, .cases = .{ .{ .profile = .x86_vpclmul, .entry = "ieeePclmul", .requires_len = 128 }, .{ .profile = .x86_pclmul, .entry = "ieeePclmul", .requires_len = 128 } } },
         .castagnoli = .{ .signature = fn (u32, []const u8) u32, .length_arg = 1, .cases = .{.{ .profile = .x86_sse42, .entry = "castagnoliSse42" }} },
     });
     const exe = b.addExecutable(.{ .name = "zev-restricted-execution", .root_module = b.createModule(.{

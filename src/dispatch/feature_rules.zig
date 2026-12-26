@@ -27,6 +27,7 @@ pub const x86 = [_]X86Rule{
     .{ .feature = .avx512cd, .leaf = 7, .register = .ebx, .bit = 28, .linux = "avx512cd" },
     .{ .feature = .avx512bw, .leaf = 7, .register = .ebx, .bit = 30, .linux = "avx512bw" },
     .{ .feature = .avx512vl, .leaf = 7, .register = .ebx, .bit = 31, .linux = "avx512vl" },
+    .{ .feature = .vpclmulqdq, .leaf = 7, .register = .ecx, .bit = 10, .linux = "vpclmulqdq" },
     .{ .feature = .avx512vpopcntdq, .leaf = 7, .register = .ecx, .bit = 14, .linux = "avx512_vpopcntdq" },
     .{ .feature = .sahf, .leaf = 0x80000001, .register = .ecx, .bit = 0, .linux = "lahf_lm" },
     .{ .feature = .lzcnt, .leaf = 0x80000001, .register = .ecx, .bit = 5, .linux = "abm" },

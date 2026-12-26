@@ -24,6 +24,7 @@ pub fn query(base: std.Target.Query, id: m.Profile) std.Target.Query {
             q.cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64_v4 };
             if (id == .x86_v4_vpopcntdq) q.cpu_features_add = std.Target.x86.featureSet(&.{.avx512vpopcntdq});
         },
+        .x86_vpclmul => q.cpu_features_add = std.Target.x86.featureSet(&.{ .sse4_2, .pclmul, .xsave, .avx2, .vpclmulqdq }),
         .x86_pclmul => q.cpu_features_add = std.Target.x86.featureSet(&.{.pclmul}),
         .x86_sse42 => q.cpu_features_add = std.Target.x86.featureSet(&.{.sse4_2}),
         .arm_dotprod => q.cpu_features_add = std.Target.aarch64.featureSet(&.{.dotprod}),
