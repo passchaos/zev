@@ -3,7 +3,7 @@ const blocks = @import("block.zig");
 const memory = @import("memory.zig");
 const x86 = @import("ops/expand_x86.zig");
 const narrow = @import("bitmap_expand_narrow.zig");
-const sse = @import("bitmap_sse_x86.zig");
+const sse = @import("bitmap_sse_expand_x86.zig");
 const base_x86 = @import("bitmap_expand_baseline_x86.zig");
 
 /// Expands src into dst using the dst.len bits starting at bit_offset.
@@ -61,7 +61,7 @@ pub fn expandBitmapInto(
     if (!@inComptime() and comptime narrow.supported(T)) {
         narrow.expandBackward(T, src, window, start, dst, fill, in_place);
     } else if (!@inComptime() and comptime sse.supported(T)) {
-        sse.expandBackward(T, src, window, start, dst, fill, in_place);
+        sse.expandBackward(T, @This(), src, window, start, dst, fill, in_place);
     } else if (!@inComptime() and comptime base_x86.supported(T)) {
         base_x86.expandBackward(T, src, window, start, dst, fill, in_place);
     } else {

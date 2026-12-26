@@ -5,7 +5,7 @@ const blocks = @import("block.zig");
 const memory = @import("memory.zig");
 const x86 = @import("ops/compact_wide_x86.zig");
 const narrow = @import("bitmap_compress_narrow.zig");
-const sse = @import("bitmap_sse_x86.zig");
+const sse = @import("bitmap_sse_compress_x86.zig");
 const base_x86 = @import("bitmap_compress_baseline_x86.zig");
 
 /// Copies the elements selected by src.len LSB-first bits starting at bit_offset.

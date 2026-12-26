@@ -1,6 +1,6 @@
 const std = @import("std");
 const wide = @import("saturating_x86_wide.zig");
-const int_tree = @import("int_tree_x86.zig");
+const int_tree = @import("int_tree_prim_x86.zig");
 const wrapping_widen = @import("wrapping_widen.zig");
 const saturating_x86 = @import("saturating_x86.zig");
 
@@ -47,7 +47,7 @@ pub inline fn sumOrdered(comptime T: type, comptime Acc: type, src: []const T) A
         return @intCast(@min(saturating_x86.sum(T, UAcc, src), @as(UAcc, std.math.maxInt(Acc))));
     }
     if (comptime T != Acc) {
-        const safe_len = comptime @import("../reduce.zig").maxSafeWideningLen(T, Acc);
+        const safe_len = comptime int_tree.maxSafeWideningLen(T, Acc);
         if (src.len <= safe_len) return wrapping_widen.sum(T, Acc, src);
         return sumOrderedWideningLong(T, Acc, src);
     }
