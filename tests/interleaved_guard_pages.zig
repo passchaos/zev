@@ -302,12 +302,12 @@ test "interleaved load/store across all 10 types, 4 channels and 8/16/32/64B wid
 
     // Fused saturating narrow stores: every narrowing width, 4 channel counts.
     inline for (.{
-        .{ u16, u8 },  .{ u16, i8 },  .{ i16, u8 }, .{ i16, i8 },
-        .{ u32, u8 },  .{ u32, i16 }, .{ i32, u8 }, .{ i32, i16 },
-        .{ u64, i32 }, .{ i64, u8 },
+        .{ u16, u8 },  .{ u16, i8 },  .{ i16, u8 },  .{ i16, i8 },
+        .{ u32, u8 },  .{ u32, u16 }, .{ u32, i16 }, .{ i32, u8 },
+        .{ i32, u16 }, .{ i32, i16 }, .{ u64, i32 }, .{ i64, u8 },
     }) |pair| {
         inline for (.{ 2, 3, 4, 8 }) |channels| {
-            inline for (.{ 16, 32, 64 }) |vec_bytes| {
+            inline for (.{ 16, 32, 64, 128 }) |vec_bytes| {
                 try verifyFusedGuardMatrix(pair[0], pair[1], channels, vec_bytes, live_in, live_out, rw_ro);
             }
         }
