@@ -110,6 +110,17 @@ pub inline fn gatherNarrow(comptime T: type, comptime N: usize, src: []const T, 
 }
 
 fn requireSupported(comptime T: type, comptime N: usize) void {
-    if (!supports(T, N))
-        @compileError("zev x86 gather requires AVX2 plus 32-bit elements at four or more lanes or 64-bit elements at two or more lanes");
+    if (@typeInfo(T) != .int and @typeInfo(T) != .float)
+        @compileError("gatherAvx2 requires integer or floating elements");
+    if (@bitSizeOf(T) != 32 and @bitSizeOf(T) != 64)
+        @compileError("gatherAvx2 requires 32-bit or 64-bit elements");
+    if (chunkWidth(T, N) == null)
+        @compileError(if (@bitSizeOf(T) == 32)
+            "gatherAvx2 requires at least four 32-bit lanes"
+        else
+            "gatherAvx2 requires at least two 64-bit lanes");
+    if (builtin.cpu.arch != .x86_64 or !std.Target.x86.featureSetHas(builtin.cpu.features, .avx2))
+        @compileError("gatherAvx2 requires an x86_64 target compiled with AVX2");
+    if (builtin.zig_backend != .stage2_llvm)
+        @compileError("gatherAvx2 requires Zig's LLVM backend (-fllvm)");
 }
