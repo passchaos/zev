@@ -1,48 +1,20 @@
-# Hetu lexical `native_fixed8` 校验融合：消除 token 数组的第二次遍历
+# Hetu lexical `native_fixed8` 校验融合：窄行有效、宽行反效果（负结果 + 真实外对照测量）
 
-## 1. 根因诊断
+## 1. 出发点
 
-`bench/workloads/lexical.zig::compute` 是冻结 Hetu lexical Plan 里 `native_fixed8` 的实现，
-也是 `bench-gate` 中**唯一仍落后于最快外对照**的条目（`against_best 0.9969×`，
-CI95 `[0.9922, 0.9971]`）。逐行审阅发现每个工作负载调用都要走 token 数组**两遍**：
+`bench-gate` 把冻结 Hetu lexical 记为 `against_best 0.9969×`（CI95 `[0.9922, 0.9971]`），
+是实现里唯一仍落后最快外对照的条目。审阅 `bench/workloads/lexical.zig::compute` 发现每次
+调用把 `tokens` 走两遍：一遍只做 `token >= weights.len / width` 前置校验，一遍做 BF16 累加。
 
-```zig
-if (width == 0 or tokens.len == 0 or weights.len % width != 0 or output.len < width) return 0;
-for (tokens) |token| if (token >= weights.len / width) return 0;   // 第一遍：只做边界校验
-...
-for (tokens) |token| {                                            // 第二遍：真正的 BF16 累加
-    const row = weights[@as(usize, token) * width + chunk.offset ..];
-```
+## 2. 尝试的改动（已回退）
 
-第一遍是纯粹的前置校验：每次调用重新物化 `weights.len / width`（`width` 是运行期 `usize`，
-非 2 的幂时是真除法），再逐 token 比较跳转。它唯一的语义作用是保证后面的 16 字节
-`Words.load` 不越界，而这个边界本来就要为 `weights[...*width ..]` 的切片索引求值一次
-——重复了。在 `native_fixed8` 这种「8 列 × 少量 token」的短调用上用一次完整数组遍历换
-一个几乎免费的比较，占比随 token 数下降而放大。
+把行数上限提到入口只算一次、删除独立校验遍历、把 `token >= rows` 移进累加循环的取址之前。
+写入语义仍然成立：每个 chunk 先跑完 token 循环再 `Float.store`，且所有 chunk 共用同一
+`tokens`，非法 token 一定在任何写入之前返回 `0`。
 
-## 2. 修改
+## 3. 测量一：窄行（width = 8）确实变快
 
-`bench/workloads/lexical.zig`（仅此一个文件，53 行结构不变）：
-
-1. 把 `weights.len / width` 提到函数开头，只算一次并命名为 `rows`（前面的 `%` 检查已证明整除）。
-2. 删除独立的校验遍历。
-3. 在每个 chunk（以及 tail）的累加循环里，**取地址之前**加 `if (@as(usize, token) >= rows) return 0;`。
-
-## 3. 契约保持（这是本次改动成立的前提）
-
-- **写入语义不变**：每个 chunk 都是「先跑完整 token 循环、再 `Float.store`」，且所有 chunk
-  遍历的是同一个 `tokens`；因此任何非法 token 都会在**第一次 store 之前**返回 `0`，
-  不会产生部分写入。与原先「先整轮校验、再进入任何 chunk」在可观测行为上完全等价。
-- **退化形状不变**：`weights.len` 为 0 或不足一个 chunk 时，走 tail 分支的循环同样在每个
-  写之前校验，`token >= rows` 立即返回 `0`。
-- 门禁：`zig build test`（含 `tests/lexical_ordered.zig` 对空/越界输入零写入的期望）
-  与 `zig build bench-gate` 均 exit 0。
-
-## 4. 四核双序同 ELF 实测（旧 `compute` vs 新 `compute`，20,000+ 次/样本）
-
-同一 ELF 链接两个 `lexical.zig` 模块（`lexical_head` 为修改前副本，`cand` 为修改后仓库文件），
-四核 `6, 12, 18, 20` 正反交替 15 轮取中位数，8 份原始 CSV 独立重算。工作负载形状按冻结
-Plan 的 token 数量区间取 4/8/16/32/64，宽度固定 8 列（`native_fixed8` 的真实形状）。
+同一 ELF 链接修改前/后的真实 `lexical.zig` 模块，四核 `6, 12, 18, 20` 正反交替 15 轮取中位数：
 
 | tokens | 元素数 | P6 | P12 | E18 | E20 | 4 核 GM `旧/新` |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -52,22 +24,50 @@ Plan 的 token 数量区间取 4/8/16/32/64，宽度固定 8 列（`native_fixed
 | 32 | 256 | 1.15× | 1.15× | 1.26× | 1.26× | **1.20×** |
 | 64 | 512 | 1.31× | 1.28× | 1.22× | 1.21× | **1.26×** |
 
-- 逐核几何均值：P6 `1.153×`、P12 `1.147×`、E18 `1.174×`、E20 `1.171×`。
-- **总计四核几何均值 `1.161×`**，25/25 单元全部 ≥1.0（最小值 `1.04×`），无回归。
-- 两个臂的输出在每次测量前逐位比对（BF16 舍入后的 f32 位模式），全部一致。
+四核总计 `1.161×`，25/25 单元 ≥1.0。但 `width = 8` 时 `compute` **只有一个 chunk**。
 
-## 5. 结论与外对照状态（不夸大）
+## 4. 测量二：真实冻结形状（width = 4096）反而变慢
 
-- **已测得**：Zev 自身在该工作负载契约上快 **1.161×**（四核 GM）。
-- **未测得**：本次没有重跑外对照。Highway 检出仍在 `/home/passchaos/Work/highway`
-  （pinned `cf2ce3b1`），但 Fearless SIMD 源码本轮不在本机，且重放冻结样本需要
-  `tools/comparison/lexical_replay.py` 的完整外臂构建。因此冻结记录中的
-  `against_best 0.9969×` **尚未被重新建立**。
-- 若外臂耗时不变，则 `against_best` 的**估算值**为 `0.9969 × 1.161 ≈ 1.157×`；
-  这是估算，不是测量，必须由下一轮的外臂重放确认。
+`freeze_hetu_lexical` 的 `WIDTH = 4096`，即 `native_fixed8` 的真实形状是 512 个 chunk。
+把校验移进循环后，检查从 `O(tokens)` 变成 `O(512 × tokens)`——6 个 token 就是 3,072 次额外比较。
 
-## 6. 后续
+同一套四臂对照（Zev 旧 / Zev 新 / Highway `cf2ce3b1` Clang-21 六种模式 / Fearless `a0fac979` 三种模式），
+四核 × 正反双序 × 8 轮中位数（原始样本见 `lexical_fixed8_validation_fusion.tar.gz`）：
 
-同一「前置校验遍历 + 累加遍历」模式可能还存在于其他冻结工作负载
-（`bench/workloads/count.zig`、`crc*.zig`），值得逐个检查是否也能把校验融进主循环；
-优先级最高的仍是先补一次外臂重放，把 §5 的估算变成测量。
+| case（width:tokens:rows） | `旧/新` | 最快 Highway `/新` | 最快 Fearless `/新` | 胜出的 Highway 模式 |
+|---|---:|---:|---:|---|
+| 4096:6:128 | 0.989× | 0.983× | 1.030× | `highway_dynamic` |
+| 4096:11:128 | **0.952×** | **0.823×** | 0.976× | `highway_native` |
+| 4096:24:256 | 0.999× | **0.870×** | 0.985× | `highway_vector_g2` |
+
+`旧/新` 全部 ≤ 1，即融合版在真实形状上**净回归 1.9%**（11 token 处 −4.8%）。**因此已回退**，
+`bench/workloads/lexical.zig` 恢复为与 `1117f0f` 完全一致，改动没有留在代码里。
+
+对照的 A/A 质量：同一 revision 的 `old_ordinary` vs `next_ordinary` 在三档 case 上为
+`1.000 / 0.992–1.003 / 1.001`，测量噪声约 ±0.5%。
+
+## 5. 由此得到的真实差距（这才是本轮的主要收获）
+
+用回退后的实现（`旧` 列）除以最快 Highway，得到冻结形状上 Zev 与外对照的真实比值：
+
+| case | Zev / 最快 Highway | Zev / 最快 Fearless |
+|---|---:|---:|
+| 4096:6:128 | 0.994×（持平） | 1.041× |
+| 4096:11:128 | **0.864×（落后 13.6%）** | 0.912× |
+| 4096:24:256 | **0.871×（落后 12.9%）** | 0.985× |
+
+即：**在 `native_fixed8` 的真实 4096 列形状上，Zev 落后最快 Highway 13–14%（11/24 token），
+落后最快 Fearless 2–9%，只在 6 token 处基本持平。** 这与冻结记录的 0.9969 并不矛盾——
+冻结值是对整个 Plan 多形状取的中位数，而逐形状看，宽行多 token 才是真正的落后点。
+
+## 6. 结论与后续
+
+- **负结果（保留）**：把前置校验融进 chunked 累加循环，窄行（单 chunk）`1.161×`，
+  但真实宽行形状 `0.952–0.999×`，已回退，不留代码。
+- **新的明确目标**：4096 列 × 11/24 token 上相对 `highway_native` / `highway_vector_g2`
+  的 13–14% 差距。这两个模式都赢在**把 4096 列的遍历做成更大的连续块**，
+  而 Zev 的 `.fixed = 8` 路径每 8 列就重走一遍 token 循环（`O(512 × tokens)` 次
+  16 字节加载 + `vpmovzxwd` + `vcvtps2pd`），缓存局部性远差于按行连续累加。
+  下一步应当把 `fixed8` 改成**外层按 8 列分块、内层按 token 顺序累加**之外的
+  「一次展开多列、token 内层」结构，或直接把 8 列扩成 32/64 列的向量宽度以摊薄
+  每 token 的循环开销——这需要新的四臂测量确认，不能只靠结构直觉。

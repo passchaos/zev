@@ -14,7 +14,7 @@ pub fn fixed8(weights: []const u16, tokens: []const u32, width: usize, output: [
 pub fn compute(comptime width_kind: z.Width, weights: []const u16, tokens: []const u32, width: usize, output: []f32) usize {
     @setFloatMode(.strict);
     if (width == 0 or tokens.len == 0 or weights.len % width != 0 or output.len < width) return 0;
-    const rows: usize = weights.len / width;
+    for (tokens) |token| if (token >= weights.len / width) return 0;
     const D = z.Block(f64, width_kind);
     const Words = D.rebind(u16);
     const Float = D.rebind(f32);
@@ -24,7 +24,6 @@ pub fn compute(comptime width_kind: z.Width, weights: []const u16, tokens: []con
     while (chunks.full()) |chunk| {
         var total = D.splat(0);
         for (tokens) |token| {
-            if (@as(usize, token) >= rows) return 0;
             const row = weights[@as(usize, token) * width + chunk.offset ..];
             const words = Words.load(row);
             const bits: Bits.V = @as(Bits.V, @intCast(words)) << @as(@Vector(D.N, u5), @splat(16));
@@ -40,7 +39,6 @@ pub fn compute(comptime width_kind: z.Width, weights: []const u16, tokens: []con
         var total = D.splat(0);
         const word_tail: Words.Tail = .{ .offset = tail.offset, .len = tail.len };
         for (tokens) |token| {
-            if (@as(usize, token) >= rows) return 0;
             const row = weights[@as(usize, token) * width ..];
             const words = word_tail.loadOr(row, 0);
             const bits: Bits.V = @as(Bits.V, @intCast(words)) << @as(@Vector(D.N, u5), @splat(16));
