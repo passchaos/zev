@@ -41,10 +41,10 @@ pub fn Of(comptime D: type) type {
         }
 
         pub inline fn storeNarrowSat(comptime U: type, comptime channels: usize, dst: []U, values: [channels]V) void {
-            if (!@inComptime() and comptime (llvm_avx2 and T == i32 and U == u8 and N == 8 and channels == 4)) {
-                const first = start(channels, 0, N, dst.len);
-                const packed_bytes = @import("interleaved/x86.zig").pack4x8NarrowSat(values);
-                D.repartition(U).store(dst[first..], packed_bytes);
+            const first = start(channels, 0, N, dst.len);
+            const narrow_x86 = @import("interleaved/narrow_x86.zig");
+            if (!@inComptime() and comptime narrow_x86.narrowSupported(T, U, N, channels)) {
+                narrow_x86.storeNarrowSat(T, U, N, channels, dst.ptr + first, values);
                 return;
             }
 
@@ -56,12 +56,10 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn storeU24Le(dst: []u8, words: V) void {
             if (T != u32) @compileError("zev storeU24Le requires u32 elements");
-            if (!@inComptime() and comptime (llvm_avx2 and N == 8)) {
-                @import("interleaved/x86.zig").storeU24Le8(dst[0..24], words);
-                return;
-            }
-            if (!@inComptime() and comptime (llvm_ssse3 and N == 4)) {
-                @import("interleaved/x86.zig").storeU24Le4(dst[0..12], words);
+            std.debug.assert(dst.len >= 3 * N);
+            const narrow_x86 = @import("interleaved/narrow_x86.zig");
+            if (!@inComptime() and comptime narrow_x86.u24Supported(N)) {
+                narrow_x86.storeU24(N, dst.ptr, words);
                 return;
             }
 

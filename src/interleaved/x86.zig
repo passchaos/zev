@@ -8,8 +8,6 @@ const has_avx = builtin.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(bui
 const Bytes16 = @Vector(16, u8);
 const Bytes32 = @Vector(32, u8);
 const Words4 = @Vector(4, u64);
-const Ints8 = @Vector(8, i32);
-const SignedWords16 = @Vector(16, i16);
 const byte_pack_pattern = [16]u8{ 0, 11, 6, 1, 12, 7, 2, 13, 8, 3, 14, 9, 4, 15, 10, 5 };
 const word_pack_pattern = [16]u8{ 0, 1, 6, 7, 12, 13, 2, 3, 8, 9, 14, 15, 4, 5, 10, 11 };
 
@@ -366,49 +364,4 @@ pub inline fn load3x16Words(src: [*]const u8) [3]Bytes32 {
         avx2.shuffleBytes(y, mask ++ mask),
         avx2.shuffleBytes(z, mask ++ mask),
     );
-}
-
-inline fn packSignedWords(a: Ints8, b: Ints8) SignedWords16 {
-    return @extern(*const fn (Ints8, Ints8) callconv(.c) SignedWords16, .{
-        .name = "llvm.x86.avx2.packssdw",
-    })(a, b);
-}
-
-/// Saturates four i32 planes to bytes and interleaves eight frames.
-pub inline fn pack4x8NarrowSat(values: [4]Ints8) Bytes32 {
-    // Signed saturation keeps positive values above maxInt(i16) positive for PACKUSWB.
-    const channels01 = packSignedWords(values[0], values[1]);
-    const channels23 = packSignedWords(values[2], values[3]);
-    const bytes = @extern(*const fn (SignedWords16, SignedWords16) callconv(.c) Bytes32, .{
-        .name = "llvm.x86.avx2.packuswb",
-    })(channels01, channels23);
-
-    // Each lane contains four consecutive samples from each channel.
-    const mask = [16]u8{ 0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15 };
-    return avx2.shuffleBytes(bytes, mask ++ mask);
-}
-
-pub inline fn storeU24Le4(dst: *[12]u8, words: @Vector(4, u32)) void {
-    const bytes: @Vector(16, u8) = @bitCast(words);
-    // Keep the full XMM width so both stores can use the same shuffle result.
-    const mask = [16]i32{ 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, undefined, undefined, undefined, undefined };
-    const packed_bytes = @shuffle(u8, bytes, undefined, mask);
-    const qwords: @Vector(2, u64) = @bitCast(packed_bytes);
-    const dwords: @Vector(4, u32) = @bitCast(packed_bytes);
-    dst[0..8].* = @bitCast(qwords[0]);
-    dst[8..12].* = @bitCast(dwords[2]);
-}
-
-pub inline fn storeU24Le8(dst: *[24]u8, words: @Vector(8, u32)) void {
-    // The high lane ends with the four bytes needed to complete the 16-byte store.
-    // Its first eight bytes form the remaining store.
-    const mask: Bytes32 = .{
-        0, 1, 2, 4, 5,  6,  8,  9,  10,   12,   13,   14,   0x80, 0x80, 0x80, 0x80,
-        5, 6, 8, 9, 10, 12, 13, 14, 0x80, 0x80, 0x80, 0x80, 0,    1,    2,    4,
-    };
-    const fragments: [2]@Vector(4, u32) = @bitCast(avx2.shuffleBytes(@bitCast(words), mask));
-    const first = @shuffle(u32, fragments[0], fragments[1], [4]i32{ 0, 1, 2, ~@as(i32, 3) });
-    const last = @shuffle(u32, fragments[1], undefined, [2]i32{ 0, 1 });
-    dst[0..16].* = @bitCast(first);
-    dst[16..24].* = @bitCast(last);
 }

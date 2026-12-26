@@ -54,7 +54,7 @@ x86-64 LLVM AVX2 + POPCNT 的公共字节 `countIf` 已完成两核同 ELF 对�
 
 当 8/16-lane 短块的位置可以证明只取两个端点时，写入原语达到上一版的 1.037–1.135×。完整 Westmere 编码相对 simdutf 原生达到 1.025–1.036×，与使用上一版 Zev 的同一编码器接近。 [短块端点与完整编码](evidence/insertion_store_endpoints.md)
 
-本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据，RGB/立体声吞吐和完整工程集成待测。Linux 的新增交错步骤已通过；起初 Wasm Debug 超出校验器的局部变量限制，修正后两种模块各 33 项本机实际执行通过，远端需按同版本复核。
+本批新增精确交错布局、向量网络及 NEON 128/64-bit 结构访存；RGBA 示例通过真实库比较选择四向量预加载与字节排列，见 [interleaved.md](evidence/interleaved.md)。通用尾部、宽逻辑向量及 3/8 通道仍需更多真实负载成本证据，RGB/立体声吞吐和完整工程集成待测。交错存储的三路收窄饱和与 U24 已融合为单趟内核（`src/interleaved/narrow_x86.zig`，四核 GM `v3` 1.496× / `v2` 1.255× / `baseline` 1.251×），四档位真实 `iced_x86` ISA 审计通过；但其 Highway/Fearless 两臂仍是同库原语拼出的参考内核而非同契约适配器，见 [interleaved_narrow_sat_x86.md](evidence/interleaved_narrow_sat_x86.md)。Linux 的新增交错步骤已通过；起初 Wasm Debug 超出校验器的局部变量限制，修正后两种模块各 33 项本机实际执行通过，远端需按同版本复核。
 
 AVX2 的 RGB8/RGB16 解交错读取在 640–3840 像素行分别达到 Highway 的 1.063–1.146× 和 1.117–1.309×。更大工作集非对齐用例经 Raptor Cove PMU 与 15+ 组对照确证为少 24% uops 引发的 Store Buffer / 目标平面 RFO 写分配权衡（单块无 `dst` 契约下无法不损 L1 行消除，明确保留负证据不改代码）。 [两核读取对照](evidence/rgb_load_x86.md) · [大工作集非对齐 PMU 负证据](evidence/rgb_load_x86_large_negative.md)
 

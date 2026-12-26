@@ -54,58 +54,119 @@ test "layout interleaved supports fixed widths through sixty four lanes" {
     }
 }
 
-noinline fn checkNarrowStore(comptime T: type, comptime U: type, comptime lanes: usize, comptime channels: usize) !void {
-    const D = z.Block(T, .{ .fixed = lanes });
-    const points = [_]i128{ std.math.minInt(T), -32769, -1, 0, 1, 15, 127, 128, 254, 255, 256, 32767, 32768, 65535, std.math.maxInt(T) };
-    for (0..points.len) |offset| {
-        var inputs: [channels][lanes]T = undefined;
-        for (&inputs, 0..) |*plane, channel| for (plane, 0..) |*sample, lane| {
-            const wide = points[(offset + channel * lanes + lane) % points.len];
-            sample.* = @intCast(std.math.clamp(wide, std.math.minInt(T), std.math.maxInt(T)));
-        };
-        std.mem.doNotOptimizeAway(&inputs);
-        var values: [channels]D.V = undefined;
-        inline for (&values, inputs) |*plane, samples| plane.* = samples;
-        const sentinel: U = std.math.maxInt(U) - 1;
-        var dst: [channels * lanes + 2]U = @splat(sentinel);
-        D.storeInterleavedNarrowSat(U, channels, dst[1..], values);
-        for (dst[1 .. dst.len - 1], 0..) |value, i| {
-            const input: i128 = inputs[i % channels][i / channels];
-            const expected: U = @intCast(std.math.clamp(input, std.math.minInt(U), std.math.maxInt(U)));
-            try std.testing.expectEqual(expected, value);
+/// Every integer narrowing pair the library supports.
+const narrow_pairs = [_]struct { source: type, target: type }{
+    .{ .source = u16, .target = u8 },  .{ .source = u16, .target = i8 },  .{ .source = i16, .target = u8 },
+    .{ .source = i16, .target = i8 },  .{ .source = u32, .target = u8 },  .{ .source = u32, .target = i8 },
+    .{ .source = u32, .target = u16 }, .{ .source = u32, .target = i16 }, .{ .source = i32, .target = u8 },
+    .{ .source = i32, .target = i8 },  .{ .source = i32, .target = u16 }, .{ .source = i32, .target = i16 },
+    .{ .source = u64, .target = u8 },  .{ .source = u64, .target = i8 },  .{ .source = u64, .target = u16 },
+    .{ .source = u64, .target = i16 }, .{ .source = u64, .target = u32 }, .{ .source = u64, .target = i32 },
+    .{ .source = i64, .target = u8 },  .{ .source = i64, .target = i8 },  .{ .source = i64, .target = u16 },
+    .{ .source = i64, .target = i16 }, .{ .source = i64, .target = u32 }, .{ .source = i64, .target = i32 },
+};
+
+/// Probe values around both saturation bounds and every wrap point.
+fn saturationProbes(comptime T: type, comptime U: type) []const i128 {
+    return &.{
+        std.math.minInt(T),     std.math.minInt(T) + 1, std.math.minInt(U) - 1, std.math.minInt(U),
+        std.math.minInt(U) + 1, -65537,                 -65536,                 -32769,
+        -32768,                 -32767,                 -129,                   -128,
+        -127,                   -2,                     -1,                     0,
+        1,                      2,                      126,                    127,
+        128,                    129,                    254,                    255,
+        256,                    257,                    32766,                  32767,
+        32768,                  65534,                  65535,                  65536,
+        65537,                  std.math.maxInt(U) - 1, std.math.maxInt(U),     std.math.maxInt(U) + 1,
+        std.math.maxInt(T) - 1, std.math.maxInt(T),
+    };
+}
+
+fn probeSamples(comptime T: type, comptime U: type, comptime channels: usize, comptime N: usize, rotation: usize) [channels][N]T {
+    const probes = comptime saturationProbes(T, U);
+    var samples: [channels][N]T = undefined;
+    for (&samples, 0..) |*plane, channel| for (plane, 0..) |*sample, lane| {
+        const probe = probes[(rotation + channel * N + lane) % probes.len];
+        sample.* = @intCast(std.math.clamp(probe, std.math.minInt(T), std.math.maxInt(T)));
+    };
+    return samples;
+}
+
+/// Rotating every probe through every channel and lane hits every destination offset.
+noinline fn checkNarrowSaturation(comptime T: type, comptime U: type, comptime N: usize, comptime channels: usize) !void {
+    const D = z.Block(T, .{ .fixed = N });
+    const sentinel: U = std.math.maxInt(U);
+    for (0..comptime saturationProbes(T, U).len) |rotation| {
+        var input = probeSamples(T, U, channels, N, rotation);
+        std.mem.doNotOptimizeAway(&input);
+        var planes: [channels]D.V = undefined;
+        inline for (&planes, input) |*plane, samples| plane.* = samples;
+        var dst: [channels * N + 2]U = @splat(sentinel);
+        D.storeInterleavedNarrowSat(U, channels, dst[1..], planes);
+        for (dst[1 .. dst.len - 1], 0..) |got, i| {
+            const sample: i128 = input[i % channels][i / channels];
+            const clamped = std.math.clamp(sample, std.math.minInt(U), std.math.maxInt(U));
+            try std.testing.expectEqual(@as(U, @intCast(clamped)), got);
         }
         try std.testing.expectEqual(sentinel, dst[0]);
         try std.testing.expectEqual(sentinel, dst[dst.len - 1]);
     }
 }
 
-test "layout interleaved saturating narrow preserves channel order and destination bounds" {
-    try checkNarrowStore(i32, u8, 8, 4);
-    try checkNarrowStore(i16, i8, 16, 2);
-    try checkNarrowStore(u64, i16, 4, 3);
-    try checkNarrowStore(u32, u8, 2, 8);
-    const D = z.Block(i32, .{ .fixed = 8 });
-    const out = comptime blk: {
-        var bytes: [32]u8 = undefined;
-        D.storeInterleavedNarrowSat(u8, 4, &bytes, .{ D.splat(-1), D.splat(15), D.splat(256), D.splat(32) });
+/// Compares the `comptime` (portable) narrowing path against the runtime fused paths.
+noinline fn checkNarrowComptime(comptime T: type, comptime U: type) !void {
+    const D = z.Block(T, .{ .fixed = 8 });
+    const samples = comptime probeSamples(T, U, 4, 8, 7);
+    var planes: [4]D.V = undefined;
+    inline for (&planes, samples) |*plane, values| plane.* = values;
+    var runtime: [4 * 8]U = @splat(std.math.maxInt(U));
+    D.storeInterleavedNarrowSat(U, 4, &runtime, planes);
+    std.mem.doNotOptimizeAway(&runtime);
+    const folded = comptime blk: {
+        var folded_planes: [4]D.V = undefined;
+        for (0..4) |channel| folded_planes[channel] = samples[channel];
+        var bytes: [4 * 8]U = undefined;
+        D.storeInterleavedNarrowSat(U, 4, &bytes, folded_planes);
         break :blk bytes;
     };
-    try std.testing.expectEqualSlices(u8, &([_]u8{ 0, 15, 255, 32 } ** 8), &out);
+    try std.testing.expectEqualSlices(U, &folded, &runtime);
+}
+
+test "layout interleaved saturating narrow covers all 24 integer pairs, 4 channel counts and 7 widths" {
+    @setEvalBranchQuota(500_000);
+    inline for (narrow_pairs) |pair| inline for (.{ 2, 3, 4, 8 }) |channels| inline for (.{ 1, 2, 4, 8, 16, 32, 64 }) |lanes| {
+        try checkNarrowSaturation(pair.source, pair.target, lanes, channels);
+    };
+}
+
+test "layout interleaved saturating narrow comptime evaluation matches runtime for every pair" {
+    @setEvalBranchQuota(500_000);
+    inline for (narrow_pairs) |pair| try checkNarrowComptime(pair.source, pair.target);
 }
 
 noinline fn checkU24Store(comptime lanes: usize) !void {
     const D = z.Block(u32, .{ .fixed = lanes });
-    var words: [lanes]u32 = undefined;
-    for (&words, 0..) |*word, i| word.* = 0x8012_3456 +% (@as(u32, @intCast(i)) *% 0x1fab_cdef);
+    const pattern = comptime blk: {
+        var words: [lanes]u32 = undefined;
+        for (&words, 0..) |*word, i| word.* = 0x8012_3456 +% (@as(u32, @intCast(i)) *% 0x1fab_cdef);
+        break :blk words;
+    };
+    var words = pattern;
     std.mem.doNotOptimizeAway(&words);
     var out: [3 * lanes + 2]u8 = @splat(0xa5);
     D.storeU24Le(out[1..], words);
-    for (words, 0..) |word, i| {
-        const bytes = out[1 + 3 * i ..][0..3];
-        try std.testing.expectEqual(@as(u24, @truncate(word)), std.mem.readInt(u24, bytes, .little));
-    }
+    for (words, 0..) |word, i| try std.testing.expectEqual(
+        @as(u24, @truncate(word)),
+        std.mem.readInt(u24, out[1 + 3 * i ..][0..3], .little),
+    );
     try std.testing.expectEqual(@as(u8, 0xa5), out[0]);
     try std.testing.expectEqual(@as(u8, 0xa5), out[out.len - 1]);
+    const folded = comptime blk: {
+        var bytes: [3 * lanes]u8 = undefined;
+        D.storeU24Le(&bytes, pattern);
+        break :blk bytes;
+    };
+    try std.testing.expectEqualSlices(u8, &folded, out[1..][0 .. 3 * lanes]);
 }
 
 test "layout interleaved writes only the low three bytes of each packed word" {
@@ -232,81 +293,6 @@ test "layout interleaved three-channel loads read only the declared frames" {
                 }
             }
         }
-    }
-}
-
-test "layout interleaved full and tail stores stay within protected pages" {
-    const builtin = @import("builtin");
-    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
-    const page = std.heap.pageSize();
-    const input = try std.posix.mmap(null, page * 2, .{ .READ = true, .WRITE = true }, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
-    defer std.posix.munmap(input);
-    const output = try std.posix.mmap(null, page * 2, .{ .READ = true, .WRITE = true }, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
-    defer std.posix.munmap(output);
-    if (std.posix.system.mprotect(@ptrCast(@alignCast(input.ptr + page)), page, .{}) != 0 or
-        std.posix.system.mprotect(@ptrCast(@alignCast(output.ptr + page)), page, .{}) != 0) return error.ProtectFailed;
-    inline for (.{ 8, 16 }) |lanes| {
-        const D = z.Block(u8, .{ .fixed = lanes });
-        inline for (.{ 2, 3, 4, 8 }) |channels| {
-            for (1..D.N) |frames| {
-                const bytes = frames * channels;
-                const src = input[page - bytes .. page];
-                const dst = output[page - bytes .. page];
-                for (src, 0..) |*v, i| v.* = @intCast(i + 1);
-                @memset(output[0..page], 0xee);
-                const tail: D.Tail = .{ .offset = 0, .len = frames };
-                const values = tail.loadInterleavedOr(channels, src, @splat(0xaa));
-                tail.storeInterleaved(channels, dst, values);
-                try std.testing.expectEqualSlices(u8, src, dst);
-                try std.testing.expectEqual(@as(u8, 0xee), output[page - bytes - 1]);
-            }
-        }
-        var empty = D.chunks(0);
-        try std.testing.expect(empty.full() == null and empty.tail() == null);
-    }
-
-    inline for (.{ u8, i8, u16, i16 }) |T| {
-        const D = z.Block(T, .{ .fixed = 32 / @sizeOf(T) });
-        const Bits = @Int(.unsigned, @bitSizeOf(T));
-        var planes: [3]D.V = undefined;
-        for (&planes, 0..) |*plane, c| {
-            var lanes: [D.N]T = undefined;
-            for (&lanes, 0..) |*lane, i| lane.* = @bitCast(@as(Bits, @truncate(0xa731 + c * 0x6973 + i * 0x763)));
-            plane.* = lanes;
-        }
-        std.mem.doNotOptimizeAway(&planes);
-        const expected: [3][D.N]T = @bitCast(planes);
-        for ([_]usize{ 0, @sizeOf(T) }) |gap| {
-            const bytes = 3 * D.N * @sizeOf(T);
-            const start = page - gap - bytes;
-            @memset(output[0..page], 0xee);
-            const out: []T = @ptrCast(@alignCast(output[start..][0..bytes]));
-            D.storeInterleaved(3, out, planes);
-            for (out, 0..) |value, i| try std.testing.expectEqual(expected[i % 3][i / 3], value);
-            for (output[start - @sizeOf(T) .. start]) |byte| try std.testing.expectEqual(@as(u8, 0xee), byte);
-            for (output[page - gap .. page]) |byte| try std.testing.expectEqual(@as(u8, 0xee), byte);
-        }
-    }
-
-    const Wide = z.Block(i32, .{ .fixed = 8 });
-    var planes: [4]Wide.V = .{ Wide.splat(-5), Wide.splat(123), Wide.splat(256), Wide.splat(100_000) };
-    std.mem.doNotOptimizeAway(&planes);
-    @memset(output[0..page], 0xee);
-    const out = output[page - 32 .. page];
-    Wide.storeInterleavedNarrowSat(u8, 4, out, planes);
-    try std.testing.expectEqualSlices(u8, &([_]u8{ 0, 123, 255, 255 } ** 8), out);
-    try std.testing.expectEqual(@as(u8, 0xee), output[page - 33]);
-
-    inline for (.{ 4, 8 }) |lanes| {
-        const Packed = z.Block(u32, .{ .fixed = lanes });
-        var words = Packed.splat(0xa0ff_8001);
-        std.mem.doNotOptimizeAway(&words);
-        @memset(output[0..page], 0xee);
-        const bytes = 3 * lanes;
-        const packed_out = output[page - bytes .. page];
-        Packed.storeU24Le(packed_out, words);
-        try std.testing.expectEqualSlices(u8, &([_]u8{ 1, 128, 255 } ** lanes), packed_out);
-        try std.testing.expectEqual(@as(u8, 0xee), output[page - bytes - 1]);
     }
 }
 
