@@ -1,5 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const arith_x86 = @import("ops/arith_x86.zig");
 const bits_x86 = @import("ops/bits_x86.zig");
 const compact_wide_x86 = @import("ops/compact_wide_x86.zig");
 const compact_word_x86 = @import("ops/compact_word_x86.zig");
@@ -121,11 +122,15 @@ pub fn Of(comptime D: type) type {
 
         pub inline fn saturatingAdd(a: V, b: V) V {
             requireInt();
+            if (!@inComptime() and comptime arith_x86.supportsSaturatingAdd(T, N))
+                return arith_x86.saturatingAdd(T, N, a, b);
             return a +| b;
         }
 
         pub inline fn saturatingSub(a: V, b: V) V {
             requireInt();
+            if (!@inComptime() and comptime arith_x86.supportsSaturatingSub(T, N))
+                return arith_x86.saturatingSub(T, N, a, b);
             return a -| b;
         }
 
@@ -220,6 +225,8 @@ pub fn Of(comptime D: type) type {
             requireInt();
             if (@typeInfo(U) != .int or @bitSizeOf(U) < @bitSizeOf(T) * 2)
                 @compileError("zev wideningMul requires at least twice the integer width");
+            if (!@inComptime() and comptime arith_x86.supportsWideningMul(T, U, N))
+                return arith_x86.wideningMul(T, U, N, a, b);
             return D.widen(U, a) * D.widen(U, b);
         }
 
