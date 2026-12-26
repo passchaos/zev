@@ -80,8 +80,9 @@ def build(args, directory, hetu, label, enabled=False, observed=False):
     print("Build Hetu", label, flush=True)
     prefix = directory / label
     optimize = "ReleaseSafe" if observed else "ReleaseFast"
+    cpu_flag = "-Dcpu=baseline" if platform.system() == "Darwin" else "-Dcpu=x86_64_v3"
     argv = [args.zig, "build", "install", "test-lexical", "-j1", "--summary", "all",
-            f"-Doptimize={optimize}", "-Dcpu=baseline", "--prefix", prefix,
+            f"-Doptimize={optimize}", cpu_flag, "--prefix", prefix,
             "--global-cache-dir", directory / "global", "--cache-dir", directory / "cache"]
     if enabled:
         argv.append("-Duse-zev=true")
@@ -143,6 +144,15 @@ def measure(args, directory, inputs, executables):
     return results, write(args.output / "samples.ndjson.gz", "".join(json.dumps(row) + "\n" for row in raw))
 
 
+def cpu_brand(repo):
+    if platform.system() == "Darwin":
+        return command(["sysctl", "-n", "machdep.cpu.brand_string"], repo).strip()
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("model name"):
+            return line.split(":", 1)[1].strip()
+    return platform.processor() or platform.machine()
+
+
 def run(args, repo, directory, port):
     hetu = directory / "hetu"
     hetu.mkdir()
@@ -182,7 +192,7 @@ def run(args, repo, directory, port):
     report = {
         "schema": "zev.hetu-lexical-integration/1", "zev_commit": revision, "hetu_commit": HETU,
         "zev_package_hash": package, "zev_archive_sha256": sha(archive),
-        "host": platform.platform(), "cpu": command(["sysctl", "-n", "machdep.cpu.brand_string"], repo).strip(),
+        "host": platform.platform(), "cpu": cpu_brand(repo),
         "zig": command([args.zig, "version"], repo).strip(), "inputs": {k: v[2] for k, v in inputs.items()},
         "hook_sha256": digest_bytes(INSERT.encode()), "builds": builds,
         "rounds": args.rounds, "verification": verification, "results": results, "samples": samples,
@@ -200,8 +210,8 @@ def main():
     parser.add_argument("--objdump")
     parser.add_argument("--rounds", type=int, default=24)
     args = parser.parse_args()
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        parser.error("this comparison requires macOS AArch64")
+    if (platform.system(), platform.machine()) not in {("Darwin", "arm64"), ("Linux", "x86_64")}:
+        parser.error("this comparison requires macOS AArch64 or Linux x86_64")
     if args.rounds < 6 or args.rounds % 6:
         parser.error("use a positive multiple of six rounds")
     args.hetu, args.output = args.hetu.resolve(), args.output.resolve()

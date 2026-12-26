@@ -38,7 +38,7 @@ fn batch(parsed: bank.Bank, calls: *const calls_mod.Calls, mode: calls_mod.Mode,
 
 fn verifyOutputs(parsed: bank.Bank) !void {
     for (parsed.options) |option| {
-        try verify.equal(option.expected[0..parsed.width], option.output[0..parsed.width]);
+        try verify.equal(option.expected[0..parsed.width], option.output[0..parsed.width], option.count);
         if ((option.output - 1)[0] != 7 or option.output[parsed.width] != 7) return error.OverwrittenSentinel;
     }
 }
