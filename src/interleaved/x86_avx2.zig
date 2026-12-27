@@ -1,4 +1,5 @@
 const std = @import("std");
+const c8 = @import("x86_avx2_c8.zig");
 
 const Bytes16 = @Vector(16, u8);
 const Bytes32 = @Vector(32, u8);
@@ -34,7 +35,7 @@ pub inline fn loadPair128Last(comptime V: type, base: [*]const u8, comptime lo_o
     ));
 }
 
-inline fn store32(base: [*]u8, comptime off: usize, val: anytype) void {
+pub inline fn store32(base: [*]u8, comptime off: usize, val: anytype) void {
     @as(*align(1) @TypeOf(val), @ptrCast(base + off)).* = val;
 }
 
@@ -93,7 +94,7 @@ inline fn vpackusdw256(a: Dwords8, b: Dwords8) Words16 {
     return v256Bin("vpackusdw", Words16, @bitCast(a), @bitCast(b));
 }
 
-inline fn vpunpckLo(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+pub inline fn vpunpckLo(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     const V = @TypeOf(a);
     return switch (elem_bytes) {
         1 => v256Bin("vpunpcklbw", V, a, b),
@@ -104,7 +105,7 @@ inline fn vpunpckLo(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @Type
     };
 }
 
-inline fn vpunpckHi(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+pub inline fn vpunpckHi(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     const V = @TypeOf(a);
     return switch (elem_bytes) {
         1 => v256Bin("vpunpckhbw", V, a, b),
@@ -274,7 +275,7 @@ inline fn store3_256(comptime T: type, dst: [*]u8, values: [3]@Vector(32 / @size
 
 // 4-channel 256-bit AVX2 Load, Store, Pack & Unpack (128 bytes)
 
-inline fn transpose4x4InLaneDwords(a: Dwords8, b: Dwords8, c: Dwords8, d: Dwords8) [4]Dwords8 {
+pub inline fn transpose4x4InLaneDwords(a: Dwords8, b: Dwords8, c: Dwords8, d: Dwords8) [4]Dwords8 {
     const t0 = vpunpckLo(4, a, b);
     const t1 = vpunpckHi(4, a, b);
     const t2 = vpunpckLo(4, c, d);
@@ -355,162 +356,12 @@ inline fn store4_256(comptime T: type, dst: [*]u8, values: [4]@Vector(32 / @size
     inline for (rows, 0..) |row, k| store32(dst, k * 32, row);
 }
 
-// 8-channel 256-bit AVX2 Load, Store, Pack & Unpack (256 bytes)
-
-inline fn finish8x8InLane(u: [8]Bytes32) [8]Bytes32 {
-    const lo = transpose4x4InLaneDwords(@bitCast(u[0]), @bitCast(u[2]), @bitCast(u[4]), @bitCast(u[6]));
-    const hi = transpose4x4InLaneDwords(@bitCast(u[1]), @bitCast(u[3]), @bitCast(u[5]), @bitCast(u[7]));
-    return .{
-        @bitCast(lo[0]), @bitCast(lo[1]), @bitCast(lo[2]), @bitCast(lo[3]),
-        @bitCast(hi[0]), @bitCast(hi[1]), @bitCast(hi[2]), @bitCast(hi[3]),
-    };
-}
-
-inline fn transpose8x8InLaneWords(a: [8]Bytes32) [8]Bytes32 {
-    var t: [8]Bytes32 = undefined;
-    inline for (0..4) |k| {
-        t[k * 2] = vpunpckLo(2, a[k * 2], a[k * 2 + 1]);
-        t[k * 2 + 1] = vpunpckHi(2, a[k * 2], a[k * 2 + 1]);
-    }
-    return finish8x8InLane(t);
-}
-
-inline fn unpack8BytePairs(a: [8]Bytes32) [8]Bytes32 {
-    var t: [8]Bytes32 = undefined;
-    inline for (0..4) |k| {
-        t[k * 2] = vpunpckLo(1, a[k * 2], a[k * 2 + 1]);
-        t[k * 2 + 1] = vpunpckHi(1, a[k * 2], a[k * 2 + 1]);
-    }
-    var u: [8]Bytes32 = undefined;
-    inline for (0..4) |k| {
-        u[k * 2] = vpunpckLo(1, t[k * 2], t[k * 2 + 1]);
-        u[k * 2 + 1] = vpunpckHi(1, t[k * 2], t[k * 2 + 1]);
-    }
-    return finish8x8InLane(u);
-}
-
-inline fn combineHalves8(f: [8]Bytes32) [8]Bytes32 {
-    var out: [8]Bytes32 = undefined;
-    inline for (0..4) |k| {
-        out[k] = combineLo128(Bytes32, f[k * 2], f[k * 2 + 1]);
-        out[k + 4] = combineHi128(Bytes32, f[k * 2], f[k * 2 + 1]);
-    }
-    return out;
-}
-
-inline fn load8_256(comptime T: type, src: [*]const u8) [8]@Vector(32 / @sizeOf(T), T) {
-    switch (@sizeOf(T)) {
-        1, 2 => {
-            var a: [8]Bytes32 = undefined;
-            inline for (0..7) |k| a[k] = loadPair128(Bytes32, src, k * 16, k * 16 + 128);
-            a[7] = loadPair128Last(Bytes32, src, 112, 240);
-            return if (@sizeOf(T) == 1) @bitCast(unpack8BytePairs(a)) else @bitCast(transpose8x8InLaneWords(a));
-        },
-        4 => {
-            var a: [8]Bytes32 = undefined;
-            inline for (0..4) |k| {
-                a[k * 2] = loadPair128(Bytes32, src, k * 32, k * 32 + 128);
-                a[k * 2 + 1] = if (k == 3) loadPair128Last(Bytes32, src, 112, 240) else loadPair128(Bytes32, src, k * 32 + 16, k * 32 + 144);
-            }
-            return @bitCast(finish8x8InLane(a));
-        },
-        8 => {
-            var out: [8]@Vector(4, T) = undefined;
-            inline for (0..4) |g| {
-                const p0 = loadPair128(Qwords4, src, g * 16, g * 16 + 128);
-                const p1 = if (g == 3) loadPair128Last(Qwords4, src, g * 16 + 64, g * 16 + 192) else loadPair128(Qwords4, src, g * 16 + 64, g * 16 + 192);
-                out[g * 2] = @bitCast(vpunpckLo(8, p0, p1));
-                out[g * 2 + 1] = @bitCast(vpunpckHi(8, p0, p1));
-            }
-            return out;
-        },
-        else => @compileError("unsupported element size"),
-    }
-}
-
-inline fn unpack8_256(comptime T: type, rows: [8]Bytes32) [8]@Vector(32 / @sizeOf(T), T) {
-    var a: [8]Bytes32 = undefined;
-    inline for (0..4) |k| {
-        a[k * 2] = combineLo128(Bytes32, rows[k], rows[k + 4]);
-        a[k * 2 + 1] = combineHi128(Bytes32, rows[k], rows[k + 4]);
-    }
-    return switch (@sizeOf(T)) {
-        1 => @bitCast(unpack8BytePairs(a)),
-        2 => @bitCast(transpose8x8InLaneWords(a)),
-        4 => @bitCast(finish8x8InLane(a)),
-        8 => blk: {
-            const order = [4][2]usize{ .{ 0, 4 }, .{ 1, 5 }, .{ 2, 6 }, .{ 3, 7 } };
-            var out: [8]@Vector(4, T) = undefined;
-            inline for (order, 0..) |idx, g| {
-                const p0: Qwords4 = @bitCast(a[idx[0]]);
-                const p1: Qwords4 = @bitCast(a[idx[1]]);
-                out[g * 2] = @bitCast(vpunpckLo(8, p0, p1));
-                out[g * 2 + 1] = @bitCast(vpunpckHi(8, p0, p1));
-            }
-            break :blk out;
-        },
-        else => @compileError("unsupported element size"),
-    };
-}
-
-inline fn pack8_256(comptime T: type, values: [8]@Vector(32 / @sizeOf(T), T)) [8]Bytes32 {
-    switch (@sizeOf(T)) {
-        1 => {
-            var p: [8]Bytes32 = undefined;
-            inline for (0..4) |k| {
-                const a: Bytes32 = @bitCast(values[k * 2]);
-                const b: Bytes32 = @bitCast(values[k * 2 + 1]);
-                p[k * 2] = vpunpckLo(1, a, b);
-                p[k * 2 + 1] = vpunpckHi(1, a, b);
-            }
-            var q: [8]Bytes32 = undefined;
-            inline for ([4][2]usize{ .{ 0, 2 }, .{ 1, 3 }, .{ 4, 6 }, .{ 5, 7 } }, 0..) |idx, k| {
-                q[k * 2] = vpunpckLo(2, p[idx[0]], p[idx[1]]);
-                q[k * 2 + 1] = vpunpckHi(2, p[idx[0]], p[idx[1]]);
-            }
-            var f: [8]Bytes32 = undefined;
-            inline for (0..4) |k| {
-                f[k * 2] = vpunpckLo(4, q[k], q[k + 4]);
-                f[k * 2 + 1] = vpunpckHi(4, q[k], q[k + 4]);
-            }
-            return combineHalves8(f);
-        },
-        2 => return combineHalves8(transpose8x8InLaneWords(@bitCast(values))),
-        4 => {
-            const lo = transpose4x4InLaneDwords(@bitCast(values[0]), @bitCast(values[1]), @bitCast(values[2]), @bitCast(values[3]));
-            const hi = transpose4x4InLaneDwords(@bitCast(values[4]), @bitCast(values[5]), @bitCast(values[6]), @bitCast(values[7]));
-            var out: [8]Bytes32 = undefined;
-            inline for (0..4) |k| {
-                out[k] = @bitCast(combineLo128(Dwords8, lo[k], hi[k]));
-                out[k + 4] = @bitCast(combineHi128(Dwords8, lo[k], hi[k]));
-            }
-            return out;
-        },
-        8 => {
-            var f: [8]Bytes32 = undefined;
-            inline for (0..4) |k| {
-                const a: Qwords4 = @bitCast(values[k * 2]);
-                const b: Qwords4 = @bitCast(values[k * 2 + 1]);
-                f[k] = @bitCast(vpunpckLo(8, a, b));
-                f[k + 4] = @bitCast(vpunpckHi(8, a, b));
-            }
-            return combineHalves8(f);
-        },
-        else => @compileError("unsupported element size"),
-    }
-}
-
-inline fn store8_256(comptime T: type, dst: [*]u8, values: [8]@Vector(32 / @sizeOf(T), T)) void {
-    const rows = pack8_256(T, values);
-    inline for (rows, 0..) |row, k| store32(dst, k * 32, row);
-}
-
 pub inline fn load256(comptime T: type, comptime channels: usize, src: [*]const u8) [channels]@Vector(32 / @sizeOf(T), T) {
     return switch (channels) {
         2 => load2_256(T, src),
         3 => load3_256(T, src),
         4 => load4_256(T, src),
-        8 => load8_256(T, src),
+        8 => c8.load8_256(@This(), T, src),
         else => @compileError("unsupported channel count"),
     };
 }
@@ -520,7 +371,7 @@ pub inline fn store256(comptime T: type, comptime channels: usize, dst: [*]u8, v
         2 => store2_256(T, dst, values),
         3 => store3_256(T, dst, values),
         4 => store4_256(T, dst, values),
-        8 => store8_256(T, dst, values),
+        8 => c8.store8_256(@This(), T, dst, values),
         else => @compileError("unsupported channel count"),
     }
 }
@@ -530,7 +381,7 @@ pub inline fn unpack256(comptime T: type, comptime channels: usize, rows: [chann
         2 => unpack2_256(T, rows),
         3 => unpack3_256(T, rows),
         4 => unpack4_256(T, rows),
-        8 => unpack8_256(T, rows),
+        8 => c8.unpack8_256(@This(), T, rows),
         else => @compileError("unsupported channel count"),
     };
 }
@@ -540,7 +391,7 @@ pub inline fn pack256(comptime T: type, comptime channels: usize, values: [chann
         2 => pack2_256(T, values),
         3 => pack3_256(T, values),
         4 => pack4_256(T, values),
-        8 => pack8_256(T, values),
+        8 => c8.pack8_256(@This(), T, values),
         else => @compileError("unsupported channel count"),
     };
 }

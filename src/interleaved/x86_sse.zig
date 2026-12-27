@@ -1,4 +1,5 @@
 const std = @import("std");
+const c8 = @import("x86_sse_c8.zig");
 const builtin = @import("builtin");
 
 const has_ssse3 = builtin.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
@@ -111,7 +112,7 @@ inline fn packssdw128(a: @Vector(4, i32), b: @Vector(4, i32)) Words8 {
     return @bitCast(r);
 }
 
-inline fn vunpackLo128(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+pub inline fn vunpackLo128(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     const V = @TypeOf(a);
     return switch (elem_bytes) {
         1 => v128Bin("punpcklbw", V, a, b),
@@ -122,7 +123,7 @@ inline fn vunpackLo128(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @T
     };
 }
 
-inline fn vunpackHi128(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+pub inline fn vunpackHi128(comptime elem_bytes: usize, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     const V = @TypeOf(a);
     return switch (elem_bytes) {
         1 => v128Bin("punpckhbw", V, a, b),
@@ -273,7 +274,7 @@ inline fn pack3_128(comptime T: type, values: [3]@Vector(16 / @sizeOf(T), T)) [3
     }
 }
 
-inline fn unpack4_128(comptime T: type, rows: [4]@Vector(16 / @sizeOf(T), T)) [4]@Vector(16 / @sizeOf(T), T) {
+pub inline fn unpack4_128(comptime T: type, rows: [4]@Vector(16 / @sizeOf(T), T)) [4]@Vector(16 / @sizeOf(T), T) {
     switch (@sizeOf(T)) {
         1 => {
             const r0: Bytes16 = @bitCast(rows[0]);
@@ -358,7 +359,7 @@ inline fn unpack4_128(comptime T: type, rows: [4]@Vector(16 / @sizeOf(T), T)) [4
     }
 }
 
-inline fn pack4_128(comptime T: type, values: [4]@Vector(16 / @sizeOf(T), T)) [4]@Vector(16 / @sizeOf(T), T) {
+pub inline fn pack4_128(comptime T: type, values: [4]@Vector(16 / @sizeOf(T), T)) [4]@Vector(16 / @sizeOf(T), T) {
     if (@sizeOf(T) == 8) {
         return .{
             vunpackLo128(8, values[0], values[1]),
@@ -380,141 +381,12 @@ inline fn pack4_128(comptime T: type, values: [4]@Vector(16 / @sizeOf(T), T)) [4
     };
 }
 
-inline fn transpose8x8Words128(a: [8]Bytes16) [8]Bytes16 {
-    var t: [8]Bytes16 = undefined;
-    inline for (0..4) |k| {
-        t[k * 2] = vunpackLo128(2, a[k * 2], a[k * 2 + 1]);
-        t[k * 2 + 1] = vunpackHi128(2, a[k * 2], a[k * 2 + 1]);
-    }
-    const m0 = vunpackLo128(4, t[0], t[2]);
-    const m1 = vunpackHi128(4, t[0], t[2]);
-    const m2 = vunpackLo128(4, t[4], t[6]);
-    const m3 = vunpackHi128(4, t[4], t[6]);
-    const m4 = vunpackLo128(4, t[1], t[3]);
-    const m5 = vunpackHi128(4, t[1], t[3]);
-    const m6 = vunpackLo128(4, t[5], t[7]);
-    const m7 = vunpackHi128(4, t[5], t[7]);
-    return .{
-        vunpackLo128(8, m0, m2),
-        vunpackHi128(8, m0, m2),
-        vunpackLo128(8, m1, m3),
-        vunpackHi128(8, m1, m3),
-        vunpackLo128(8, m4, m6),
-        vunpackHi128(8, m4, m6),
-        vunpackLo128(8, m5, m7),
-        vunpackHi128(8, m5, m7),
-    };
-}
-
-inline fn unpack8_128(comptime T: type, rows: [8]@Vector(16 / @sizeOf(T), T)) [8]@Vector(16 / @sizeOf(T), T) {
-    switch (@sizeOf(T)) {
-        1 => {
-            var t: [8]Bytes16 = undefined;
-            inline for (0..4) |k| {
-                const a: Bytes16 = @bitCast(rows[k * 2]);
-                const b: Bytes16 = @bitCast(rows[k * 2 + 1]);
-                t[k * 2] = vunpackLo128(1, a, b);
-                t[k * 2 + 1] = vunpackHi128(1, a, b);
-            }
-            var u: [8]Bytes16 = undefined;
-            inline for (0..4) |k| {
-                u[k * 2] = vunpackLo128(1, t[k * 2], t[k * 2 + 1]);
-                u[k * 2 + 1] = vunpackHi128(1, t[k * 2], t[k * 2 + 1]);
-            }
-            const v0 = vunpackLo128(4, u[0], u[2]);
-            const v1 = vunpackHi128(4, u[0], u[2]);
-            const v2 = vunpackLo128(4, u[4], u[6]);
-            const v3 = vunpackHi128(4, u[4], u[6]);
-            const v4 = vunpackLo128(4, u[1], u[3]);
-            const v5 = vunpackHi128(4, u[1], u[3]);
-            const v6 = vunpackLo128(4, u[5], u[7]);
-            const v7 = vunpackHi128(4, u[5], u[7]);
-            return .{
-                @bitCast(vunpackLo128(8, v0, v2)),
-                @bitCast(vunpackHi128(8, v0, v2)),
-                @bitCast(vunpackLo128(8, v1, v3)),
-                @bitCast(vunpackHi128(8, v1, v3)),
-                @bitCast(vunpackLo128(8, v4, v6)),
-                @bitCast(vunpackHi128(8, v4, v6)),
-                @bitCast(vunpackLo128(8, v5, v7)),
-                @bitCast(vunpackHi128(8, v5, v7)),
-            };
-        },
-        2 => return @bitCast(transpose8x8Words128(@bitCast(rows))),
-        4 => {
-            const lo = unpack4_128(T, .{ rows[0], rows[2], rows[4], rows[6] });
-            const hi = unpack4_128(T, .{ rows[1], rows[3], rows[5], rows[7] });
-            return .{ lo[0], lo[1], lo[2], lo[3], hi[0], hi[1], hi[2], hi[3] };
-        },
-        8 => return .{
-            vunpackLo128(8, rows[0], rows[4]),
-            vunpackHi128(8, rows[0], rows[4]),
-            vunpackLo128(8, rows[1], rows[5]),
-            vunpackHi128(8, rows[1], rows[5]),
-            vunpackLo128(8, rows[2], rows[6]),
-            vunpackHi128(8, rows[2], rows[6]),
-            vunpackLo128(8, rows[3], rows[7]),
-            vunpackHi128(8, rows[3], rows[7]),
-        },
-        else => @compileError("unsupported element size"),
-    }
-}
-
-inline fn pack8_128(comptime T: type, values: [8]@Vector(16 / @sizeOf(T), T)) [8]@Vector(16 / @sizeOf(T), T) {
-    switch (@sizeOf(T)) {
-        1 => {
-            var p: [8]Bytes16 = undefined;
-            inline for (0..4) |k| {
-                const a: Bytes16 = @bitCast(values[k * 2]);
-                const b: Bytes16 = @bitCast(values[k * 2 + 1]);
-                p[k * 2] = vunpackLo128(1, a, b);
-                p[k * 2 + 1] = vunpackHi128(1, a, b);
-            }
-            const q0 = vunpackLo128(2, p[0], p[2]);
-            const q1 = vunpackHi128(2, p[0], p[2]);
-            const q2 = vunpackLo128(2, p[1], p[3]);
-            const q3 = vunpackHi128(2, p[1], p[3]);
-            const q4 = vunpackLo128(2, p[4], p[6]);
-            const q5 = vunpackHi128(2, p[4], p[6]);
-            const q6 = vunpackLo128(2, p[5], p[7]);
-            const q7 = vunpackHi128(2, p[5], p[7]);
-            return .{
-                @bitCast(vunpackLo128(4, q0, q4)),
-                @bitCast(vunpackHi128(4, q0, q4)),
-                @bitCast(vunpackLo128(4, q1, q5)),
-                @bitCast(vunpackHi128(4, q1, q5)),
-                @bitCast(vunpackLo128(4, q2, q6)),
-                @bitCast(vunpackHi128(4, q2, q6)),
-                @bitCast(vunpackLo128(4, q3, q7)),
-                @bitCast(vunpackHi128(4, q3, q7)),
-            };
-        },
-        2 => return @bitCast(transpose8x8Words128(@bitCast(values))),
-        4 => {
-            const lo = pack4_128(T, .{ values[0], values[1], values[2], values[3] });
-            const hi = pack4_128(T, .{ values[4], values[5], values[6], values[7] });
-            return .{ lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], lo[3], hi[3] };
-        },
-        8 => return .{
-            vunpackLo128(8, values[0], values[1]),
-            vunpackLo128(8, values[2], values[3]),
-            vunpackLo128(8, values[4], values[5]),
-            vunpackLo128(8, values[6], values[7]),
-            vunpackHi128(8, values[0], values[1]),
-            vunpackHi128(8, values[2], values[3]),
-            vunpackHi128(8, values[4], values[5]),
-            vunpackHi128(8, values[6], values[7]),
-        },
-        else => @compileError("unsupported element size"),
-    }
-}
-
 pub inline fn unpack128(comptime T: type, comptime channels: usize, rows: [channels]@Vector(16 / @sizeOf(T), T)) [channels]@Vector(16 / @sizeOf(T), T) {
     return switch (channels) {
         2 => unpack2_128(T, rows),
         3 => unpack3_128(T, rows),
         4 => unpack4_128(T, rows),
-        8 => unpack8_128(T, rows),
+        8 => c8.unpack8_128(@This(), T, rows),
         else => @compileError("unsupported channel count"),
     };
 }
@@ -524,7 +396,7 @@ pub inline fn pack128(comptime T: type, comptime channels: usize, values: [chann
         2 => pack2_128(T, values),
         3 => pack3_128(T, values),
         4 => pack4_128(T, values),
-        8 => pack8_128(T, values),
+        8 => c8.pack8_128(@This(), T, values),
         else => @compileError("unsupported channel count"),
     };
 }
