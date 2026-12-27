@@ -1,12 +1,14 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const blocks = @import("../block.zig");
-const tail_x86 = @import("../ops/tail_x86.zig");
+const tail_x86 = if (builtin.cpu.arch == .aarch64) @import("../ops/tail_aarch64.zig") else @import("../ops/tail_x86.zig");
 
-pub const is_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-const has_sse41 = is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1);
-const has_avx2 = is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+pub const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+pub const is_x86 = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+const has_sse41 = (builtin.cpu.arch == .x86_64 and is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1)) or has_neon;
+const has_avx2 = builtin.cpu.arch == .x86_64 and is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 // ---------------------------------------------------------------------------
 // x86-64 Intrinsics & Shared Vector Types
@@ -27,6 +29,11 @@ const I64x4 = @Vector(4, i64);
 const U64x4 = @Vector(4, u64);
 
 inline fn pmaddWd128(a: I16x8, b: I16x8) I32x4 {
+    if (comptime has_neon) {
+        const even: @Vector(4, i32) = @shuffle(i16, a, undefined, [4]i32{ 0, 2, 4, 6 });
+        const odd: @Vector(4, i32) = @shuffle(i16, a, undefined, [4]i32{ 1, 3, 5, 7 });
+        return even +% odd;
+    }
     return @extern(*const fn (I16x8, I16x8) callconv(.c) I32x4, .{ .name = "llvm.x86.sse2.pmadd.wd" })(a, b);
 }
 

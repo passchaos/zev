@@ -20,7 +20,7 @@ pub fn supported(comptime T: type, comptime lanes: usize) bool {
     if (!is_wide) return false;
     const bytes = lanes * @sizeOf(T);
     if (has_avx2 and bytes == 32) return true;
-    if (!has_avx2 and has_sse2 and bytes == 16) return true;
+    if (!has_avx2 and has_sse2 and (bytes == 16 or (tails.has_neon and bytes == 32))) return true;
     return false;
 }
 
@@ -34,6 +34,10 @@ inline fn reduceAcc4(
 ) usize {
     const sum = (a0 +% a1) +% (a2 +% a3);
     if (comptime @sizeOf(T) == 2) {
+        if (comptime tails.has_neon) {
+            const widened: @Vector(lanes, u32) = sum;
+            return @intCast(@reduce(.Add, widened));
+        }
         const ones: @Vector(lanes, i16) = @splat(1);
         const pairs: @Vector(lanes / 2, i32) = if (comptime lanes == 16)
             @extern(*const fn (@Vector(16, i16), @Vector(16, i16)) callconv(.c) @Vector(8, i32), .{

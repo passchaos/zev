@@ -78,17 +78,15 @@ pub fn Of(comptime D: type) type {
                 return if (N * @sizeOf(T) == 16) isa.loadInterleaved128(T, channels, src[first..]) else isa.loadInterleaved64(T, channels, src[first..]);
             }
             if (!@inComptime() and comptime splitWideX86(channels)) {
-                const Half = @import("block.zig").Block(T, .{ .fixed = N / 2 });
-                const low = Half.loadInterleaved(channels, src[first..]);
-                const high = Half.loadInterleaved(channels, src[first + (N / 2) * channels ..]);
-                const joined = comptime blk: {
-                    var map: [N]i32 = undefined;
-                    for (0..N) |lane| map[lane] = if (lane < N / 2) @intCast(lane) else ~@as(i32, @intCast(lane - N / 2));
-                    break :blk map;
-                };
-                var result: [channels]V = undefined;
-                inline for (0..channels) |channel| result[channel] = @shuffle(T, low[channel], high[channel], joined);
-                return result;
+                const hw_lanes = if (builtin.cpu.arch == .aarch64) 16 / @sizeOf(T) else if (llvm_avx2) 32 / @sizeOf(T) else 16 / @sizeOf(T);
+                const Chunk = @import("block.zig").Block(T, .{ .fixed = hw_lanes });
+                const num_chunks = N / hw_lanes;
+                var chunks: [channels][num_chunks]Chunk.V = undefined;
+                inline for (0..num_chunks) |i| {
+                    const part = Chunk.loadInterleaved(channels, src[first + i * hw_lanes * channels ..]);
+                    inline for (0..channels) |channel| chunks[channel][i] = part[channel];
+                }
+                return @bitCast(chunks);
             }
             if (!@inComptime() and comptime nativeRgb256Avx2(channels)) {
                 const x86 = @import("interleaved/x86.zig");
@@ -132,25 +130,15 @@ pub fn Of(comptime D: type) type {
                 return;
             }
             if (!@inComptime() and comptime splitWideX86(channels)) {
-                const Half = @import("block.zig").Block(T, .{ .fixed = N / 2 });
-                const lower = comptime blk: {
-                    var map: [N / 2]i32 = undefined;
-                    for (&map, 0..) |*index, lane| index.* = @intCast(lane);
-                    break :blk map;
-                };
-                const upper = comptime blk: {
-                    var map: [N / 2]i32 = undefined;
-                    for (&map, 0..) |*index, lane| index.* = @intCast(N / 2 + lane);
-                    break :blk map;
-                };
-                var low: [channels]Half.V = undefined;
-                var high: [channels]Half.V = undefined;
-                inline for (0..channels) |channel| {
-                    low[channel] = @shuffle(T, values[channel], undefined, lower);
-                    high[channel] = @shuffle(T, values[channel], undefined, upper);
+                const hw_lanes = if (builtin.cpu.arch == .aarch64) 16 / @sizeOf(T) else if (llvm_avx2) 32 / @sizeOf(T) else 16 / @sizeOf(T);
+                const Chunk = @import("block.zig").Block(T, .{ .fixed = hw_lanes });
+                const num_chunks = N / hw_lanes;
+                const chunks: [channels][num_chunks]Chunk.V = @bitCast(values);
+                inline for (0..num_chunks) |i| {
+                    var part: [channels]Chunk.V = undefined;
+                    inline for (0..channels) |channel| part[channel] = chunks[channel][i];
+                    Chunk.storeInterleaved(channels, dst[first + i * hw_lanes * channels ..], part);
                 }
-                Half.storeInterleaved(channels, dst[first..], low);
-                Half.storeInterleaved(channels, dst[first + (N / 2) * channels ..], high);
                 return;
             }
             if (!@inComptime() and comptime nativeRgb128X86(channels)) {
@@ -215,6 +203,9 @@ pub fn Of(comptime D: type) type {
         }
 
         fn splitWideX86(comptime channels: usize) bool {
+            const llvm_neon = builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .aarch64 and
+                std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+            if (llvm_neon) return N * @sizeOf(T) > 16;
             if (!llvm_sse2) return false;
             const hw_bytes: usize = if (llvm_avx2) 32 else 16;
             if (N * @sizeOf(T) <= hw_bytes) return false;
@@ -323,6 +314,10 @@ pub fn Of(comptime D: type) type {
             if (!@inComptime() and comptime tail_x86.supported(T, N)) {
                 return tail_x86.loadTailOr(T, N, channels, src.ptr + first, frames, fill);
             }
+            const tail_aarch64 = @import("interleaved/tail_aarch64.zig");
+            if (!@inComptime() and comptime tail_aarch64.supported(T, N)) {
+                return tail_aarch64.loadTailOr(T, N, channels, src.ptr + first, frames, fill);
+            }
             const Half = @import("block.zig").Block(T, .{ .fixed = N / 2 });
             const low_frames = @min(frames, N / 2);
             const low = if (low_frames == N / 2) Half.loadInterleaved(channels, src[first..]) else Half.Tail.loadInterleavedOr(.{ .offset = 0, .len = low_frames }, channels, src[first..], fill);
@@ -353,6 +348,11 @@ pub fn Of(comptime D: type) type {
             const tail_x86 = @import("interleaved/tail_x86.zig");
             if (!@inComptime() and comptime tail_x86.supported(T, N)) {
                 tail_x86.storeTail(T, N, channels, dst.ptr + first, frames, values);
+                return;
+            }
+            const tail_aarch64 = @import("interleaved/tail_aarch64.zig");
+            if (!@inComptime() and comptime tail_aarch64.supported(T, N)) {
+                tail_aarch64.storeTail(T, N, channels, dst.ptr + first, frames, values);
                 return;
             }
             const Half = @import("block.zig").Block(T, .{ .fixed = N / 2 });

@@ -29,15 +29,21 @@ def program(name, fallback=None):
     found = shutil.which(name)
     if found:
         return found
-    if fallback:
-        from pathlib import Path
-        if Path(fallback).is_file():
-            return fallback
+    if name == "llvm-objdump":
+        for versioned in ("llvm-objdump-20", "llvm-objdump-19", "llvm-objdump-18", "llvm-objdump-17", "llvm-objdump-16"):
+            found = shutil.which(versioned)
+            if found:
+                return found
+        for path in ("/usr/lib/llvm-18/bin/llvm-objdump", "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump"):
+            if Path(path).is_file():
+                return path
+    if fallback and Path(fallback).is_file():
+        return fallback
     raise RuntimeError(f"required audit program is missing: {name}")
 
 
 def disassemble(path, objdump=None):
-    objdump = objdump or program("llvm-objdump", "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump")
+    objdump = program(objdump or "llvm-objdump", "/Library/Developer/CommandLineTools/usr/bin/llvm-objdump")
     with Path(path).open("rb") as file:
         header = file.read(20)
     relocatable = header[:4] == b"\x7fELF" and int.from_bytes(header[16:18], "little" if header[5] == 1 else "big") == 1

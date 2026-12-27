@@ -16,15 +16,19 @@ const std = @import("std");
 const builtin = @import("builtin");
 const expand_x86 = @import("expand_x86.zig");
 const compact_sse = @import("compact_sse_x86.zig");
+const compact_aarch64 = @import("compact_aarch64.zig");
 
 const is_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
-const has_ssse3 = is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
+const is_aarch64 = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and builtin.zig_backend == .stage2_llvm;
+const has_ssse3 = (is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3)) or
+    (is_aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon));
 
 /// Widest group a table-driven backend owns for this element type.
 fn blockLanes(comptime T: type, comptime N: usize) usize {
+    @setEvalBranchQuota(100_000);
     inline for (.{ 32, 16, 8, 4, 2 }) |lanes| {
         if (comptime lanes <= N) {
-            if (comptime expand_x86.supported(T, lanes) or compact_sse.supported(T, lanes)) return lanes;
+            if (comptime expand_x86.supported(T, lanes) or compact_sse.supported(T, lanes) or compact_aarch64.supported(T, lanes)) return lanes;
         }
     }
     return 0;
@@ -38,11 +42,13 @@ pub fn supported(comptime T: type, comptime N: usize) bool {
 
 inline fn blockExpand(comptime T: type, comptime G: usize, value: @Vector(G, T), bits: @Int(.unsigned, G), fill: T) @Vector(G, T) {
     if (comptime expand_x86.supported(T, G)) return expand_x86.expand(T, G, value, bits, fill);
+    if (comptime compact_aarch64.supported(T, G)) return compact_aarch64.expand(T, G, value, bits, fill);
     return compact_sse.expand(T, G, value, bits, fill);
 }
 
 inline fn blockLoad(comptime T: type, comptime G: usize, src: []const T, bits: @Int(.unsigned, G), fill: T) @Vector(G, T) {
     if (comptime expand_x86.supported(T, G)) return expand_x86.load(T, G, src, bits, fill);
+    if (comptime compact_aarch64.supported(T, G)) return compact_aarch64.load(T, G, src, bits, fill);
     return compact_sse.load(T, G, src, bits, fill);
 }
 

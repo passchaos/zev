@@ -10,7 +10,8 @@ const tails = @import("filter_sse_tails_x86.zig");
 pub const PackedFilterResult = tails.PackedFilterResult;
 
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
-    return lanes == 16 / @sizeOf(T) and compact_sse.supported(T, lanes);
+    const n16 = 16 / @sizeOf(T);
+    return (lanes == n16 or (@import("builtin").cpu.arch == .aarch64 and lanes == 2 * n16)) and compact_sse.supported(T, n16);
 }
 
 inline fn skipDroppedBatches(comptime T: type, src: []const T, start: usize, comptime predicate: anytype) usize {
@@ -189,6 +190,41 @@ pub inline fn filter(comptime T: type, src: []const T, dst: []T, comptime predic
                 const m1 = predicate(D, v1).lanes;
                 const m2 = predicate(D, v2).lanes;
                 const m3 = predicate(D, v3).lanes;
+                if (comptime @import("builtin").cpu.arch == .aarch64 and @sizeOf(T) == 1) {
+                    const masks = tails.packBatchMasks(T, m0, m1, m2, m3);
+                    if (masks != ~@as(u64, 0)) {
+                        written = consumed;
+                        if (masks == 0) {
+                            consumed = skipDroppedBatches(T, src, consumed + width, predicate);
+                            if (consumed == src.len) return .{ .consumed = consumed, .written = written };
+                            if (src.len - consumed >= 3 * width and dst.len - written >= 2 * width) {
+                                const d0 = D.load(src[consumed..]);
+                                const d1 = D.load(src[consumed + N ..]);
+                                const d2 = D.load(src[consumed + 2 * N ..]);
+                                const d3 = D.load(src[consumed + 3 * N ..]);
+                                const dm = tails.packBatchMasks(T, predicate(D, d0).lanes, predicate(D, d1).lanes, predicate(D, d2).lanes, predicate(D, d3).lanes);
+                                const added: usize = @popCount(dm);
+                                tails.storeBatchExactCold(T, dst.ptr + written, d0, d1, d2, d3, dm, added);
+                                return callBulkEngine(T, src, dst, consumed + width, written + added, added, predicate);
+                            }
+                            break;
+                        }
+                        const added: usize = @popCount(masks);
+                        tails.storeBatchExactInline(T, dst.ptr + written, v0, v1, v2, v3, masks, added);
+                        consumed += width;
+                        written += added;
+                        if (src.len - consumed >= 2 * width and dst.len - written >= 2 * width) {
+                            return callBulkEngine(T, src, dst, consumed, written, added, predicate);
+                        }
+                        if (consumed == src.len) return .{ .consumed = consumed, .written = written };
+                        break;
+                    }
+                    D.store(dst[consumed..], v0);
+                    D.store(dst[consumed + N ..], v1);
+                    D.store(dst[consumed + 2 * N ..], v2);
+                    D.store(dst[consumed + 3 * N ..], v3);
+                    continue;
+                }
                 if (tails.maskBytes16(T, (m0 & m1) & (m2 & m3)) != all_bytes) {
                     written = consumed;
                     if (tails.maskBytes16(T, (m0 | m1) | (m2 | m3)) == 0) {

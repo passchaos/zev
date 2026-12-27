@@ -24,8 +24,10 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 const is_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
-const has_sse2 = is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-const has_ssse3 = has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
+const is_aarch64 = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and builtin.zig_backend == .stage2_llvm;
+const has_neon = is_aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+const has_sse2 = (is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+const has_ssse3 = (is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3)) or has_neon;
 
 /// Eight-byte lanes need a second 16-byte displacement for every constant lane
 /// shift, so on an SSE2-only profile the network only pays for itself once eight
@@ -118,7 +120,7 @@ inline fn compactTravel(comptime N: usize, bits: Bits(N)) @Vector(N, u8) {
     const selected = laneSelected(N, bits);
     var below = selected;
     inline for (0..steps(N)) |j| {
-        below += shiftTowardHigh(u8, N, 1 << j, below, 0);
+        below +%= shiftTowardHigh(u8, N, 1 << j, below, 0);
     }
     // lane - below + selected is non-negative, but the intermediate wraps.
     return laneIota(N) -% below +% selected;

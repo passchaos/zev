@@ -2,6 +2,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 const is_x86_llvm = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
+const is_aarch64_llvm = builtin.cpu.arch == .aarch64 and builtin.zig_backend == .stage2_llvm;
+const aarch64_has_neon = is_aarch64_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
 const x86_has_sse2 = is_x86_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
 const x86_has_popcnt = is_x86_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .popcnt);
 const x86_has_avx2 = is_x86_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
@@ -11,6 +13,131 @@ inline fn psadbw128(a: @Vector(16, u8), b: @Vector(16, u8)) @Vector(2, u64) {
     return @bitCast(@extern(*const fn (@Vector(16, u8), @Vector(16, u8)) callconv(.c) @Vector(2, i64), .{
         .name = "llvm.x86.sse2.psad.bw",
     })(a, b));
+}
+
+inline fn neonMaskBytes(comptime N: usize, lanes: @Vector(N, bool)) @Vector(N, u8) {
+    return @bitCast(@select(i8, lanes, @as(@Vector(N, i8), @splat(-1)), @as(@Vector(N, i8), @splat(0))));
+}
+
+inline fn neonAddv8(v: @Vector(8, u8)) usize {
+    const r = asm ("addv b0, %[v].8b"
+        : [out] "={v0}" (-> @Vector(8, u8)),
+        : [v] "w" (v),
+    );
+    return r[0];
+}
+
+inline fn neonAddv16(v: @Vector(16, u8)) usize {
+    const r = asm ("addv b0, %[v].16b"
+        : [out] "={v0}" (-> @Vector(16, u8)),
+        : [v] "w" (v),
+    );
+    return r[0];
+}
+
+inline fn neonShrn4(v: @Vector(16, u8)) u64 {
+    const u16s: @Vector(8, u16) = @bitCast(v);
+    const nibbles: @Vector(8, u8) = @truncate(u16s >> @splat(4));
+    return @bitCast(nibbles);
+}
+
+inline fn neonFromBits(comptime N: usize, bits: u64) @Vector(N, bool) {
+    @setEvalBranchQuota(100_000);
+    if (comptime N <= 8) {
+        const b: u8 = @truncate(bits);
+        const dup: @Vector(N, u8) = @splat(b);
+        const weights = comptime blk: {
+            var w: [N]u8 = undefined;
+            for (0..N) |i| w[i] = @as(u8, 1) << @intCast(i);
+            break :blk @as(@Vector(N, u8), w);
+        };
+        return (dup & weights) != @as(@Vector(N, u8), @splat(0));
+    }
+    if (comptime N == 16) {
+        const raw: @Vector(8, u8) = @bitCast(bits);
+        const idx = @Vector(16, i32){ 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1 };
+        const dup = @shuffle(u8, raw, undefined, idx);
+        const weights = @Vector(16, u8){ 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128 };
+        return (dup & weights) != @as(@Vector(16, u8), @splat(0));
+    }
+    if (comptime N == 32) {
+        return std.simd.join(neonFromBits(16, bits), neonFromBits(16, bits >> 16));
+    }
+    return std.simd.join(neonFromBits(32, bits), neonFromBits(32, bits >> 32));
+}
+
+inline fn neonCount(comptime N: usize, lanes: @Vector(N, bool)) usize {
+    if (comptime N == 2) {
+        const ones: @Vector(2, u32) = @intFromBool(lanes);
+        return ones[0] + ones[1];
+    }
+    if (comptime N == 4) {
+        const ones: @Vector(4, u16) = @intFromBool(lanes);
+        const r = asm ("addv h0, %[v].4h"
+            : [out] "={v0}" (-> @Vector(4, u16)),
+            : [v] "w" (ones),
+        );
+        return r[0];
+    }
+    if (comptime N == 8) {
+        const ones: @Vector(8, u8) = @intFromBool(lanes);
+        return neonAddv8(ones);
+    }
+    if (comptime N == 16) {
+        const ones: @Vector(16, u8) = @intFromBool(lanes);
+        return neonAddv16(ones);
+    }
+    if (comptime N == 32) {
+        const b = neonMaskBytes(32, lanes);
+        const lo = std.simd.extract(b, 0, 16);
+        const hi = std.simd.extract(b, 16, 16);
+        return neonAddv16((@as(@Vector(16, u8), @splat(0)) -% lo) -% hi);
+    }
+    const b = neonMaskBytes(64, lanes);
+    const v0 = std.simd.extract(b, 0, 16);
+    const v1 = std.simd.extract(b, 16, 16);
+    const v2 = std.simd.extract(b, 32, 16);
+    const v3 = std.simd.extract(b, 48, 16);
+    return neonAddv16(((@as(@Vector(16, u8), @splat(0)) -% v0) -% v1) -% (v2 +% v3));
+}
+
+inline fn neonFirst(comptime N: usize, lanes: @Vector(N, bool)) ?usize {
+    if (comptime N == 2) {
+        const u32s: @Vector(2, u32) = @bitCast(@select(i32, lanes, @as(@Vector(2, i32), @splat(-1)), @as(@Vector(2, i32), @splat(0))));
+        const mask64: u64 = @bitCast(u32s);
+        if (mask64 == 0) return null;
+        return @ctz(mask64) >> 5;
+    }
+    if (comptime N == 4) {
+        const u16s: @Vector(4, u16) = @bitCast(@select(i16, lanes, @as(@Vector(4, i16), @splat(-1)), @as(@Vector(4, i16), @splat(0))));
+        const mask64: u64 = @bitCast(u16s);
+        if (mask64 == 0) return null;
+        return @ctz(mask64) >> 4;
+    }
+    if (comptime N == 8) {
+        const mask64: u64 = @bitCast(neonMaskBytes(8, lanes));
+        if (mask64 == 0) return null;
+        return @ctz(mask64) >> 3;
+    }
+    if (comptime N == 16) {
+        const mask64 = neonShrn4(neonMaskBytes(16, lanes));
+        if (mask64 == 0) return null;
+        return @ctz(mask64) >> 2;
+    }
+    if (comptime N == 32) {
+        const b = neonMaskBytes(32, lanes);
+        const lo = neonShrn4(std.simd.extract(b, 0, 16));
+        if (lo != 0) return @ctz(lo) >> 2;
+        const hi = neonShrn4(std.simd.extract(b, 16, 16));
+        if (hi != 0) return 16 + (@ctz(hi) >> 2);
+        return null;
+    }
+    const b = neonMaskBytes(64, lanes);
+    inline for (0..4) |chunk| {
+        const mask64 = neonShrn4(std.simd.extract(b, chunk * 16, 16));
+        if (mask64 != 0) return chunk * 16 + (@ctz(mask64) >> 2);
+    }
+    return null;
 }
 
 // Plain x86-64 BSF avoids LLVM emitting `rep bsf` (decoded as BMI1 tzcnt) on
@@ -38,6 +165,7 @@ pub fn Of(comptime D: type) type {
         // LLVM packs x86_64 boolean vectors with lane zero at the low bit across
         // SSE2, SSE4.2, and AVX2 targets.
         const native_bits = is_x86_llvm and D.N >= 2 and D.N <= 64;
+        const neon_bits = aarch64_has_neon and D.N >= 2 and D.N <= 64;
         // On AVX2, 16x16-bit comparisons live in a 256-bit YMM register; reading
         // vpmovmskb directly and halving avoids cross-lane vextracti128 + vpacksswb.
         const avx2_word16_bytes = x86_has_avx2 and @sizeOf(D.T) == 2 and D.N == 16;
@@ -53,10 +181,10 @@ pub fn Of(comptime D: type) type {
             return @bitCast(bytes < @as(@Vector(32, i8), @splat(0)));
         }
 
-        /// Store sub-byte x86_64 LLVM masks (2 or 4 lanes) as a full byte so
+        /// Store sub-byte LLVM masks (2 or 4 lanes) as a full byte so
         /// SROA promotes the struct slot instead of leaving an i2/i4 stack write.
         pub inline fn wrap(lanes: @Vector(D.N, bool)) Self {
-            if (!@inComptime() and comptime native_bits and (D.N == 2 or D.N == 4)) {
+            if (!@inComptime() and comptime (native_bits or neon_bits) and (D.N == 2 or D.N == 4)) {
                 comptime std.debug.assert(@sizeOf(Self) == 1 and @alignOf(Self) == 1);
                 var self: Self = undefined;
                 @as(*u8, @ptrCast(&self)).* = @as(@Int(.unsigned, D.N), @bitCast(lanes));
@@ -80,6 +208,16 @@ pub fn Of(comptime D: type) type {
                 }
                 return .{ .lanes = @bitCast(@as(@Int(.unsigned, D.N), @truncate(bits))) };
             }
+            if (!@inComptime() and comptime neon_bits) {
+                if (comptime D.N == 2 or D.N == 4) {
+                    comptime std.debug.assert(@sizeOf(Self) == 1 and @alignOf(Self) == 1);
+                    var self: Self = undefined;
+                    const mask_bits: u8 = (@as(u8, 1) << D.N) - 1;
+                    @as(*u8, @ptrCast(&self)).* = @as(u8, @truncate(bits)) & mask_bits;
+                    return self;
+                }
+                return .{ .lanes = neonFromBits(D.N, bits) };
+            }
             @setEvalBranchQuota(10_000);
             var lanes: @Vector(D.N, bool) = undefined;
             inline for (0..D.N) |i| lanes[i] = bits & (@as(u64, 1) << i) != 0;
@@ -88,7 +226,7 @@ pub fn Of(comptime D: type) type {
 
         /// Lane zero is the low bit. Bits beyond the descriptor width are zero.
         pub inline fn toBits(self: Self) u64 {
-            if (!@inComptime() and comptime native_bits)
+            if (!@inComptime() and comptime (native_bits or neon_bits))
                 return @as(@Int(.unsigned, D.N), @bitCast(self.lanes));
             @setEvalBranchQuota(10_000);
             var bits: u64 = 0;
@@ -123,6 +261,8 @@ pub fn Of(comptime D: type) type {
             }
             if (!@inComptime() and comptime native_bits)
                 return @popCount(@as(@Int(.unsigned, D.N), @bitCast(self.lanes)));
+            if (!@inComptime() and comptime neon_bits)
+                return neonCount(D.N, self.lanes);
             return std.simd.countTrues(self.lanes);
         }
 
@@ -150,6 +290,8 @@ pub fn Of(comptime D: type) type {
                 if (bits == 0) return null;
                 return ctzNonZero(Wide, bits);
             }
+            if (!@inComptime() and comptime neon_bits)
+                return neonFirst(D.N, self.lanes);
             if (std.simd.firstTrue(self.lanes)) |lane| return @intCast(lane);
             return null;
         }

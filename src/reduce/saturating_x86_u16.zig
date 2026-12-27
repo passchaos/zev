@@ -3,11 +3,13 @@ const builtin = @import("builtin");
 const wide = @import("saturating_x86_wide.zig");
 
 const llvm_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
-const has_sse2 = llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-const has_ssse3 = has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
-const has_sse41 = has_ssse3 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1);
-const has_sse42 = has_sse41 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2);
-const has_avx2 = has_sse42 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+const has_sse2 = (llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+const has_ssse3 = (llvm_x86 and has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3)) or has_neon;
+const has_sse41 = (llvm_x86 and has_ssse3 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1)) or has_neon;
+const has_sse42 = (llvm_x86 and has_sse41 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2)) or has_neon;
+const has_avx2 = llvm_x86 and has_sse42 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 const U16x8 = @Vector(8, u16);
 const I16x8 = @Vector(8, i16);
@@ -21,6 +23,13 @@ const loadMask16 = wide.loadMask16;
 const loadMask32 = wide.loadMask32;
 
 pub inline fn pmaddWd128(a: I16x8, b: I16x8) I32x4 {
+    if (comptime has_neon) {
+        const even: @Vector(4, i32) = @shuffle(i16, a, undefined, [4]i32{ 0, 2, 4, 6 });
+        const odd: @Vector(4, i32) = @shuffle(i16, a, undefined, [4]i32{ 1, 3, 5, 7 });
+        const be: @Vector(4, i32) = @shuffle(i16, b, undefined, [4]i32{ 0, 2, 4, 6 });
+        const bo: @Vector(4, i32) = @shuffle(i16, b, undefined, [4]i32{ 1, 3, 5, 7 });
+        return (even *% be) +% (odd *% bo);
+    }
     return @extern(*const fn (I16x8, I16x8) callconv(.c) I32x4, .{
         .name = "llvm.x86.sse2.pmadd.wd",
     })(a, b);

@@ -6,7 +6,7 @@ const avx2 = @import("intrinsics/x86_avx2.zig");
 const compact_sse = @import("ops/compact_sse_x86.zig");
 
 pub const Bytes16 = @Vector(16, u8);
-pub const shuffleBytes128 = avx2.shuffleBytes128;
+pub const shuffleBytes128 = if (builtin.cpu.arch == .aarch64) @import("intrinsics/aarch64.zig").tableLookup else avx2.shuffleBytes128;
 
 pub fn supported(comptime T: type) bool {
     return compact_sse.supported(T, 16 / @sizeOf(T));
@@ -43,10 +43,10 @@ pub inline fn fillSlice(comptime T: type, dst: []T, fill: T) void {
     }
     const W = 16 / @sizeOf(T);
     const Vec16 = @Vector(W, T);
-    const splat16 = asm (""
+    const splat16: Vec16 = if (builtin.cpu.arch == .x86_64) asm (""
         : [out] "=x" (-> Vec16),
         : [in] "0" (@as(Vec16, @splat(fill))),
-    );
+    ) else @splat(fill);
     if (n * @sizeOf(T) >= 256) {
         dst[0..W].* = splat16;
         var i: usize = (16 - (@intFromPtr(dst.ptr) & 15)) / @sizeOf(T);

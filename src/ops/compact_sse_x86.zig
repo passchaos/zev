@@ -10,11 +10,13 @@ const expand_word = @import("expand_word_x86.zig");
 const expand_qword = @import("expand_qword_x86.zig");
 
 const Bytes16 = @Vector(16, u8);
-const shuffleBytes128 = avx2.shuffleBytes128;
+const shuffleBytes128 = if (builtin.cpu.arch == .aarch64) @import("../intrinsics/aarch64.zig").tableLookup else avx2.shuffleBytes128;
 
-const has_sse_compact = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+const has_sse_compact = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
     std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .ssse3, .popcnt }) and
-    !std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+    !std.Target.x86.featureSetHas(builtin.cpu.features, .avx2)) or
+    (builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon));
 
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
     if (!has_sse_compact) return false;

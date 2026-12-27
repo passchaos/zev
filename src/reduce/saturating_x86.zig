@@ -4,11 +4,13 @@ const u16_x86 = @import("saturating_x86_u16.zig");
 const wide = @import("saturating_x86_wide.zig");
 
 const llvm_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
-const has_sse2 = llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-const has_ssse3 = has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
-const has_sse41 = has_ssse3 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1);
-const has_sse42 = has_sse41 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2);
-const has_avx2 = has_sse42 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+const has_sse2 = (llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+const has_ssse3 = (llvm_x86 and has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3)) or has_neon;
+const has_sse41 = (llvm_x86 and has_ssse3 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1)) or has_neon;
+const has_sse42 = (llvm_x86 and has_sse41 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2)) or has_neon;
+const has_avx2 = llvm_x86 and has_sse42 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 pub const supported = has_sse2;
 
@@ -30,6 +32,9 @@ const clampU64 = u16_x86.clampU64;
 const hsumU16x16 = u16_x86.hsumU16x16;
 
 inline fn psadBw128(zero: U8x16, value: U8x16) U64x2 {
+    if (comptime has_neon) {
+        return .{ @import("../intrinsics/aarch64.zig").sumU8(value), 0 };
+    }
     return @extern(*const fn (U8x16, U8x16) callconv(.c) U64x2, .{
         .name = "llvm.x86.sse2.psad.bw",
     })(zero, value);

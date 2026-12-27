@@ -7,11 +7,13 @@ const u16_x86 = @import("saturating_x86_u16.zig");
 const wrapping_widen = @import("wrapping_widen.zig");
 
 const llvm_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
-pub const has_sse2 = llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-pub const has_ssse3 = has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
-pub const has_sse41 = has_ssse3 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1);
-pub const has_sse42 = has_sse41 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2);
-pub const has_avx2 = has_sse42 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+pub const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+pub const has_sse2 = (llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+pub const has_ssse3 = (llvm_x86 and has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3)) or has_neon;
+pub const has_sse41 = (llvm_x86 and has_ssse3 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1)) or has_neon;
+pub const has_sse42 = (llvm_x86 and has_sse41 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2)) or has_neon;
+pub const has_avx2 = llvm_x86 and has_sse42 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 pub const U8x16 = @Vector(16, u8);
 pub const I8x16 = @Vector(16, i8);
@@ -80,6 +82,11 @@ pub inline fn readU64(ptr: [*]const u8) u64 {
 }
 
 pub inline fn packuswb128(a: I16x8, b: I16x8) U8x16 {
+    if (comptime has_neon) {
+        const na = @import("../ops/narrow_sat_aarch64.zig").narrowSat(i16, u8, 8, a);
+        const nb = @import("../ops/narrow_sat_aarch64.zig").narrowSat(i16, u8, 8, b);
+        return std.simd.join(na, nb);
+    }
     return @extern(*const fn (I16x8, I16x8) callconv(.c) U8x16, .{ .name = "llvm.x86.sse2.packuswb.128" })(a, b);
 }
 
@@ -88,6 +95,11 @@ pub inline fn packuswb256(a: I16x16, b: I16x16) U8x32 {
 }
 
 pub inline fn packssdw128(a: I32x4, b: I32x4) I16x8 {
+    if (comptime has_neon) {
+        const na = @import("../ops/narrow_sat_aarch64.zig").narrowSat(i32, i16, 4, a);
+        const nb = @import("../ops/narrow_sat_aarch64.zig").narrowSat(i32, i16, 4, b);
+        return std.simd.join(na, nb);
+    }
     return @extern(*const fn (I32x4, I32x4) callconv(.c) I16x8, .{ .name = "llvm.x86.sse2.packssdw.128" })(a, b);
 }
 
@@ -96,6 +108,9 @@ pub inline fn packssdw256(a: I32x8, b: I32x8) I16x16 {
 }
 
 pub inline fn psadBw128(a: U8x16, b: U8x16) U64x2 {
+    if (comptime has_neon) {
+        return .{ @import("../intrinsics/aarch64.zig").sumU8(b), 0 };
+    }
     return @extern(*const fn (U8x16, U8x16) callconv(.c) U64x2, .{ .name = "llvm.x86.sse2.psad.bw" })(a, b);
 }
 
@@ -170,6 +185,10 @@ pub inline fn addPair(comptime T: type, ptr: [*]const T) T {
 
 pub inline fn pairAdd128(comptime T: type, a: Vec128(T), b: Vec128(T)) Vec128(T) {
     if (comptime T == i8) {
+        if (comptime has_neon) {
+            return @shuffle(i8, a, b, [16]i32{ 0, 2, 4, 6, 8, 10, 12, 14, -1, -3, -5, -7, -9, -11, -13, -15 }) +|
+                @shuffle(i8, a, b, [16]i32{ 1, 3, 5, 7, 9, 11, 13, 15, -2, -4, -6, -8, -10, -12, -14, -16 });
+        }
         const mask: U16x8 = @splat(0x00FF);
         const ua: U16x8 = @bitCast(a);
         const ub: U16x8 = @bitCast(b);
@@ -178,6 +197,10 @@ pub inline fn pairAdd128(comptime T: type, a: Vec128(T), b: Vec128(T)) Vec128(T)
         return even +| odd;
     }
     if (comptime T == i16) {
+        if (comptime has_neon) {
+            return @shuffle(i16, a, b, [8]i32{ 0, 2, 4, 6, -1, -3, -5, -7 }) +|
+                @shuffle(i16, a, b, [8]i32{ 1, 3, 5, 7, -2, -4, -6, -8 });
+        }
         const ones: I16x8 = @splat(1);
         return packssdw128(pmaddWd128(a, ones), pmaddWd128(b, ones));
     }

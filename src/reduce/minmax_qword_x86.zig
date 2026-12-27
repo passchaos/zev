@@ -2,12 +2,14 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-pub const has_sse2 = builtin.cpu.arch == .x86_64 and
+pub const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+pub const has_sse2 = (builtin.cpu.arch == .x86_64 and
     builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-pub const has_sse41 = has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1);
-pub const has_sse42 = has_sse41 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2);
-pub const has_avx2 = has_sse42 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+pub const has_sse41 = (builtin.cpu.arch == .x86_64 and has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_1)) or has_neon;
+pub const has_sse42 = (builtin.cpu.arch == .x86_64 and has_sse41 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2)) or has_neon;
+pub const has_avx2 = builtin.cpu.arch == .x86_64 and has_sse42 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 const V4i64 = @Vector(4, i64);
 const V4u64 = @Vector(4, u64);

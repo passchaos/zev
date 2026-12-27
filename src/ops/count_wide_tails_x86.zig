@@ -7,11 +7,14 @@ const blocks = @import("../block.zig");
 pub const has_avx2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
     std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .avx2, .popcnt });
 
-pub const has_sse2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
+pub const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
 
-pub const has_sse42 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2);
+pub const has_sse2 = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+
+pub const has_sse42 = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse4_2)) or has_neon;
 
 inline fn pmovmskb128(v: @Vector(16, u8)) u32 {
     return @extern(*const fn (@Vector(16, u8)) callconv(.c) u32, .{ .name = "llvm.x86.sse2.pmovmskb.128" })(v);
@@ -54,11 +57,11 @@ inline fn packssdw256(a: @Vector(8, i32), b: @Vector(8, i32)) @Vector(16, i16) {
 }
 
 pub inline fn bitsPerLane(comptime T: type) comptime_int {
-    return if (@sizeOf(T) == 2) 2 else 1;
+    return if (!has_neon and @sizeOf(T) == 2) 2 else 1;
 }
 
 pub inline fn laneShift(comptime T: type) comptime_int {
-    return if (@sizeOf(T) == 2) 1 else 0;
+    return if (!has_neon and @sizeOf(T) == 2) 1 else 0;
 }
 
 pub inline fn maskRaw(comptime T: type, comptime lanes: usize, selected: @Vector(lanes, bool)) @Vector(lanes, @Int(.unsigned, @bitSizeOf(T))) {
@@ -67,6 +70,10 @@ pub inline fn maskRaw(comptime T: type, comptime lanes: usize, selected: @Vector
 }
 
 pub inline fn maskBits(comptime T: type, comptime lanes: usize, selected: @Vector(lanes, bool)) u32 {
+    if (comptime has_neon) {
+        const D = blocks.Block(T, .{ .fixed = lanes });
+        return @truncate((D.Mask{ .lanes = selected }).toBits());
+    }
     const raw = maskRaw(T, lanes, selected);
     const bytes = lanes * @sizeOf(T);
     return switch (@sizeOf(T)) {
@@ -131,7 +138,7 @@ inline fn pairBits64Avx2(comptime D: type, a: []const D.T, b: []const D.T, compt
 }
 
 inline fn pairBits64Sse2(comptime D: type, a: []const D.T, b: []const D.T, comptime predicate: anytype) u32 {
-    if (comptime !has_sse42 and (D.T == u64 or D.T == i64)) {
+    if (comptime has_neon or (!has_sse42 and (D.T == u64 or D.T == i64))) {
         const b0 = maskBits(D.T, D.N, predicate(D, D.load(a)).lanes);
         const b1 = maskBits(D.T, D.N, predicate(D, D.load(b)).lanes);
         return b0 | (b1 << 2);
@@ -144,7 +151,7 @@ inline fn pairBits64Sse2(comptime D: type, a: []const D.T, b: []const D.T, compt
 // Pack 4 full vectors for popcount without any cross-lane vpermq shuffles.
 inline fn groupBits4Full(comptime D: type, src: []const D.T, comptime predicate: anytype) u32 {
     const T = D.T;
-    if (comptime @sizeOf(T) == 4 and D.N == 8) {
+    if (comptime !has_neon and @sizeOf(T) == 4 and D.N == 8) {
         const m0 = maskRaw(T, D.N, predicate(D, D.load(src)).lanes);
         const m1 = maskRaw(T, D.N, predicate(D, D.load(src[D.N..])).lanes);
         const m2 = maskRaw(T, D.N, predicate(D, D.load(src[2 * D.N ..])).lanes);
@@ -153,7 +160,7 @@ inline fn groupBits4Full(comptime D: type, src: []const D.T, comptime predicate:
         const p23 = packssdw256(@bitCast(m2), @bitCast(m3));
         return pmovmskb256(@bitCast(packsswb256(p01, p23)));
     }
-    if (comptime @sizeOf(T) == 4 and D.N == 4) {
+    if (comptime !has_neon and @sizeOf(T) == 4 and D.N == 4) {
         const m0 = maskRaw(T, D.N, predicate(D, D.load(src)).lanes);
         const m1 = maskRaw(T, D.N, predicate(D, D.load(src[D.N..])).lanes);
         const m2 = maskRaw(T, D.N, predicate(D, D.load(src[2 * D.N ..])).lanes);
@@ -252,7 +259,7 @@ pub inline fn countSmallGroup(comptime D: type, src: []const D.T, start: usize, 
             combined |= @as(u64, bi) << @intCast((i + 1) * 16);
         }
     }
-    return @as(usize, @popCount(combined)) >> 1;
+    return @as(usize, @popCount(combined)) >> laneShift(T);
 }
 
 // Count 5..8 vectors (4*N < len <= 8*N) without horizontal vector-reduction latency.

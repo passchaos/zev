@@ -6,15 +6,18 @@ const byte_ops = @import("compact_x86.zig");
 const has_avx2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
     std.Target.x86.featureSetHasAll(builtin.cpu.features, &.{ .avx2, .popcnt });
 
-const has_sse2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
+const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
 
-const has_popcnt = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .popcnt);
+const has_sse2 = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+
+const has_popcnt = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .popcnt)) or has_neon;
 
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
     if (T != u8 and T != i8) return false;
-    if (lanes == 32) return byte_ops.supported(T, lanes);
+    if (lanes == 32) return byte_ops.supported(T, lanes) or has_neon;
     if (lanes == 16) return !has_avx2 and has_sse2;
     return false;
 }
@@ -176,6 +179,9 @@ const Bytes16 = @Vector(16, u8);
 const Sums16 = @Vector(2, u64);
 
 inline fn sumsOfEight16(value: Bytes16) Sums16 {
+    if (comptime has_neon) {
+        return .{ @import("../intrinsics/aarch64.zig").sumU8(value), 0 };
+    }
     return @extern(*const fn (Bytes16, Bytes16) callconv(.c) Sums16, .{
         .name = "llvm.x86.sse2.psad.bw",
     })(value, @splat(0));
@@ -203,9 +209,45 @@ inline fn mediumMatches16(sums: [4]Bytes16) usize {
     return @intCast(@reduce(.Add, sumsOfEight16(lanes)));
 }
 
+// Sum 1..4 negated NEON byte masks (sum in [-64, 0]) via a single addv b + negate.
+inline fn neonSumNeg16(neg_sum: Bytes16) usize {
+    const r = asm ("addv b0, %[v].16b"
+        : [out] "={v0}" (-> @Vector(16, i8)),
+        : [v] "w" (neg_sum),
+    );
+    return @intCast(-@as(i32, r[0]));
+}
+
 // The final group has 1..64 bytes, with a full 16-byte last vector available in src.
 inline fn countLastGroup16(comptime D: type, src: []const D.T, start: usize, comptime predicate: anytype) usize {
     const len = src.len - start;
+    if (comptime has_neon) {
+        if (len == D.N) {
+            const m0 = maskRaw16(predicate(D, D.load(src[start..])).lanes);
+            return neonSumNeg16(m0);
+        }
+        if (len == 4 * D.N) {
+            const m0 = maskRaw16(predicate(D, D.load(src[start..])).lanes);
+            const m1 = maskRaw16(predicate(D, D.load(src[start + D.N ..])).lanes);
+            const m2 = maskRaw16(predicate(D, D.load(src[start + 2 * D.N ..])).lanes);
+            const m3 = maskRaw16(predicate(D, D.load(src[start + 3 * D.N ..])).lanes);
+            return neonSumNeg16((m0 +% m1) +% (m2 +% m3));
+        }
+        if (len == 2 * D.N) {
+            const m0 = maskRaw16(predicate(D, D.load(src[start..])).lanes);
+            const m1 = maskRaw16(predicate(D, D.load(src[start + D.N ..])).lanes);
+            return neonSumNeg16(m0 +% m1);
+        }
+        const tail_bytes = @import("tail_aarch64.zig").activeBytes(16, 16 - (len & 15));
+        var neg_sum: Bytes16 = if (len & 15 != 0)
+            maskRaw16(predicate(D, D.load(src[src.len - D.N ..])).lanes) & ~tail_bytes
+        else
+            @splat(0);
+        if (len >= D.N) neg_sum +%= maskRaw16(predicate(D, D.load(src[start..])).lanes);
+        if (len >= 2 * D.N) neg_sum +%= maskRaw16(predicate(D, D.load(src[start + D.N ..])).lanes);
+        if (len >= 3 * D.N) neg_sum +%= maskRaw16(predicate(D, D.load(src[start + 2 * D.N ..])).lanes);
+        return neonSumNeg16(neg_sum);
+    }
     if (len == D.N) {
         return @popCount(byte_ops.maskBits(D.N, predicate(D, D.load(src[start..])).lanes));
     }
@@ -245,7 +287,8 @@ inline fn countLastGroup16(comptime D: type, src: []const D.T, start: usize, com
     return @popCount(combined);
 }
 
-noinline fn countMedium16(comptime D: type, src: []const D.T, comptime predicate: anytype) align(64) usize {
+noinline fn countMedium16(comptime D: type, ptr: [*]const D.T, len: usize, comptime predicate: anytype) align(64) usize {
+    const src = ptr[0..len];
     const group = 4 * D.N;
     const lead = if (src.len >= 3 * group) -%@intFromPtr(src.ptr) & (D.N - 1) else 0;
     var prefix: usize = 0;
@@ -282,7 +325,8 @@ noinline fn countMedium16(comptime D: type, src: []const D.T, comptime predicate
     return total;
 }
 
-noinline fn countLong16(comptime D: type, src: []const D.T, comptime predicate: anytype) align(64) usize {
+noinline fn countLong16(comptime D: type, ptr: [*]const D.T, len: usize, comptime predicate: anytype) align(64) usize {
+    const src = ptr[0..len];
     const batch = 4 * D.N;
     const lead = -%@intFromPtr(src.ptr) & (D.N - 1);
     var prefix: usize = 0;
@@ -307,6 +351,7 @@ noinline fn countLong16(comptime D: type, src: []const D.T, comptime predicate: 
 inline fn count16(comptime T: type, src: []const T, comptime predicate: anytype) usize {
     const D = blocks.Block(T, .{ .fixed = 16 });
     if (src.len < D.N) {
+        @branchHint(.unlikely);
         if (src.len == 0) return 0;
         if (src.len >= 8) return countEnds(T, 8, src, predicate);
         if (src.len >= 4) return countEnds(T, 4, src, predicate);
@@ -314,6 +359,6 @@ inline fn count16(comptime T: type, src: []const T, comptime predicate: anytype)
         return @intFromBool(predicate(D, D.splat(src[0])).lanes[0]);
     }
     if (src.len <= 4 * D.N) return countLastGroup16(D, src, 0, predicate);
-    if (src.len > 63 * (4 * D.N)) return countLong16(D, src, predicate);
-    return countMedium16(D, src, predicate);
+    if (src.len > 63 * (4 * D.N)) return countLong16(D, src.ptr, src.len, predicate);
+    return countMedium16(D, src.ptr, src.len, predicate);
 }

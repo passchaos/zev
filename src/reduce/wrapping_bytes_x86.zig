@@ -1,11 +1,13 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const blocks = @import("../block.zig");
-const tail_x86 = @import("../ops/tail_x86.zig");
+const tail_x86 = if (builtin.cpu.arch == .aarch64) @import("../ops/tail_aarch64.zig") else @import("../ops/tail_x86.zig");
 
-const is_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-const has_ssse3 = is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
-const has_avx2 = is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+const is_x86 = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+const has_ssse3 = builtin.cpu.arch == .x86_64 and is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
+const has_avx2 = builtin.cpu.arch == .x86_64 and is_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 const U8x16 = @Vector(16, u8);
 const I8x16 = @Vector(16, i8);
@@ -50,6 +52,9 @@ pub fn sumU64(comptime T: type, src: []const T) align(64) u64 {
         }
         return sumAvx2Psad(T, src);
     }
+    if (comptime has_neon) {
+        return sumNeonBytes(T, src);
+    }
     if (comptime has_ssse3 and T == i8) {
         if (src.len >= 512) {
             return @call(.never_inline, sumSsse3PmaddUbI8, .{src});
@@ -59,6 +64,9 @@ pub fn sumU64(comptime T: type, src: []const T) align(64) u64 {
 }
 
 inline fn psadBw128(a: U8x16, b: U8x16) U64x2 {
+    if (comptime has_neon) {
+        return .{ @import("../intrinsics/aarch64.zig").sumU8(b), 0 };
+    }
     return @extern(*const fn (U8x16, U8x16) callconv(.c) U64x2, .{ .name = "llvm.x86.sse2.psad.bw" })(a, b);
 }
 
@@ -118,7 +126,8 @@ inline fn sumUnder16(comptime T: type, ptr: [*]const T, len: usize) u64 {
     if (len >= 4) {
         const raw: @Vector(16, T) = @bitCast(@Vector(4, u32){ 0, 0, readU32(p + len - 4), readU32(p) });
         const b = loadBiased16(T, raw) & ~tail_x86.activeBytes(16, 16 - len);
-        return finishBiased(T, psadBw128(zero16, b)[1], len);
+        const s = psadBw128(zero16, b);
+        return finishBiased(T, s[0] +% s[1], len);
     }
     if (len == 0) return 0;
     const ext = struct {
@@ -396,4 +405,153 @@ fn sumSse2Psad(comptime T: type, src: []const T) u64 {
         combined = a0 +% a1;
     }
     return finishBiased(T, combined[0] +% combined[1], src.len);
+}
+
+const has_dotprod = has_neon and std.Target.aarch64.featureSetHas(builtin.cpu.features, .dotprod);
+
+// High-throughput AArch64 NEON byte widening sum:
+// - With DotProd (u8/i8): udot/sdot v.4s, v.16b, ones.16b accumulates 16 bytes into 4x32-bit lanes in 1 instruction.
+// - Without DotProd (baseline NEON): uadalp/sadalp v.8h, v.16b accumulates 16 bytes into 8x16-bit lanes in 1 instruction.
+inline fn dotAcc16(comptime T: type, acc: @Vector(4, if (T == u8) u32 else i32), v: @Vector(16, T)) @Vector(4, if (T == u8) u32 else i32) {
+    const V4 = @Vector(4, if (T == u8) u32 else i32);
+    const ones: @Vector(16, T) = @splat(1);
+    var res = acc;
+    if (comptime T == u8) {
+        asm ("udot %[res].4s, %[v].16b, %[ones].16b"
+            : [res] "+w" (res),
+            : [v] "w" (v),
+              [ones] "w" (ones),
+        );
+    } else {
+        asm ("sdot %[res].4s, %[v].16b, %[ones].16b"
+            : [res] "+w" (res),
+            : [v] "w" (v),
+              [ones] "w" (ones),
+        );
+    }
+    return @as(V4, res);
+}
+
+inline fn adalp16(comptime T: type, acc: @Vector(8, if (T == u8) u16 else i16), v: @Vector(16, T)) @Vector(8, if (T == u8) u16 else i16) {
+    var res = acc;
+    if (comptime T == u8) {
+        asm ("uadalp %[res].8h, %[v].16b"
+            : [res] "+w" (res),
+            : [v] "w" (v),
+        );
+    } else {
+        asm ("sadalp %[res].8h, %[v].16b"
+            : [res] "+w" (res),
+            : [v] "w" (v),
+        );
+    }
+    return res;
+}
+
+inline fn widen16To64(comptime T: type, v: @Vector(8, if (T == u8) u16 else i16)) u64 {
+    if (comptime T == u8) {
+        const w: @Vector(8, u32) = v;
+        return @reduce(.Add, w);
+    } else {
+        const w: @Vector(8, i32) = v;
+        return @bitCast(@as(i64, @reduce(.Add, w)));
+    }
+}
+
+fn sumNeonBytes(comptime T: type, src: []const T) u64 {
+    if (src.len <= 32) {
+        if (src.len < 16) return sumUnder16(T, src.ptr, src.len);
+        return sum16To32Sse2(T, src);
+    }
+    const D16 = blocks.Block(T, .{ .fixed = 16 });
+    if (comptime has_dotprod) {
+        const W = if (T == u8) u32 else i32;
+        const V4 = @Vector(4, W);
+        var total: u64 = 0;
+        var offset: usize = 0;
+        // Chunk at 65536 * 64 = 4 MiB blocks so 32-bit lanes never overflow (max 65536 * 4 * 255 < 2^26).
+        while (src.len - offset >= 64) {
+            const blocks64: usize = @min((src.len - offset) >> 6, @as(usize, 65536));
+            var a0: V4 = @splat(0);
+            var a1: V4 = @splat(0);
+            var a2: V4 = @splat(0);
+            var a3: V4 = @splat(0);
+            const end = offset + blocks64 * 64;
+            while (offset < end) : (offset += 64) {
+                a0 = dotAcc16(T, a0, D16.load(src[offset..]));
+                a1 = dotAcc16(T, a1, D16.load(src[offset + 16 ..]));
+                a2 = dotAcc16(T, a2, D16.load(src[offset + 32 ..]));
+                a3 = dotAcc16(T, a3, D16.load(src[offset + 48 ..]));
+            }
+            const s = (a0 +% a1) +% (a2 +% a3);
+            if (comptime T == u8) {
+                const w: @Vector(4, u64) = s;
+                total +%= @reduce(.Add, w);
+            } else {
+                const w: @Vector(4, i64) = s;
+                total +%= @bitCast(@reduce(.Add, w));
+            }
+        }
+        var tail_acc: V4 = @splat(0);
+        if ((src.len & 32) != 0) {
+            tail_acc = dotAcc16(T, tail_acc, D16.load(src[offset..]));
+            tail_acc = dotAcc16(T, tail_acc, D16.load(src[offset + 16 ..]));
+            offset += 32;
+        }
+        if ((src.len & 16) != 0) {
+            tail_acc = dotAcc16(T, tail_acc, D16.load(src[offset..]));
+        }
+        const rem = src.len & 15;
+        if (rem != 0) {
+            const raw: U8x16 = @bitCast(D16.load(src[src.len - 16 ..]));
+            const masked: @Vector(16, T) = @bitCast(raw & ~tail_x86.activeBytes(16, 16 - rem));
+            tail_acc = dotAcc16(T, tail_acc, masked);
+        }
+        if (comptime T == u8) {
+            const w: @Vector(4, u64) = tail_acc;
+            total +%= @reduce(.Add, w);
+        } else {
+            const w: @Vector(4, i64) = tail_acc;
+            total +%= @bitCast(@reduce(.Add, w));
+        }
+        return total;
+    }
+
+    // Baseline NEON: uadalp/sadalp accumulates 16 bytes -> 8x16-bit lanes.
+    // Max safe iterations before 16-bit overflow: 127 iterations (127 * 2 * 128 = 32512 <= 32767).
+    const H = if (T == u8) u16 else i16;
+    const V8 = @Vector(8, H);
+    var total: u64 = 0;
+    var offset: usize = 0;
+    while (src.len - offset >= 64) {
+        const blocks64: usize = @min((src.len - offset) >> 6, @as(usize, 127));
+        var a0: V8 = @splat(0);
+        var a1: V8 = @splat(0);
+        var a2: V8 = @splat(0);
+        var a3: V8 = @splat(0);
+        const end = offset + blocks64 * 64;
+        while (offset < end) : (offset += 64) {
+            a0 = adalp16(T, a0, D16.load(src[offset..]));
+            a1 = adalp16(T, a1, D16.load(src[offset + 16 ..]));
+            a2 = adalp16(T, a2, D16.load(src[offset + 32 ..]));
+            a3 = adalp16(T, a3, D16.load(src[offset + 48 ..]));
+        }
+        total +%= widen16To64(T, a0) +% widen16To64(T, a1) +% widen16To64(T, a2) +% widen16To64(T, a3);
+    }
+    var tail_acc: V8 = @splat(0);
+    if ((src.len & 32) != 0) {
+        tail_acc = adalp16(T, tail_acc, D16.load(src[offset..]));
+        tail_acc = adalp16(T, tail_acc, D16.load(src[offset + 16 ..]));
+        offset += 32;
+    }
+    if ((src.len & 16) != 0) {
+        tail_acc = adalp16(T, tail_acc, D16.load(src[offset..]));
+    }
+    const rem = src.len & 15;
+    if (rem != 0) {
+        const raw: U8x16 = @bitCast(D16.load(src[src.len - 16 ..]));
+        const masked: @Vector(16, T) = @bitCast(raw & ~tail_x86.activeBytes(16, 16 - rem));
+        tail_acc = adalp16(T, tail_acc, masked);
+    }
+    return total +% widen16To64(T, tail_acc);
 }

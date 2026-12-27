@@ -76,6 +76,12 @@ inline fn deinterleave128(comptime U: type, a: @Vector(16 / @sizeOf(U), U), b: @
     odd: @Vector(16 / @sizeOf(U), U),
 } {
     if (comptime U == u8) {
+        if (comptime int_tree.has_neon) {
+            return .{
+                .even = @shuffle(u8, a, b, [16]i32{ 0, 2, 4, 6, 8, 10, 12, 14, -1, -3, -5, -7, -9, -11, -13, -15 }),
+                .odd = @shuffle(u8, a, b, [16]i32{ 1, 3, 5, 7, 9, 11, 13, 15, -2, -4, -6, -8, -10, -12, -14, -16 }),
+            };
+        }
         const mask: U16x8 = @splat(0x00FF);
         const ua: U16x8 = @bitCast(a);
         const ub: U16x8 = @bitCast(b);
@@ -85,6 +91,12 @@ inline fn deinterleave128(comptime U: type, a: @Vector(16 / @sizeOf(U), U), b: @
         };
     }
     if (comptime U == u16) {
+        if (comptime int_tree.has_neon) {
+            return .{
+                .even = @shuffle(u16, a, b, [8]i32{ 0, 2, 4, 6, -1, -3, -5, -7 }),
+                .odd = @shuffle(u16, a, b, [8]i32{ 1, 3, 5, 7, -2, -4, -6, -8 }),
+            };
+        }
         if (comptime has_sse41) {
             const mask: U32x4 = @splat(0x0000_FFFF);
             const ua: U32x4 = @bitCast(a);

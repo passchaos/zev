@@ -92,8 +92,9 @@ const bias16: [8]Bytes16 align(64) = blk: {
 };
 
 inline fn shuffleFill8(comptime T: type, value: @Vector(8, T), control: Bytes16, fill: T) @Vector(8, T) {
+    const shuf128 = if (@import("builtin").cpu.arch == .aarch64) @import("../intrinsics/aarch64.zig").tableLookup else avx2.shuffleBytes128;
     const splat: Bytes16 = @bitCast(@as(@Vector(8, T), @splat(fill)));
-    return @bitCast(avx2.shuffleBytes128(@as(Bytes16, @bitCast(value)) ^ splat, control) ^ splat);
+    return @bitCast(shuf128(@as(Bytes16, @bitCast(value)) ^ splat, control) ^ splat);
 }
 
 pub inline fn expandSuffix8(comptime T: type, value: @Vector(8, T), bits: u8, fill: T) @Vector(8, T) {

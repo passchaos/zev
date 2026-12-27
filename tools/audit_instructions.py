@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from isa_audit import arm, riscv, riscv_flow, x86
+from isa_audit import arm, riscv, riscv_flow
 from isa_audit.disassembly import closure, disassemble, edges, normalized, program
 from isa_audit.sections import sections, verify_companion
 
@@ -35,6 +35,7 @@ def verify_identity(table, mappings, symbol, expected):
 def check(functions, addresses, manifest, component=None):
     try:
         if manifest["arch"] == "x86_64":
+            from isa_audit import x86
             return x86.verify(functions, addresses, component["features"] if component else manifest["baseline_features"], allow_xgetbv=component is None)
         if manifest["arch"] == "aarch64":
             return arm.verify(functions, addresses, component["llvm_features"] if component else manifest["baseline_llvm_features"], manifest["os"])
@@ -88,6 +89,7 @@ def audit(manifest, artifact, groups, objects, symbol_companion=None, objdump=No
         count = check(functions, functions.keys(), manifest, component)
         object_reports.append({"group": component["group"], "profile": component["profile"], "sha256": object_ids[component["key"]], "instructions": count})
         if manifest["arch"] == "x86_64" and low_report is None:
+            from isa_audit import x86
             baseline_features = set(manifest["baseline_features"])
             for f in functions.values():
                 if low_report is not None: break
@@ -150,7 +152,11 @@ def audit(manifest, artifact, groups, objects, symbol_companion=None, objdump=No
     covered = baseline_addresses | extra
     if covered != set(final):
         raise RuntimeError("unattributed linked functions remain")
-    guard = x86.verify_guard(final) if manifest["arch"] == "x86_64" else {"xgetbv": 0, "guarded_edges": 0}
+    if manifest["arch"] == "x86_64":
+        from isa_audit import x86
+        guard = x86.verify_guard(final)
+    else:
+        guard = {"xgetbv": 0, "guarded_edges": 0}
     build_id = identities[0] if len(identities) == 1 else hashlib.sha256("".join(identities).encode()).hexdigest()
     return {"schema": "zev.audit/2", "status": "passed", "build_id": build_id, "build_ids": identities, "artifact_sha256": sha(artifact),
             "configuration": manifest, "objects": object_reports, "linked": linked_reports, "probe_guard": guard,

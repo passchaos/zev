@@ -5,10 +5,14 @@ const bits_x86 = @import("ops/bits_x86.zig");
 const compact_wide_x86 = @import("ops/compact_wide_x86.zig");
 const compact_word_x86 = @import("ops/compact_word_x86.zig");
 const compact_sse_x86 = @import("ops/compact_sse_x86.zig");
+const compact_aarch64 = @import("ops/compact_aarch64.zig");
 const compact_x86 = @import("ops/compact_x86.zig");
 const expand_x86 = @import("ops/expand_x86.zig");
 const insert_x86 = @import("ops/insert_x86.zig");
+const insert_aarch64 = @import("ops/insert_aarch64.zig");
 const numeric_x86 = @import("ops/numeric_x86.zig");
+const has_neon = builtin.zig_backend == .stage2_llvm and builtin.cpu.arch == .aarch64 and
+    std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
 
 /// Portable operations use Zig builtins or explicit combinations. A builtin does
 /// not promise one machine instruction; that depends on the compiled target.
@@ -33,10 +37,26 @@ pub fn Of(comptime D: type) type {
             return @intCast(@popCount(value));
         }
 
+        inline fn clz64Neon(comptime W: usize, value: @Vector(W, T)) @Vector(W, T) {
+            if (comptime W == 2) {
+                const u32s: @Vector(4, u32) = @bitCast(value);
+                const c: @Vector(4, u32) = @clz(u32s);
+                const hi: @Vector(2, u64) = @shuffle(u32, c, undefined, [2]i32{ 1, 3 });
+                const lo: @Vector(2, u64) = @shuffle(u32, c, undefined, [2]i32{ 0, 2 });
+                return @bitCast(@select(u64, hi == @as(@Vector(2, u64), @splat(32)), hi + lo, hi));
+            }
+            const chunks: [W / 2]@Vector(2, T) = @bitCast(value);
+            var out: [W / 2]@Vector(2, T) = undefined;
+            inline for (0..W / 2) |i| out[i] = clz64Neon(2, chunks[i]);
+            return @bitCast(out);
+        }
+
         pub inline fn clz(value: V) V {
             requireInt();
             if (!@inComptime() and comptime bits_x86.supportsClz(T, N))
                 return bits_x86.clz(T, N, value);
+            if (!@inComptime() and comptime has_neon and @sizeOf(T) == 8 and N >= 2)
+                return clz64Neon(N, value);
             return @intCast(@clz(value));
         }
 
@@ -44,6 +64,8 @@ pub fn Of(comptime D: type) type {
             requireInt();
             if (!@inComptime() and comptime bits_x86.supportsCtz(T, N))
                 return bits_x86.ctz(T, N, value);
+            if (!@inComptime() and comptime has_neon and @sizeOf(T) == 8 and N >= 2)
+                return clz64Neon(N, @bitReverse(value));
             return @intCast(@ctz(value));
         }
 
@@ -134,12 +156,32 @@ pub fn Of(comptime D: type) type {
             return a -| b;
         }
 
+        inline fn sqabsChunkNeon(v: @Vector(16 / @sizeOf(T), T)) @Vector(16 / @sizeOf(T), T) {
+            const C = @Vector(16 / @sizeOf(T), T);
+            const name = switch (T) {
+                i8 => "llvm.aarch64.neon.sqabs.v16i8",
+                i16 => "llvm.aarch64.neon.sqabs.v8i16",
+                i32 => "llvm.aarch64.neon.sqabs.v4i32",
+                i64 => "llvm.aarch64.neon.sqabs.v2i64",
+                else => unreachable,
+            };
+            return @extern(*const fn (C) callconv(.c) C, .{ .name = name })(v);
+        }
+
         /// The minimum signed integer maps to the maximum positive integer.
         pub inline fn saturatingAbs(value: V) V {
             requireInt();
             if (@typeInfo(T).int.signedness == .unsigned) return value;
             if (!@inComptime() and comptime bits_x86.supportsSaturatingAbs(T))
                 return bits_x86.saturatingAbs(T, N, value);
+            if (!@inComptime() and comptime has_neon and N * @sizeOf(T) >= 16) {
+                const lanes = 16 / @sizeOf(T);
+                if (N == lanes) return sqabsChunkNeon(value);
+                const chunks: [N / lanes]@Vector(lanes, T) = @bitCast(value);
+                var out: [N / lanes]@Vector(lanes, T) = undefined;
+                inline for (0..N / lanes) |i| out[i] = sqabsChunkNeon(chunks[i]);
+                return @bitCast(out);
+            }
             return @select(T, value < D.splat(0), D.splat(0) -| value, value);
         }
 
@@ -185,6 +227,21 @@ pub fn Of(comptime D: type) type {
             return @round(value);
         }
 
+        inline fn minMaxNumChunkNeon(comptime is_max: bool, a: @Vector(16 / @sizeOf(T), T), b: @Vector(16 / @sizeOf(T), T)) @Vector(16 / @sizeOf(T), T) {
+            @setFloatMode(.strict);
+            const C = @Vector(16 / @sizeOf(T), T);
+            const name = if (T == f32)
+                (if (is_max) "llvm.maxnum.v4f32" else "llvm.minnum.v4f32")
+            else
+                (if (is_max) "llvm.maxnum.v2f64" else "llvm.minnum.v2f64");
+            const m = @extern(*const fn (C, C) callconv(.c) C, .{ .name = name })(a, b);
+            const a_ord = a == a;
+            const b_ord = b == b;
+            var res = @select(T, a_ord, m, b);
+            res = @select(T, b_ord, res, a);
+            return @select(T, a_ord | b_ord, res, @as(C, @splat(std.math.nan(T))));
+        }
+
         /// Ignore one NaN. Two NaNs return a canonical quiet NaN.
         /// For two zeros, minNumber returns -0 if either input is -0.
         pub inline fn minNumber(a: V, b: V) V {
@@ -192,6 +249,15 @@ pub fn Of(comptime D: type) type {
             @setFloatMode(.strict);
             if (!@inComptime() and comptime numeric_x86.has_sse2 and N * @sizeOf(T) >= 16)
                 return numeric_x86.minMaxNumber(false, T, N, a, b);
+            if (!@inComptime() and comptime has_neon and N * @sizeOf(T) >= 16) {
+                const lanes = 16 / @sizeOf(T);
+                if (N == lanes) return minMaxNumChunkNeon(false, a, b);
+                const ca: [N / lanes]@Vector(lanes, T) = @bitCast(a);
+                const cb: [N / lanes]@Vector(lanes, T) = @bitCast(b);
+                var out: [N / lanes]@Vector(lanes, T) = undefined;
+                inline for (0..N / lanes) |i| out[i] = minMaxNumChunkNeon(false, ca[i], cb[i]);
+                return @bitCast(out);
+            }
             const Bits = @Vector(N, @Int(.unsigned, @bitSizeOf(T)));
             const a_nan = a != a;
             const b_nan = b != b;
@@ -210,6 +276,15 @@ pub fn Of(comptime D: type) type {
             @setFloatMode(.strict);
             if (!@inComptime() and comptime numeric_x86.has_sse2 and N * @sizeOf(T) >= 16)
                 return numeric_x86.minMaxNumber(true, T, N, a, b);
+            if (!@inComptime() and comptime has_neon and N * @sizeOf(T) >= 16) {
+                const lanes = 16 / @sizeOf(T);
+                if (N == lanes) return minMaxNumChunkNeon(true, a, b);
+                const ca: [N / lanes]@Vector(lanes, T) = @bitCast(a);
+                const cb: [N / lanes]@Vector(lanes, T) = @bitCast(b);
+                var out: [N / lanes]@Vector(lanes, T) = undefined;
+                inline for (0..N / lanes) |i| out[i] = minMaxNumChunkNeon(true, ca[i], cb[i]);
+                return @bitCast(out);
+            }
             const Bits = @Vector(N, @Int(.unsigned, @bitSizeOf(T)));
             const a_nan = a != a;
             const b_nan = b != b;
@@ -230,6 +305,21 @@ pub fn Of(comptime D: type) type {
             return D.widen(U, a) * D.widen(U, b);
         }
 
+        inline fn addlpChunkNeon(comptime Mid: type, v: @Vector(16 / @sizeOf(T), T)) @Vector(8 / @sizeOf(T), Mid) {
+            const In = @Vector(16 / @sizeOf(T), T);
+            const Out = @Vector(8 / @sizeOf(T), Mid);
+            const name = switch (T) {
+                u8 => "llvm.aarch64.neon.uaddlp.v8i16.v16i8",
+                i8 => "llvm.aarch64.neon.saddlp.v8i16.v16i8",
+                u16 => "llvm.aarch64.neon.uaddlp.v4i32.v8i16",
+                i16 => "llvm.aarch64.neon.saddlp.v4i32.v8i16",
+                u32 => "llvm.aarch64.neon.uaddlp.v2i64.v4i32",
+                i32 => "llvm.aarch64.neon.saddlp.v2i64.v4i32",
+                else => unreachable,
+            };
+            return @extern(*const fn (In) callconv(.c) Out, .{ .name = name })(v);
+        }
+
         pub inline fn pairwiseWideningAdd(comptime U: type, value: V) @import("block.zig").Block(U, .{ .fixed = N / 2 }).V {
             requireInt();
             if (N < 2 or @typeInfo(U) != .int or @bitSizeOf(U) <= @bitSizeOf(T) or
@@ -237,6 +327,20 @@ pub fn Of(comptime D: type) type {
                 @compileError("zev pairwiseWideningAdd requires at least two lanes and wider elements of the same signedness");
             if (!@inComptime() and comptime bits_x86.supportsPairwise(T, N))
                 return bits_x86.pairwiseWideningAdd(T, U, N, value);
+            if (!@inComptime() and comptime has_neon and @sizeOf(T) <= 4 and N * @sizeOf(T) >= 16) {
+                const Mid = @Int(@typeInfo(T).int.signedness, 2 * @bitSizeOf(T));
+                const lanes = 16 / @sizeOf(T);
+                const mid_vec: @Vector(N / 2, Mid) = if (N == lanes)
+                    addlpChunkNeon(Mid, value)
+                else blk: {
+                    const chunks: [N / lanes]@Vector(lanes, T) = @bitCast(value);
+                    var out: [N / lanes]@Vector(lanes / 2, Mid) = undefined;
+                    inline for (0..N / lanes) |i| out[i] = addlpChunkNeon(Mid, chunks[i]);
+                    break :blk @bitCast(out);
+                };
+                if (comptime U == Mid) return mid_vec;
+                return @intCast(mid_vec);
+            }
             var result: @Vector(N / 2, U) = undefined;
             inline for (0..N / 2) |i| result[i] = @as(U, value[i * 2]) + @as(U, value[i * 2 + 1]);
             return result;
@@ -292,6 +396,8 @@ pub fn Of(comptime D: type) type {
                 return compact_x86.compress(T, N, value, @truncate(mask.toBits()));
             if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
                 return compact_sse_x86.compress(T, N, value, @truncate(mask.toBits()));
+            if (!@inComptime() and comptime compact_aarch64.supported(T, N))
+                return compact_aarch64.compress(T, N, value, @truncate(mask.toBits()));
             const network = @import("ops/compact_network_x86.zig");
             if (!@inComptime() and comptime network.supported(T, N))
                 return network.compress(T, N, value, @truncate(mask.toBits()));
@@ -306,6 +412,8 @@ pub fn Of(comptime D: type) type {
             if (N == 1) return @splat(inserted);
             if (!@inComptime() and comptime insert_x86.supported(T, N))
                 return insert_x86.insert(T, N, value, position, inserted);
+            if (!@inComptime() and comptime insert_aarch64.supported(T, N))
+                return insert_aarch64.insert(T, N, value, position, inserted);
             if (N == 2) {
                 const v0 = value[0];
                 return .{
@@ -331,6 +439,8 @@ pub fn Of(comptime D: type) type {
                 return expand_x86.expand(T, N, compacted, @truncate(mask.toBits()), fill);
             if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
                 return compact_sse_x86.expand(T, N, compacted, @truncate(mask.toBits()), fill);
+            if (!@inComptime() and comptime compact_aarch64.supported(T, N))
+                return compact_aarch64.expand(T, N, compacted, @truncate(mask.toBits()), fill);
             const group = @import("ops/expand_group_x86.zig");
             if (!@inComptime() and comptime group.supported(T, N))
                 return group.expand(T, N, compacted, @truncate(mask.toBits()), fill);
@@ -351,6 +461,8 @@ pub fn Of(comptime D: type) type {
                 return expand_x86.load(T, N, src, @truncate(mask.toBits()), fill);
             if (!@inComptime() and comptime compact_sse_x86.supported(T, N))
                 return compact_sse_x86.load(T, N, src, @truncate(mask.toBits()), fill);
+            if (!@inComptime() and comptime compact_aarch64.supported(T, N))
+                return compact_aarch64.load(T, N, src, @truncate(mask.toBits()), fill);
             const group = @import("ops/expand_group_x86.zig");
             if (!@inComptime() and comptime group.supported(T, N))
                 return group.load(T, N, src, @truncate(mask.toBits()), fill);

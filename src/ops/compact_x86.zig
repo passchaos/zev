@@ -124,6 +124,10 @@ pub inline fn storeSelectedNonEmptyShort(comptime T: type, dst: []T, control: u6
 }
 
 pub inline fn maskBits(comptime lanes: usize, selected: @Vector(lanes, bool)) u32 {
+    if (comptime builtin.cpu.arch == .aarch64) {
+        const D = @import("../block.zig").Block(u8, .{ .fixed = lanes });
+        return @truncate((D.Mask{ .lanes = selected }).toBits());
+    }
     if (lanes == 8) {
         const upper: @Vector(8, bool) = @splat(false);
         return maskBits(16, std.simd.join(selected, upper));
@@ -204,10 +208,11 @@ pub inline fn compress(comptime T: type, comptime lanes: usize, values: @Vector(
 }
 
 pub inline fn shuffleBytes(comptime lanes: usize, values: @Vector(lanes, u8), indices: @Vector(lanes, u8)) @Vector(lanes, u8) {
+    const shuf128 = if (builtin.cpu.arch == .aarch64) @import("../intrinsics/aarch64.zig").tableLookup else avx2.shuffleBytes128;
     if (lanes == 32) return avx2.shuffleBytes(values, indices);
-    if (lanes == 16) return avx2.shuffleBytes128(values, indices);
+    if (lanes == 16) return shuf128(values, indices);
     const low = [8]i32{ 0, 1, 2, 3, 4, 5, 6, 7 };
     const extend = low ++ ([_]i32{undefined} ** 8);
-    const result = avx2.shuffleBytes128(@shuffle(u8, values, undefined, extend), @shuffle(u8, indices, undefined, extend));
+    const result = shuf128(@shuffle(u8, values, undefined, extend), @shuffle(u8, indices, undefined, extend));
     return @shuffle(u8, result, undefined, low);
 }

@@ -2,8 +2,10 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 const llvm_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
-const has_sse2 = llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-const has_avx2 = has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
+const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+const has_sse2 = (llvm_x86 and std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+const has_avx2 = llvm_x86 and has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 pub const supported = has_sse2;
 
@@ -40,12 +42,16 @@ inline fn loadHeadMask(comptime vec_bytes: usize, comptime V: type, mis: usize) 
 }
 
 inline fn psadBw128(zero: U8x16, value: U8x16) U64x2 {
+    if (comptime has_neon) {
+        return .{ @import("../intrinsics/aarch64.zig").sumU8(value), 0 };
+    }
     return @extern(*const fn (U8x16, U8x16) callconv(.c) U64x2, .{
         .name = "llvm.x86.sse2.psad.bw",
     })(zero, value);
 }
 
 inline fn hsumU8x16(v: U8x16) u8 {
+    if (comptime has_neon) return @reduce(.Add, v);
     const hi: U8x16 = @bitCast(@shuffle(u64, @as(U64x2, @bitCast(v)), undefined, [2]i32{ 1, 1 }));
     const s = psadBw128(@splat(0), v +% hi);
     return @truncate(s[0]);

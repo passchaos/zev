@@ -4,10 +4,12 @@ const builtin = @import("builtin");
 const fold = @import("float_tree_fold.zig");
 
 const llvm_x86 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
-const has_sse2 = llvm_x86 and
+const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+const has_sse2 = (llvm_x86 and
     std.Target.x86.featureSetHas(builtin.cpu.features, .sse) and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
-const has_avx = has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx);
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+const has_avx = llvm_x86 and has_sse2 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx);
 
 const F32x4 = @Vector(4, f32);
 const F32x8 = @Vector(8, f32);
@@ -70,7 +72,7 @@ inline fn addScalar(comptime T: type, a: T, b: T) T {
               [b] "x" (b),
         );
     }
-    if (comptime has_sse2) {
+    if (comptime llvm_x86 and has_sse2) {
         const op = if (T == f32) "s" else "d";
         var res = a;
         asm ("adds" ++ op ++ " %[b], %[res]"
@@ -112,7 +114,7 @@ inline fn addPairAt(comptime T: type, ptr: [*]const T, comptime elem_off: isize)
             : [p] "r" (ptr),
         );
     }
-    if (comptime has_sse2) {
+    if (comptime llvm_x86 and has_sse2) {
         const op = if (T == f32) "s" else "d";
         return asm ("movs" ++ op ++ " " ++ b0 ++ "(%[p]), %[dst]\n\tadds" ++ op ++ " " ++ b1 ++ "(%[p]), %[dst]"
             : [dst] "=x" (-> T),
@@ -206,6 +208,13 @@ inline fn shufpd128(a: F64x2, b: F64x2, comptime imm: []const u8) F64x2 {
 
 inline fn pairAddF32_128(a: F32x4, b: F32x4) F32x4 {
     @setFloatMode(.strict);
+    if (comptime has_neon) {
+        return asm ("faddp %[r].4s, %[a].4s, %[b].4s"
+            : [r] "=w" (-> F32x4),
+            : [a] "w" (a),
+              [b] "w" (b),
+        );
+    }
     if (comptime has_avx) {
         return vshufps128(a, b, "0x88") + vshufps128(a, b, "0xdd");
     } else {
@@ -215,6 +224,13 @@ inline fn pairAddF32_128(a: F32x4, b: F32x4) F32x4 {
 
 inline fn pairAddF64_128(a: F64x2, b: F64x2) F64x2 {
     @setFloatMode(.strict);
+    if (comptime has_neon) {
+        return asm ("faddp %[r].2d, %[a].2d, %[b].2d"
+            : [r] "=w" (-> F64x2),
+            : [a] "w" (a),
+              [b] "w" (b),
+        );
+    }
     if (comptime has_avx) {
         return vshufpd128(a, b, "0x0") + vshufpd128(a, b, "0x3");
     } else {
@@ -224,6 +240,13 @@ inline fn pairAddF64_128(a: F64x2, b: F64x2) F64x2 {
 
 inline fn hsumF32x4(v: F32x4) f32 {
     @setFloatMode(.strict);
+    if (comptime has_neon) {
+        const pairs = asm ("faddp %[r].4s, %[v].4s, %[v].4s"
+            : [r] "=w" (-> F32x4),
+            : [v] "w" (v),
+        );
+        return pairs[0] + pairs[1];
+    }
     const odd = if (comptime has_avx)
         vshufps128(v, v, "0xf5")
     else

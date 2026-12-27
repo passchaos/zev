@@ -182,6 +182,11 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
                 insert_x86.store(T, N, out, value, position, inserted);
                 return;
             }
+            const insert_aarch64 = @import("ops/insert_aarch64.zig");
+            if (!@inComptime() and comptime insert_aarch64.supportsStore(T, N)) {
+                insert_aarch64.store(T, N, out, value, position, inserted);
+                return;
+            }
             if (position == N) {
                 store(out, value);
                 out[N] = inserted;
@@ -222,6 +227,10 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
                 if (!@inComptime() and comptime tail_x86.supported(T, N)) {
                     return tail_x86.loadOr(T, N, slice, fill);
                 }
+                const tail_aarch64 = @import("ops/tail_aarch64.zig");
+                if (!@inComptime() and comptime tail_aarch64.supported(T, N)) {
+                    return tail_aarch64.loadOr(T, N, slice, fill);
+                }
                 var result: [N]T = @splat(fill);
                 @memcpy(result[0..self.len], slice);
                 return result;
@@ -234,6 +243,11 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
                 const tail_x86 = @import("ops/tail_x86.zig");
                 if (!@inComptime() and comptime tail_x86.supported(T, N)) {
                     tail_x86.store(T, N, slice, value);
+                    return;
+                }
+                const tail_aarch64 = @import("ops/tail_aarch64.zig");
+                if (!@inComptime() and comptime tail_aarch64.supported(T, N)) {
+                    tail_aarch64.store(T, N, slice, value);
                     return;
                 }
                 const values: [N]T = value;
@@ -253,6 +267,10 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
                 const tail_x86 = @import("ops/tail_x86.zig");
                 if (!@inComptime() and comptime tail_x86.supportsActive(N)) {
                     return Mask.wrap(tail_x86.active(N, self.len));
+                }
+                const tail_aarch64 = @import("ops/tail_aarch64.zig");
+                if (!@inComptime() and comptime tail_aarch64.supportsActive(N)) {
+                    return Mask.wrap(tail_aarch64.active(N, self.len));
                 }
                 const iota = comptime blk: {
                     var arr: [N]i8 = undefined;
@@ -304,6 +322,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             const sse = @import("ops/compact_sse_x86.zig");
             if (!@inComptime() and comptime sse.supported(T, N))
                 return sse.store(T, N, dst, value, @truncate(mask.toBits()));
+            const aarch64 = @import("ops/compact_aarch64.zig");
+            if (!@inComptime() and comptime aarch64.supported(T, N))
+                return aarch64.store(T, N, dst, value, @truncate(mask.toBits()));
             const network = @import("ops/compact_network_x86.zig");
             if (!@inComptime() and comptime network.supportedStore(T, N))
                 return network.store(T, N, dst, value, @truncate(mask.toBits()));
@@ -424,6 +445,9 @@ pub fn Block(comptime Element: type, comptime width: Width) type {
             const narrow_x86 = @import("ops/narrow_sat_x86.zig");
             if (!@inComptime() and comptime narrow_x86.supportsNarrowSat(T, U, N))
                 return narrow_x86.narrowSat(T, U, N, value);
+            const narrow_aarch64 = @import("ops/narrow_sat_aarch64.zig");
+            if (!@inComptime() and comptime narrow_aarch64.supportsNarrowSat(T, U, N))
+                return narrow_aarch64.narrowSat(T, U, N, value);
             var result: rebind(U).V = undefined;
             const Wide = i128;
             inline for (0..N) |i| {

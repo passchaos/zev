@@ -111,8 +111,8 @@ test "wide filterInto respects PROT_NONE guard pages on leading and trailing edg
 
     inline for (WideTypes) |T| {
         const U = @Int(.unsigned, @bitSizeOf(T));
-        const src_all: []T = std.mem.bytesAsSlice(T, src_live);
-        const dst_all: []T = std.mem.bytesAsSlice(T, dst_live);
+        const src_all: []T = @alignCast(std.mem.bytesAsSlice(T, src_live));
+        const dst_all: []T = @alignCast(std.mem.bytesAsSlice(T, dst_live));
         const expected: []T = @as([*]T, @ptrCast(expected_raw.ptr))[0..max_elems];
         const sent = sentinelOf(T);
         const sent_u: U = @bitCast(sent);
@@ -205,12 +205,12 @@ test "wide filterInto never writes a roomy read-only suffix past result.written"
 
         // Fill the read-only suffix with sentinels then lock it PROT_READ.
         try protect(ro_slice, true, true);
-        @memset(std.mem.bytesAsSlice(T, ro_slice), sent);
+        @memset(@as([]T, @alignCast(std.mem.bytesAsSlice(T, ro_slice))), sent);
         try protect(ro_slice, true, false);
 
-        const combined: []T = std.mem.bytesAsSlice(T, mapping[page..][0 .. rw_bytes + ro_bytes]);
+        const combined: []T = @alignCast(std.mem.bytesAsSlice(T, mapping[page..][0 .. rw_bytes + ro_bytes]));
         const boundary = rw_bytes / @sizeOf(T);
-        const src_all: []T = std.mem.bytesAsSlice(T, src_live);
+        const src_all: []T = @alignCast(std.mem.bytesAsSlice(T, src_live));
         const expected: []T = @as([*]T, @ptrCast(expected_raw.ptr))[0..max_elems];
 
         for (lengths) |len| {

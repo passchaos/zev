@@ -8,16 +8,18 @@ const short = @import("transform_short_x86.zig");
 const loadVec = short.loadVec;
 const storeVec = short.storeVec;
 
-const has_sse2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
+const has_sse2 = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or
+    (builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon));
 
-const has_avx2 = has_sse2 and
+const has_avx2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
     std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
     const bytes = lanes * @sizeOf(T);
     if (has_avx2 and bytes == 32) return true;
-    if (!has_avx2 and has_sse2 and bytes == 16) return true;
+    if (!has_avx2 and has_sse2 and (bytes == 16 or (builtin.cpu.arch == .aarch64 and bytes == 32))) return true;
     return false;
 }
 

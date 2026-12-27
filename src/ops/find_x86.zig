@@ -5,15 +5,18 @@ const blocks = @import("../block.zig");
 const has_avx2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
     std.Target.x86.featureSetHas(builtin.cpu.features, .avx2);
 
-const has_sse2 = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
-    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2);
+const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
 
-const has_bmi = std.Target.x86.featureSetHas(builtin.cpu.features, .bmi);
+const has_sse2 = (builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+    std.Target.x86.featureSetHas(builtin.cpu.features, .sse2)) or has_neon;
+
+const has_bmi = has_neon or (builtin.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(builtin.cpu.features, .bmi));
 
 pub fn supported(comptime T: type, comptime lanes: usize) bool {
     const bytes = lanes * @sizeOf(T);
     if (has_avx2 and bytes == 32) return true;
-    if (!has_avx2 and has_sse2 and bytes == 16) return true;
+    if (!has_avx2 and has_sse2 and (bytes == 16 or (has_neon and bytes == 32))) return true;
     return false;
 }
 
@@ -41,10 +44,17 @@ inline fn movmskpd256(v: @Vector(4, f64)) u32 {
     return @extern(*const fn (@Vector(4, f64)) callconv(.c) u32, .{ .name = "llvm.x86.avx.movmsk.pd.256" })(v);
 }
 
-inline fn maskBits(comptime T: type, comptime lanes: usize, selected: @Vector(lanes, bool)) u32 {
+inline fn shrn4(v: @Vector(8, u16)) @Vector(8, u8) {
+    return @truncate(v >> @splat(4));
+}
+
+inline fn maskBits(comptime T: type, comptime lanes: usize, selected: @Vector(lanes, bool)) if (has_neon) u64 else u32 {
     const ElemBits = @Int(.unsigned, @bitSizeOf(T));
     const all1: ElemBits = std.math.maxInt(ElemBits);
     const raw = @select(ElemBits, selected, @as(@Vector(lanes, ElemBits), @splat(all1)), @as(@Vector(lanes, ElemBits), @splat(0)));
+    if (comptime has_neon) {
+        return @bitCast(shrn4(@bitCast(raw)));
+    }
     const bytes = lanes * @sizeOf(T);
     return switch (@sizeOf(T)) {
         1, 2 => if (bytes == 32) pmovmskb256(@bitCast(raw)) else pmovmskb128(@bitCast(raw)),
@@ -55,10 +65,19 @@ inline fn maskBits(comptime T: type, comptime lanes: usize, selected: @Vector(la
 }
 
 inline fn laneShift(comptime T: type) comptime_int {
+    if (has_neon) {
+        return switch (@sizeOf(T)) {
+            1 => 2,
+            2 => 3,
+            4 => 4,
+            8 => 5,
+            else => unreachable,
+        };
+    }
     return if (@sizeOf(T) == 2) 1 else 0;
 }
 
-inline fn ctzNonZero(bits: u32) usize {
+inline fn ctzNonZero(bits: if (has_neon) u64 else u32) usize {
     if (comptime has_bmi) return @as(usize, @ctz(bits));
     // Emit plain x86-64 BSF instead of LLVM's `rep bsf` (decoded as BMI1 tzcnt).
     return asm ("bsfl %[bits], %[idx]"
@@ -67,7 +86,7 @@ inline fn ctzNonZero(bits: u32) usize {
     );
 }
 
-inline fn firstLane(comptime T: type, bits: u32) usize {
+inline fn firstLane(comptime T: type, bits: if (has_neon) u64 else u32) usize {
     if (bits == 0) unreachable;
     return ctzNonZero(bits) >> laneShift(T);
 }
@@ -86,8 +105,8 @@ inline fn findShortPairIdx(comptime T: type, comptime byte_w: usize, src: []cons
     const values = loadPair16(T, elems, src[0..elems], src[src.len - elems ..][0..elems]);
     var bits = maskBits(T, Half.N, predicate(Half, values).lanes);
     if (comptime byte_w == 4) {
-        const keep_bits = 2 * elems * (if (@sizeOf(T) == 2) 2 else 1);
-        bits &= (@as(u32, 1) << keep_bits) - 1;
+        const keep_bits = if (has_neon) 32 else 2 * elems * (if (@sizeOf(T) == 2) 2 else 1);
+        bits &= (@as(@TypeOf(bits), 1) << keep_bits) - 1;
     }
     if (bits == 0) return src.len;
     const pos = firstLane(T, bits);
@@ -170,6 +189,12 @@ inline fn findFirstWidthIdx(comptime T: type, comptime vec_bytes: usize, src: []
         return src.len;
     }
 
+    return findFirstLong(T, vec_bytes, src, predicate);
+}
+
+inline fn findFirstLong(comptime T: type, comptime vec_bytes: usize, src: []const T, comptime predicate: anytype) usize {
+    const N = vec_bytes / @sizeOf(T);
+    const D = blocks.Block(T, .{ .fixed = N });
     // Align to 2*vec_bytes (64B cache line on AVX2, 32B on SSE2); checked prefix covers 1..2*N elements.
     const align_bytes = 2 * vec_bytes;
     const base = src.ptr;
@@ -205,8 +230,87 @@ inline fn findFirstWidthIdx(comptime T: type, comptime vec_bytes: usize, src: []
     return src.len;
 }
 
+// Pass (ptr, len) as two scalar arguments so Zig lowers calls as pure tail calls with zero stack frame.
+noinline fn findFirstShortNeon(comptime T: type, ptr: [*]const T, len: usize, comptime predicate: anytype) usize {
+    return findShortIdx(T, 16, ptr[0..len], predicate);
+}
+
+noinline fn findFirstLongNeon(comptime T: type, ptr: [*]const T, len: usize, comptime predicate: anytype) usize {
+    const src = ptr[0..len];
+    const N = 16 / @sizeOf(T);
+    const D = blocks.Block(T, .{ .fixed = N });
+    const b0 = maskBits(T, N, predicate(D, D.load(src)).lanes);
+    if (b0 != 0) return firstLane(T, b0);
+    const b1 = maskBits(T, N, predicate(D, D.load(src[N..])).lanes);
+    if (b1 != 0) return N + firstLane(T, b1);
+    return findFirstLong(T, 16, src, predicate);
+}
+
+inline fn findFirstNeonIdx(comptime T: type, src: []const T, comptime predicate: anytype) usize {
+    const N = 16 / @sizeOf(T);
+    const D = blocks.Block(T, .{ .fixed = N });
+    if (src.len > 4 * N) {
+        @branchHint(.unlikely);
+        return findFirstLongNeon(T, src.ptr, src.len, predicate);
+    }
+    if (src.len > 2 * N) {
+        const last_off = src.len - N;
+        if (src.len > 3 * N) {
+            const m0 = predicate(D, D.load(src)).lanes;
+            const m1 = predicate(D, D.load(src[N..])).lanes;
+            const m2 = predicate(D, D.load(src[2 * N ..])).lanes;
+            const ml = predicate(D, D.load(src[last_off..])).lanes;
+            const b012 = maskBits(T, N, (m0 | m1) | m2);
+            const bl = maskBits(T, N, ml);
+            if (b012 != 0) {
+                @branchHint(.unlikely);
+                const b0 = maskBits(T, N, m0);
+                if (b0 != 0) return firstLane(T, b0);
+                const b1 = maskBits(T, N, m1);
+                if (b1 != 0) return N + firstLane(T, b1);
+                return 2 * N + firstLane(T, maskBits(T, N, m2));
+            }
+            if (bl != 0) return last_off + firstLane(T, bl);
+            return src.len;
+        }
+        const m0 = predicate(D, D.load(src)).lanes;
+        const m1 = predicate(D, D.load(src[N..])).lanes;
+        const ml = predicate(D, D.load(src[last_off..])).lanes;
+        const b01 = maskBits(T, N, m0 | m1);
+        const bl = maskBits(T, N, ml);
+        if (b01 != 0) {
+            @branchHint(.unlikely);
+            const b0 = maskBits(T, N, m0);
+            if (b0 != 0) return firstLane(T, b0);
+            return N + firstLane(T, maskBits(T, N, m1));
+        }
+        if (bl != 0) return last_off + firstLane(T, bl);
+        return src.len;
+    }
+    if (src.len > N) {
+        const last_off = src.len - N;
+        const b0 = maskBits(T, N, predicate(D, D.load(src)).lanes);
+        const bl = maskBits(T, N, predicate(D, D.load(src[last_off..])).lanes);
+        if (b0 != 0) {
+            @branchHint(.unlikely);
+            return firstLane(T, b0);
+        }
+        if (bl != 0) return last_off + firstLane(T, bl);
+        return src.len;
+    }
+    if (src.len < N) {
+        @branchHint(.unlikely);
+        return findFirstShortNeon(T, src.ptr, src.len, predicate);
+    }
+    const b0 = maskBits(T, N, predicate(D, D.load(src)).lanes);
+    if (b0 != 0) return firstLane(T, b0);
+    return src.len;
+}
+
 pub inline fn findFirst(comptime T: type, src: []const T, comptime predicate: anytype) ?usize {
-    const idx = if (comptime has_avx2)
+    const idx = if (comptime has_neon)
+        findFirstNeonIdx(T, src, predicate)
+    else if (comptime has_avx2)
         findFirstWidthIdx(T, 32, src, predicate)
     else
         findFirstWidthIdx(T, 16, src, predicate);

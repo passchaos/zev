@@ -92,6 +92,72 @@ inline fn mulAddPairsX86(comptime N: usize, a: @Vector(N, i16), b: @Vector(N, i1
     return @shuffle(i32, res4, undefined, cut);
 }
 
+inline fn mulQ15ChunkNeon(comptime lanes: usize, a: @Vector(lanes, i16), b: @Vector(lanes, i16)) @Vector(lanes, i16) {
+    const V = @Vector(lanes, i16);
+    const name = if (lanes == 4) "llvm.aarch64.neon.sqrdmulh.v4i16" else "llvm.aarch64.neon.sqrdmulh.v8i16";
+    return @extern(*const fn (V, V) callconv(.c) V, .{ .name = name })(a, b);
+}
+
+inline fn mulQ15RoundSatNeon(comptime N: usize, a: @Vector(N, i16), b: @Vector(N, i16)) @Vector(N, i16) {
+    if (comptime N == 4 or N == 8) return mulQ15ChunkNeon(N, a, b);
+    const Chunk = @Vector(8, i16);
+    const ca: [N / 8]Chunk = @bitCast(a);
+    const cb: [N / 8]Chunk = @bitCast(b);
+    var out: [N / 8]Chunk = undefined;
+    inline for (0..N / 8) |i| out[i] = mulQ15ChunkNeon(8, ca[i], cb[i]);
+    return @bitCast(out);
+}
+
+inline fn mulAddPairsChunk8Neon(a: @Vector(8, i16), b: @Vector(8, i16)) @Vector(4, i32) {
+    const smull = @extern(*const fn (@Vector(4, i16), @Vector(4, i16)) callconv(.c) @Vector(4, i32), .{ .name = "llvm.aarch64.neon.smull.v4i32" });
+    const addp = @extern(*const fn (@Vector(4, i32), @Vector(4, i32)) callconv(.c) @Vector(4, i32), .{ .name = "llvm.aarch64.neon.addp.v4i32" });
+    const lo = smull(std.simd.extract(a, 0, 4), std.simd.extract(b, 0, 4));
+    const hi = smull(std.simd.extract(a, 4, 4), std.simd.extract(b, 4, 4));
+    return addp(lo, hi);
+}
+
+inline fn mulAddPairsNeon(comptime N: usize, a: @Vector(N, i16), b: @Vector(N, i16)) @Vector(N / 2, i32) {
+    if (comptime N == 4) {
+        const smull = @extern(*const fn (@Vector(4, i16), @Vector(4, i16)) callconv(.c) @Vector(4, i32), .{ .name = "llvm.aarch64.neon.smull.v4i32" });
+        const addp = @extern(*const fn (@Vector(4, i32), @Vector(4, i32)) callconv(.c) @Vector(4, i32), .{ .name = "llvm.aarch64.neon.addp.v4i32" });
+        const prod = smull(a, b);
+        return std.simd.extract(addp(prod, prod), 0, 2);
+    }
+    if (comptime N == 8) return mulAddPairsChunk8Neon(a, b);
+    const InChunk = @Vector(8, i16);
+    const OutChunk = @Vector(4, i32);
+    const ca: [N / 8]InChunk = @bitCast(a);
+    const cb: [N / 8]InChunk = @bitCast(b);
+    var out: [N / 8]OutChunk = undefined;
+    inline for (0..N / 8) |i| out[i] = mulAddPairsChunk8Neon(ca[i], cb[i]);
+    return @bitCast(out);
+}
+
+inline fn haddChunkNeon(comptime is_ceil: bool, comptime T: type, a: @Vector(16 / @sizeOf(T), T), b: @Vector(16 / @sizeOf(T), T)) @Vector(16 / @sizeOf(T), T) {
+    const V = @Vector(16 / @sizeOf(T), T);
+    const name = switch (T) {
+        u8 => if (is_ceil) "llvm.aarch64.neon.urhadd.v16i8" else "llvm.aarch64.neon.uhadd.v16i8",
+        i8 => if (is_ceil) "llvm.aarch64.neon.srhadd.v16i8" else "llvm.aarch64.neon.shadd.v16i8",
+        u16 => if (is_ceil) "llvm.aarch64.neon.urhadd.v8i16" else "llvm.aarch64.neon.uhadd.v8i16",
+        i16 => if (is_ceil) "llvm.aarch64.neon.srhadd.v8i16" else "llvm.aarch64.neon.shadd.v8i16",
+        u32 => if (is_ceil) "llvm.aarch64.neon.urhadd.v4i32" else "llvm.aarch64.neon.uhadd.v4i32",
+        i32 => if (is_ceil) "llvm.aarch64.neon.srhadd.v4i32" else "llvm.aarch64.neon.shadd.v4i32",
+        else => unreachable,
+    };
+    return @extern(*const fn (V, V) callconv(.c) V, .{ .name = name })(a, b);
+}
+
+inline fn haddNeon(comptime is_ceil: bool, comptime T: type, comptime N: usize, a: @Vector(N, T), b: @Vector(N, T)) @Vector(N, T) {
+    const lanes = 16 / @sizeOf(T);
+    if (N == lanes) return haddChunkNeon(is_ceil, T, a, b);
+    const Chunk = @Vector(lanes, T);
+    const ca: [N / lanes]Chunk = @bitCast(a);
+    const cb: [N / lanes]Chunk = @bitCast(b);
+    var out: [N / lanes]Chunk = undefined;
+    inline for (0..N / lanes) |i| out[i] = haddChunkNeon(is_ceil, T, ca[i], cb[i]);
+    return @bitCast(out);
+}
+
 /// Exact integer combinations. Wide products may require multiple instructions.
 pub fn Of(comptime D: type) type {
     return struct {
@@ -124,10 +190,8 @@ pub fn Of(comptime D: type) type {
             if (!@inComptime()) {
                 if (comptime D.N >= 4 and llvm_sse2)
                     return mulQ15RoundSatX86(D.N, a, b);
-                if (comptime (D.N == 4 or D.N == 8) and llvm_neon)
-                    return @extern(*const fn (V, V) callconv(.c) V, .{
-                        .name = if (D.N == 4) "llvm.aarch64.neon.sqrdmulh.v4i16" else "llvm.aarch64.neon.sqrdmulh.v8i16",
-                    })(a, b);
+                if (comptime D.N >= 4 and llvm_neon)
+                    return mulQ15RoundSatNeon(D.N, a, b);
             }
 
             const Wide = D.rebind(i32);
@@ -144,6 +208,8 @@ pub fn Of(comptime D: type) type {
             if (comptime T != i16 or D.N < 2) @compileError("zev mulAddPairs requires at least two i16 lanes");
             if (!@inComptime() and comptime D.N >= 4 and llvm_sse2)
                 return mulAddPairsX86(D.N, a, b);
+            if (!@inComptime() and comptime D.N >= 4 and llvm_neon)
+                return mulAddPairsNeon(D.N, a, b);
 
             const pairs = comptime blk: {
                 var even: [D.N / 2]i32 = undefined;
@@ -173,6 +239,8 @@ pub fn Of(comptime D: type) type {
                     return @bitCast(pavgUnsigned(U, D.N, au ^ bias, bu ^ bias) ^ bias);
                 }
             }
+            if (!@inComptime() and comptime llvm_neon and D.N * @sizeOf(T) >= 16 and @sizeOf(T) <= 4)
+                return haddNeon(false, T, D.N, a, b);
             if (!@inComptime() and comptime arith_x86.supportsAverageI64(T, D.N))
                 return arith_x86.averageFloorI64(D.N, a, b);
             // The exact average stays within T. Wrapping addition expresses
@@ -195,6 +263,8 @@ pub fn Of(comptime D: type) type {
                     return @bitCast(pavgUnsigned(U, D.N, au ^ bias, bu ^ bias) ^ bias);
                 }
             }
+            if (!@inComptime() and comptime llvm_neon and D.N * @sizeOf(T) >= 16 and @sizeOf(T) <= 4)
+                return haddNeon(true, T, D.N, a, b);
             if (!@inComptime() and comptime arith_x86.supportsAverageI64(T, D.N))
                 return arith_x86.averageCeilI64(D.N, a, b);
             return (a | b) -% D.shiftRight(a ^ b, 1);

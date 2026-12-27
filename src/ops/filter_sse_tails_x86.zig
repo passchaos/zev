@@ -11,7 +11,10 @@ const compact_wide = @import("compact_wide_x86.zig");
 const compact_sse = @import("compact_sse_x86.zig");
 
 const Bytes16 = @Vector(16, u8);
-const has_bmi = std.Target.x86.featureSetHas(builtin.cpu.features, .bmi);
+const has_neon = builtin.cpu.arch == .aarch64 and builtin.cpu.arch.endian() == .little and
+    builtin.zig_backend == .stage2_llvm and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon);
+const has_bmi = has_neon or (builtin.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(builtin.cpu.features, .bmi));
+const shuffleBytes128 = if (has_neon) @import("../intrinsics/aarch64.zig").tableLookup else avx2.shuffleBytes128;
 
 // LLVM lowers the packed pair as two scalar registers without stack struct temporaries.
 pub const PackedFilterResult = packed struct { consumed: usize, written: usize };
@@ -45,7 +48,27 @@ inline fn movmskpd128(v: @Vector(2, f64)) u32 {
     return @extern(*const fn (@Vector(2, f64)) callconv(.c) u32, .{ .name = "llvm.x86.sse2.movmsk.pd" })(v);
 }
 
+inline fn neonMaskBitsU8(selected: @Vector(16, bool)) u32 {
+    const weights = @Vector(16, u8){ 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128 };
+    const m = @select(u8, selected, weights, @as(Bytes16, @splat(0)));
+    // Three NEON pairwise adds (addp) compress 16 weighted bytes into 2 exact bytes in lane 0..1.
+    const r = asm (
+        \\addp %[out].16b, %[in].16b, %[in].16b
+        \\addp %[out].8b, %[out].8b, %[out].8b
+        \\addp %[out].8b, %[out].8b, %[out].8b
+        : [out] "=&w" (-> Bytes16),
+        : [in] "w" (m),
+    );
+    const words: @Vector(8, u16) = @bitCast(r);
+    return words[0];
+}
+
 pub inline fn maskBits16(comptime T: type, selected: @Vector(16 / @sizeOf(T), bool)) u32 {
+    if (comptime has_neon) {
+        if (comptime @sizeOf(T) == 1) return neonMaskBitsU8(selected);
+        const D = blocks.Block(T, .{ .fixed = 16 / @sizeOf(T) });
+        return @truncate((D.Mask{ .lanes = selected }).toBits());
+    }
     return switch (@sizeOf(T)) {
         1 => compact_sse.scalarBits(u32, pmovmskb128(@select(u8, selected, @as(Bytes16, @splat(0xff)), @as(Bytes16, @splat(0))))),
         2 => blk: {
@@ -59,7 +82,14 @@ pub inline fn maskBits16(comptime T: type, selected: @Vector(16 / @sizeOf(T), bo
 }
 
 // Fast all-ones / all-zeros test mask (avoids packsswb for 16-bit by testing byte sign bits).
-pub inline fn maskBytes16(comptime T: type, selected: @Vector(16 / @sizeOf(T), bool)) u32 {
+pub inline fn maskBytes16(comptime T: type, selected: @Vector(16 / @sizeOf(T), bool)) if (has_neon) u64 else u32 {
+    if (comptime has_neon) {
+        const N = 16 / @sizeOf(T);
+        const ElemBits = @Int(.unsigned, @bitSizeOf(T));
+        const raw = @select(ElemBits, selected, @as(@Vector(N, ElemBits), @splat(std.math.maxInt(ElemBits))), @as(@Vector(N, ElemBits), @splat(0)));
+        const nibs: @Vector(8, u8) = @truncate(@as(@Vector(8, u16), @bitCast(raw)) >> @splat(4));
+        return @bitCast(nibs);
+    }
     if (comptime @sizeOf(T) == 2) {
         const raw = @select(u16, selected, @as(@Vector(8, u16), @splat(0xffff)), @as(@Vector(8, u16), @splat(0)));
         return compact_sse.scalarBits(u32, pmovmskb128(@bitCast(raw)));
@@ -68,6 +98,7 @@ pub inline fn maskBytes16(comptime T: type, selected: @Vector(16 / @sizeOf(T), b
 }
 
 pub inline fn allBytes16(comptime T: type) comptime_int {
+    if (has_neon) return std.math.maxInt(u64);
     return switch (@sizeOf(T)) {
         1, 2 => 0xffff,
         4 => 0xf,
@@ -85,8 +116,35 @@ pub inline fn storeOverhang(comptime T: type) comptime_int {
 }
 
 // Pack four 16-byte vector masks into one scalar register so batch popcount is a single POPCNT.
+inline fn neonAddp16(a: Bytes16, b: Bytes16) Bytes16 {
+    return asm ("addp %[out].16b, %[a].16b, %[b].16b"
+        : [out] "=w" (-> Bytes16),
+        : [a] "w" (a),
+          [b] "w" (b),
+    );
+}
+
+inline fn neonPackBatchMasksU8(m0: @Vector(16, bool), m1: @Vector(16, bool), m2: @Vector(16, bool), m3: @Vector(16, bool)) u64 {
+    const weights = @Vector(16, u8){ 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128 };
+    const zero: Bytes16 = @splat(0);
+    const w0 = @select(u8, m0, weights, zero);
+    const w1 = @select(u8, m1, weights, zero);
+    const w2 = @select(u8, m2, weights, zero);
+    const w3 = @select(u8, m3, weights, zero);
+    // Four NEON pairwise adds pack 64 boolean lanes into one 64-bit bitmask with a single fmov.
+    const t0 = neonAddp16(w0, w1);
+    const t1 = neonAddp16(w2, w3);
+    const q = neonAddp16(t0, t1);
+    const r = neonAddp16(q, q);
+    const words: @Vector(2, u64) = @bitCast(r);
+    return words[0];
+}
+
 pub inline fn packBatchMasks(comptime T: type, m0: @Vector(16 / @sizeOf(T), bool), m1: @Vector(16 / @sizeOf(T), bool), m2: @Vector(16 / @sizeOf(T), bool), m3: @Vector(16 / @sizeOf(T), bool)) BatchMask(T) {
-    if (comptime @sizeOf(T) == 2) {
+    if (comptime has_neon and @sizeOf(T) == 1) {
+        return neonPackBatchMasksU8(m0, m1, m2, m3);
+    }
+    if (comptime !has_neon and @sizeOf(T) == 2) {
         const s0 = @select(i16, m0, @as(@Vector(8, i16), @splat(-1)), @as(@Vector(8, i16), @splat(0)));
         const s1 = @select(i16, m1, @as(@Vector(8, i16), @splat(-1)), @as(@Vector(8, i16), @splat(0)));
         const s2 = @select(i16, m2, @as(@Vector(8, i16), @splat(-1)), @as(@Vector(8, i16), @splat(0)));
@@ -100,12 +158,12 @@ pub inline fn packBatchMasks(comptime T: type, m0: @Vector(16 / @sizeOf(T), bool
     return @as(M, maskBits16(T, m0)) | (@as(M, maskBits16(T, m1)) << N) | (@as(M, maskBits16(T, m2)) << (2 * N)) | (@as(M, maskBits16(T, m3)) << (3 * N));
 }
 
-inline fn storeVecUnmasked(comptime T: type, out_ptr: [*]T, value: @Vector(16 / @sizeOf(T), T), bits: u32) usize {
+pub inline fn storeVecUnmasked(comptime T: type, out_ptr: [*]T, value: @Vector(16 / @sizeOf(T), T), bits: u32) usize {
     if (comptime @sizeOf(T) == 1) {
         const lo_bits: u8 = @truncate(bits);
         const hi_bits: u8 = @truncate(bits >> 8);
         const control: Bytes16 = @bitCast(@Vector(2, u64){ compact_bytes.permutations[lo_bits], compact_x86.permutations_hi[hi_bits] });
-        const grouped: @Vector(2, f64) = @bitCast(avx2.shuffleBytes128(@bitCast(value), control));
+        const grouped: @Vector(2, f64) = @bitCast(shuffleBytes128(@bitCast(value), control));
         const dst_b: [*]u8 = @ptrCast(out_ptr);
         @as(*align(1) f64, @ptrCast(dst_b)).* = grouped[0];
         @as(*align(1) f64, @ptrCast(dst_b + @popCount(lo_bits))).* = grouped[1];
@@ -119,7 +177,7 @@ inline fn storeVecUnmasked(comptime T: type, out_ptr: [*]T, value: @Vector(16 / 
         8 => compact_wide.qword2_compress_controls[@as(u2, @truncate(bits))],
         else => unreachable,
     };
-    D.store(out_ptr[0..N], @bitCast(avx2.shuffleBytes128(@bitCast(value), ctrl)));
+    D.store(out_ptr[0..N], @bitCast(shuffleBytes128(@bitCast(value), ctrl)));
     return @popCount(bits);
 }
 
@@ -135,7 +193,7 @@ pub inline fn storeBatchUnmasked(comptime T: type, out_ptr: [*]T, v0: @Vector(16
 }
 
 // Exact copy of 1..64 bytes with zero loop and zero memcpy call.
-inline fn copyExactUpTo64(comptime T: type, dst: [*]T, src: [*]const T, n: usize) void {
+pub inline fn copyExactUpTo64(comptime T: type, dst: [*]T, src: [*]const T, n: usize) void {
     if (n == 0) return;
     const byte_n = n * @sizeOf(T);
     const d: [*]u8 = @ptrCast(dst);
@@ -196,12 +254,16 @@ pub inline fn copyExactStage(comptime T: type, dst: [*]T, src: [*]const T, n: us
     @as(*align(1) Bytes16, @ptrCast(d + last + 16)).* = @as(*align(1) const Bytes16, @ptrCast(s + last + 16)).*;
 }
 
-pub noinline fn storeBatchExactCold(comptime T: type, dst_ptr: [*]T, v0: @Vector(16 / @sizeOf(T), T), v1: @Vector(16 / @sizeOf(T), T), v2: @Vector(16 / @sizeOf(T), T), v3: @Vector(16 / @sizeOf(T), T), packed_masks: BatchMask(T), total_count: usize) void {
+pub inline fn storeBatchExactInline(comptime T: type, dst_ptr: [*]T, v0: @Vector(16 / @sizeOf(T), T), v1: @Vector(16 / @sizeOf(T), T), v2: @Vector(16 / @sizeOf(T), T), v3: @Vector(16 / @sizeOf(T), T), packed_masks: BatchMask(T), total_count: usize) void {
     if (total_count == 0) return;
     const width = 4 * (16 / @sizeOf(T));
     var tmp: [width + storeOverhang(T)]T align(16) = undefined;
     storeBatchUnmasked(T, &tmp, v0, v1, v2, v3, packed_masks);
     copyExactUpTo64(T, dst_ptr, &tmp, total_count);
+}
+
+pub noinline fn storeBatchExactCold(comptime T: type, dst_ptr: [*]T, v0: @Vector(16 / @sizeOf(T), T), v1: @Vector(16 / @sizeOf(T), T), v2: @Vector(16 / @sizeOf(T), T), v3: @Vector(16 / @sizeOf(T), T), packed_masks: BatchMask(T), total_count: usize) void {
+    storeBatchExactInline(T, dst_ptr, v0, v1, v2, v3, packed_masks, total_count);
 }
 
 // Capacity ran out inside a single vector block whose lanes and bitmask are already known.
