@@ -1,5 +1,4 @@
-use fearless_simd::prelude::*;
-use fearless_simd::u8x16;
+use fearless_simd::{dispatch, prelude::*, u8x16, Level};
 
 #[inline(always)]
 fn swap<S: Simd>(simd: S, src: &[u8], dst: &mut [u8]) -> usize {
@@ -18,13 +17,9 @@ fn swap<S: Simd>(simd: S, src: &[u8], dst: &mut [u8]) -> usize {
 
 #[unsafe(no_mangle)]
 #[inline(never)]
-#[cfg_attr(target_arch = "aarch64", target_feature(enable = "neon"))]
-#[cfg_attr(target_arch = "x86_64", target_feature(enable = "sse2"))]
 pub unsafe extern "C" fn zev_layout_fearless(src: *const u8, len: usize, dst: *mut u8, capacity: usize) -> usize {
     let input = unsafe { core::slice::from_raw_parts(src, len) };
     let output = unsafe { core::slice::from_raw_parts_mut(dst, capacity) };
-    #[cfg(target_arch = "aarch64")]
-    { swap(unsafe { fearless_simd::Neon::assume_supported() }, input, output) }
-    #[cfg(target_arch = "x86_64")]
-    { swap(unsafe { fearless_simd::Sse2::assume_supported() }, input, output) }
+    let level = Level::baseline();
+    dispatch!(level, simd => swap(simd, input, output))
 }

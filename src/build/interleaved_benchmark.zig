@@ -20,7 +20,12 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     const exe = b.addExecutable(.{ .name = "zev-interleaved-comparison", .root_module = b.createModule(.{ .root_source_file = b.path("bench/interleaved/main.zig"), .target = native, .optimize = optimize, .imports = &.{ .{ .name = "layout_examples", .module = examples }, .{ .name = "zev", .module = zev } } }), .use_llvm = true });
     exe.root_module.addObjectFile(.{ .cwd_relative = highway.? });
     exe.root_module.addObjectFile(.{ .cwd_relative = fearless.? });
-    exe.root_module.linkSystemLibrary("c++", .{});
+    if (target.result.os.tag == .macos) {
+        exe.root_module.linkSystemLibrary("c++", .{});
+    } else {
+        exe.root_module.link_libc = true;
+        exe.root_module.linkSystemLibrary("unwind", .{});
+    }
     exe.lto = .none;
     step.dependOn(&b.addInstallArtifact(exe, .{}).step);
 }
