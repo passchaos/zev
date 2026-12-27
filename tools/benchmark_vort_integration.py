@@ -1,4 +1,4 @@
-"""Time complete Vort format calls with and without the Zev PMULL backend."""
+"""Time complete Vort format calls with and without Zev carryless-multiply CRC."""
 import argparse
 import base64
 import bz2
@@ -12,13 +12,12 @@ import platform
 import re
 import shutil
 import statistics
-import subprocess
 import tempfile
 import threading
 import time
 
 from check_archive_package import QuietHandler, command
-from check_icuz_integration import replace_once
+from check_icuz_integration import cpu_brand, replace_once
 from comparison.archive import write
 from comparison.build import sha, text_size
 from comparison.stats import paired, percentile
@@ -28,8 +27,34 @@ from freeze_vort_crc import GZIP_INPUTS, QEMU_FIXTURE, VORT, stored_chunks
 CHECKSUM = Path("src/checksum.zig")
 IEEE_HOOK = "pub fn crc32UpdateBest(previous: u32, input: []const u8) u32 {\n"
 CASTAGNOLI_HOOK = "    pub fn update(self: *Crc32C, input: []const u8) void {\n"
-TARGET = "-Dcpu=baseline+aes+crc"
+DARWIN_CPU = "baseline+aes+crc"
 QEMU_DECODED_SHA = "0dcde7c94a6d08ba49304eb929e45dbf9460e018db91060efd692cd516750824"
+
+
+def linux_cpu_flags(cpuinfo=Path("/proc/cpuinfo")):
+    for line in cpuinfo.read_text().splitlines():
+        if line.startswith("flags"):
+            return set(line.split(":", 1)[1].split())
+    return set()
+
+
+def default_cpu(system, flags):
+    if system == "Darwin":
+        return DARWIN_CPU
+    if {"avx2", "vpclmulqdq"} <= flags:
+        return "x86_64_v3+vpclmulqdq"
+    return "x86_64_v3+pclmul"
+
+
+def required_linux_flags(cpu_model):
+    required = {"pclmulqdq"}
+    if any(tag in cpu_model for tag in ("x86_64_v2", "x86_64_v3", "x86_64_v4", "sse4_2")):
+        required.add("sse4_2")
+    if any(tag in cpu_model for tag in ("x86_64_v3", "x86_64_v4", "avx2")):
+        required.add("avx2")
+    if "vpclmulqdq" in cpu_model:
+        required.add("vpclmulqdq")
+    return required
 
 
 def apply_hooks(checksum):
@@ -43,17 +68,17 @@ def apply_hooks(checksum):
                  '        }\n')
 
 
-def build(args, paths, label, backend, observe=False):
+def build(args, paths, cpu_model, label, backend, observe=False):
     print("Build Vort", label, flush=True)
     directory, vort = paths
     prefix = directory / label
     optimize = "ReleaseSafe" if observe else "ReleaseFast"
-    argv = [args.zig, "build", "install", f"-Dbackend={backend}", f"-Doptimize={optimize}", TARGET,
+    argv = [args.zig, "build", "install", f"-Dbackend={backend}", f"-Doptimize={optimize}", f"-Dcpu={cpu_model}",
             "-j1", "--prefix", prefix, "--global-cache-dir", directory / "global",
             "--cache-dir", directory / "cache", "--summary", "all"]
     if observe:
         argv.append("-Dobserve=true")
-    elif backend == "pmull":
+    elif backend != "original":
         argv += ["audit", f"-Daudit-python={args.audit_python}"]
         if args.objdump:
             argv.append(f"-Daudit-objdump={args.objdump}")
@@ -62,8 +87,8 @@ def build(args, paths, label, backend, observe=False):
     executable = prefix / "bin/zev-vort-formats"
     identity = sha(executable)
     record = {"argv": list(map(str, argv)), "seconds": time.monotonic() - started, "exe_sha256": identity,
-              "text_bytes": text_size(executable), "checksum_source_sha256": sha(vort / CHECKSUM), "log": log}
-    if backend == "pmull" and not observe:
+              "text_bytes": text_size(executable, args.objdump), "checksum_source_sha256": sha(vort / CHECKSUM), "log": log}
+    if backend != "original" and not observe:
         for path in (directory / "cache").rglob("instruction_audit.json"):
             report = json.loads(path.read_text())
             if report.get("artifact_sha256") == identity and report["status"] == "passed":
@@ -100,8 +125,8 @@ def fixtures(vort, directory, original):
     return cases
 
 
-def measure(args, cases, executables, directory):
-    names = ("original", "pmull", "withdrawn")
+def measure(args, cases, executables, candidate, directory):
+    names = ("original", candidate, "withdrawn")
     rows, results = [], {}
     iterations = {name: 32_768 if name.startswith("gzip_") else 128 if case[0] == "gzip" else 512
                   for name, case in cases.items()}
@@ -130,7 +155,10 @@ def measure(args, cases, executables, directory):
     return results, write(args.output / "samples.ndjson.gz", "".join(json.dumps(row) + "\n" for row in rows))
 
 
-def run(args, repo, directory, server):
+def run(args, repo, directory, server, cpu_model):
+    is_darwin = platform.system() == "Darwin"
+    candidate = "pmull" if is_darwin else "pclmul"
+    call_field = f"observed_{candidate}_calls"
     vort = directory / "vort"
     vort.mkdir()
     tar = directory / "vort.tar"
@@ -153,12 +181,12 @@ def run(args, repo, directory, server):
     checksum = vort / CHECKSUM
     original_source = sha(checksum)
     executables, builds = {}, {}
-    executables["original"], builds["original"] = build(args, (directory, vort), "original", "original")
+    executables["original"], builds["original"] = build(args, (directory, vort), cpu_model, "original", "original")
     cases = fixtures(vort, directory, executables["original"])
     apply_hooks(checksum)
     hooked_source = sha(checksum)
-    for label, backend in (("pmull", "pmull"), ("observed", "pmull"), ("withdrawn", "original")):
-        executables[label], builds[label] = build(args, (directory, vort), label, backend, observe=label == "observed")
+    for label, backend in ((candidate, candidate), ("observed", candidate), ("withdrawn", "original")):
+        executables[label], builds[label] = build(args, (directory, vort), cpu_model, label, backend, observe=label == "observed")
         if builds[label]["checksum_source_sha256"] != hooked_source:
             raise RuntimeError("changing the backend changed the patched Vort source")
     verification = {}
@@ -169,20 +197,20 @@ def run(args, repo, directory, server):
         for label, exe in executables.items():
             result = json.loads(command([exe, "verify", op, path], vort))
             if result.pop("calls") != (expected_calls if label == "observed" else 0):
-                raise RuntimeError(f"{label} {name}: unexpected PMULL entry count")
+                raise RuntimeError(f"{label} {name}: unexpected {candidate.upper()} entry count")
             if expected_hash and result["sha256"] != expected_hash:
                 raise RuntimeError(f"{label} {name}: wrong gzip source digest")
             reports[label] = result
         if any(result != reports["original"] for result in reports.values()):
             raise RuntimeError(f"{name}: decoded content, metadata or errors changed")
-        verification[name] = {**reports["original"], "observed_pmull_calls": expected_calls}
+        verification[name] = {**reports["original"], call_field: expected_calls}
     print("Measure decoded formats", flush=True)
-    timings, samples = measure(args, cases, executables, directory)
+    timings, samples = measure(args, cases, executables, candidate, directory)
     report = {
         "schema": "zev.vort-format-integration/1", "zev_commit": revision, "vort_commit": VORT,
         "zev_archive_sha256": sha(archive), "zev_package_hash": package,
         "zig": command([args.zig, "version"], repo).strip(), "host": platform.platform(),
-        "cpu": command(["sysctl", "-n", "machdep.cpu.brand_string"], repo).strip(),
+        "cpu": cpu_brand(repo), "target_cpu": cpu_model,
         "original_checksum_source_sha256": original_source, "hooked_checksum_source_sha256": hooked_source,
         "builds": builds, "verification": verification, "rounds": args.rounds, "results": timings, "samples": samples,
     }
@@ -197,17 +225,26 @@ def main():
     parser.add_argument("--zev-commit", default="HEAD")
     parser.add_argument("--audit-python", default="python3")
     parser.add_argument("--objdump")
+    parser.add_argument("--cpu")
     parser.add_argument("--rounds", type=int, default=18)
     args = parser.parse_args()
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        parser.error("this static deployment comparison requires macOS AArch64")
+    system, machine = platform.system(), platform.machine()
+    if (system, machine) not in {("Darwin", "arm64"), ("Linux", "x86_64")}:
+        parser.error("this static deployment comparison requires macOS AArch64 or Linux x86-64")
     if args.rounds < 6 or args.rounds % 6:
         parser.error("use a positive multiple of six rounds for balanced ordering")
     repo = Path(__file__).resolve().parents[1]
     args.vort, args.output = args.vort.resolve(), args.output.resolve()
-    for feature in ("AES", "PMULL", "CRC32"):
-        if command(["sysctl", "-n", f"hw.optional.arm.FEAT_{feature}"], repo).strip() != "1":
-            parser.error(f"the host must report ARM {feature}")
+    flags = linux_cpu_flags() if system == "Linux" else set()
+    cpu_model = args.cpu or default_cpu(system, flags)
+    if system == "Darwin":
+        for feature in ("AES", "PMULL", "CRC32"):
+            if command(["sysctl", "-n", f"hw.optional.arm.FEAT_{feature}"], repo).strip() != "1":
+                parser.error(f"the host must report ARM {feature}")
+    else:
+        missing = sorted(required_linux_flags(cpu_model) - flags)
+        if missing:
+            parser.error(f"the host must report x86 {', '.join(missing)}")
     args.output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix="zev-vort-e2e-") as temp:
         directory = Path(temp).resolve()
@@ -215,9 +252,10 @@ def main():
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
-                run(args, repo, directory, server)
+                run(args, repo, directory, server, cpu_model)
             finally:
                 server.shutdown()
+                server.server_close()
                 worker.join()
 
 

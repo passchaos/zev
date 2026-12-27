@@ -1,17 +1,18 @@
 const std = @import("std");
 const zev = @import("zev");
 
-const Backend = enum { original, pmull };
+const Backend = enum { original, pmull, pclmul };
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const backend = b.option(Backend, "backend", "CRC backend in the Vort source snapshot") orelse .original;
     const observe = b.option(bool, "observe", "Observe actual CRC entry calls") orelse false;
+    const use_zev = backend != .original;
     const options = b.addOptions();
-    options.addOption(bool, "use_zev_crc", backend == .pmull);
+    options.addOption(bool, "use_zev_crc", use_zev);
     options.addOption(bool, "observe_crc", observe);
-    if (observe and backend != .pmull) @panic("observe requires the PMULL backend");
+    if (observe and !use_zev) @panic("observe requires a Zev CRC backend");
     const config = options.createModule();
     const vort = b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
@@ -30,10 +31,14 @@ pub fn build(b: *std.Build) void {
     });
     const exe = b.addExecutable(.{ .name = "zev-vort-formats", .root_module = driver });
     b.installArtifact(exe);
-    if (backend == .original) return;
-    if (target.result.cpu.arch != .aarch64 or target.result.cpu.arch.endian() != .little or
-        !std.Target.aarch64.featureSetHas(target.result.cpu.features, .aes))
-        @panic("PMULL comparison requires a little-endian AArch64 AES/PMULL target");
+    if (!use_zev) return;
+    const supported = target.result.cpu.arch.endian() == .little and switch (target.result.cpu.arch) {
+        .aarch64 => backend == .pmull and std.Target.aarch64.featureSetHas(target.result.cpu.features, .aes),
+        .x86_64 => std.Target.x86.featureSetHas(target.result.cpu.features, .pclmul),
+        else => false,
+    };
+    if (!supported)
+        @panic("Zev CRC comparison requires a little-endian AArch64 AES/PMULL or x86_64 PCLMUL target");
 
     const dep = b.dependency("zev", .{ .target = target, .optimize = optimize });
     const crc = b.createModule(.{
