@@ -71,7 +71,7 @@ zig build test-wrapping-bytes test-wrapping-widen \
   -Doptimize=ReleaseFast -Dcpu=x86_64_v3-fma-bmi-bmi2 -j2
 ```
 
-[完整归档](wrapping_bytes_vector/experiments.tar.gz)包含两套候选桥/ELF、正确性、24正式进程和8初筛进程、全部正负分析、旧GCC失败及新工具恢复记录。不嵌套历史实验包；Highway按哈希映射去重，完整源身份与省略清单保留。
+[完整归档](archives.md) (`wrapping_bytes_vector/experiments.tar.gz`)包含两套候选桥/ELF、正确性、24正式进程和8初筛进程、全部正负分析、旧GCC失败及新工具恢复记录。不嵌套历史实验包；Highway按哈希映射去重，完整源身份与省略清单保留。
 
 归档 **33,200,567字节**，SHA256：`cbd4f0e12b36c7b9c45bd4cc9fea87f9e416fc538a5cc409ef79d16b356038da`。全新解包普通/`-O`复算通过：1,545文件精确目录、全部保留身份与省略/去重映射、**32进程/604,800行**、全部分析及两种ns估计量逐字节一致。10个负例均拒绝，包括修改formal/screen raw、额外文件/目录及符号链接，两个Python模式均覆盖。66份受限线程快照及凭据模式扫描通过；两处Highway shell变量URL模板按原字节明确分类为非秘密，不放宽其他匹配。
 

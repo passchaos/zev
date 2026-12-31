@@ -52,4 +52,4 @@ In HEAD (`4b5ffad`):
 - **9-Way `src/reduce_tests.zig` Matrix & QEMU Guard Pages**:
   - `Debug`, `ReleaseSafe`, `ReleaseFast` × `baseline`, `x86_64_v2`, `x86_64_v3` — **9/9 PASS**.
   - `tests/reduce_guard_pages.zig` under `qemu-x86_64-static` (`-cpu Haswell`, `-cpu Nehalem`, `-cpu qemu64`) — **5/5 PASS**.
-- Raw CSVs, benchmark summaries, and ISA audit JSON are archived in [int_reduce_x86.tar.gz](int_reduce_x86.tar.gz).
+- Raw CSVs, benchmark summaries, and ISA audit JSON are archived in [int_reduce_x86.tar.gz](archives.md).

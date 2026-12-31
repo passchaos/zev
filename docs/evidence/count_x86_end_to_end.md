@@ -16,7 +16,7 @@ pinned Highway `cf2ce3b1`（Clang 21，`static`/`dynamic`/`native` 三档目标�
 `a0fac979`（Rust，`static`/`dynamic`）都在本机按同契约编译；Zev 侧同时测量
 `scalar_inline`、`fixed32_inline`、`baseline_inline`、`baseline_object`、`specialized_object`、
 `native_inline` 与三种 Plan 路径。验证阶段跑 **5 个独立进程**，每进程 28 轮正反交替，原始样本与
-`summary.json` 归档于 [count_x86_end_to_end.tar.gz](count_x86_end_to_end.tar.gz)。
+`summary.json` 归档于 [count_x86_end_to_end.tar.gz](archives.md)。
 
 复现：
 

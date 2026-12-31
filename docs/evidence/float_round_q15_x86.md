@@ -51,4 +51,4 @@
 
 *\*Note on `baseline` `tiesEven` and `floor/ceil_f32`: Highway's SSE2 `hn::Round` uses `(v + copysign(2^23, v)) - copysign(2^23, v)`, which depends on the thread's MXCSR rounding mode, whereas Zev's `roundTiesEven` contract is strictly MXCSR-independent (`cvttps2dq`); Highway's SSE2 `hn::Floor(-0.0f)` returns `+0.0f`, whereas Zev preserves `-0.0f` via one `andps` mask.*
 
-- Raw CSVs, benchmark summaries, and ISA audit JSON are archived in [float_round_q15_x86.tar.gz](float_round_q15_x86.tar.gz).
+- Raw CSVs, benchmark summaries, and ISA audit JSON are archived in [float_round_q15_x86.tar.gz](archives.md).

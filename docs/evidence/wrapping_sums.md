@@ -46,7 +46,7 @@
 
 ## 证据与复跑
 
-[完整归档：源码快照、24 个进程原始数据、初筛及独立复验、对象/ELF、变异与验证日志](wrapping_sums/benchmark.tar.gz)。解包后可用 `sha256sum -c SHA256SUMS` 校验，并按包内 README 复算两个 summary；最终 baseline 对象使用 PADDQ，未发现 AVX/LZCNT/SHLX。编译拒绝门禁 **25/25 步**通过。
+[完整归档：源码快照、24 个进程原始数据、初筛及独立复验、对象/ELF、变异与验证日志](archives.md) (`wrapping_sums/benchmark.tar.gz`)。解包后可用 `sha256sum -c SHA256SUMS` 校验，并按包内 README 复算两个 summary；最终 baseline 对象使用 PADDQ，未发现 AVX/LZCNT/SHLX。编译拒绝门禁 **25/25 步**通过。
 
 基准入口见 `tools/benchmark_wrapping.py` 和 `bench/wrapping/README.md`。工具在编译前复制全部本地 Zig 依赖及 harness，验证复制前后身份，并从快照构建两种布局，避免并发修改污染身份。输出目录保留候选源码、基线、命令、编译器版本、CPU 信息、对象/ELF/原始数据 SHA256 和反汇编。
 

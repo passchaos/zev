@@ -28,7 +28,8 @@ Linux x86 探测还检查执行线程的 CPUID 许可；禁用或无法确认时
 
 ```sh
 zig init
-zig fetch --save=zev https://github.com/passchaos/zev/archive/ab317604ba17ef26a69c425590bf1cb899dffbce.tar.gz
+zev_commit=$(git ls-remote https://github.com/passchaos/zev.git refs/heads/main | cut -f1)
+zig fetch --save=zev "https://github.com/passchaos/zev/archive/$zev_commit.tar.gz"
 ```
 
 普通模块通过 `dep.module("zev")` 导入，构建 API 通过 `@import("zev")` 使用，见下方示例。原版 Zig 0.16 的包缓存位于消费项目的 `zig-pkg`；库可直接从该缓存构建。公开归档与本地 Git 归档的同哈希、独立消费及撤销候选验证见 [archive_package.md](docs/evidence/archive_package.md)，各平台的构建、执行、ISA 与性能范围见 [platforms.md](docs/platforms.md)。

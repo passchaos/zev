@@ -37,4 +37,4 @@
   - 工作区直接通过 `test-workloads`、`test-workloads-memory`（含新增双页边 `PROT_NONE` CRC 保护页测试）、`test-workloads-audit`、`test-workloads-paths`、`test-intrinsics`（含 `carrylessMul256`/`crc32C*`）、`test-intrinsics-negative`（ReleaseSafe / ReleaseFast / native）及 AArch64 `test-workloads-compile`（加隔离 QEMU 6,208 组与 33,198 组增量/偏移/标准校验值 `cbf43926`/`e3069283`）；
   - 严格 ISA 审计确认 `x86_pclmul` 仅含 `['nopl', 'pclmul', 'sse', 'sse2']`、`x86_sse42` 仅含 `['nopl', 'sse4_2']`、`x86_native` 仅在启用对应特性时发 `vpclmulqdq`。
 
-[四核原始样本、摘要与多档位 ISA 审计归档](crc_x86_vpclmul_parallel_screen.tar.gz)。
+[四核原始样本、摘要与多档位 ISA 审计归档](archives.md) (`crc_x86_vpclmul_parallel_screen.tar.gz`)。

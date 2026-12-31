@@ -24,7 +24,7 @@ Highway 浮点原生 `Ne` 是 ordered，不等于 Zig NaN `!=`；原失败、修
 
 ## 可移植证据
 
-目录 [validation/](validation/) 中的四个 `validation.tar.gz.part-*` 是原归档的逐字节分卷，不是删减包。`PARTS.json` 列出每卷 SHA/大小；`delivery-receipts.tar.gz` 保存封存、新解包、普通/`-O` 核验完整收据和外层元数据。
+按[归档说明](../archives.md)恢复分卷后，目录 [validation/](validation/) 中的四个 `validation.tar.gz.part-*` 是原归档的逐字节分卷，不是删减包。`PARTS.json` 列出每卷 SHA/大小；`delivery-receipts.tar.gz` 保存封存、新解包、普通/`-O` 核验完整收据和外层元数据。
 
 ```text
 reassembled archive bytes: 164148488

@@ -39,4 +39,4 @@
   - `baseline+avx2+popcnt`（1,568 insns）：`['avx', 'avx2', 'popcnt']`（零 BMI 泄露）；
   - `x86_64_v3`（1,386 insns）：`['avx', 'avx2', 'bmi', 'popcnt']`，负对照按预期拒绝。
 
-[四核原始 CSV、反汇编与 ISA 审计归档](byte_compress_find_x86_screen.tar.gz)。
+[四核原始 CSV、反汇编与 ISA 审计归档](archives.md) (`byte_compress_find_x86_screen.tar.gz`)。

@@ -59,4 +59,4 @@
   - 独立大尺寸上下 `mprotect` 保护页测试（160..4099 长度 × 5 偏移 × 贴上下页边，ReleaseSafe/ReleaseFast）与穷举对齐/偏移/模式压测全通过；
   - 仓库 `isa_audit` 确认 `comp.o`（1,385 条指令）与 `exp.o`（2,200 条指令）严格落于 `x86-64-v3`（无 AVX-512，剔除 AVX2 严格拒绝），并确认 `aarch64-linux-musl` / `riscv64-linux-musl` / `wasm32-wasi` 交叉编译通过。
 
-[双布局四核原始 CSV、驱动程序与仓库 isa_audit 归档](bitmap32_aligned_prefetch_screen.tar.gz)。
+[双布局四核原始 CSV、驱动程序与仓库 isa_audit 归档](archives.md) (`bitmap32_aligned_prefetch_screen.tar.gz`)。

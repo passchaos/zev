@@ -35,4 +35,4 @@
 1. **四核同 ELF 复核**（768 原始轮次，P 核 `6, 12` + E 核 `18, 20`，正反双序 × 12 轮）：整体 4 核 GM `old/cand = 0.9957×`（同二进制 A/A 对照 `GM = 0.9996×`），8 个代表性内核全部处于 `0.988–1.000×` 测量噪声带内。
 2. **单测、跨平台与保护页门禁**：`src/core_tests.zig` 在 `baseline`（174+2）、`x86_64_v2`（174+2）、`x86_64_v3`（176/176）与 `-fno-llvm`（172+4）全通过；QEMU `guard_pages.zig` 在 `qemu64`（48+2）、`Nehalem`（48+2）、`Haswell`（50/50）全通过；`zig build check-cross` 与四档位 `iced_x86` ISA 审计全 **PASS**。
 
-原始脚本、探针、等价报告与 CSV 归档于 [modularize_wide_minmax_tree_insert.tar.gz](modularize_wide_minmax_tree_insert.tar.gz)。
+原始脚本、探针、等价报告与 CSV 归档于 [modularize_wide_minmax_tree_insert.tar.gz](archives.md)。

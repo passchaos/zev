@@ -64,6 +64,6 @@ codegen 表明 helper 前 packed mask 已产生 mask-byte 栈写；重新构造 
 ReleaseFast 的 3 个函数/117 条指令，以及 ReleaseSafe 包含支撑函数的 425 个函数/78,996 条指令均通过。
 这是这些对象的 ISA 验证，不冒充整个消费程序或全部部署平台审计。
 
-[源码快照、完整正负原始记录、两个被拒绝方案、native 驱动与对象审计](qword_compact_optin_screen.tar.gz)。
+[源码快照、完整正负原始记录、两个被拒绝方案、native 驱动与对象审计](archives.md) (`qword_compact_optin_screen.tar.gz`)。
 归档保留原构建路径/命令及可移植复跑说明；不包含原进程 argv 快照，以免泄漏无关进程凭据。
 有符号/浮点谓词吞吐、真实列、冷缓存、整段位图和 Parquet 尚未测量；本页不是这些场景的领先证明。

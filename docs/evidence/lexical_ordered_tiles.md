@@ -83,6 +83,6 @@ tokenizer、磁盘 I/O 或完整 Engine.decide 延迟。一个链接布局、两
 不能证明跨微架构稳定领先。原始多轮探针、被拒绝 group1 及其他方案、NaN 参考分歧、所有早期
 正负筛选都保留，不后验删样本或归一化 A/A。
 
-[完整源码快照、三轮父侧筛选、专项原始记录、baseline 修复和最终摘要](lexical_ordered_tiles_screen.tar.gz)。
+[完整源码快照、三轮父侧筛选、专项原始记录、baseline 修复和最终摘要](archives.md) (`lexical_ordered_tiles_screen.tar.gz`)。
 [复跑脚本](../../bench/comparison/lexical_optimized/run.py) 会要求新输出目录并记录精确源代码及 ELF SHA256。
 最终计时 ELF SHA256：`1d385f8f6af158a98dd8640a413c66c33226261a0b2c23572ce4605ac4aa9e65`。

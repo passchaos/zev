@@ -43,4 +43,4 @@
 - 真机与 `qemu-x86_64-static -cpu Haswell` 通过全部 **27/27** 保护页测试（含新增 `tests/compact/filter_wide_guard.zig` 覆盖全部 8 宽类型的 `src`/`dst` 前后 `PROT_NONE` 页边与宽裕 `PROT_READ` 只读尾段）；
 - 父侧严格 `isa_audit.x86.verify` 独立验证工作区四档位：`baseline`（`['nopl', 'sse', 'sse2']`）、`x86_64_v2`（`['nopl', 'popcnt', 'sse', 'sse2', 'sse4_1', 'sse4_2']`）、`baseline+avx2+popcnt`（69 函数，`['avx', 'avx2', 'cmov', 'nopl', 'popcnt']`，零 BMI 泄露）、`x86_64_v3`（`['avx', 'avx2', 'bmi', 'bmi2', 'cmov', 'nopl', 'popcnt']`），负对照按预期拒绝。
 
-[四核 451,200 行原始 CSV、反汇编与 ISA 审计归档](filter_wide_x86_screen.tar.gz)。
+[四核 451,200 行原始 CSV、反汇编与 ISA 审计归档](archives.md) (`filter_wide_x86_screen.tar.gz`)。

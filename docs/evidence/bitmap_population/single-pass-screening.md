@@ -4,7 +4,7 @@
 
 ## 归档与复核
 
-归档：[single-pass-screening.tar.gz](single-pass-screening.tar.gz)。解包顶层为 `single-pass-screening/`；首先阅读 `ARCHIVE.md`。
+归档：[single-pass-screening.tar.gz](../archives.md)。解包顶层为 `single-pass-screening/`；首先阅读 `ARCHIVE.md`。
 
 - 归档 SHA256：`a6b380107adff4a16e1d6d6a58e70da4e14cfa649e072f5f9094c91461e3856b`
 - 归档大小：**3,377,230 bytes**；regular files：**715**；根 `SHA256SUMS` 共 **714** 条（不自引用）。

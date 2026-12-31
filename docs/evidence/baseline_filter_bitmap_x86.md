@@ -18,7 +18,7 @@
 
 ## 2. 独立重算的四核同 ELF 性能证据（`baseline`，P 核 `6, 12` + E 核 `18, 20`，12 轮正反双序）
 
-原始 CSV（`final_all10_core{6,12,18,20}.csv` 共 30,000 行 / 5,000 测点，`final_bitoff3_core*.csv` 共 2,000 测点）、演进与负结果记录 `EXPERIMENTS.md` 及四档 `isa_audit*.json` 归档于 [baseline_filter_bitmap_x86.tar.gz](baseline_filter_bitmap_x86.tar.gz)。下表由主代理直接独立重算：
+原始 CSV（`final_all10_core{6,12,18,20}.csv` 共 30,000 行 / 5,000 测点，`final_bitoff3_core*.csv` 共 2,000 测点）、演进与负结果记录 `EXPERIMENTS.md` 及四档 `isa_audit*.json` 归档于 [baseline_filter_bitmap_x86.tar.gz](archives.md)。下表由主代理直接独立重算：
 
 ### 2.1 全 10 类型对齐套件（`final_all10`，长度 `15, 64, 255, 1024, 16384` × 密度 `0, 5, 50, 95, 100%`；A/A GM `1.0054`，中位 `|1-AA|` `0.94%`）
 

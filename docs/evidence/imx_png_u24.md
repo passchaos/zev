@@ -1,6 +1,6 @@
 # 生产短行 PNG 中的 U24 写入复验
 
-imx `3a12ebc22c4ece9f8296ab5d34472911e8c9b3ad` 从生产基线 `83cc6291f` 验证 Zev `697d274b0dc2fcbdf2347218e91aac7f5354a2a6`。两个生产探针保留 `PngDecoder.init` 和 `decodeInto` 的路径，候选将私有八词写入替换为 `storeU24Le`。两个 493 字节回调的归一化指令和 RIP 相对常量一致，完整 stripped ELF 的哈希不同。 [原始回执](imx_png_u24/receipt.tar.gz)
+imx `3a12ebc22c4ece9f8296ab5d34472911e8c9b3ad` 从生产基线 `83cc6291f` 验证 Zev `697d274b0dc2fcbdf2347218e91aac7f5354a2a6`。两个生产探针保留 `PngDecoder.init` 和 `decodeInto` 的路径，候选将私有八词写入替换为 `storeU24Le`。两个 493 字节回调的归一化指令和 RIP 相对常量一致，完整 stripped ELF 的哈希不同。 [原始回执](archives.md) (`imx_png_u24/receipt.tar.gz`)
 
 在 i9-13900K CPU 6 上，四个生产目标的完整解码几何平均为 **0.999390×**，Kodak 8×383 为 0.999289×。四个目标及一个对照的 A/A 与 A/B 耗时和 RSS 门限均通过，最大 A/B 峰值 RSS 比为 1.008671。
 

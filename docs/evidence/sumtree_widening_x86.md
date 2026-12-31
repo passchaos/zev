@@ -35,4 +35,4 @@
 - **透明权衡**：`sumTree_f32 len=8` P 核为 `0.85×` Clang 树对照（`1.66×` HEAD，E 核 `1.57×` HW*）；`u8_u64` 在 `len=64/256` 受短/长入口分派与 E 核 `vpmaddubsw` 无法折叠无符号内存源影响为 `0.83–0.99×`；`i32_i64` 4:1 混合核在 P 核领先 Highway **1.20–1.32×**，在双洗牌端口 E 核换取 `0.90–0.94×`（仍为 HEAD 的 **1.71–1.80×**）；非逐位重结合浮点求和（Highway `ReduceSum`）不满足 `sumTree` 契约，不作为同契约基线。
 - **测试与 ISA 审计**：工作区通过 `zig build test`（ReleaseSafe）、`test-core test-memory`（ReleaseFast）、`test-core`（`-Dcpu=baseline`/`-Dcpu=x86_64_v2`）与 `test-aarch64-compile test-riscv64-compile check-cross`；父侧严格 `isa_audit.x86.verify` 对工作区 23–25 函数独立审计：`baseline` `['cmov', 'nopl', 'sse', 'sse2']`、`x86_64_v2` `['cmov', 'nopl', 'sse', 'sse2', 'sse3', 'sse4_1']`、`x86_64_v3` `['avx', 'avx2', 'bmi2', 'cmov', 'nopl']`，负对照按预期拒绝。
 
-[四核 115,200 行原始 CSV、反汇编与 ISA 审计归档](sumtree_widening_x86_screen.tar.gz)。
+[四核 115,200 行原始 CSV、反汇编与 ISA 审计归档](archives.md) (`sumtree_widening_x86_screen.tar.gz`)。

@@ -28,4 +28,4 @@ zig build test-bitmap test-bitmap-memory -Doptimize=ReleaseFast -j1 --summary al
 
 这是合成输入、单核、无置信区间的候选拒绝筛选，**不是严格性能准入、行业对照、真实业务端到端收益或跨微架构结论**。探针使用 Linux x86-64 C ABI，驱动统一将 fill 槽声明为 64-bit，而 u32 入口读取其低 32-bit；复跑只限这一 ABI，不作为可移植标量 ABI 验证。没有据此修改 `prefer_from` 或提升额外 ISA 的默认档位。
 
-[原始两进程记录、前后源码、探针、驱动、环境与复跑脚本](bitmap_validation_screen.tar.gz)。解压后，设置 `ZEV` 为包含基线提交的仓库路径、`ZIG` 为 Zig 0.16.0 路径，运行 `./run.sh`；需要支持 x86-64-v3 的 Linux 主机以及 `cc`、`objcopy`、`size` 和 `taskset`。`CPU` 默认为 6，可按机器允许的 CPU 集合修改。
+[原始两进程记录、前后源码、探针、驱动、环境与复跑脚本](archives.md) (`bitmap_validation_screen.tar.gz`)。解压后，设置 `ZEV` 为包含基线提交的仓库路径、`ZIG` 为 Zig 0.16.0 路径，运行 `./run.sh`；需要支持 x86-64-v3 的 Linux 主机以及 `cc`、`objcopy`、`size` 和 `taskset`。`CPU` 默认为 6，可按机器允许的 CPU 集合修改。

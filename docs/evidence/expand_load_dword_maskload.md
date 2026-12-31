@@ -40,4 +40,4 @@
   - **`qemu-x86_64-static -cpu max,enforce`**（QEMU 8.2.2）下完整 21/21 `tests/guard_pages.zig` 在 `ReleaseSafe` 与 `ReleaseFast` 均全部通过；
   - 仓库 `isa_audit` 确认 `probe-v3.o`（147 条指令）仅需 `['avx', 'avx2', 'popcnt']`（无 AVX-512，剔除 AVX2 严格拒绝）；`aarch64-linux-musl`、`riscv64-linux-musl`、`wasm32-wasi`、`x86_64-windows-gnu`、`x86_64-macos` 交叉编译通过。
 
-[四核双布局原始 CSV、汇编与仓库 isa_audit 归档](expand_load/dword-maskload-screen.tar.gz)。
+[四核双布局原始 CSV、汇编与仓库 isa_audit 归档](archives.md) (`expand_load/dword-maskload-screen.tar.gz`)。

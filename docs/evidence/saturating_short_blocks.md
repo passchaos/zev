@@ -54,7 +54,7 @@ N 为 native block 的二次幂宽度。二进制分块每步剩余量小于两�
 
 ## 归档及复算
 
-[全部候选、初筛、24 个正式进程及定向验证](saturating_short_blocks/experiments.tar.gz)。解包后：
+[全部候选、初筛、24 个正式进程及定向验证](archives.md) (`saturating_short_blocks/experiments.tar.gz`)。解包后：
 
 ```sh
 sha256sum --quiet -c SHA256SUMS

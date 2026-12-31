@@ -1,10 +1,10 @@
 # imx PNG 解码中的 AVX2 字节查表
 
-imx 的本地实验 `965b09355402130596782ee15f3d7b6745458299` 在 `PngDecoder.init` 与 `decodeInto` 的不透明 indexed8 RGB 路径接入 Zev。两套消费程序使用相同的逐行展开代码，分别链接 `b8b2080` 和 `9357c77`。每次解码准备一次平面调色板。证据来自 imx 本地证据提交 `d4fb036acc8564f83737d825d819104db01b3c7b`。[原始收据](imx_png_lookup/receipt.tar.gz)
+imx 的本地实验 `965b09355402130596782ee15f3d7b6745458299` 在 `PngDecoder.init` 与 `decodeInto` 的不透明 indexed8 RGB 路径接入 Zev。两套消费程序使用相同的逐行展开代码，分别链接 `b8b2080` 和 `9357c77`。每次解码准备一次平面调色板。证据来自 imx 本地证据提交 `d4fb036acc8564f83737d825d819104db01b3c7b`。[原始收据](archives.md) (`imx_png_lookup/receipt.tar.gz`)
 
 ReleaseSafe 路径计数证实两个 33×9 用例每次解码各执行 9 块，两个 641×383 Kodak 用例各执行 7,660 块。原 35 色透明 PNG 与原 16 色 4 位 PNG 作为对照。独立回放验证 820 对采样、1,640 份与 Pillow 一致的像素和索引签名，以及逐对相同的堆分配指标。A/B 峰值 RSS 最大比率为 1.007267×。
 
-配对结果来自 i9-13900K 的逻辑核 6，Zig 0.16 ReleaseFast x86-64-v3。每行 41 对，完整解码包括初始化、inflate、反滤波、制表和输出。[原始样本和环境](imx_png_lookup/receipt.tar.gz)
+配对结果来自 i9-13900K 的逻辑核 6，Zig 0.16 ReleaseFast x86-64-v3。每行 41 对，完整解码包括初始化、inflate、反滤波、制表和输出。[原始样本和环境](archives.md) (`imx_png_lookup/receipt.tar.gz`)
 
 | 用例 | 预制表展开 | 展开 95% 区间 | 完整 PNG 解码 |
 |---|---:|---:|---:|

@@ -8,7 +8,7 @@
 
 - 基线 `fb17aa02e3e9499851e031b8f94efedec3fc63f9`，库差异只有 `src/bitmap_window.zig`。候选 SHA-256：`3e20d282b72f4715db1ac61b42609a4dae7a6cdcf432eca1c480ffd5bdc79e08`。
 - 仅 runtime x86-64 LLVM AVX2、interior 至少 **512 bytes** 时进入私有 noinline CSA helper；512 是 16 vectors 的自然安全下限，不是经过校准的性能门槛。保留普通 `pub fn population`，没有更改公共 ABI。
-- [完整归档](bitmap_population/csa-screening.tar.gz)，SHA-256：`116352fa9d03d1e79678ad96a62b4383415111cdd9d000ba1f77332464400623`。包含候选、独立 fixture、原始测试可执行文件、对象、两个 ELF、命令及日志、全部 CSV 和负条件；只排除构建缓存。
+- [完整归档](archives.md) (`bitmap_population/csa-screening.tar.gz`)，SHA-256：`116352fa9d03d1e79678ad96a62b4383415111cdd9d000ba1f77332464400623`。包含候选、独立 fixture、原始测试可执行文件、对象、两个 ELF、命令及日志、全部 CSV 和负条件；只排除构建缓存。
 - 原始工具直接使用已发布的 `bench/bitmap_population/`，其历史报告标题中的 “zero-prefix” 没有重写。**候选身份以源码 SHA 为准，不能以旧标题识别算法。**
 - 全新解包 **485/485 文件 SHA 检查通过**。源码、对象、ELF、构建/计时日志和 fixture 清单已核对；普通 Python 与 `-O` 的 summary/report 均逐字节复算一致。全部 **783 个负单元**与完整 summary 精确对应，无遗漏。解包输入复核不变，没有重新计时。
 
@@ -80,7 +80,7 @@ python3 -B bench/bitmap_population/build.py --repo . \
 
 第二份 CSA 候选预先只改两处：`population` 显式 inline、public dispatch 改为 **interior ≥16384 bytes**；helper 和 512-byte 批次逐字节不变。候选 SHA-256 为 `21b691e44e72377203e99979f9726d88767be292d52655a41b35b6277e65b901`。没有在结果出来后继续扫描门槛、改候选或重跑择优。
 
-[第二轮完整归档](bitmap_population/csa-long-screening.tar.gz)，SHA-256：`f91623c260b856136c69effbaf89cf16fbf01a60f7b4c6ee9d99f36f040a7579`。全新解包 **1246/1246 SHA 检查通过**；普通/`-O` 的 summary/report 逐字节复算一致。父侧另核对了两处源码差异、源码/对象/ELF/命令/fixture 哈希及全部负单元对应关系，未重新计时。
+[第二轮完整归档](archives.md) (`bitmap_population/csa-long-screening.tar.gz`)，SHA-256：`f91623c260b856136c69effbaf89cf16fbf01a60f7b4c6ee9d99f36f040a7579`。全新解包 **1246/1246 SHA 检查通过**；普通/`-O` 的 summary/report 逐字节复算一致。父侧另核对了两处源码差异、源码/对象/ELF/命令/fixture 哈希及全部负单元对应关系，未重新计时。
 
 ### 固定矩阵与正确性
 

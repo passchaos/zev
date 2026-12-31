@@ -20,7 +20,7 @@ from **2.03× to 3.55×**. Relative to Highway, they range from
 generic path, 120 B for the specialized path, and 153 B for Highway.
 Both signed and unsigned paths are covered by the exact-length and
 protected-page tests.
-[Raw samples and symbols](samples.tar.gz) · [Paired statistics](summary.json)
+[Raw samples and symbols](../archives.md) (`rgb16_store_x86/samples.tar.gz`) · [Paired statistics](summary.json)
 
 Rebuilding the production specialization matches the measured
 RGB16 machine code and masks byte for byte. The prior RGB8

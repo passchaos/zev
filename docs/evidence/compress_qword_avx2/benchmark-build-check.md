@@ -23,7 +23,7 @@
 
 ## 完整归档
 
-[benchmark-build-check.tar.gz](benchmark-build-check.tar.gz)：**42,631,626 B，25,937 个 regular files**，包括原始 25,916 evidence 文件、外层终结收据、父审与预先冻结的独立初筛分析器。
+[benchmark-build-check.tar.gz](../archives.md)：**42,631,626 B，25,937 个 regular files**，包括原始 25,916 evidence 文件、外层终结收据、父审与预先冻结的独立初筛分析器。
 
 ```text
 archive SHA256: 24a2c473fbf4e4ca4e95ecce736b0ccd5f2a168d07f9e7373142e4f5a0c34c57

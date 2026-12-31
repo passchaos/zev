@@ -36,7 +36,7 @@
 
 ## 归档与复算
 
-[候选源码、80 个正式进程、初筛、完整身份及功能验证](wrapping_tails/experiments.tar.gz)。解包后：
+[候选源码、80 个正式进程、初筛、完整身份及功能验证](archives.md) (`wrapping_tails/experiments.tar.gz`)。解包后：
 
 ```sh
 sha256sum --quiet -c SHA256SUMS

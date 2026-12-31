@@ -1,4 +1,17 @@
 .zig-cache/
 zig-out/
+zig-pkg/
 __pycache__/
 **/.DS_Store
+
+# Experiment archives are stored outside Git. Keep the inputs read by evidence checks.
+/docs/evidence/**/*.tar.gz
+/docs/evidence/**/*.tar.gz.part-*
+!/docs/evidence/comparison_crc/samples.tar.gz
+!/docs/evidence/comparison_crc_arm_final/samples.tar.gz
+!/docs/evidence/comparison_huffman_final/samples.tar.gz
+!/docs/evidence/comparison_lexical/samples.tar.gz
+!/docs/evidence/count_calibration/samples.tar.gz
+!/docs/evidence/hetu_lexical_calibration/samples.tar.gz
+!/docs/evidence/interleaved/measurements.tar.gz
+!/docs/evidence/vort_crc_calibration/samples.tar.gz

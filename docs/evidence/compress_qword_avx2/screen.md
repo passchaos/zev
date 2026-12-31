@@ -50,8 +50,8 @@ A/A 不处处干净：oldA/oldB cell median 超出 `[100/103,1.03]` 的数量，
 
 ## 完整归档与可移植复核
 
-- [screen.tar.gz](screen.tar.gz)：**1,149,851 B，57 个 regular files**，包含全量 raw/summary、授权、准备失败、普通/`-O` 分析、冻结分析器、协议与 build manifest。
-- [screen-replay.tar.gz](screen-replay.tar.gz)：新解包四条复核命令、argv/exit/stdout/stderr、封存工具和总结收据。
+- [screen.tar.gz](../archives.md)：**1,149,851 B，57 个 regular files**，包含全量 raw/summary、授权、准备失败、普通/`-O` 分析、冻结分析器、协议与 build manifest。
+- [screen-replay.tar.gz](../archives.md)：新解包四条复核命令、argv/exit/stdout/stderr、封存工具和总结收据。
 
 ```text
 screen archive SHA256: 39f89664af600b816466cb7cec2577b9e975ee03ba000a27aeec08f2d138022c

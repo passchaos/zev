@@ -49,4 +49,4 @@
 - 验证命令均通过：`zig build test-lexical`（`ReleaseSafe` / `ReleaseFast` / `ReleaseFast -Dcpu=native` / `ReleaseSafe -Dcpu=baseline`）、`zig build test-workloads test-workloads-memory test-workloads-audit -Doptimize=ReleaseSafe`（含严格基线与多档最终 ISA 审计）、`zig build test -Doptimize=ReleaseSafe` 以及 AArch64 musl 交叉编译（本机无 `qemu-aarch64` 时未做 ARM 仿真执行）。
 - 冻结语料为已知迭代优化语料，不作为盲留出或 runtime 默认准入证明；其他微架构/平台仍需独立验证。
 
-[264 进程 68,640 样本原始 NDJSON、命令清单、源码哈希与独立重算归档](lexical_short_overlap_screen.tar.gz)。
+[264 进程 68,640 样本原始 NDJSON、命令清单、源码哈希与独立重算归档](archives.md) (`lexical_short_overlap_screen.tar.gz`)。

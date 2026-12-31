@@ -68,4 +68,4 @@
 - `zig build test-workloads-compile test-workloads test-lexical test-workloads-memory test-workloads-audit test-workloads-paths -Doptimize=ReleaseSafe`
   全部通过，确认对象与最终可执行程序 ISA 审计合法且 `lexicalMeans` 在真实 Plan 上命中 `x86_v3`。
 
-[228 份最终进程样本、独立复算脚本、baseline 复核与全部中间/被拒探针归档](lexical_xmm_unpack_screen.tar.gz)。
+[228 份最终进程样本、独立复算脚本、baseline 复核与全部中间/被拒探针归档](archives.md) (`lexical_xmm_unpack_screen.tar.gz`)。

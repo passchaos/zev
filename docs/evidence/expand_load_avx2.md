@@ -63,7 +63,7 @@ Zig 0.16 LLVM 的 x86-64-v3 Debug、ReleaseSafe、ReleaseFast 在真机运行全
 
 ## 从归档复验
 
-两个计时包各保存了同一轮使用的 Zev、旧 Zev、Highway 和工作器源码，另有逐条件输入、原始计时、编译器记录、逐文件 SHA-256。下列命令在 Zev 仓库根目录运行，以 Python 3.12 从原始输入重算字节预期、配对结果和区间。机器码报告给出链接后的 ELF 哈希与逐符号大小。[位图原始包](expand_load/avx2-bitmap.tar.gz) · [谓词原始包](expand_load/avx2-predicate.tar.gz) · [公开列来源与生成器](expand_load/arrow-column-sources.tar.gz) · [机器码核对](expand_load/avx2-codegen.md)
+两个计时包各保存了同一轮使用的 Zev、旧 Zev、Highway 和工作器源码，另有逐条件输入、原始计时、编译器记录、逐文件 SHA-256。下列命令在 Zev 仓库根目录运行，以 Python 3.12 从原始输入重算字节预期、配对结果和区间。机器码报告给出链接后的 ELF 哈希与逐符号大小。[位图原始包](archives.md) (`expand_load/avx2-bitmap.tar.gz`) · [谓词原始包](archives.md) (`expand_load/avx2-predicate.tar.gz`) · [公开列来源与生成器](archives.md) (`expand_load/arrow-column-sources.tar.gz`) · [机器码核对](expand_load/avx2-codegen.md)
 
 ```sh
 evidence="$PWD/docs/evidence/expand_load"

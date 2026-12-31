@@ -34,4 +34,4 @@
   - `x86_64_v2`：13 函数 335 指令，observed `['sse', 'sse2', 'sse3', 'sse4_1']`（0 违规）；
   - `x86_64_v3`：13 函数 154 指令，observed `['avx', 'avx2']`（0 违规），且负对照（v3 对象按 baseline 审计）按预期拒绝。
 
-[四核原始 CSV、反汇编与 ISA 审计归档](numeric_x86_primitives_screen.tar.gz)。
+[四核原始 CSV、反汇编与 ISA 审计归档](archives.md) (`numeric_x86_primitives_screen.tar.gz`)。

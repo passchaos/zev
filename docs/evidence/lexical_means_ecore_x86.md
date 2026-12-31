@@ -20,7 +20,7 @@
 
 ## 3. 独立重算的四核性能证据（320 次运行：P 核 `6, 12` + E 核 `18, 20`，2 进程 × 14 轮，20 形状 × 2 偏移 = 160 单元）
 
-原始 `summary.json`、320 份 `.ndjson`、`rejected_variants.md`（V1–V6b 演进与拒绝记录）及四档 `isa_audit*.json` 归档于 [lexical_means_ecore_x86.tar.gz](lexical_means_ecore_x86.tar.gz)。下表由主代理直接按 `(case, cpu)` 汇聚 `results[].timings_ns` 独立重算（与子代理报告小数点后 4 位完全一致）：
+原始 `summary.json`、320 份 `.ndjson`、`rejected_variants.md`（V1–V6b 演进与拒绝记录）及四档 `isa_audit*.json` 归档于 [lexical_means_ecore_x86.tar.gz](archives.md)。下表由主代理直接按 `(case, cpu)` 汇聚 `results[].timings_ns` 独立重算（与子代理报告小数点后 4 位完全一致）：
 
 | 分组（按 `(case, cpu)` 汇聚） | `HEAD/Cand` GM | `bestHW/old -> bestHW/Cand`（胜率） | `bestFS/old -> bestFS/Cand`（胜率） | 未改动 `fixed8` A/A |
 |---|---:|---:|---:|---:|

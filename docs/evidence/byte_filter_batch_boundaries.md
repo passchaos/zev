@@ -40,4 +40,4 @@
   - 穷举 52 种关键长度 `0..264` 双页边 `PROT_NONE` 保护页压力测试（`u8`/`i8` 全容量与全模式）在 `ReleaseSafe` 与 `ReleaseFast` 全通过；
   - 仓库 `isa_audit` 确认 `wt-v3.o`（9 函数 3,969 指令）仅需 `['avx', 'avx2', 'bmi', 'bmi2', 'cmov', 'nopl', 'popcnt']`（无 AVX-512，剔除 AVX2 严格拒绝），`wt-base.o`（2 函数 838 指令）仅需 `['nopl', 'sse2']`。
 
-[92 用例四组原始样本与仓库 isa_audit 归档](byte_filter_batch_boundaries_screen.tar.gz)。
+[92 用例四组原始样本与仓库 isa_audit 归档](archives.md) (`byte_filter_batch_boundaries_screen.tar.gz`)。

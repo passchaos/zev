@@ -63,7 +63,7 @@ LLVM 消除了 grouped-tree 的递归；switch-tiny 生成 4 项间接跳转表�
 
 **第二轮两个候选也拒绝，不升级正式矩阵。** 至此暂停 tiny 分派布局微调，改为研究中等长度的运算结构；运行时仍为已发布 frontgate。
 
-第二轮[独立归档](saturating_tiny_dispatch/native-first.tar.gz)包含源码、测试/静态审计、复用编译器对象、12 个已链接 ELF（8 个采样、4 个 A/A 只链接未计时）与完整数据，不替换第一轮。解包后：
+第二轮[独立归档](archives.md) (`saturating_tiny_dispatch/native-first.tar.gz`)包含源码、测试/静态审计、复用编译器对象、12 个已链接 ELF（8 个采样、4 个 A/A 只链接未计时）与完整数据，不替换第一轮。解包后：
 
 ```sh
 sha256sum --quiet -c SHA256SUMS
@@ -73,7 +73,7 @@ sha256sum --quiet -c SHA256SUMS
 
 ## 第一轮证据与复算
 
-[精简归档](saturating_tiny_dispatch/experiments.tar.gz)包含候选/基线源码、对象、8 个 ELF、复用的 driver/Highway 对象及协议源码、测试日志、完整 CSV、静态审计与主机观察。省略 Zig cache 和历史归档，见 `OMITTED.md`。
+[精简归档](archives.md) (`saturating_tiny_dispatch/experiments.tar.gz`)包含候选/基线源码、对象、8 个 ELF、复用的 driver/Highway 对象及协议源码、测试日志、完整 CSV、静态审计与主机观察。省略 Zig cache 和历史归档，见 `OMITTED.md`。
 
 ```sh
 sha256sum --quiet -c SHA256SUMS

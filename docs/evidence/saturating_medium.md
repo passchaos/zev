@@ -52,7 +52,7 @@ fce11d1960f89b66e8ed3e38b0835731d2b58570291c7ef4b9eb28d1ee4ccc62
 
 ## 证据
 
-[归档](saturating_medium/experiments.tar.gz)包含基线/候选源码、边界 fixture、对象/4 个 ELF、测试/保护页日志、完整原始数据及 placement 观察。`historical-medium.json` 是候选形成前对旧数据的描述性分析，不是新测量或本轮官方配对结果；`RESEARCH.md` 是初筛前交接，最终决定以上文及归档 `DECISION.md` 为准。缓存和历史归档不重复嵌套。
+[归档](archives.md) (`saturating_medium/experiments.tar.gz`)包含基线/候选源码、边界 fixture、对象/4 个 ELF、测试/保护页日志、完整原始数据及 placement 观察。`historical-medium.json` 是候选形成前对旧数据的描述性分析，不是新测量或本轮官方配对结果；`RESEARCH.md` 是初筛前交接，最终决定以上文及归档 `DECISION.md` 为准。缓存和历史归档不重复嵌套。
 
 ```sh
 sha256sum --quiet -c SHA256SUMS

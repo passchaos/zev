@@ -62,7 +62,7 @@ zig build test-wrapping-widen test-core-negative \
 
 ## 证据与复跑
 
-[完整实验归档](wrapping_widen/experiments.tar.gz)保留两版源码、实际对象/ELF、16个初筛与24个正式进程原始数据、完整矩阵/身份工具、静态审计、变异和正确性日志。历史 `RESULT.md` 表示各阶段当时状态；最终采用结论以本文为准。
+[完整实验归档](archives.md) (`wrapping_widen/experiments.tar.gz`)保留两版源码、实际对象/ELF、16个初筛与24个正式进程原始数据、完整矩阵/身份工具、静态审计、变异和正确性日志。历史 `RESULT.md` 表示各阶段当时状态；最终采用结论以本文为准。
 
 正式工具先冻结源码/桥/harness/基线/Highway身份，再构建采样；校验器要求完整CPU/layout/process/round矩阵、全部哈希、准确slot/迭代/行顺序和有限合法时间，拒绝路径穿越及元数据变化。包括原32项在内的 **100项工具测试**普通和 `-O` 均通过。
 

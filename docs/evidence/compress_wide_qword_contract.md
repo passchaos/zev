@@ -42,4 +42,4 @@
   - 真机与 **QEMU 8.2.2**（`-cpu Haswell`）通过完整 21/21 `tests/guard_pages.zig`（含只读剩余后缀守卫）与 6/6 `experimental qword mask` 测试；
   - 仓库 `isa_audit` 确认工作区 `probe-v3.o`（4 函数 60 指令）仅需 `['avx', 'avx2', 'popcnt']`（无 AVX-512，剔除 AVX2 严格拒绝），`probe-base.o`（4 函数 335 指令）仅需 `['sse', 'sse2']`。
 
-[严格同契约压缩汇总、64 位原始 CSV 与仓库 ISA 报告](compress_wide_qword_contract_screen.tar.gz)。
+[严格同契约压缩汇总、64 位原始 CSV 与仓库 ISA 报告](archives.md) (`compress_wide_qword_contract_screen.tar.gz`)。

@@ -24,7 +24,7 @@ Google Highway 的 `hn::CountTrue` 在 `-march=x86-64` 下同样走 `PopCount(Bi
 
 同一 ELF 链接 `ha` / `hb`（A/A 对照，均来自 `e3b101b`）、`ca`（候选）、`hwy_clang`（pinned Highway
 `cf2ce3b1` Clang-21 `-march=x86-64`）、`hwy_gcc`（GCC-13 `-march=x86-64`）。原始 CSV 与
-`isa_audit.json` 归档于 [mask_count_baseline_x86.tar.gz](mask_count_baseline_x86.tar.gz)。
+`isa_audit.json` 归档于 [mask_count_baseline_x86.tar.gz](archives.md)。
 
 - **A/A 质量**：48 组样本 `GM = 1.0001`，范围 `[0.9812, 1.0210]`（最大偏差 2.1%）。
 - **逐 case 结果（基线取保守 `min(head_a, head_b)`，外对照取 `min(hwy_clang, hwy_gcc)`）**：

@@ -34,4 +34,4 @@
 - 真机与 `qemu-x86_64-static -cpu Haswell` 通过全部 **29/29** 保护页测试（含新增 8/16 位大边界 `PROT_NONE`、16 位预取边界与只读尾段测试）；
 - 父侧严格 `isa_audit.x86.verify` 独立审计工作区四档位：`baseline`（`['cmov', 'nopl']`）、`x86_64_v2`（`['cmov', 'nopl', 'popcnt']`）、`baseline+avx2+popcnt`（`['avx', 'avx2', 'cmov', 'nopl', 'popcnt', 'sse']`，零 BMI/LZCNT 泄露）、`x86_64_v3`（`['avx', 'avx2', 'bmi', 'bmi2', 'cmov', 'lzcnt', 'nopl', 'popcnt', 'sse']`），负对照按预期拒绝。
 
-[四核 1,520,640 行原始 CSV、反汇编与 ISA 审计归档](bitmap_narrow_x86_screen.tar.gz)。
+[四核 1,520,640 行原始 CSV、反汇编与 ISA 审计归档](archives.md) (`bitmap_narrow_x86_screen.tar.gz`)。

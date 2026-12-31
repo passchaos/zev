@@ -2,7 +2,7 @@
 
 8-lane 的 `expandLoad` 在 x86-64 LLVM AVX2 + POPCNT 目标上支持 `u32/i32/f32`。位置位图为空时直接返回填充值，满掩码读取整块。1–3 个有效值从前缀内部取三次标量读取。4–7 个有效值取各 16 字节的头尾窗口，两者均在前缀内。初版 `fa5a7a8` 用同一组符号扩展索引完成 `VPERMD` 和 `VBLENDVPS`，保留源和填充值的位模式。后续版本在首窗口预置填充值，使用一次重排完成展开。 [首窗口复用](expand_load_dword_fill.md) · [值测试](../../src/ops_tests.zig) · [保护页](../../tests/guard_pages.zig)
 
-QEMU 8.2.2 在页末执行原型的 `VPMASKMOVD` 会触发访问异常。同一个受保护输入在 i9-13900K 上通过。本版使用精确宽度读，16 字节尾窗口在寄存器内拼接。公共入口的指令记录有两条 XMM 读取、一次寄存器拼接、一次有符号表扩展、一条重排和一条混合。 [最终 ELF 指令与回执](expand_load/dword-avx2.tar.gz)
+QEMU 8.2.2 在页末执行原型的 `VPMASKMOVD` 会触发访问异常。同一个受保护输入在 i9-13900K 上通过。本版使用精确宽度读，16 字节尾窗口在寄存器内拼接。公共入口的指令记录有两条 XMM 读取、一次寄存器拼接、一次有符号表扩展、一条重排和一条混合。 [最终 ELF 指令与回执](archives.md) (`expand_load/dword-avx2.tar.gz`)
 
 ## cuDF Parquet 的 INT32 日期列
 
@@ -17,7 +17,7 @@ Zig 0.16.0 ReleaseFast 与 Clang 21 在同一 x86-64-v3 ELF 比较 `690dbf7` 和
 | `date_col` | 8 | 2.301× | 1.250× | 1.015× |
 | `date_col_2` | 8 | 2.175× | 1.239× | 1.011× |
 
-五种合成密度相对旧版为 1.578–3.478×。相对 Highway MaskedLoad，CPU 6 的全空和 50% 密度分别为 0.833×、0.829×，CPU 8 为 0.978×、1.015×。该竞品路径在真机通过全部掩码和页边界正确性检查，在 QEMU 页末触发访问异常。本表衡量从已解码紧凑值恢复列的原语。 [配对区间及原始样本](expand_load/dword-avx2.tar.gz)
+五种合成密度相对旧版为 1.578–3.478×。相对 Highway MaskedLoad，CPU 6 的全空和 50% 密度分别为 0.833×、0.829×，CPU 8 为 0.978×、1.015×。该竞品路径在真机通过全部掩码和页边界正确性检查，在 QEMU 页末触发访问异常。本表衡量从已解码紧凑值恢复列的原语。 [配对区间及原始样本](archives.md) (`expand_load/dword-avx2.tar.gz`)
 
 ## Arrow-rs 完整 Parquet 读取
 
@@ -30,9 +30,9 @@ Zig 0.16.0 ReleaseFast 与 Clang 21 在同一 x86-64-v3 ELF 比较 `690dbf7` 和
 | cuDF SNAPPY 字典编码 Date32 | 1.036–1.073× | 1.056 / 1.054× |
 | 同一份数据的未压缩 PLAIN INT32 | 1.049–1.101× | 1.068 / 1.068× |
 
-另按 CPU 8、6 和 PLAIN、cuDF 的顺序复测 257 行批长，各 24 轮。相对同轮较快 A/A，cuDF 为 1.048× 和 1.056×，PLAIN 均为 1.067×。两种编码使用相同逻辑日期和有效位图。首轮 12 条 A/A 行的中位数为 0.998–1.004×，单轮出现离群值，原始结果随包保存。该比较覆盖内存内的完整读取、解码和释放。 [Arrow 输入、源码差异与采样](expand_load/dword-arrow.tar.gz) · [反序复测](expand_load/dword-arrow-rerun.tar.gz)
+另按 CPU 8、6 和 PLAIN、cuDF 的顺序复测 257 行批长，各 24 轮。相对同轮较快 A/A，cuDF 为 1.048× 和 1.056×，PLAIN 均为 1.067×。两种编码使用相同逻辑日期和有效位图。首轮 12 条 A/A 行的中位数为 0.998–1.004×，单轮出现离群值，原始结果随包保存。该比较覆盖内存内的完整读取、解码和释放。 [Arrow 输入、源码差异与采样](archives.md) (`expand_load/dword-arrow.tar.gz`) · [反序复测](archives.md) (`expand_load/dword-arrow-rerun.tar.gz`)
 
-独立留出采用 Arrow-rs 固定的 Apache Parquet 测试文件 `int32_with_null_pages.parquet`。该列 1,000 行，275 个空值，125 个八行块中有 24 个全空、45 个全满、56 个混合掩码。保持同一桥接对象、两核和三种批长，每个条件测 24 轮并核对有效位图和全部有效值。完整读取相对同轮较快 A/A 的配对中位数为 1.036–1.091×，其中 257 行在 CPU 6 和 8 为 1.074× 和 1.073×。 [Apache 固定输入](https://github.com/apache/parquet-testing/blob/ffdcbb5e22828186c7461e56dbd26a0fe3caee56/data/int32_with_null_pages.parquet) · [留出复跑与原始样本](expand_load/dword-arrow-null-pages.tar.gz)
+独立留出采用 Arrow-rs 固定的 Apache Parquet 测试文件 `int32_with_null_pages.parquet`。该列 1,000 行，275 个空值，125 个八行块中有 24 个全空、45 个全满、56 个混合掩码。保持同一桥接对象、两核和三种批长，每个条件测 24 轮并核对有效位图和全部有效值。完整读取相对同轮较快 A/A 的配对中位数为 1.036–1.091×，其中 257 行在 CPU 6 和 8 为 1.074× 和 1.073×。 [Apache 固定输入](https://github.com/apache/parquet-testing/blob/ffdcbb5e22828186c7461e56dbd26a0fe3caee56/data/int32_with_null_pages.parquet) · [留出复跑与原始样本](archives.md) (`expand_load/dword-arrow-null-pages.tar.gz`)
 
 ## 验证与复跑
 

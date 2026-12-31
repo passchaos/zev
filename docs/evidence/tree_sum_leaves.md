@@ -44,7 +44,7 @@
 
 ## 复跑
 
-[源码、逐轮样本、修正前对照、对象和验证日志](tree_sum_leaves/benchmark.tar.gz)。在独立目录解包，校验后再构建；`run.sh` 的核心编号为本机值，异机需显式调整：
+[源码、逐轮样本、修正前对照、对象和验证日志](archives.md) (`tree_sum_leaves/benchmark.tar.gz`)。在独立目录解包，校验后再构建；`run.sh` 的核心编号为本机值，异机需显式调整：
 
 ```sh
 sha256sum -c SHA256SUMS

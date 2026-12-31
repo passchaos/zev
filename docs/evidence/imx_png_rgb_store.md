@@ -1,6 +1,6 @@
 # imx PNG 解码中的 32-lane RGB 写入
 
-imx 本地实验 `62be419c3d8718c30fb0d7e1987d13169f78cc40` 比较 Zev `9357c77` 和 `c9b59bc`。消费程序使用逐字相同的 PNG 行循环以及 32/64 项 AVX2 查表，每个完整块调用 `Block(u8, .{ .fixed = 32 }).storeInterleaved(3, …)`。证据固定在 imx 提交 `65352788638343f52793589c70aa05f0e61268bc`。[原始归档](imx_png_rgb_store/receipt.tar.gz)
+imx 本地实验 `62be419c3d8718c30fb0d7e1987d13169f78cc40` 比较 Zev `9357c77` 和 `c9b59bc`。消费程序使用逐字相同的 PNG 行循环以及 32/64 项 AVX2 查表，每个完整块调用 `Block(u8, .{ .fixed = 32 }).storeInterleaved(3, …)`。证据固定在 imx 提交 `65352788638343f52793589c70aa05f0e61268bc`。[原始归档](archives.md) (`imx_png_rgb_store/receipt.tar.gz`)
 
 独立回放通过 34 个计时行、2,788 对和 5,576 份输出签名。ReleaseSafe 在 26 张 PNG 上核对每版各 58 条实际路径。所有 A/A、A/B 行通过耗时和 RSS 门禁，逐对分配指标一致，最大 A/B 峰值 RSS 比率为 1.008915×。计时使用 i9-13900K 逻辑核 6、Zig 0.16 LLVM ReleaseFast x86-64-v3，每行各保留 41 对 A/A 和 A/B。
 

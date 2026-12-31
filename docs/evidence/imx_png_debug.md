@@ -1,6 +1,6 @@
 # imx 的 Zig 0.16 LLVM Debug 复验
 
-imx 提交 `5550d36db369cb2ad1aed8af4e8e0b2545f66c25` 固定 Zev `b24460a` 与原 Vort、Spectra、Parz、Harnessz 快照，在 x86-64-v3 用 `-fllvm -ODebug` 重编三个 PNG 消费实验。已独立核对 256 份 Debug 签名、两种查表宽度与 gather 的选路计数，以及三份历史实验的全部 15 个 Release 工件摘要。[原始回执](imx_png_debug/receipt.tar.gz)
+imx 提交 `5550d36db369cb2ad1aed8af4e8e0b2545f66c25` 固定 Zev `b24460a` 与原 Vort、Spectra、Parz、Harnessz 快照，在 x86-64-v3 用 `-fllvm -ODebug` 重编三个 PNG 消费实验。已独立核对 256 份 Debug 签名、两种查表宽度与 gather 的选路计数，以及三份历史实验的全部 15 个 Release 工件摘要。[原始回执](archives.md) (`imx_png_debug/receipt.tar.gz`)
 
 | 消费路径 | Debug 验证 |
 |---|---|

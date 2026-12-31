@@ -15,4 +15,4 @@
   - 仅在调用方层面同时对 `src` 与三个目标平面 `dst` 施加 `prefetchw`（超出 `loadInterleaved(3)` 无 `dst`/无 `count` 的单块契约）时，`u16 65536 off=1` 才跃升至 **1.937× Highway**，确证瓶颈位于目标平面跨行写 RFO 而非解交错网络本身。
 - 同步排查的 `vmovdqu`/`vlddqu`、16 档循环对齐、2× 展开、逆序读、6×16B 加载、仅 `src` 预取（`T0/T1/NTA`）、shuffle-first 与 Python 穷举 0/1-`vpblendvb` 解交错网络搜索全部给出明确负结果。
 
-[完整负报告、三编译器反汇编、基线 40 形状汇总与 ISA 审计归档](rgb_load_x86/large-unaligned-pmu-negative.tar.gz)。
+[完整负报告、三编译器反汇编、基线 40 形状汇总与 ISA 审计归档](archives.md) (`rgb_load_x86/large-unaligned-pmu-negative.tar.gz`)。

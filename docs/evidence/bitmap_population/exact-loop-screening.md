@@ -50,7 +50,7 @@ full/null 不执行本次修改的组循环，不能把上述差异直接归因�
 
 ## 可复核归档
 
-[exact-loop-screening.tar.gz](exact-loop-screening.tar.gz)，解包顶层 `zev-bitmap-exact-loop-20261224-01/`，入口为 `README.md`、`RESULT.md`、`RECOMMENDATION.zh-CN.md`。
+[exact-loop-screening.tar.gz](../archives.md)，解包顶层 `zev-bitmap-exact-loop-20261224-01/`，入口为 `README.md`、`RESULT.md`、`RECOMMENDATION.zh-CN.md`。
 
 - SHA256：`52a8653b71585f81b1ecc6957abe4b46914642d96c8008443e01509ba94e71c9`
 - **2,297,427 B**，573 个普通文件；`SHA256SUMS` 的 572 条精确覆盖其余文件。

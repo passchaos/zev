@@ -51,4 +51,4 @@
 - 强外库 `bench/comparison/lexical_optimized/verify.zig` ReleaseSafe：**1/1** 通过。
 - 仓库 `zig build test-workloads-compile test-workloads test-lexical`（含最终 ISA 审计）：全部通过。
 
-[完整 84 份进程样本、baseline 复核、全部测试日志与四组被拒绝探针](lexical_single_column_screen.tar.gz)。
+[完整 84 份进程样本、baseline 复核、全部测试日志与四组被拒绝探针](archives.md) (`lexical_single_column_screen.tar.gz`)。

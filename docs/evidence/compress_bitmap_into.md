@@ -4,7 +4,7 @@
 
 ## 压缩内核
 
-在 i9-13900K 的 CPU 6、8、18、20 上用 Zig 0.16.0 和 Clang 21 构建同一 x86-64-v3 ELF。两种链接顺序各用三个进程、每进程 24 轮。每轮重新准备输入与目标缓冲区，校验返回值、目标有效前缀、未使用容量和两端哨兵。Zev 公共 API 计入范围、置位数、容量和重叠校验。标量和 Highway 适配器接收已知正确的置位数。Highway 固定在 `cf2ce3b1`，每轮取 `CompressBlendedStore` 与可整向量写入时使用 `CompressBits` 的较快结果。Arrow C++ 20.0.0 的原样 `SpacedCompress` 仅对独立缓冲区计时。 [输入、构建和原始样本](compress_bitmap_into/bulk.tar.gz)
+在 i9-13900K 的 CPU 6、8、18、20 上用 Zig 0.16.0 和 Clang 21 构建同一 x86-64-v3 ELF。两种链接顺序各用三个进程、每进程 24 轮。每轮重新准备输入与目标缓冲区，校验返回值、目标有效前缀、未使用容量和两端哨兵。Zev 公共 API 计入范围、置位数、容量和重叠校验。标量和 Highway 适配器接收已知正确的置位数。Highway 固定在 `cf2ce3b1`，每轮取 `CompressBlendedStore` 与可整向量写入时使用 `CompressBits` 的较快结果。Arrow C++ 20.0.0 的原样 `SpacedCompress` 仅对独立缓冲区计时。 [输入、构建和原始样本](archives.md) (`compress_bitmap_into/bulk.tar.gz`)
 
 | 输入 | 原地，较快 Highway / Zev | 独立，较快 Highway / Zev | 独立，Arrow C++ / Zev |
 |---|---:|---:|---:|
@@ -17,22 +17,22 @@
 | 32 位，1,048,579 行，连续段 | 1.564–2.062× | 1.520–2.122× | 0.988–1.021× |
 | 64 位，1,048,579 行，连续段 | 1.744–2.538× | 1.986–2.543× | 0.994–1.012× |
 
-比值是各核、各链接顺序的配对中位数范围。32 位百万行半密度在两个 P 核均由 Highway 领先，原地的比值为 0.926–0.931×，独立的比值为 0.865–0.907×。523 行全空输入相对有置位数的 Highway 适配器为 0.371–0.430×。独立连续段的吞吐与 Arrow C++ 接近。 [完整分层](compress_bitmap_into/bulk.tar.gz)
+比值是各核、各链接顺序的配对中位数范围。32 位百万行半密度在两个 P 核均由 Highway 领先，原地的比值为 0.926–0.931×，独立的比值为 0.865–0.907×。523 行全空输入相对有置位数的 Highway 适配器为 0.371–0.430×。独立连续段的吞吐与 Arrow C++ 接近。 [完整分层](archives.md) (`compress_bitmap_into/bulk.tar.gz`)
 
 ## Parquet 写入
 
-单列、单 row group、无压缩 PLAIN 写入使用 Arrow C++ 20.0.0 的公开 `parquet::TypedColumnWriter::WriteBatch`。同一 ELF 只切换写入前的压缩函数。A/A 使用原样 `SpacedCompress`，候选使用 Zev 公共 API。计时从创建内存输出和 writer 开始，经过每批压缩、`WriteBatch`、关闭 writer 和取得内存文件。有效位图和 definition levels 提前准备。批长为 257 或 4,096，前者覆盖非字节对齐的位偏移。 [写入器、计时和输入回执](compress_bitmap_into/writer.tar.gz)
+单列、单 row group、无压缩 PLAIN 写入使用 Arrow C++ 20.0.0 的公开 `parquet::TypedColumnWriter::WriteBatch`。同一 ELF 只切换写入前的压缩函数。A/A 使用原样 `SpacedCompress`，候选使用 Zev 公共 API。计时从创建内存输出和 writer 开始，经过每批压缩、`WriteBatch`、关闭 writer 和取得内存文件。有效位图和 definition levels 提前准备。批长为 257 或 4,096，前者覆盖非字节对齐的位偏移。 [写入器、计时和输入回执](archives.md) (`compress_bitmap_into/writer.tar.gz`)
 
 | 输入 | P 核 | E 核 |
 |---|---:|---:|
 | Chicago DOUBLE，10,000 行 | 1.182–1.195× | 1.152–1.164× |
 | 固定种子 INT32，80,000 行 | 1.210–1.268× | 1.203–1.218× |
 
-表中使用 A/A 均值与 Zev 的配对中位数。Zev 在 288 个配对轮中均快于两条 A/A。预检比较了各批精确容量和额外容量下的值与未写入区域。每个输入和批长组合的三份 Parquet 文件逐字节相同，12 份文件均通过独立 Arrow-rs 解码并核对有效位及有效值的原始位模式。CPU 18 的 4,096 行 INT32 条件包含 A/A 离群值，原始样本及区间随归档保留。 [逐条件结果与验证](compress_bitmap_into/writer.tar.gz)
+表中使用 A/A 均值与 Zev 的配对中位数。Zev 在 288 个配对轮中均快于两条 A/A。预检比较了各批精确容量和额外容量下的值与未写入区域。每个输入和批长组合的三份 Parquet 文件逐字节相同，12 份文件均通过独立 Arrow-rs 解码并核对有效位及有效值的原始位模式。CPU 18 的 4,096 行 INT32 条件包含 A/A 离群值，原始样本及区间随归档保留。 [逐条件结果与验证](archives.md) (`compress_bitmap_into/writer.tar.gz`)
 
 ## 回归与复跑
 
-共享位图校验的实验改变了已有展开内核的内联布局。相对 `76fed9c` 的展开对照为 0.921–1.025×，最慢分层是 CPU 8 上的 9,431 行独立输出。因此发布代码沿用原展开实现。32 位和 64 位展开探针分别与 `76fed9c` 共用机器码，最终压缩路径的 `.text` 和 `.rodata` 与压缩及写入计时对象各自一致。 [共享校验试验及指令回执](compress_bitmap_into/bulk.tar.gz)
+共享位图校验的实验改变了已有展开内核的内联布局。相对 `76fed9c` 的展开对照为 0.921–1.025×，最慢分层是 CPU 8 上的 9,431 行独立输出。因此发布代码沿用原展开实现。32 位和 64 位展开探针分别与 `76fed9c` 共用机器码，最终压缩路径的 `.text` 和 `.rodata` 与压缩及写入计时对象各自一致。 [共享校验试验及指令回执](archives.md) (`compress_bitmap_into/bulk.tar.gz`)
 
 x86-64-v3 ReleaseSafe 核心与内存门禁通过 76 项。定向 Debug 测试覆盖十种元素类型、全部位图字节、空位图、精确容量、原地写入和错误回滚。ReleaseFast 真机与 QEMU 8.2.2 均通过源、位图和目标的保护页测试。AArch64 和大端 PowerPC64 基线回退在 QEMU 上各通过八项位图测试。 [逐位与回滚测试](../../src/bitmap_compress_tests.zig) · [保护页](../../tests/guard_pages.zig)
 

@@ -1,6 +1,6 @@
 # imx 短行 PNG RGB gather 复验
 
-imx 实验源 `928db82d4e176106336b2824c884afcbbf56e95d` 固定 Zev `177ebd5` 和已有的 256 项 `RgbWordLookup`。候选只在不透明、非交错 indexed8 PNG 的 8–31 像素正向普通行上使用 gather。实验回执来自 imx `ffdfd2ffe9d07fd7ee11bd25cda475d2d859aa36`。[完整归档](imx_png_gather/receipt.tar.gz)
+imx 实验源 `928db82d4e176106336b2824c884afcbbf56e95d` 固定 Zev `177ebd5` 和已有的 256 项 `RgbWordLookup`。候选只在不透明、非交错 indexed8 PNG 的 8–31 像素正向普通行上使用 gather。实验回执来自 imx `ffdfd2ffe9d07fd7ee11bd25cda475d2d859aa36`。[完整归档](archives.md) (`imx_png_gather/receipt.tar.gz`)
 
 独立回放核对了 29 个计时行、2,378 对和 4,756 份输出签名。ReleaseSafe 在 32 个 PNG 上验证每臂 65 次实际选路，保护页覆盖每臂 16,896 组长度及索引，候选另覆盖全部 256 种掩码。缺失项写黑，候选行回调到达 `VPGATHERDD` 和精确 16+8 字节写入。计时使用 i9-13900K 逻辑核 6、Zig 0.16 LLVM ReleaseFast x86-64-v3。
 

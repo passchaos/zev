@@ -28,7 +28,7 @@ qemu-aarch64-static /tmp/zev-integer-leaves-arm
 
 ## 性能筛选与限制
 
-同一 ELF 内旧、新模块分别经过 noinline 公共调用，CLOCK_MONOTONIC 计时。i8/i32、checked/saturating、15 个长度共 60 形状；每形状 300,000 次调用、五轮交替顺序，报告各自最小耗时之比。原始数据及复跑脚本见[归档](integer_tree_leaves_screen.tar.gz)。这是合成定向微基准，**不是置信区间、行业对照或端到端收益**。
+同一 ELF 内旧、新模块分别经过 noinline 公共调用，CLOCK_MONOTONIC 计时。i8/i32、checked/saturating、15 个长度共 60 形状；每形状 300,000 次调用、五轮交替顺序，报告各自最小耗时之比。原始数据及复跑脚本见[归档](archives.md) (`integer_tree_leaves_screen.tar.gz`)。这是合成定向微基准，**不是置信区间、行业对照或端到端收益**。
 
 在 i9-13900K 的 CPU 6/8，专项 ReleaseFast 两核观测：4 项为旧版的 1.750–1.863×，8 项为 3.550–5.089×，1025 项为 2.554–3.810×。主复核重新编译并在 CPU 6 执行，独立从原始整数纳秒复算全部 60 条比值；4 项为 **1.750–1.857×**，8 项 **3.514–4.801×**，1025 项 **2.624–3.755×**。
 

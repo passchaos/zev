@@ -68,7 +68,7 @@ Clang 21.1.8 / GCC 13.3，P4/E24，每编译器 12 个进程（两布局 × 两�
 
 ## 复现与归档
 
-[源码快照、24 个正式进程、全部初筛及验证证据](saturating_vectors/benchmark.tar.gz)。完整命令与方法见 [`bench/saturating/README.md`](../../bench/saturating/README.md)。源码和对象身份在编译前冻结；正式树未包含并发位图改动。汇总工具普通 Python 与 `-O` 各 **30/30** 单测通过。
+[源码快照、24 个正式进程、全部初筛及验证证据](archives.md) (`saturating_vectors/benchmark.tar.gz`)。完整命令与方法见 [`bench/saturating/README.md`](../../bench/saturating/README.md)。源码和对象身份在编译前冻结；正式树未包含并发位图改动。汇总工具普通 Python 与 `-O` 各 **30/30** 单测通过。
 
 解包后在证据根目录运行：
 

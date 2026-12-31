@@ -28,7 +28,7 @@
 ## 3. 独立重算的四核性能证据（20 轮 × 3 进程 × 4 核 `6, 12, 18, 20`，每轮 500 µs）
 
 原始样本 `summary.json`、`*.ndjson`、核占用日志、`nan_convergence.txt` 与四档 `isa_audit.json`
-归档于 [lexical_fixed8_wide_x86.tar.gz](lexical_fixed8_wide_x86.tar.gz)。下表直接由主代理从
+归档于 [lexical_fixed8_wide_x86.tar.gz](archives.md)。下表直接由主代理从
 `results[].timings_ns` 按 `(case, cpu)` 独立重算（每组 60 份样本）：
 
 ### 3.1 同二进制 A/A 对照（`aa_20x3`，`cand` vs `cand`）

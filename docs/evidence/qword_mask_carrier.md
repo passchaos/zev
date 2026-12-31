@@ -55,7 +55,7 @@
   3. 本轮为单进程/单布局、共享主机（启动时有无关进程）、无 A/A 对照，且仅计时 `u64` 谓词；
      下一步待检验假设是在比较构造器中将非活动比较直接 `vmovmskpd` 后标量 `XOR 15`，消除 CPU 4 长谓词中剩余的向量反转与 `AND 15` 依赖链。
 
-[作者源码/原始 81,600 行 CSV/汇编、独立复核报告与父侧复算脚本归档](qword_mask_carrier_screen.tar.gz)。
+[作者源码/原始 81,600 行 CSV/汇编、独立复核报告与父侧复算脚本归档](archives.md) (`qword_mask_carrier_screen.tar.gz`)。
 
 ## 后续推进：标量 `XOR 15` 谓词反转与消除冗余 `AND 15`（真实 A/A 816 单元）
 
@@ -82,7 +82,7 @@
 
 剩余未闭合差距与负例：CPU 4 `predicate_store/128` 仍为 **0.8209×**（最差混合模式 `pattern=16` 为 **0.5769×**），`bits_store/128` 在 CPU 4 为 **0.9590×**；`cpu24-forward` `bits_store/128/pattern=16` 相对 `min(oldA,oldB)` 出现 **0.9171×**（该条件 A/A 已达 `1.0290×` 漂移）。`zig build test -Doptimize=ReleaseSafe`、三档 `experimental qword mask`（6/6、6/6、baseline 5/1 skip）以及 AArch64 / `-fno-llvm` 编译检查全部通过。
 
-[标量 XOR 15 真实 A/A 81,600 行 CSV、ELF/对象 SHA256、汇编与 ISA 审计归档](qword_mask_xor15_screen.tar.gz)。
+[标量 XOR 15 真实 A/A 81,600 行 CSV、ELF/对象 SHA256、汇编与 ISA 审计归档](archives.md) (`qword_mask_xor15_screen.tar.gz`)。
 
 ## 后续推进：消除 16 路间接跳转表的 `store_controls` + 按计数分派（真实 A/A 816 单元）
 
@@ -120,4 +120,4 @@
 - CPU 4 `predicate_store/128` 的均匀 `count == 2/3` 模式（最差 `pat=11` `HW/c = 0.7205×`）仍受无 `vpmaskmovq` 约束下的计数分支与两次存储开销限制，故继续保持显式实验 opt-in 边界。
 - 全部单测与保护页测试（`experimental qword mask` 6/6、`qword candidate` 4/4、baseline 5/1 skip、AArch64 & `-fno-llvm` 编译检查、`zig build test -Doptimize=ReleaseSafe`）全部通过。
 
-[count-based store 真实 A/A 81,600 行 CSV、ELF/对象 SHA256、汇编与 ISA 审计归档](qword_store_count_dispatch_screen.tar.gz)。
+[count-based store 真实 A/A 81,600 行 CSV、ELF/对象 SHA256、汇编与 ISA 审计归档](archives.md) (`qword_store_count_dispatch_screen.tar.gz`)。

@@ -17,7 +17,7 @@ const values = D.expandLoad(&.{ 7, 11 }, D.Mask.fromBits(0b0101), 255);
 
 保护页试验对 `u8`、`u64` 的 1/2/4/8 lane 穷举掩码，对 16/32/64 lane 核对空、满、首末、稀疏和稠密掩码。每种都读取紧贴可读页首或页末的精确前缀，并检查声明较长、仅前缀可读的切片。后者在空掩码时整段位于不可读页。每个执行配置共检查 598 个类型、宽度和掩码组合，包含 1,794 次受边界约束的加载。x86-64-v3 LLVM Debug 和 ReleaseSafe 在本机与 QEMU 通过，基线 x86 本机与基线 AArch64 QEMU 的 ReleaseSafe 路径通过。Windows、macOS、Wasm 和 AArch64 消费对象完成交叉编译。 [测试记录](expand_load/validation.txt)
 
-ReleaseFast x86-64-v3 下，以 `a83c207` 为基线，对既有寄存器 `expand(u8×32)` 和 `expand(f32×4)` 的两个公开消费探针交叉检查。2,338 字节的 `.text`、272 字节的两个只读常量节以及 `.text` 的重定位均相同。探针、比较脚本和分节哈希保存在归档的 `probes/` 中。 [输入与复验材料](expand_load/arrow-fixtures.tar.gz)
+ReleaseFast x86-64-v3 下，以 `a83c207` 为基线，对既有寄存器 `expand(u8×32)` 和 `expand(f32×4)` 的两个公开消费探针交叉检查。2,338 字节的 `.text`、272 字节的两个只读常量节以及 `.text` 的重定位均相同。探针、比较脚本和分节哈希保存在归档的 `probes/` 中。 [输入与复验材料](archives.md) (`expand_load/arrow-fixtures.tar.gz`)
 
 ## Apache Arrow 字典索引
 
@@ -28,7 +28,7 @@ ReleaseFast x86-64-v3 下，以 `a83c207` 为基线，对既有寄存器 `expand
 | 有符号 8 位索引 `dict0` | 17 | 7 字节 | 4 |
 | 无符号 8 位索引 `f0` | 17 | 8 字节 | 5 |
 
-两列的七种宽度均通过 x86-64-v3 原生 Debug、ReleaseFast 及 AArch64 QEMU ReleaseSafe。这里测的是从紧凑索引恢复逻辑列的操作。源 JSON、Git blob、Apache-2.0 许可、各行和输出哈希均在归档中。 [Arrow 固定夹具](expand_load/arrow-fixtures.tar.gz)
+两列的七种宽度均通过 x86-64-v3 原生 Debug、ReleaseFast 及 AArch64 QEMU ReleaseSafe。这里测的是从紧凑索引恢复逻辑列的操作。源 JSON、Git blob、Apache-2.0 许可、各行和输出哈希均在归档中。 [Arrow 固定夹具](archives.md) (`expand_load/arrow-fixtures.tar.gz`)
 
 从本提交的 Zev 根目录执行。解包后即可从官方 JSON 重算标量预期，再调用公共 Zev API。
 

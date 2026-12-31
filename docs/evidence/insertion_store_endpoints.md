@@ -2,7 +2,7 @@
 
 `storeWithInsert` 的位置范围是 0 到 N。若 LLVM 在内联后能证明位置的低位为零，则位置必为 0 或 N。块写到偏移 1 或 0，插入字节写到相反一端。这条路径适用于 SSSE3 的 8/16-lane `u8` 和 `i8`，包括编译器看得到的运行时选择 `if (append) N else 0`。 [公开入口](../../src/block.zig) · [x86 后端](../../src/ops/insert_x86.zig)
 
-两种端点入口的 x86-64-v3 ReleaseFast ELF 都只有一次源块读取、一次块写入和一次字节写入，零 shuffle、零调用、零条件分支。直接传入任意运行时位置时，候选和 `a1d5e57` 的指令序列相同，仍使用一条 shuffle。 [原语 ELF 摘要和逐入口指令](insertion_store_endpoints/endpoints.tar.gz)
+两种端点入口的 x86-64-v3 ReleaseFast ELF 都只有一次源块读取、一次块写入和一次字节写入，零 shuffle、零调用、零条件分支。直接传入任意运行时位置时，候选和 `a1d5e57` 的指令序列相同，仍使用一条 shuffle。 [原语 ELF 摘要和逐入口指令](archives.md) (`insertion_store_endpoints/endpoints.tar.gz`)
 
 ## 同机原语对照
 
@@ -13,9 +13,9 @@ i9-13900K 的逻辑 CPU 6 和 8 各测 24 轮 × 3 进程。每个 fixture 有 2
 | 8 字节 | 1.043–1.124× | 1.037–1.045× |
 | 16 字节 | 1.079–1.135× | 1.079–1.085× |
 
-表中 32 个端点条件的 95% 配对区间下界均大于 1。同一输入若把预先解码的普通位置直接传进独立入口，32 行中位数为 0.997–1.002×。另一份原语归档还覆盖任意位置、静态追加、两种符号类型和跨缓存行布局。 [端点样本](insertion_store_endpoints/endpoints.tar.gz) · [完整原语矩阵](insertion_store_endpoints/register.tar.gz)
+表中 32 个端点条件的 95% 配对区间下界均大于 1。同一输入若把预先解码的普通位置直接传进独立入口，32 行中位数为 0.997–1.002×。另一份原语归档还覆盖任意位置、静态追加、两种符号类型和跨缓存行布局。 [端点样本](archives.md) (`insertion_store_endpoints/endpoints.tar.gz`) · [完整原语矩阵](archives.md) (`insertion_store_endpoints/register.tar.gz`)
 
-完整原语矩阵中，8 字节任意位置的最慢行是 0.811×，该入口只在指令地址和表引用的相对位移上有差异。使用同一 ELF，调换两核顺序，对四个低值用例各延长到 262,144 次调用每样本，再测 4 进程 × 32 轮。八行中位数为 0.988–1.001×，其中最慢行的区间为 0.974–0.999×。 [低值复测](insertion_store_endpoints/dynamic-repeat.tar.gz)
+完整原语矩阵中，8 字节任意位置的最慢行是 0.811×，该入口只在指令地址和表引用的相对位移上有差异。使用同一 ELF，调换两核顺序，对四个低值用例各延长到 262,144 次调用每样本，再测 4 进程 × 32 轮。八行中位数为 0.988–1.001×，其中最慢行的区间为 0.974–0.999×。 [低值复测](archives.md) (`insertion_store_endpoints/dynamic-repeat.tar.gz`)
 
 ## 完整 Westmere Base64
 
@@ -28,7 +28,7 @@ i9-13900K 的逻辑 CPU 6 和 8 各测 24 轮 × 3 进程。每个 fixture 有 2
 | `logo.png`，76，含反序复测 | 1,502 | 1.000–1.002× | 1.027–1.030× |
 | `avx512_dark.png` 留出图，76 | 1,210 | 0.997–0.999× | 1.025–1.028× |
 
-完整图片相对上一版 Zev 的 10 行中有 9 行的 95% 区间跨过 1。75 列 CPU 6 为 0.997×，区间为 0.994–0.9997×。76 列的 52 字节前缀没有命中替换位置，两核相对原生为 0.992–0.993×。100 和 196 字节前缀分别命中一次和三次，76 列相对原生为 1.009–1.015×。所有完整编码结果均在 i9-13900K 上测量。 [76 列与留出数据](insertion_store_endpoints/westmere76.tar.gz) · [64/75 列数据](insertion_store_endpoints/westmere64-75.tar.gz)
+完整图片相对上一版 Zev 的 10 行中有 9 行的 95% 区间跨过 1。75 列 CPU 6 为 0.997×，区间为 0.994–0.9997×。76 列的 52 字节前缀没有命中替换位置，两核相对原生为 0.992–0.993×。100 和 196 字节前缀分别命中一次和三次，76 列相对原生为 1.009–1.015×。所有完整编码结果均在 i9-13900K 上测量。 [76 列与留出数据](archives.md) (`insertion_store_endpoints/westmere76.tar.gz`) · [64/75 列数据](archives.md) (`insertion_store_endpoints/westmere64-75.tar.gz`)
 
 ## 复跑
 

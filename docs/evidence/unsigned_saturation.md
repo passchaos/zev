@@ -50,7 +50,7 @@ signed saturation 不满足上述结合律，不能套用该改写。checked 的
 
 ## 复跑
 
-[基准、源码、原始样本、反汇编、转换检查与变异证据](unsigned_saturation/benchmark.tar.gz)。独立目录解包后：
+[基准、源码、原始样本、反汇编、转换检查与变异证据](archives.md) (`unsigned_saturation/benchmark.tar.gz`)。独立目录解包后：
 
 ```sh
 sha256sum -c SHA256SUMS

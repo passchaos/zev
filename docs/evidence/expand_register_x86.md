@@ -19,15 +19,15 @@
 
 固定图像来自 libwebp 的 `examples/test_ref.ppm`。逐块取绿、蓝通道做有符号或无符号比较，保留原图行序，紧凑操作数取自中心行红通道。位图组提前完成比较，谓词组在同一个计时函数内加载、比较并展开。每次测量都逐字节核对完整结果。这里计时的边界是寄存器展开调用。初次冻结后才把该图加入测量；补上空掩码快速返回后使用相同输入复验。 [固定输入](https://github.com/webmproject/libwebp/blob/646eb38008299ea2115d5eec6fdd7abf55f19502/examples/test_ref.ppm)
 
-首个候选在 16-lane 全空时仍读表，Clang/CPU 8、填充值 0 时仅为旧版的 0.775×（95% 区间 0.744–0.788）。恢复空掩码分支后，这一行约为 1.037×。最终的 96 个位图分层行对旧版最低 0.9992×，对 Highway 最低 0.7328×，后一行是 Clang/CPU 8 的 32-lane 空掩码。32 个谓词分层行对旧版最低 0.9858×（0.9840–0.9889），出现在 Clang/CPU 6 的 16-lane 有符号图像输入。所有最终 A/A 行中位数均在 2% 以内。[首次候选原始数据](expand_register_x86/branchless16.tar.gz) · [最终原始数据](expand_register_x86/register.tar.gz)
+首个候选在 16-lane 全空时仍读表，Clang/CPU 8、填充值 0 时仅为旧版的 0.775×（95% 区间 0.744–0.788）。恢复空掩码分支后，这一行约为 1.037×。最终的 96 个位图分层行对旧版最低 0.9992×，对 Highway 最低 0.7328×，后一行是 Clang/CPU 8 的 32-lane 空掩码。32 个谓词分层行对旧版最低 0.9858×（0.9840–0.9889），出现在 Clang/CPU 6 的 16-lane 有符号图像输入。所有最终 A/A 行中位数均在 2% 以内。[首次候选原始数据](archives.md) (`expand_register_x86/branchless16.tar.gz`) · [最终原始数据](archives.md) (`expand_register_x86/register.tar.gz`)
 
-最终 ELF 的 16-lane 混合路径从一条 POPCNT、一条 IMUL 降至两者均为零。32-lane 从三条 POPCNT、三条 IMUL 降至一条 POPCNT。每个新旧寄存器入口仍分别使用一条 XMM 或两条 YMM `VPSHUFB`。寄存器实例引用的唯一表从 2 KiB 增至 4 KiB。混合路径的表读取操作数从 16/32 B 增至 24/48 B，实际缓存行流量取决于掩码分布和缓存状态。[四个 ELF 的符号和读表审计](expand_register_x86/codegen.tar.gz)
+最终 ELF 的 16-lane 混合路径从一条 POPCNT、一条 IMUL 降至两者均为零。32-lane 从三条 POPCNT、三条 IMUL 降至一条 POPCNT。每个新旧寄存器入口仍分别使用一条 XMM 或两条 YMM `VPSHUFB`。寄存器实例引用的唯一表从 2 KiB 增至 4 KiB。混合路径的表读取操作数从 16/32 B 增至 24/48 B，实际缓存行流量取决于掩码分布和缓存状态。[四个 ELF 的符号和读表审计](archives.md) (`expand_register_x86/codegen.tar.gz`)
 
 ## 实际 Haswell Base64 编码
 
 在 simdutf v9.6.0 的隔离副本中，Haswell 编码器先在一个 32 字节寄存器里生成 ASCII。当输出跨过行界时，`insert_line_feed32` 在位置 `K` 插入 LF。旧、新 Zev 两个适配器都将掩码的第 `K` 位清零，把该寄存器和 LF 直接传给 `Block.expand`。四个换行调用点、调用方重叠写入以及末尾小块的 `memmove` 均沿用上游源码。原生对照调用相同 ISA 的 `binary_to_base64_with_lines`。LLVM 21 跨语言内联后，优化模块内的旧、新向量桥调用数均为零。 [上游换行实现](https://github.com/simdutf/simdutf/blob/63c6779587cefaf043442fb248c594b71557336c/src/haswell/avx2_base64.cpp#L106)
 
-固定输入为上游的 `doc/logo.png`。编码整份 85,675 字节文件，按 76 列换行，产生 115,739 字节。独立计数确认 32 字节换行路径命中 1,502 次。12 个完整输出与 Python 标准库预期逐字节一致，包含从 99 到 100、从 195 到 196 输入字节的循环边界。每个完整计时行有 3 个进程、各 32 轮配对。第二次只测整份文件，交换两核执行次序。 [完整输入、回执与复算工具](expand_register_x86/base64.tar.gz)
+固定输入为上游的 `doc/logo.png`。编码整份 85,675 字节文件，按 76 列换行，产生 115,739 字节。独立计数确认 32 字节换行路径命中 1,502 次。12 个完整输出与 Python 标准库预期逐字节一致，包含从 99 到 100、从 195 到 196 输入字节的循环边界。每个完整计时行有 3 个进程、各 32 轮配对。第二次只测整份文件，交换两核执行次序。 [完整输入、回执与复算工具](archives.md) (`expand_register_x86/base64.tar.gz`)
 
 | 完整编码输入与轮次 | CPU | 相对旧 Zev（95% 配对区间） | 相对原生 simdutf（95% 配对区间） |
 |---|---:|---:|---:|

@@ -4,7 +4,7 @@
 
 ## 四核计时
 
-Zig 0.16.0、Clang 21 的 x86-64-v3 同 ELF 对照固定在 i9-13900K 的 CPU 6、8、18、20。发布版 `348c35c` 的两条 A/A 标签调用同一公开入口。Highway `cf2ce3b1` 以 AVX2 `CompressBlendedStore` 实现精确写入，寄存器 `Compress` 附加同样的正零后缀。合成输入测量 128 或 4,096 个块，位图和向量谓词分别计算，保留八分之一、二分之一或八分之七的元素。每核三个独立进程，每个条件 13 轮，先算各进程的时间中位数，再汇总相对比值。 [构建、样本与指令](compress_dword_avx2/blocks.tar.gz)
+Zig 0.16.0、Clang 21 的 x86-64-v3 同 ELF 对照固定在 i9-13900K 的 CPU 6、8、18、20。发布版 `348c35c` 的两条 A/A 标签调用同一公开入口。Highway `cf2ce3b1` 以 AVX2 `CompressBlendedStore` 实现精确写入，寄存器 `Compress` 附加同样的正零后缀。合成输入测量 128 或 4,096 个块，位图和向量谓词分别计算，保留八分之一、二分之一或八分之七的元素。每核三个独立进程，每个条件 13 轮，先算各进程的时间中位数，再汇总相对比值。 [构建、样本与指令](archives.md) (`compress_dword_avx2/blocks.tar.gz`)
 
 | 混合输入 | P 核，Highway / Zev | E 核，Highway / Zev |
 |---|---:|---:|
@@ -13,13 +13,13 @@ Zig 0.16.0、Clang 21 的 x86-64-v3 同 ELF 对照固定在 i9-13900K 的 CPU 6�
 | 位图，寄存器压缩 | 1.410–2.006× | 2.766–2.872× |
 | 向量谓词，寄存器压缩 | 0.991–1.143× | 1.322–1.335× |
 
-在 4,096 块的 P 核稀疏谓词中，按实际命中数提前返回的候选需要逐块判断，精确写入最低为 Highway 的 0.678×。最终路径在目标切片为空时提前返回。满容量调用的循环无需按命中数分支。全空和全满的数据保留在归档。 [两种分支的原始结果](compress_dword_avx2/blocks.tar.gz)
+在 4,096 块的 P 核稀疏谓词中，按实际命中数提前返回的候选需要逐块判断，精确写入最低为 Highway 的 0.678×。最终路径在目标切片为空时提前返回。满容量调用的循环无需按命中数分支。全空和全满的数据保留在归档。 [两种分支的原始结果](archives.md) (`compress_dword_avx2/blocks.tar.gz`)
 
-同样的公开入口也对 Chicago INT32 无损投影与 cuDF INT16 拓宽值处理了各自的原生有效位图，只计整八行块。每核、每列和每个入口有 72 个配对轮次，校验密集前缀或带正零后缀的寄存器输出，并检查哨兵。相对 Highway，Chicago 精确写入为 1.056–2.003×，寄存器为 1.389–2.843×。cuDF 精确写入为 1.189–2.053×，寄存器为 1.509–2.831×。 [真实位图、范围及来源](compress_bitmap_into/bulk.tar.gz) · [真实位图分层数据](compress_dword_avx2/blocks.tar.gz)
+同样的公开入口也对 Chicago INT32 无损投影与 cuDF INT16 拓宽值处理了各自的原生有效位图，只计整八行块。每核、每列和每个入口有 72 个配对轮次，校验密集前缀或带正零后缀的寄存器输出，并检查哨兵。相对 Highway，Chicago 精确写入为 1.056–2.003×，寄存器为 1.389–2.843×。cuDF 精确写入为 1.189–2.053×，寄存器为 1.509–2.831×。 [真实位图、范围及来源](archives.md) (`compress_bitmap_into/bulk.tar.gz`) · [真实位图分层数据](archives.md) (`compress_dword_avx2/blocks.tar.gz`)
 
 ## 边界和回归
 
-ReleaseSafe 核心与内存门禁通过 77 项。三种类型的全部 256 个掩码覆盖精确容量、额外容量、空掩码与保护页，逐位确认负零和 NaN 载荷。x86-64-v3 的 Debug 和 ReleaseFast 定向测试在真机及 QEMU 8.2.2 通过。x86-64 baseline 的标量回退也在 QEMU 通过。整段压缩探针与 `348c35c` 的 `.text` 和 `.rodata` 逐字节相同。 [保护页测试](../../tests/guard_pages.zig) · [机器码回执](compress_dword_avx2/blocks.tar.gz)
+ReleaseSafe 核心与内存门禁通过 77 项。三种类型的全部 256 个掩码覆盖精确容量、额外容量、空掩码与保护页，逐位确认负零和 NaN 载荷。x86-64-v3 的 Debug 和 ReleaseFast 定向测试在真机及 QEMU 8.2.2 通过。x86-64 baseline 的标量回退也在 QEMU 通过。整段压缩探针与 `348c35c` 的 `.text` 和 `.rodata` 逐字节相同。 [保护页测试](../../tests/guard_pages.zig) · [机器码回执](archives.md) (`compress_dword_avx2/blocks.tar.gz`)
 
 ## 后续公共写入契约验证
 

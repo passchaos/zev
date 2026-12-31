@@ -67,7 +67,7 @@ python3 -B docs/evidence/compress_validation/suffix_mutation_check.py \
 
 ## 原始材料与失败记录
 
-[readonly-suffix.tar.gz](compress_validation/readonly-suffix.tar.gz)：**150,962 B，186 个文件**，SHA256：
+[readonly-suffix.tar.gz](archives.md)：**150,962 B，186 个文件**，SHA256：
 
 ```text
 e1fe66c736ac261e02b0e3b6a9f117b9f62a0f4b8822c5adc000da6d04a2aae6

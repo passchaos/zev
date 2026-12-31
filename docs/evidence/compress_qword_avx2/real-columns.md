@@ -33,7 +33,7 @@
 
 ## 归档与父侧复核
 
-[real-columns.tar.gz](real-columns.tar.gz)：**1,306,893 B，71 个文件**；解包顶层 `qword-real-columns/`。
+[real-columns.tar.gz](../archives.md)：**1,306,893 B，71 个文件**；解包顶层 `qword-real-columns/`。
 
 ```text
 archive SHA256: 7ff557fe01a13446d0257cdd3856812b654a57887e3801b227b62d333f37f3f8

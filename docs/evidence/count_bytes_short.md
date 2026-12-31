@@ -19,7 +19,7 @@ i9-13900K、Zig 0.16 LLVM ReleaseFast x86-64-v3。以非 UTF-8 续字节计数�
 | 两份真实文档的短行子集 | 1.293–1.318× | 1.642–1.734× |
 | 两份完整文档 | 1.193–1.231× | 1.566–1.748× |
 
-自然布局的 77 个条件各运行 20 轮。每个 ELF 在 CPU 6 启动 5 个进程，在 CPU 8 启动 3 个进程。每个 ELF 另在 CPU 6 将首行起始地址模 64 固定为 0、1、63，复测 24 个条件，每条件 3 个进程各 20 轮。三组偏移中的 2 字节输入为旧 Zev 的 1.999–2.021×。每个进程对银行中的每一行先做标量比对，每个样本验证累计计数。 [逐项摘要](count_bytes_short/results.json.gz) · [GCC 原始数据](count_bytes_short/gcc-samples.tar.gz) · [Clang 原始数据](count_bytes_short/clang-samples.tar.gz)
+自然布局的 77 个条件各运行 20 轮。每个 ELF 在 CPU 6 启动 5 个进程，在 CPU 8 启动 3 个进程。每个 ELF 另在 CPU 6 将首行起始地址模 64 固定为 0、1、63，复测 24 个条件，每条件 3 个进程各 20 轮。三组偏移中的 2 字节输入为旧 Zev 的 1.999–2.021×。每个进程对银行中的每一行先做标量比对，每个样本验证累计计数。 [逐项摘要](count_bytes_short/results.json.gz) · [GCC 原始数据](archives.md) (`count_bytes_short/gcc-samples.tar.gz`) · [Clang 原始数据](archives.md) (`count_bytes_short/clang-samples.tar.gz`)
 
 隔离的中段循环有固定开销。自然布局下，129 字节为旧 Zev 的 0.923–0.926×。对最快 Highway 的最低行出现在 Clang CPU 6 的 1023 字节，为 0.879×。GCC ELF 中，新旧入口最终都跳到同一个长输入函数。 [实测指令](count_bytes_short/kernels.asm.gz)
 
@@ -40,7 +40,7 @@ i9-13900K、Zig 0.16 LLVM ReleaseFast x86-64-v3。以非 UTF-8 续字节计数�
 
 隔离构建固定上述 ICUZ 和 Regexz `21755cadc3a8ec4fa24c6a122796e52af5104cca`。两个 Zev 版本通过相同的 `scalar.countCodepoints` 入口切换。ReleaseSafe 在每个验证标签核对了所选分支的 10,250 次命中、总字节数和用于预分配的计数。三份标签、两个优化级别的完整排序键与排序元素输出各为 15,152,560 字节，逐字节相同。六份输出 SHA-256 均为 `5e667c5fff7e4b61307438c6239f3ab827788c6593e1e5b6e9963fde49f1b7d4`。 [完整输出和配对区间](count_bytes_short/icuz-summary.json)
 
-ReleaseFast 编译时移除审计计数器。用同一 ELF 的两个旧版标签和候选轮换次序，每个核心、输入和操作各测 24 轮，共 1,296 次计时。俄语小时简称 `ч` 和德语地区名 `Türkei` 来自该 ICUZ 显示名称表。31 字节输入沿用原集成测试的 `Résumé 2 / café` 文本形状。 [原始计时](count_bytes_short/icuz-samples.tar.gz)
+ReleaseFast 编译时移除审计计数器。用同一 ELF 的两个旧版标签和候选轮换次序，每个核心、输入和操作各测 24 轮，共 1,296 次计时。俄语小时简称 `ч` 和德语地区名 `Türkei` 来自该 ICUZ 显示名称表。31 字节输入沿用原集成测试的 `Résumé 2 / café` 文本形状。 [原始计时](archives.md) (`count_bytes_short/icuz-samples.tar.gz`)
 
 | 输入 | 公开计数，CPU 6 / CPU 8 | 完整排序元素，CPU 6 / CPU 8 | 排序键栈路径，CPU 6 / CPU 8 |
 |---|---:|---:|---:|

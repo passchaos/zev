@@ -42,4 +42,4 @@
   - `baseline+avx2+popcnt`：11 函数 432 指令，observed `['avx', 'avx2', 'cmov', 'popcnt']`（0 BMI2 泄露）；
   - `x86_64_v3`：11 函数 434 指令，observed `['avx', 'avx2', 'bmi2', 'cmov', 'popcnt']`，负对照（v3 按 baseline 审计）按预期拒绝。
 
-[四核 442,368 行原始 CSV、反汇编与 ISA 审计归档](compact_expand_word_avx2_screen.tar.gz)。
+[四核 442,368 行原始 CSV、反汇编与 ISA 审计归档](archives.md) (`compact_expand_word_avx2_screen.tar.gz`)。

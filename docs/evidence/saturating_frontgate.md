@@ -75,7 +75,7 @@ src/reduce_tests.zig      b2ca1b803518d9371884dcfea3aaa9194064630901f2fc09bcbbdf
 
 ## 证据与复现
 
-[归档](saturating_frontgate/experiments.tar.gz)保留 16 个初筛、48 个完整矩阵进程、最终验证、源码/对象、主机门禁、正负分析。第一轮位于 `clang/`、`gcc/`，追加轮位于 `repeat/clang/`、`repeat/gcc/`，两轮不混合汇总。
+[归档](archives.md) (`saturating_frontgate/experiments.tar.gz`)保留 16 个初筛、48 个完整矩阵进程、最终验证、源码/对象、主机门禁、正负分析。第一轮位于 `clang/`、`gcc/`，追加轮位于 `repeat/clang/`、`repeat/gcc/`，两轮不混合汇总。
 
 ```sh
 sha256sum --quiet -c SHA256SUMS

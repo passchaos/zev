@@ -79,7 +79,7 @@ Clang CPU 6 上，257 字节在 64 种起始地址的收益为 1.266–1.345×�
 | 385 | 1.000 / 1.002× | 1.053 / 1.053× | 1.000 / 1.002× | 0.994 / 1.009× |
 | 512 | 1.000 / 1.015× | 1.039 / 1.047× | 1.000 / 0.997× | 0.992 / 1.017× |
 
-五条 257–320 字节行的公开计数跨两核及四个偏移共 40 个条件，配对中位数为 1.115–1.365×，40 个 95% 区间下限高于 1。完整排序键的 64 个条件中，3 个区间高于 1、6 个低于 1，其余跨过持平。已初始化的完整排序元素的 64 个条件中，3 个区间高于 1、3 个低于 1，其余跨过持平。 [上版的全部计时、输出和路由](count_bytes_first256/icuz-current.tar.gz) · [同快照的历史对照](count_bytes_first256/icuz-historical.tar.gz)
+五条 257–320 字节行的公开计数跨两核及四个偏移共 40 个条件，配对中位数为 1.115–1.365×，40 个 95% 区间下限高于 1。完整排序键的 64 个条件中，3 个区间高于 1、6 个低于 1，其余跨过持平。已初始化的完整排序元素的 64 个条件中，3 个区间高于 1、3 个低于 1，其余跨过持平。 [上版的全部计时、输出和路由](archives.md) (`count_bytes_first256/icuz-current.tar.gz`) · [同快照的历史对照](archives.md) (`count_bytes_first256/icuz-historical.tar.gz`)
 
 ### 冷调用和根排序表初始化
 
@@ -101,13 +101,13 @@ Clang CPU 6 上，257 字节在 64 种起始地址的收益为 1.266–1.345×�
 | wgpu-384 | 0.999–1.175× | 1.217–1.509× | 1.321–1.749× |
 | wgpu-512 | 1.000–1.043× | 1.140–1.358× | 1.227–1.609× |
 
-相对直接 Haswell 的最低配对中位数来自 wgpu-512，为 1.140×（95% 区间 1.136–1.148）。84 个条件的区间下限高于 1。 [Clang 源码与原始计时](count_bytes_first256/simdutf-clang.tar.gz) · [GCC 源码与原始计时](count_bytes_first256/simdutf-gcc.tar.gz) · [实测机器码](count_bytes_first256/simdutf-kernels.asm.gz)
+相对直接 Haswell 的最低配对中位数来自 wgpu-512，为 1.140×（95% 区间 1.136–1.148）。84 个条件的区间下限高于 1。 [Clang 源码与原始计时](archives.md) (`count_bytes_first256/simdutf-clang.tar.gz`) · [GCC 源码与原始计时](archives.md) (`count_bytes_first256/simdutf-gcc.tar.gz`) · [实测机器码](count_bytes_first256/simdutf-kernels.asm.gz)
 
 ## 覆盖与重跑
 
 输入的起始地址与读写边界通过 `u8/i8` 两种类型检查。新增的两侧保护页用例覆盖 129、191–193、255–257、287–289、319 和 320 字节，每个位置轮流成为唯一命中，总计每个配置增加 11,904 个对照。另保留 57,344 个逐长度、逐偏移的非零切片与零哨兵对照。x86-64-v3 LLVM Debug、ReleaseSafe 在本机和 QEMU 通过，基线 x86 本机与基线 AArch64 QEMU 通过 ReleaseSafe 回退。Windows 和 macOS 的 x86-64-v3 消费对象均已交叉编译。 [运行记录](count_bytes_first256/guard-tests.txt) · [目标对象](count_bytes_first256/cross-build.txt)
 
-从 Zev 根目录运行下面的示例。不同 `--case` 可放在同一条命令中。原始微基准共有 1,011,400 条计时、11,236 条工作器元数据，其中 3,000 条计时来自淘汰候选。归档包含逐进程元数据、轮换次序、输入与源码指纹、纳入及淘汰候选的结果。离线重放逐一核对标量预期、耗时配对、区间及 Highway 对照选择。 [微基准、输入和重放入口](count_bytes_first256/micro.tar.gz) · [长度边界检查](count_bytes_first256/cli-tests.txt)
+从 Zev 根目录运行下面的示例。不同 `--case` 可放在同一条命令中。原始微基准共有 1,011,400 条计时、11,236 条工作器元数据，其中 3,000 条计时来自淘汰候选。归档包含逐进程元数据、轮换次序、输入与源码指纹、纳入及淘汰候选的结果。离线重放逐一核对标量预期、耗时配对、区间及 Highway 对照选择。 [微基准、输入和重放入口](archives.md) (`count_bytes_first256/micro.tar.gz`) · [长度边界检查](count_bytes_first256/cli-tests.txt)
 
 ```sh
 evidence="$PWD/docs/evidence/count_bytes_first256"

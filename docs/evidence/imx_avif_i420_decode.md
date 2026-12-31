@@ -1,6 +1,6 @@
 # imx 完整 AVIF 解码中的饱和窄化写入
 
-imx 隔离实验 `467835e883f26acbc4a4a4cde3f563fa34e2c4f1` 从 `83cc6291f` 比较 Zev `b24460a` 与 `08237d3`。两个版本共用 AVIF 解码器与派发逻辑，候选应用融合饱和窄化和 RGBA 写入的补丁。证据来自 imx `dcb0d9132cbd05b0abc32851d6bd5910f5ca9998`。[原始证据与复现命令](imx_avif_i420_decode/receipt.tar.gz)
+imx 隔离实验 `467835e883f26acbc4a4a4cde3f563fa34e2c4f1` 从 `83cc6291f` 比较 Zev `b24460a` 与 `08237d3`。两个版本共用 AVIF 解码器与派发逻辑，候选应用融合饱和窄化和 RGBA 写入的补丁。证据来自 imx `dcb0d9132cbd05b0abc32851d6bd5910f5ca9998`。[原始证据与复现命令](archives.md) (`imx_avif_i420_decode/receipt.tar.gz`)
 
 固定语料的 12 个公共 i420 颜色转换目标几何平均为 **1.166502×**，每个目标的配对区间均高于 1。另有十个签名控制。独立回放验证 514 对转换样本、248 对整解样本和十个真实文件的路径及像素。Ducky、Kodim03、Kodim23 和 `csp0` 的 caller-buffer 与 owned 路径分别命中 32,757、48,640、48,640 和 7 个向量块。其余六个控制均为零。两种输出 API 的完整像素逐位相同。
 

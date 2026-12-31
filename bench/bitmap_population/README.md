@@ -7,7 +7,7 @@ follows from `--check-only`.
 ## Build and correctness only
 
 From the repository root, on a Linux x86-64-v3 host. The rejected candidate is
-**not** installed in production: extract the [screening archive](../../docs/evidence/bitmap_population/screening.tar.gz)
+**not** installed in production: extract the [screening archive](../../docs/evidence/archives.md) (`bitmap_population/screening.tar.gz`)
 and pass its `snapshots/new/src/bitmap_window.zig` explicitly:
 
 ```sh

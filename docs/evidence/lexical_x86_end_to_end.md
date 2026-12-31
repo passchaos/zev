@@ -6,7 +6,7 @@
 2. **两项内核级根治（`103dbfc` + `fc75ad0`）**：
    - `103dbfc`（[lexical_fixed8_wide_x86.md](lexical_fixed8_wide_x86.md)）：`fixed8` 引入守卫精确倒数 32 列宽核，并将 `fixed8` 与 `lexicalMeans` 的 312 处 NaN 分歧收敛为 **0**，同时收紧 `lexical_verify.zig` 使单 token 行即使对 NaN 也要求逐位相等。
    - `fc75ad0`（[lexical_means_ecore_x86.md](lexical_means_ecore_x86.md)）：`lexicalMeans` 在 FMA 目标上以精确三步 Markstein Newton-Raphson FMA 除法替代 `vdivpd`，配合混合单 16B 加载解包与 `noinline` 帧隔离。
-3. **本批重跑验证（`d5a90d8` 之后）**：在同一套完整具名 Plan 框架下（`validated=8580`，pinned Highway `cf2ce3b1` 与 Fearless `a0fac979` 同 ELF 编译，14 轮正反双序，`target_sample_ns=200000`），分别在 **P 核 6**、**E 核 18** 与**未绑核**三种环境下重跑全部 18 个 case。原始 `summary.json` 归档于 [lexical_x86_end_to_end.tar.gz](lexical_x86_end_to_end.tar.gz)。
+3. **本批重跑验证（`d5a90d8` 之后）**：在同一套完整具名 Plan 框架下（`validated=8580`，pinned Highway `cf2ce3b1` 与 Fearless `a0fac979` 同 ELF 编译，14 轮正反双序，`target_sample_ns=200000`），分别在 **P 核 6**、**E 核 18** 与**未绑核**三种环境下重跑全部 18 个 case。原始 `summary.json` 归档于 [lexical_x86_end_to_end.tar.gz](archives.md)。
 
 复现命令：
 

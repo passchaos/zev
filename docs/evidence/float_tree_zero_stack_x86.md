@@ -53,4 +53,4 @@ All 6 arms (`head_a`, `head_b`, `cand`, `hwy_clang` [Clang-21, Highway `cf2ce3b`
 - **Bit-Exactness & QEMU Guard Pages**:
   - Exhaustive 0-ULP bit-for-bit verification of `z.sumTree(f32)` and `z.sumTree(f64)` against recursive `floatTree` across `len = 0..4098, 65535..65537`, `-0.0`, `+0.0`, subnormals, cancellation, `+-Inf`, `qNaN`, and `sNaN` (`Debug`, `ReleaseSafe`, `ReleaseFast` × `baseline`, `x86_64_v2`, `x86_64_v3`).
   - QEMU `Haswell` (`x86_64_v3`), `Nehalem` (`x86_64_v2`), and `qemu64` (`baseline`) `tests/reduce_guard_pages.zig` (`5/5` tests, leading and trailing `PROT_NONE` guard pages across `len = 0..515`) — **PASS**.
-- Raw CSVs, benchmark summaries, and ISA audit JSON are archived in [float_tree_zero_stack_x86.tar.gz](float_tree_zero_stack_x86.tar.gz).
+- Raw CSVs, benchmark summaries, and ISA audit JSON are archived in [float_tree_zero_stack_x86.tar.gz](archives.md).

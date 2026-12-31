@@ -6,7 +6,7 @@
 
 ## 冻结实验
 
-[原始归档](bitmap_population/screening.tar.gz) 保存源码、对象、两个 ELF、完整计时 CSV、编译命令与摘要；不是从旧对话重造数据。归档 SHA-256：`e9c2644e42643b2c6274f3460efdcbc5449a02afaf6b56364d6e4b2a6e2b740f`。
+[原始归档](archives.md) (`bitmap_population/screening.tar.gz`) 保存源码、对象、两个 ELF、完整计时 CSV、编译命令与摘要；不是从旧对话重造数据。归档 SHA-256：`e9c2644e42643b2c6274f3460efdcbc5449a02afaf6b56364d6e4b2a6e2b740f`。
 
 - 基线为 `fb17aa02e3e9499851e031b8f94efedec3fc63f9`。候选仅替换 `src/bitmap_window.zig`，SHA-256 为 `13ef74515185abc3546c2807418e3165fb8c0749081c316d632fb62f7d10c091`。未纳入工作树中的归约候选。
 - 候选在 x86-64 LLVM AVX2 下，以四个 32-byte 向量检查每个 128-byte interior 批次；只跳过全零批，首个非零批和剩余尾部仍按标量 word 计数。首尾掩码、其他目标和 comptime 保留标量语义。候选也将 `population` 改为显式 inline，因此不能把全部差异归因于扫描本身。
@@ -83,7 +83,7 @@ python3 -B docs/evidence/bitmap_validation/mutation_check.py --repo . \
 
 进一步只删除上述候选 `Window.population` 声明中的 **7 字节 `inline `**，没有添加 `noinline`，也不假定编译器最终是否内联。128-byte 阈值及算法逐字节保留，未扫描其他变体。新候选 SHA-256 为 `3c445725676658140790b9897bccdcc2c12561a1070748b201c7d275d8dec322`。
 
-[诊断原始归档](bitmap_population/inlining-diagnostic.tar.gz) 的 SHA-256 为 `310a2beb579bd6a86ca63c0b91f914ed66e878a0b78f5d687916ef5f90192a4d`。归档包含源码差异、测试日志、两个新 ELF、全部原始样本和报告；与上一实验分开保存。唯一源码差异、全部源码/对象/命令/计时哈希均已重新核对；全新解包 **283/283** 文件 SHA 检查通过，普通 Python 与 `-O` 的 summary/report 逐字节复算一致。
+[诊断原始归档](archives.md) (`bitmap_population/inlining-diagnostic.tar.gz`) 的 SHA-256 为 `310a2beb579bd6a86ca63c0b91f914ed66e878a0b78f5d687916ef5f90192a4d`。归档包含源码差异、测试日志、两个新 ELF、全部原始样本和报告；与上一实验分开保存。唯一源码差异、全部源码/对象/命令/计时哈希均已重新核对；全新解包 **283/283** 文件 SHA 检查通过，普通 Python 与 `-O` 的 summary/report 逐字节复算一致。
 
 - ReleaseSafe / ReleaseFast 窗口测试各 **6/6**，check-only 各 **780/780**，CLI **66/66**。本诊断没有另跑保护页矩阵，不以基准哨兵代替保护页。
 - 沿用固定矩阵、两个布局、CPU4/P 和 CPU24/E，每组一次 12 轮，零重试；新计时共 **37,440 行**、**1040 条**分层汇总。

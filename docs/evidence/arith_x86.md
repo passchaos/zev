@@ -16,7 +16,7 @@
 
 ## 2. 独立重算的四核同 ELF 性能证据（P 核 `6, 12` + E 核 `18, 20`，18 轮正反双序中位数）
 
-原始 CSV（`bench_{baseline,x86_64_v2,x86_64_v3}.csv`、`summary.csv`）、`DECISIONS.md` 与 `isa_audit*.json` 归档于 [arith_x86.tar.gz](arith_x86.tar.gz)。下表由主代理直接按保守基线 `min(head_a, head_b)` 独立重算：
+原始 CSV（`bench_{baseline,x86_64_v2,x86_64_v3}.csv`、`summary.csv`）、`DECISIONS.md` 与 `isa_audit*.json` 归档于 [arith_x86.tar.gz](archives.md)。下表由主代理直接按保守基线 `min(head_a, head_b)` 独立重算：
 
 - **A/A 对照**：`baseline` GM `0.9902`（中位偏差 `0.24%`）、`x86_64_v2` GM `1.0013`（`0.64%`）、`x86_64_v3` GM `0.9981`（`0.02%`）；少数未改动算子的单核偏差（如 v3 `satSub_u32`、v2 `mulHi_i32`/`wMul_i32_i64`/`wMul_i8_i16`、baseline `mulHi_u32`/`wMul_i16_i32`）均经反汇编验证与 HEAD **逐指令一致**（代码布局效应）。
 - **全部 24 项已上线算子 0 回归**（24 项整体 4 核 GM **1.264× HEAD**；全 22 算子表含未改动项保守 GM：`baseline 1.161×`、`v2 1.041×`、`v3 1.036×`）：

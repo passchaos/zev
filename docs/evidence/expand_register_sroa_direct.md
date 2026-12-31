@@ -46,4 +46,4 @@
   - 真机与 **QEMU 8.2.2**（`-cpu Haswell`）通过 21/21 `tests/guard_pages.zig` 与新增 `legacy four-lane qword mask` 测试；
   - 仓库 `isa_audit` 确认 `probe-v3.o`（5 函数 121 指令）仅需 `['avx', 'avx2', 'popcnt']`（无 AVX-512，剔除 AVX2 严格拒绝），`probe-base.o`（4 函数 320 指令）仅需 `['cmov', 'sse', 'sse2']`。
 
-[四核原始 CSV、反汇编与仓库 ISA 报告](expand_load/register-sroa-direct-screen.tar.gz)。
+[四核原始 CSV、反汇编与仓库 ISA 报告](archives.md) (`expand_load/register-sroa-direct-screen.tar.gz`)。
